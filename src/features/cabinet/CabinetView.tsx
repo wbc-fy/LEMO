@@ -28,7 +28,8 @@ import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
-import { storageGet } from "@/lib/utils";
+import { saveCabinetStage } from "@/lib/api";
+import { storageSet, storageGet } from "@/lib/utils";
 import { featuredIds, featuredKey } from "./featured";
 import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
@@ -36,11 +37,12 @@ import CabinetHeader10 from "./CabinetHeader10";
 import ModelDetailSheet from "./ModelDetailSheet";
 import BrowseTools from "./BrowseTools";
 import PhysicalSection from "./PhysicalSection";
-import SetsSection from "./SetsSection";
+import {Shelves} from "./Themes";
 import useCabinetData from "./useCabinetData";
-import VirtualSection from "./VirtualSection";
+
 
 interface CabinetViewProps {
+  leavePreview?: () => void;
   initialStage?: OwnedModel[];
   mode: "own" | "public";
   owner: User;
@@ -68,9 +70,17 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
-export default function CabinetView({ mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
-  const journal=useJournal(owner.id,mode==="own");
-  const data = useCabinetData({ archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
+export default function CabinetView({ leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+  const journal=useJournal(owner.id,mode==="own",!!leavePreview);
+  const [preview,setPreview]=useState(false);
+  const backY=useRef(0);
+  useLayoutEffect(()=>{
+    if(!preview && backY.current){
+      window.scrollTo({top:backY.current,behavior:"instant"});
+      backY.current=0;
+    }
+  },[preview]);
+  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
   const [studio, setStudio] = useState("");
@@ -136,7 +146,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
        （见 lib/cabinetAddIntent.ts）；
      - 两条通道都走同一个 openAddNew，不分叉。 */
   useEffect(() => {
-    if (mode !== "own") return;
+    if (mode !== "own" || preview) return;
     const openRequestedAdd = () => {
       setStudio("");
       openAddNew();
@@ -158,15 +168,28 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
       window.removeEventListener("hashchange", openFromHash);
       window.removeEventListener(CABINET_ADD_EVENT, openFromEvent);
     };
-  }, [mode, openAddNew]);
+  }, [mode, openAddNew, preview]);
 
+  async function updateStage(next:string[]) {
+    if(!own)throw Error("只读展柜");
+    if(process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock"||location.protocol==="file:"){
+      if(!storageSet(preferenceKey,next)) throw Error("无法保存");
+    } else await saveCabinetStage(owner.id,ids,next);
+    setPins(next);
+  }
+  if(own && preview) return <CabinetView mode="public" owner={owner} likes={likes}
+    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id)??[])}
+    initialModels={data.models.map(({price,note,buildLog,...m})=>m)}
+    initialSets={data.sets.filter(s=>s.isPublic)} initialVirtual={data.virtual}/>;
   return (
-    <JournalContext.Provider value={{...journal,data,owner,own}}><div ref={gallery} className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
+        preview={own?()=>{backY.current=window.scrollY;setPreview(true)}:undefined}
+        leavePreview={leavePreview}
         treasures={<Treasures models={exhibits}/>}
         toolbar={data.totalBoxes > 0 ? (
-          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
+          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
         ids={ids}
         preferenceKey={preferenceKey}
@@ -202,26 +225,11 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         <LoadMore kind="models" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "virtual" ? "" : undefined} style={{ display: data.section === "virtual" ? "flow-root" : "none" }}>
-        {own && data.section==="virtual" && <LibrarySection virtual/>}
-        <VirtualSection
-          virtual={data.virtual}
-          gridClass={data.gridClass}
-          layout={data.layout}
-          canEdit={own}
-          onCoverChanged={data.onVirtualUpdated}
-        />
+        <Shelves virtual library={data.section==="virtual" && (own || leavePreview || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>
         <LoadMore kind="virtual" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "sets" ? "" : undefined} style={{ display: data.section === "sets" ? "flow-root" : "none" }}>
-        {own && data.section==="sets" && <LibrarySection/>}
-        <SetsSection
-          mode={mode}
-          sets={data.sets}
-          onOpenEditor={(set: CollectionSet | null) => {
-            data.setEditingSet(set);
-            data.setEditorOpen(true);
-          }}
-        />
+        <Shelves library={data.section==="sets" && (own || leavePreview || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>
         <LoadMore kind="sets" data={data} />
       </div>
 

@@ -1,77 +1,21 @@
 "use client";
-import { useContext, useEffect, useState, useMemo, useRef } from "react";
-import type { Kit, OwnedModel } from "@/lib/types";
-import { getKits, addOwnedModel } from "@/lib/api";
-import { kitLines } from "@/lib/kitLines";
+import { useContext, useState, useRef } from "react";
+import type { OwnedModel } from "@/lib/types";
+import { addOwnedModel } from "@/lib/api";
+
 import { productTags } from "@/lib/collectionTags";
 import { uid } from "@/lib/utils";
-import { apiConfig } from "@/lib/config";
+
 import { useToast } from "@/components/ui/Toast";
 import { IconBook, IconCheck, IconPlus, IconHeart, IconChevronRight } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { JournalContext, TextField, type Plan } from "./Journal";
 import s from "./journal.module.css";
+import { Poster } from "./CabinetExport";
+import { cabinetName } from "./ExhibitTools";
 
-type Product = Kit & { lines?: string[]; terms?: string };
-type Guide = { name: string; items: Product[] };
-type Mode = "catalog" | "groups" | "series" | "goal" | "wish" | "virtual" | "fill" | "review" | "gaps";
-const image = (k: Product) => k.imageUrl || k.photos?.[0]?.url;
-function normal(v: string) {
-  return v
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s-]+/g, "");
-}
-let cache: Promise<Product[]> | undefined;
-async function products() {
-  if (apiConfig.backend === "mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1") {
-    const response = await fetch("/preview-catalog.json");
-    if (response.ok) return (await response.json()) as Product[];
-  }
-  return getKits();
-}
-function useBooks() {
-  const [list, set] = useState<Product[]>([]),
-    [failed, fail] = useState(false);
-  useEffect(() => {
-    let active = true;
-    (cache ??= products())
-      .then((rows) => {
-        if (active) {
-          set(rows);
-          fail(!rows.length);
-        }
-      })
-      .catch(() => {
-        cache = undefined;
-        if (active) fail(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return useMemo(() => {
-    const guides = new Map<string, Guide>();
-    const kits = list.map((k) => {
-      const lines = [...new Set(k.lines || kitLines(k))].filter((x) => x !== "其他系列");
-      if (k.brand === "万代" && k.grade && lines.includes("高达")) lines.push(k.grade + " 高达");
-      const item = {
-        ...k,
-        terms: normal(
-          [k.name, k.brand, k.productNo, k.grade, k.aliases, k.jan, k.scale, k.productType, ...lines].join(" "),
-        ),
-      };
-      for (const line of new Set(lines)) {
-        const name = (k.brand || "其他") + " / " + line;
-        if (!guides.has(name)) guides.set(name, { name, items: [] });
-        guides.get(name)!.items.push(item);
-      }
-      return item;
-    });
-    return { kits, guides, failed };
-  }, [list, failed]);
-}
+import { useBooks, normal, image, type Product, type Guide, type Mode } from "./catalogBooks";
 export function BatchEntry({ close }: { close: () => void }) {
   const c = useContext(JournalContext),
     [open, show] = useState(false);
@@ -115,6 +59,7 @@ export function LibrarySection({
     [key, group] = useState(""),
     [q, search] = useState(""),
     [limit, more] = useState(30),
+    [line, chooseLine] = useState(""),
     [brand, chooseBrand] = useState(""),
     [grade, chooseGrade] = useState(""),
     [kind, chooseKind] = useState(""),
@@ -162,6 +107,7 @@ export function LibrarySection({
     narrow("全部");
     choose(ids);
     chooseBrand("");
+    chooseLine("");
     chooseGrade("");
     chooseKind("");
     order("默认顺序");
@@ -186,6 +132,7 @@ export function LibrarySection({
   const terms = q.trim().split(/\s+/).map(normal);
   const match = (k: Product) =>
     terms.every((t) => k.terms?.includes(t)) &&
+    (!line || k.lines?.includes(line)) &&
     (!brand || k.brand === brand) &&
     (!grade || k.grade === grade) &&
     (!kind || k.productType === kind);
@@ -295,7 +242,12 @@ export function LibrarySection({
       move("review", selected);
     }
   }
-  function facet(label: string, values: (string | undefined)[], value: string, onChange: (v: string) => void) {
+  function facet(
+    label: string,
+    values: (string | undefined)[],
+    value: string,
+    onChange: (v: string) => void,
+  ) {
     return (
       <ChoiceMenu
         compact
@@ -344,10 +296,12 @@ export function LibrarySection({
         <div className={s.body}>
           <div className={s.row}>
             <h3>系列图鉴</h3>
-            <button onClick={() => move("wish")}>
-              <IconHeart size={17} />
-              心愿单 {plans.length || ""}
-            </button>
+            {c.own && (
+              <button onClick={() => move("wish")}>
+                <IconHeart size={17} />
+                心愿单 {plans.length || ""}
+              </button>
+            )}
           </div>
           <div className={s.guides}>
             {followed.map((g) => (
@@ -365,14 +319,18 @@ export function LibrarySection({
             ))}
           </div>
           <div className={s.row}>
-            <button onClick={() => move("catalog")}>
-              <IconBook size={18} />
-              模型资料库
-            </button>
-            <button onClick={() => move("groups")}>
-              <IconPlus size={17} />
-              订阅图鉴
-            </button>
+            {c.own && (
+              <button onClick={() => move("catalog")}>
+                <IconBook size={18} />
+                模型资料库
+              </button>
+            )}
+            {c.own && (
+              <button onClick={() => move("groups")}>
+                <IconPlus size={17} />
+                订阅图鉴
+              </button>
+            )}
           </div>
           <small>
             {failed
@@ -389,7 +347,7 @@ export function LibrarySection({
           onClose={dismiss}
           title={titles[mode]}
           headerExtra={
-            mode === "series" ? (
+            mode === "series" && c.own ? (
               <button
                 className={s.action}
                 onClick={() =>
@@ -412,8 +370,16 @@ export function LibrarySection({
             {mode === "series" && guide && (
               <>
                 {stats(guide)}
+                <Poster
+                  title={guide.name}
+                  by={cabinetName(c) + " · 已拥有 " + (pool.length - missing.length) + " / " + pool.length}
+                  cards={[...pool]
+                    .sort((x, y) => Number(owned.has(y.id)) - Number(owned.has(x.id)))
+                    .map((k) => ({ name: k.name, src: image(k) }))}
+                  label="保存系列海报"
+                />
                 <div className={s.row}>
-                  {["全部", "已拥有", "缺少", "心愿"].map((v, i) => (
+                  {["全部", "已拥有", "缺少", "心愿"].slice(0, c.own ? 4 : 3).map((v, i) => (
                     <button key={v} aria-pressed={filter === v} onClick={() => narrow(v)}>
                       {v}{" "}
                       {
@@ -427,27 +393,32 @@ export function LibrarySection({
                     </button>
                   ))}
                 </div>
-                <div className={s.row}>
-                  <button onClick={() => move("fill")}>批量入柜</button>
-                  <button
-                    onClick={() =>
-                      move(
-                        "gaps",
-                        missing.filter((k) => !state.plans[k.id] && !reserved.has(k.id)).map((k) => k.id),
-                      )
-                    }
-                  >
-                    缺款加心愿
-                  </button>
-                </div>
+                {c.own && (
+                  <div className={s.row}>
+                    <button onClick={() => move("fill")}>批量入柜</button>
+                    <button
+                      onClick={() =>
+                        move(
+                          "gaps",
+                          missing.filter((k) => !state.plans[k.id] && !reserved.has(k.id)).map((k) => k.id),
+                        )
+                      }
+                    >
+                      缺款加心愿
+                    </button>
+                  </div>
+                )}
               </>
             )}
             {mode === "wish" && (
               <>
                 <small>
-                  预计总预算 · {plans.length} 款 · 已预订 {plans.filter((k) => state.plans[k.id].pre).length} 款
+                  预计总预算 · {plans.length} 款 · 已预订 {plans.filter((k) => state.plans[k.id].pre).length}{" "}
+                  款
                 </small>
-                <h2>¥ {plans.reduce((sum, k) => sum + Number(state.plans[k.id].budget || 0), 0).toFixed(2)}</h2>
+                <h2>
+                  ¥ {plans.reduce((sum, k) => sum + Number(state.plans[k.id].budget || 0), 0).toFixed(2)}
+                </h2>
               </>
             )}
             {mode === "review" ? (
@@ -470,11 +441,21 @@ export function LibrarySection({
                   "厂商",
                   kits.map((k) => k.brand),
                   brand,
-                  chooseBrand,
+                  (v) => {
+                    chooseBrand(v);
+                    chooseLine("");
+                    chooseGrade("");
+                  },
+                )}
+                {facet(
+                  "产品线",
+                  kits.filter((k) => !brand || k.brand === brand).flatMap((k) => k.lines || []),
+                  line,
+                  chooseLine,
                 )}
                 {facet(
                   "等级",
-                  kits.map((k) => k.grade),
+                  kits.filter((k) => !brand || k.brand === brand).map((k) => k.grade),
                   grade,
                   chooseGrade,
                 )}
@@ -486,7 +467,34 @@ export function LibrarySection({
                 )}
               </div>
             )}
-            {(mode === "series" || mode === "wish") && (
+            {picking && mode !== "review" && (
+              <div className={s.row}>
+                <button
+                  onClick={() => {
+                    search("");
+                    chooseBrand("");
+                    chooseGrade("");
+                    chooseKind("");
+                    chooseLine("");
+                    more(30);
+                  }}
+                >
+                  重置筛选
+                </button>
+                {mode !== "catalog" && rows.length > limit && (
+                  <button
+                    onClick={() =>
+                      choose([
+                        ...new Set([...selected, ...rows.filter((k) => !disabled(k)).map((k) => k.id)]),
+                      ])
+                    }
+                  >
+                    全选匹配项
+                  </button>
+                )}
+              </div>
+            )}
+            {(mode === "series" || mode === "wish" || mode === "virtual") && (
               <ChoiceMenu
                 label="排序"
                 value={sort}
@@ -606,7 +614,15 @@ export function LibrarySection({
             {image(item) && <img alt="" src={image(item)} className={s.art} />}
             <h3>{item.name}</h3>
             <small>
-              {[item.brand, item.grade, item.scale, item.productNo, item.jan, item.releaseDate]
+              {[
+                item.brand,
+                item.grade,
+                item.scale,
+                item.lines?.join(" / "),
+                item.productNo,
+                item.jan,
+                item.releaseDate,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </small>
@@ -615,7 +631,25 @@ export function LibrarySection({
                 商品资料 ↗
               </a>
             )}
-            {owned.has(item.id) || reserved.has(item.id) ? (
+            {item.imagePage && item.imagePage !== item.sourceUrl && /^https?:/.test(item.imagePage) && (
+              <a href={item.imagePage} target="_blank" rel="noreferrer">
+                图源 · {item.imageSite || "查看来源"} ↗
+              </a>
+            )}
+            {c.own && (owned.has(item.id) || reserved.has(item.id)) && (
+              <button
+                onClick={() =>
+                  save({
+                    virtual: state.virtual.includes(item.id)
+                      ? state.virtual.filter((id) => id !== item.id)
+                      : [...state.virtual, item.id],
+                  })
+                }
+              >
+                {state.virtual.includes(item.id) ? "移出虚拟收藏" : "加入虚拟收藏"}
+              </button>
+            )}
+            {!c.own ? null : owned.has(item.id) || reserved.has(item.id) ? (
               <button
                 onClick={() => {
                   const m = data.models.find((m) => m.kitId === item.id);

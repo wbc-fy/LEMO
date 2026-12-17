@@ -160,6 +160,24 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
+  // 预览与返回只在分享菜单出现，复用同一套公开展示和权限边界。
+  const identity = page.getByRole("button", { name: "编辑展柜信息" });
+  await identity.click();
+  const settings = page.getByRole("dialog", { name: "展柜设置" });
+  await settings.getByLabel("展柜名称").fill("试作工坊");
+  await settings.getByLabel("展柜介绍").fill("记录第一台机甲");
+  await settings.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(identity).toHaveText("试作工坊");
+  await expect(page.getByRole("button", { name: "预览访客视角" })).toHaveCount(0);
+  await ownerTools.getByRole("button", { name: "分享" }).click();
+  await page.getByRole("button", { name: "预览访客视角" }).click();
+  await expect(page.getByRole("button", { name: "关于展柜" })).toHaveText("试作工坊");
+  await expect(identity).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "入柜", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "返回我的展柜" })).toHaveCount(0);
+  await ownerTools.getByRole("button", { name: "分享" }).click();
+  await page.getByRole("button", { name: "返回我的展柜" }).click();
+  await expect(identity).toHaveText("试作工坊");
   const addItem = page.getByRole("button", { name: "入柜", exact: true }).first();
   const virtual = page.getByRole("tab", { name: /虚拟收藏/ });
   await virtual.click();

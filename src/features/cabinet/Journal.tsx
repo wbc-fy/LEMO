@@ -20,6 +20,8 @@ import Sheet from "@/components/ui/Sheet";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useToast } from "@/components/ui/Toast";
 import s from "./journal.module.css";
+import { Compose, Curate } from "./ExhibitTools";
+import { JoinAlbum } from "./Themes";
 
 type Entry = { id: string; type: string; date: string; text: string; image?: string; public: boolean };
 type Box = {
@@ -35,7 +37,15 @@ type Box = {
 };
 type Story = { text: string; images: string[]; public: boolean };
 export type Plan = { rank: string; budget: string; pre: boolean };
-type Journal = {
+export type Frame = { x: number; y: number; zoom: number };
+export type Art = { banner?: string; mobile: Frame; wide: Frame };
+export type Album = { id: string; title: string; intro: string; ids: string[]; published: boolean };
+export type Journal = {
+  tags: Record<string, string[]>;
+  name?: string;
+  intro?: string;
+  art: Record<string, Art>;
+  albums: Album[];
   boxes: Record<string, Box[]>;
   favorites: string[];
   stories: Record<string, Story>;
@@ -47,6 +57,9 @@ type Journal = {
 const blank = (): Journal => ({
   boxes: {},
   favorites: [],
+  tags: {},
+  art: {},
+  albums: [],
   stories: {},
   plans: {},
   goals: {},
@@ -74,7 +87,7 @@ function store(id: string, value?: Journal) {
     };
   });
 }
-export function useJournal(id: string, own: boolean) {
+export function useJournal(id: string, own: boolean, preview = false) {
   const [snap, set] = useState<{ key: string; state: Journal }>();
   const ref = useRef(blank());
   const { show } = useToast();
@@ -87,22 +100,35 @@ export function useJournal(id: string, own: boolean) {
         set({ key, state });
       }
     };
-    if (!own && apiConfig.backend !== "mock") accept(blank());
+    if (!preview && !own && apiConfig.backend !== "mock") accept(blank());
     else
       store(id)
         .then((value) => {
-          const state = value ?? blank();
-          if(!value && id==="u1" && apiConfig.backend==="mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW==="1"){
-            state.favorites=["om5","om6","om3"];
-            state.stories={
-             om5:{text:"试了七次配色，终于调出了黄昏时的暗红色。",images:[],public:true},
-             om6:{text:"小时候隔着橱窗看它，二十年后，把它停在了书桌上。",images:[],public:true},
-             om3:{text:"留了一盒做素组，另一盒留给第一次改造。",images:[],public:true}
-            }
+          const state = { ...blank(), ...value };
+          if (
+            !value &&
+            id === "u1" &&
+            apiConfig.backend === "mock" &&
+            process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1"
+          ) {
+            state.favorites = ["om5", "om6", "om3"];
+            state.stories = {
+              om5: { text: "试了七次配色，终于调出了黄昏时的暗红色。", images: [], public: true },
+              om6: { text: "小时候隔着橱窗看它，二十年后，把它停在了书桌上。", images: [], public: true },
+              om3: { text: "留了一盒做素组，另一盒留给第一次改造。", images: [], public: true },
+            };
           }
           if (!own) {
             const view = blank();
             view.favorites = state.favorites;
+            view.tags = state.tags;
+            view.name = state.name;
+            view.intro = state.intro;
+            view.art = state.art;
+            view.albums = state.albums.filter((a) => a.published);
+            view.following = state.following;
+
+            view.virtual = state.virtual;
             for (const [k, v] of Object.entries(state.stories)) if (v.public) view.stories[k] = v;
             for (const [k, v] of Object.entries(state.boxes))
               view.boxes[k] = v.map((b) => ({ ...emptyBox(), logs: b.logs.filter((l) => l.public) }));
@@ -116,7 +142,7 @@ export function useJournal(id: string, own: boolean) {
     return () => {
       active = false;
     };
-  }, [id, own, key, show]);
+  }, [id, own, key, show, preview]);
   const ready = snap?.key === key;
   function save(patch: Partial<Journal>) {
     if (!own || !ready) return;
@@ -127,7 +153,13 @@ export function useJournal(id: string, own: boolean) {
   }
   return { state: ready ? snap.state : blank(), save, ready };
 }
-type Ctx = ReturnType<typeof useJournal> & { owner: User; data: CabinetDataApi; own: boolean };
+export type Ctx = ReturnType<typeof useJournal> & {
+  updateStage: (ids: string[]) => Promise<void>;
+  stage: string[];
+  owner: User;
+  data: CabinetDataApi;
+  own: boolean;
+};
 export const JournalContext = createContext<Ctx | null>(null);
 const today = () => {
   const d = new Date();
@@ -173,7 +205,7 @@ function uploadImage(file: File): Promise<string> {
       }),
   );
 }
-function Photo({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
+export function Photo({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
   const { show } = useToast();
   return (
     <div className={s.row}>
@@ -241,6 +273,7 @@ const validDay = (v: string) =>
   new Date(v).toISOString().slice(0, 10) === v;
 export function Treasures({ models }: { models: OwnedModel[] }) {
   const c = useContext(JournalContext)!;
+  const [curating, curate] = useState(false);
   const [selected, pick] = useState<string>();
   const items = c.state.favorites
     .map((id) => models.find((m) => m.id === id))
@@ -248,16 +281,27 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
   const pos = items.findIndex((m) => m.id === selected),
     m = items[pos],
     story = m && c.state.stories[m.id];
-  if (!items.length) return null;
+  if (!items.length && (!c.own || !models.length)) return null;
   return (
     <section className={s.treasures}>
       <div className={s.row}>
         <h3>镇柜之宝</h3>
-        <button onClick={() => pick(items[0].id)}>
-          从第一件看起
-          <IconChevronRight size={15} />
-        </button>
+        <div className={s.row}>
+          {c.own && (
+            <button onClick={() => curate(true)}>
+              <IconEdit size={15} />
+              选取 {items.length} / 3
+            </button>
+          )}
+          {!!items.length && (
+            <button onClick={() => pick(items[0].id)}>
+              从第一件看起
+              <IconChevronRight size={15} />
+            </button>
+          )}
+        </div>
       </div>
+      {curating && <Curate c={c} close={() => curate(false)} />}
       <div className={s.trio}>
         {items.map((it, i) => (
           <button key={it.id} onClick={() => pick(it.id)}>
@@ -271,7 +315,7 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
           </button>
         ))}
       </div>
-      {m && (
+      {m && !c.data.detailModel && (
         <Sheet open title={"镇柜之宝　" + pad(pos) + " / " + items.length} onClose={() => pick(undefined)}>
           <div className={s.body}>
             {(story?.images[0] || m.cover.url) && (
@@ -285,7 +329,6 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
               {pos > 0 && <button onClick={() => pick(items[pos - 1].id)}>上一件</button>}
               <button
                 onClick={() => {
-                  pick(undefined);
                   c.data.setDetailModel(m);
                 }}
               >
@@ -368,6 +411,7 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
     shared = c.state.boxes[m.id]?.flatMap((b) => b.logs.filter((l) => l.public)) || [];
   return (
     <div className={s.body}>
+      {!!c.state.tags[m.id]?.length && <small>{c.state.tags[m.id].map((t) => "#" + t).join("　")}</small>}
       {story?.text && <p>{story.text}</p>}
       {story?.images.map((src, i) => <img key={i} alt="故事配图" className={s.art} src={src} />)}
       {!c.own &&
@@ -392,6 +436,27 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
             {c.state.favorites.includes(m.id) ? "镇柜之宝 · 编辑故事" : "收藏故事与镇柜之宝"}
             <IconChevronRight size={16} />
           </button>
+          {m.cover.url && (
+            <button className={s.line} onClick={() => open("compose")}>
+              <IconGallery size={18} />
+              展台照片与构图
+              <IconChevronRight size={16} />
+            </button>
+          )}
+          <button className={s.line} onClick={() => open("join")}>
+            <IconPlus size={18} />
+            加入收藏集
+            <IconChevronRight size={16} />
+          </button>
+          {view === "join" && <JoinAlbum c={c} m={m} close={() => open("")} />}
+          {view === "compose" && (
+            <Compose
+              c={c}
+              m={m}
+              close={() => open("")}
+              photo={(src, change) => <Photo value={src} onChange={change} />}
+            />
+          )}
           {view === "story" && <StoryEditor c={c} model={m} close={() => open("")} />}
           {view === "boxes" && <Archive c={c} model={m} close={() => open("")} />}
         </>
@@ -666,14 +731,20 @@ function Archive({
                   label="制作阶段"
                   options={[
                     "暂未记录",
-                    ...(draft.status === "done" ? ["素组完成", "涂装完成", "改造完成"] : ["未拆封", "已开盒"]),
+                    ...(draft.status === "done"
+                      ? ["素组完成", "涂装完成", "改造完成"]
+                      : ["未拆封", "已开盒"]),
                   ]}
                   value={draft.stage || "暂未记录"}
                   onChange={(v) => edit({ ...draft, stage: v === "暂未记录" ? "" : v })}
                 />
               </label>
             )}
-            <TextField label="购买渠道" value={draft.channel} set={(channel) => edit({ ...draft, channel })} />
+            <TextField
+              label="购买渠道"
+              value={draft.channel}
+              set={(channel) => edit({ ...draft, channel })}
+            />
             <TextField label="私人备注" value={draft.memo} set={(memo) => edit({ ...draft, memo })} />
             <small>已到手的拼装模型设为堆积中，未开工时可参加抽选。已有日志时状态跟随制作进度。</small>
           </>

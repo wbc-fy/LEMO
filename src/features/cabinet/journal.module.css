@@ -112,8 +112,7 @@
 }
 .trio,
 .products,
-.stats,
-.facets {
+.stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .stats {
@@ -313,3 +312,9 @@
     flex-wrap: wrap;
   }
 }
+
+.body :is(input:not([type=range]):not([type=file]),textarea):not(:global(.lm-input)) {
+  appearance:none;width:100%;min-width:0;padding:10px 0;border:0;border-bottom:1px solid var(--lemo-border);border-radius:0;font:inherit;font-size:15px;background:none;color:inherit
+}
+.body input[type=search]::-webkit-search-cancel-button { appearance:none }
+.body :is(input,textarea):focus-visible{outline-color:var(--lemo-primary)}

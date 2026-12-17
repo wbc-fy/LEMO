@@ -740,3 +740,10 @@
   .dock [data-browse] ~ div { grid-column: 1 / -1; }
   .caption h1 { margin-block: var(--lemo-space-2); }
 }
+
+.bar{position:relative;z-index:1;align-items:flex-start}
+.identity .name,.expandArt{background:none;border:0;border-radius:0;padding:0;color:inherit;font:inherit;text-shadow:inherit;display:flex;align-items:center;gap:7px;cursor:pointer;max-width:100%}
+.name svg{flex:none}
+.identity .intro{color:#fff;font-size:13px;line-height:19px}
+.expandArt{justify-content:center;min-height:44px;min-width:44px;filter:drop-shadow(0 1px 3px #0006)}
+@media(max-width:959px){.expandArt{margin-right:-10px}.identity .intro{font-size:12px}}

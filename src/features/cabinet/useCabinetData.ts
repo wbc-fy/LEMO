@@ -60,6 +60,7 @@ type PagingState = { page: number; totalItems: number; totalPages: number; perPa
 type CabinetKind = "models" | "virtual" | "sets";
 
 interface UseCabinetDataOptions {
+  tags?: Record<string,string[]>;
   archives?: Record<string, {status:OwnedModel["status"]}[]>;
   mode: "own" | "public";
   owner: User;
@@ -144,7 +145,7 @@ export interface CabinetDataApi {
 }
 
 export default function useCabinetData({
-  archives,
+  tags, archives,
   mode,
   owner,
   initialModels,
@@ -312,8 +313,9 @@ export default function useCabinetData({
     if (pagedMode) return models;
 
     let list = models.filter(model => {
-      if(matches(model, filters, query, mode === "own"))return true;
-      return mode==="own" && filters.statuses.length>0 && archives?.[model.id]?.some(box=>matches({...model,status:box.status},filters,query,true));
+      const tagged={...model,cabinetTags:tags?.[model.id]};
+      if(matches(tagged, filters, query, mode === "own"))return true;
+      return mode==="own" && filters.statuses.length>0 && archives?.[model.id]?.some(box=>matches({...tagged,status:box.status},filters,query,true));
     });
     if (sortKey === "name") return list.sort((a, b) => a.modelName.localeCompare(b.modelName, "zh-CN", { numeric: true }));
 
@@ -336,7 +338,7 @@ export default function useCabinetData({
       list = [...list].sort((a, b) => (ts(a.addedAt) - ts(b.addedAt)) * dir);
     }
     return list;
-  }, [pagedMode, models, mode, filters, query, sortKey, sortDir,archives]);
+  }, [pagedMode, models, mode, filters, query, sortKey, sortDir,archives,tags]);
 
   // 列表置顶与镇柜轮播各自独立。先筛选排序，再把命中的置顶项按最近操作顺序放到前面。
   const pinKey = mode === "own" ? "lemo.cabinet.listPins.v1." + owner.id : "";

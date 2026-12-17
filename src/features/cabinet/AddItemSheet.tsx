@@ -26,7 +26,7 @@
  *   zod 契约只管文本字段；formSchemas 同步删键，旧草稿携带该键被 zod strip 无害）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { IconChevronRight, IconGallery } from "@/components/ui/Icons";
 import styles from "./entry.module.css";
@@ -48,6 +48,7 @@ import useDraftForm from "@/lib/useDraftForm";
 import { clamp, uid } from "@/lib/utils";
 import { remember, type Settings } from "./poster";
 import { Showcase } from "./Showcase";
+import {JournalContext} from "./Journal";
 import {BatchEntry} from "./Series";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
@@ -119,6 +120,16 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     defaultValues: ADD_ITEM_DEFAULT,
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
+  const journal=useContext(JournalContext);
+  const [labels,setLabels]=useState("");
+  useEffect(()=>{
+    if(open)setLabels(editModel?journal?.state.tags[editModel.id]?.join(" ")??"":"");
+  },[open,editModel?.id,journal?.ready]);
+  function saveLabels(id:string){
+    if(!journal?.own)return;
+    const tags=[...new Set(labels.split(/[\s,，]+/).map(v=>v.replace(/^#+/,"")).filter(Boolean))];
+    if(tags.length||journal.state.tags[id]) journal.save({tags:{...journal.state.tags,[id]:tags}});
+  }
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
@@ -258,6 +269,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
         const edit = photos.buildEdit();
         const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null);
+        saveLabels(saved.id);
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
@@ -288,6 +300,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           .filter((e) => e.kind === "new" && e.file)
           .map((e) => e.file as File);
         const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
+        saveLabels(saved.id);
         await syncTags(saved.id, data);
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
@@ -421,6 +434,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
                 />
                 {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
               </div>
+              {journal?.own&&<label className="lm-field__label">自定义标签（本机展柜）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
               {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>

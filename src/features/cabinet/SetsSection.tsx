@@ -15,11 +15,13 @@ import type { CollectionSet } from "@/lib/types";
 interface SetsSectionProps {
   mode: "own" | "public";
   sets: CollectionSet[];
+  columns?: number;
+  inspect?: (item:CollectionSet)=>void;
   /** null = 新建收藏集；传 set = 编辑该收藏集 */
   onOpenEditor: (set: CollectionSet | null) => void;
 }
 
-export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionProps) {
+export default function SetsSection({ mode, sets, onOpenEditor, columns=2, inspect }: SetsSectionProps) {
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       {mode === "own" ? (
@@ -44,10 +46,11 @@ export default function SetsSection({ mode, sets, onOpenEditor }: SetsSectionPro
         />
       ) : (
         /* ---- 收藏集卡片双列网格；own 模式叠加编辑入口 ---- */
-        <div className="lm-grid-2col">
+        <div className="lm-grid-2col" style={{gridTemplateColumns:"repeat("+columns+",minmax(0,1fr))"}}>
           {sets.map((s) => (
             <div key={s.id} style={{ position: "relative" }}>
               <CollectionSetCard set={s} />
+            {inspect&&<button className="lm-btn lm-btn--text" style={{background:"transparent",border:0,borderRadius:0,padding:0,fontSize:12}} onClick={()=>inspect(s)}>集内搜索与海报</button>}
               {/* own 模式：非公开草稿提供编辑入口 */}
               {mode === "own" ? (
                 <button
