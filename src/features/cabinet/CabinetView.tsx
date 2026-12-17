@@ -20,7 +20,7 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
+import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
 import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
@@ -42,6 +42,8 @@ import useCabinetData from "./useCabinetData";
 
 
 interface CabinetViewProps {
+  references?: (OwnedModel|VirtualCollectible)[];
+  publicJournal?: Partial<Journal>;
   leavePreview?: () => void;
   initialStage?: OwnedModel[];
   mode: "own" | "public";
@@ -70,8 +72,8 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
-export default function CabinetView({ leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
-  const journal=useJournal(owner.id,mode==="own",!!leavePreview);
+export default function CabinetView({ references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+  const journal=useJournal(owner.id,mode==="own",!!leavePreview,publicJournal);
   const [preview,setPreview]=useState(false);
   const backY=useRef(0);
   useLayoutEffect(()=>{
@@ -182,12 +184,12 @@ export default function CabinetView({ leavePreview, mode, owner, initialStage = 
     initialModels={data.models.map(({price,note,buildLog,...m})=>m)}
     initialSets={data.sets.filter(s=>s.isPublic)} initialVirtual={data.virtual}/>;
   return (
-    <JournalContext.Provider value={{...journal,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
-        preview={own?()=>{backY.current=window.scrollY;setPreview(true)}:undefined}
+        preview={own?()=>{if(journal.status!=="local"){window.location.assign("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
         leavePreview={leavePreview}
-        treasures={<Treasures models={exhibits}/>}
+        treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
         toolbar={data.totalBoxes > 0 ? (
           <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
@@ -225,11 +227,11 @@ export default function CabinetView({ leavePreview, mode, owner, initialStage = 
         <LoadMore kind="models" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "virtual" ? "" : undefined} style={{ display: data.section === "virtual" ? "flow-root" : "none" }}>
-        <Shelves virtual library={data.section==="virtual" && (own || leavePreview || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>
+        <Shelves virtual library={data.section==="virtual" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>
         <LoadMore kind="virtual" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "sets" ? "" : undefined} style={{ display: data.section === "sets" ? "flow-root" : "none" }}>
-        <Shelves library={data.section==="sets" && (own || leavePreview || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>
+        <Shelves library={data.section==="sets" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>
         <LoadMore kind="sets" data={data} />
       </div>
 

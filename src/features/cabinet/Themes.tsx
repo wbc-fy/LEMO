@@ -19,7 +19,7 @@ import s from "./journal.module.css";
 
 const members = (set: CollectionSet) =>
   set.blocks.flatMap((b) => (b.kind === "models" ? b.modelIds || [] : []));
-const collection = (c: Ctx) => [...c.data.models, ...c.data.virtual];
+const collection = (c: Ctx) => [...c.data.models, ...c.data.virtual,...(c.references??[])];
 const lookup = (c: Ctx, ids: string[]) => {
   const map = new Map(collection(c).map((x) => [x.id, x]));
   return ids.flatMap((id) => map.get(id) ?? []);
@@ -73,7 +73,7 @@ function Editor({ c, item, close }: { c: Ctx; item: Album; close: () => void }) 
           />
         </label>
         <button aria-pressed={draft.published} onClick={() => set({ ...draft, published: !draft.published })}>
-          {draft.published && <IconCheck size={17} />}访客预览与只读文件中展示
+          {draft.published && <IconCheck size={17} />}向访客公开并加入只读文件
         </button>
         <div className={s.row}>
           <b>已选 {draft.ids.length} 件</b>
@@ -299,7 +299,7 @@ export function Shelves({ virtual = false, library }: { virtual?: boolean; libra
                 options={["最新入柜", "最早入柜", "名称排序"]}
                 onChange={sort}
               />
-            ) : c.own ? (
+            ) : c.own && c.ready ? (
               <button onClick={() => open(fresh())}>
                 <IconPlus size={16} />
                 新建主题收藏集

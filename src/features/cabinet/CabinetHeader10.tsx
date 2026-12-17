@@ -1,7 +1,6 @@
 "use client";
 
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
@@ -12,6 +11,7 @@ import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
 import { coverSource, exhibition } from "./featured";
 import s from "./gallery.module.css";
+import {confirmAction} from "@/components/ui/ActionDialog";
 import {JournalContext} from "./Journal";
 import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
 import {ShareExtras} from "./CabinetExport";
@@ -75,10 +75,13 @@ export default function CabinetHeader10({
   const [selected, setSelected] = useState("");
   const [failed, setFailed] = useState<string[]>([]);
   const [start, setStart] = useState<{ x: number; y: number }>();
-  const [whole, setWhole] = useState<string[]>([]);
+  const [localFit, setWhole] = useState<string[]>();
+  const whole = c.status==="local" ? localFit : add ? c.state.whole : localFit??c.state.whole;
+  const blocked=!!add&&c.status!=="synced"&&c.status!=="local";
+  const problem=blocked&&c.status!=="saving"&&c.status!=="loading";
   useEffect(() => {
-    setWhole(key ? storageGet<string[]>(key + ".whole", []) : []);
-  }, [key]);
+    setWhole(key && c.status==="local" ? storageGet<string[]>(key + ".whole", []) : undefined);
+  }, [key,c.status]);
   const photos = exhibition(models, ids, failed);
   const index = Math.max(
     0,
@@ -86,13 +89,14 @@ export default function CabinetHeader10({
   );
   const current = photos[index];
   const url = current && coverSource(current);
-  const art=current?c.state.art[current.id]:undefined;
+  const art=current&&ids.includes(current.id)?c.state.art[current.id]:undefined;
   const image = art?.banner || current?.photos?.find((p) => p.url === url)?.urlLg || url;
   const full = current && Array.isArray(whole) && whole.includes(current.id);
   function toggleFit() {
     const visible = new Set(models.map((m) => m.id));
     const previous = Array.isArray(whole) ? whole.filter((id) => visible.has(id)) : [];
     const next = full ? previous.filter((id) => id !== current.id) : [...previous, current.id];
+    if(add&&c.status!=="local"){c.save({whole:next});return}
     setWhole(next);
     if (key && !storageSet(key + ".whole", next)) notify("浏览器存储不可用，仅本次生效");
   }
@@ -121,8 +125,9 @@ export default function CabinetHeader10({
         <div className={s.actions} role="group" aria-label="展柜操作">{share}{addButton}{follow}</div>,
         mobileBar,
       )}
+      {problem&&<div className={s.shareList} role="alert"><button type="button" onClick={()=>setSharing(true)}>展柜未同步，查看并处理</button></div>}
       {settings&&<Settings c={c} close={()=>edit(false)}/>}
-      {viewer&&<Lightbox open images={photos.map(m=>c.state.art[m.id]?.banner||coverSource(m)!)} index={index} alt={current.modelName} onIndexChange={i=>{if(photos[i])setSelected(photos[i].id)}} onClose={()=>watch(false)}/>}
+      {viewer&&<Lightbox open images={photos.map(m=>(ids.includes(m.id)&&c.state.art[m.id]?.banner)||coverSource(m)!)} index={index} alt={current.modelName} onIndexChange={i=>{if(photos[i])setSelected(photos[i].id)}} onClose={()=>watch(false)}/>}
       {sharing && (
         // 入柜提示也使用 Radix 浮层。焦点在分享抽屉内时，Esc 应始终能关闭它。
         <div style={{ display: "contents" }} onKeyDown={event => {
@@ -130,14 +135,19 @@ export default function CabinetHeader10({
         }}>
         <Sheet open title="分享展柜" onClose={() => setSharing(false)}>
           <div className={s.shareList}>
-            {preview&&<button type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
-            {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<Link href="/cabinet"><IconChevronLeft size={19}/>返回我的展柜</Link>:null}
-            {add && owner.handle && (
-              <Link href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
+            {blocked&&<p role="status" className={s.hint}>{c.status==="import"?"发现此账号在本机保存的旧展柜。确认同步后，已选为公开的内容会出现在分享链接中。":c.status==="conflict"?"本机与云端有不同的展柜资料。选择本机版会将标为公开的内容发布给访客。":c.status==="invalid"?"档案过大或格式无效，请精简图片后重试。":problem?"同步失败，原链接仍展示上次同步的公开内容。":"展柜同步中…"}</p>}
+            {problem&&((c.status==="conflict"||c.status==="import")?<>
+              <button type="button" onClick={async()=>{if(await confirmAction("采用云端版本","将放弃本机待同步的修改，继续吗？"))c.resolve(false)}}>{c.status==="import"?"从空白档案开始":"采用云端版本"}</button>
+              <button type="button" onClick={async()=>{if(await confirmAction("采用本机版本","将替换云端展柜资料，公开名称、介绍、标签、展台构图、图鉴、虚拟型号、镇柜之宝及已设为公开的故事、日志和收藏集，继续吗？"))c.resolve(true)}}>采用本机版本并同步</button>
+            </>:<button type="button" onClick={c.retry}>重试同步</button>)}
+            {preview&&<button disabled={blocked} type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
+            {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>window.location.assign("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
+            {add && !blocked && owner.handle && (
+              <a href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
                 <IconGlobe size={19} />打开公开链接
-              </Link>
+              </a>
             )}
-            <button type="button" onClick={() => { setSharing(false); void onShare(); }}>
+            <button type="button" disabled={blocked} onClick={() => { setSharing(false); void onShare(); }}>
               <IconForward size={19} />复制展柜链接
             </button>
             {current && (
@@ -146,7 +156,7 @@ export default function CabinetHeader10({
               </button>
             )}
             {add&&<ShareExtras c={c} current={current} photos={photos}/>}
-            {add && <p className={s.hint}>访客预览包含本机的公开故事和构图。链接仅展示已同步内容。入手价、私人备注和私密日志仅自己可见。</p>}
+            {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}入手价、私人备注和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
         </div>
@@ -194,7 +204,7 @@ export default function CabinetHeader10({
         <div className={s.bar}>
           <AvatarLink handle={owner.handle} cover={owner.avatar} name={owner.name} size={38} artSize={22} />
           <div className={s.identity}>
-            <button className={s.name} type="button" aria-label={add?"编辑展柜信息":"关于展柜"} onClick={()=>edit(true)}>
+            <button className={s.name} type="button" disabled={!!add&&!c.ready} aria-label={add?"编辑展柜信息":"关于展柜"} onClick={()=>edit(true)}>
               <strong>{cabinetName(c)}</strong>{add&&<IconEdit size={14}/>}
             </button>
             {intro(c)&&<span className={s.intro}>{intro(c)}</span>}

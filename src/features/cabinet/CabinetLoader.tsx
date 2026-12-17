@@ -21,6 +21,7 @@ import { getCabinetStage, getCollectionSets, getFollowerCount, getOwnedModels, g
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 
 interface CabinetData {
+  uid: string;
   stage: OwnedModel[];
   models: OwnedModel[];
   virtual: VirtualCollectible[];
@@ -78,7 +79,7 @@ export default function CabinetLoader() {
           getCollectionSets(uhandle),
           getCabinetStage(uid),
         ]);
-        if (active) setData({ models, virtual, sets, stage });
+        if (active) setData({ uid, models, virtual, sets, stage });
       } catch {
         if (active) setError(true);
       }
@@ -93,7 +94,7 @@ export default function CabinetLoader() {
   if (error) {
     return <ErrorBox desc="展柜数据加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
   }
-  if (!data) return <CabinetSkeleton />;
+  if (!data || data.uid!==uid) return <CabinetSkeleton />;
 
   /** 传给 CabinetHeader 的 owner：authStore 里的骨架资料 + 上面单独取到的关注者数 */
   const owner: User = {

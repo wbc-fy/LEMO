@@ -71,8 +71,8 @@ export function LibrarySection({
     [progress, busy] = useState("");
   const lock = useRef(false),
     { show } = useToast();
-  const owned = new Set(data.models.filter((m) => m.status !== "reserved").map((m) => m.kitId));
-  const reserved = new Set(data.models.filter((m) => m.status === "reserved").map((m) => m.kitId));
+  const owned = new Set(state.ownedKits ?? data.models.filter((m) => m.status !== "reserved").map((m) => m.kitId));
+  const reserved = new Set(state.ownedKits ?? data.models.filter((m) => m.status === "reserved").map((m) => m.kitId));
   const selectedSet = new Set(selected);
   function scope(g: Guide) {
     const ids = state.goals[g.name];
