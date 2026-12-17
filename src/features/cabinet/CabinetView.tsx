@@ -20,16 +20,14 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { IconForward, IconGlobe } from "@/components/ui/Icons";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import { storageGet } from "@/lib/utils";
-import { featuredIds } from "./featured";
+import { featuredIds, featuredKey } from "./featured";
 import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
@@ -41,6 +39,7 @@ import useCabinetData from "./useCabinetData";
 import VirtualSection from "./VirtualSection";
 
 interface CabinetViewProps {
+  initialStage?: OwnedModel[];
   mode: "own" | "public";
   owner: User;
   initialModels: OwnedModel[];
@@ -67,21 +66,22 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
-export default function CabinetView({ mode, owner, initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+export default function CabinetView({ mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
   const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
   const [studio, setStudio] = useState("");
   // 访客筛选只修改分页列表，首屏作品及海报始终使用原来的展台。
-  const exhibits = mode === "public" ? initialModels : data.models;
   const own = mode === "own";
-  // 轮播和卡片共用柜主手动指定的顺序，自动轮播和公开页不标星。
-  const preferenceKey = mode === "own" ? "lemo.cabinet.featured.v1." + owner.id : "";
-  const [pins, setPins] = useState<string[]>([]);
+  const extra = initialStage.filter(m => !initialModels.some(item => item.id === m.id));
+  const exhibits = own ? data.models : [...initialModels, ...extra];
+  const preferenceKey = own ? featuredKey(owner.id) : "";
+  const [pins, setPins] = useState(() => initialStage.map(m => m.id));
   useEffect(() => {
-    setPins(preferenceKey ? storageGet<string[]>(preferenceKey, []) : []);
-  }, [preferenceKey]);
-  const ids = preferenceKey ? featuredIds(pins, data.models) : [];
+    // 仅文件副本模拟保存。线上不自动公开此前只存在浏览器里的选择。
+    if (own && location.protocol === "file:") setPins(storageGet<string[]>(preferenceKey, []));
+  }, [own, preferenceKey]);
+  const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
 
   // 个人中心的藏品链接只在本人展柜中解析，直接使用该账号加载完成的数据。
   const {setDetailModel} = data;
@@ -128,12 +128,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   return (
     <div className={styles.gallery}>
       <CabinetHeader10
-        key={owner.id + (exhibits[0]?.id ?? "")}
+        key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
           <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
         ) : null}
         ids={ids}
-        onPins={setPins}
         preferenceKey={preferenceKey}
         owner={owner} models={exhibits}
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
@@ -141,25 +140,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         onDetail={data.setDetailModel}
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
-        actions={mode==="own" ? <div className={styles.ownerTools} role="group" aria-label="展柜操作">
-              {owner.handle && <Link
-                href={`/u/${encodeURIComponent(owner.handle)}/cabinet`}
-                aria-label="公开版"
-                title="查看公开版"
-              >
-                <IconGlobe size={19} />
-              </Link>}
-              <button type="button" aria-label="分享" title="分享展柜" onClick={() => void data.onShare()}>
-                <IconForward size={20} />
-              </button>
-            </div> : undefined}
-          onSection={(next) => {
-            if (next === data.section) return;
-            data.setSection(next);
-            /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-          }}
-        />
+        onShare={data.onShare}
+        onSection={(next) => {
+          if (next === data.section) return;
+          data.setSection(next);
+          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
+      />
 
       {studio && (
         <dialog className={styles.studio} aria-label="海报工坊"
@@ -172,7 +160,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
         <PhysicalSection
-          featured={ids}
+          featured={own ? ids : []}
           onAddPhoto={mode === "own" ? data.onEditModel : undefined}
           data={data}
           mode={mode}
@@ -212,6 +200,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={own}
+        featured={ids}
+        onFeatured={next => {
+          setPins(next);
+          data.setDetailModel(null);
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
         onKitUpdated={data.onKitUpdated}
         onEdit={mode === "own" ? data.onEditModel : undefined}
         onDelete={(m) => void data.onDeleted(m)}

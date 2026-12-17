@@ -964,3 +964,32 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
     return [];
   }
 }
+
+/** 通过关联单独取展台，避免首屏分页截断。排序按关联键，图片与隐私走原有记录 API。 */
+export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
+  if (!(await remoteBoot())) return [];
+  try {
+    const page = await pb().collection("cabinet_stages").getList<{ items: string[]; expand?: { items?: Row[] } }>(1, 1, {
+      filter: "owner=" + q(owner), expand: "items", requestKey: rk(), cache: "no-store",
+    });
+    const stage = page.items[0];
+    if (!stage || !Array.isArray(stage.items)) return [];
+    const rows = new Map(stage.expand?.items?.map(row => [row.id, row]));
+    return stage.items.flatMap(id => {
+      const row = rows.get(id);
+      if (!row || row.ownerId !== owner || !derivePhotoList(row).length) return [];
+      const model = parseRow(ownedModelSchema, withId(row));
+      return model ? [withPhotos(row, model)] : [];
+    });
+  } catch {
+    // 旧后端或网络中断时仍可浏览。写入时服务端会核对旧顺序，防止意外覆盖。
+    return [];
+  }
+}
+
+export async function saveCabinetStage(owner: string, previous: string[], ids: string[]) {
+  if (!(await remoteBoot()) || currentOwnerId() !== owner) throw new Error("登录后才能同步展台");
+  await pb().send("/api/lemo/cabinet/stage", {
+    method: "PUT", body: { previous, ids }, requestKey: rk(),
+  });
+}

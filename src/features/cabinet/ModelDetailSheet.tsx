@@ -20,6 +20,7 @@
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import StageAction from "./StageAction";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
@@ -44,6 +45,8 @@ interface ModelDetailSheetProps {
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
+  featured: string[];
+  onFeatured: (ids: string[]) => void;
   onKitUpdated?: (item: OwnedModel) => void;
   onEdit?: (model: OwnedModel) => void;
   onDelete?: (model: OwnedModel) => void;
@@ -55,6 +58,8 @@ export default function ModelDetailSheet({
   onSelect,
   onClose,
   canEdit,
+  featured,
+  onFeatured,
   onKitUpdated,
   onEdit,
   onDelete,
@@ -175,13 +180,16 @@ export default function ModelDetailSheet({
   return (
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情" full={full} onFullChange={setFull}
       className={full ? `${styles.detail} ${styles.full}` : styles.detail}
-      headerExtra={toggle =>
+      headerExtra={toggle => <>
         <button type="button" className={styles.grip} data-drawer-action
           onClick={toggle} aria-expanded={full}
           aria-label={full ? "收起藏品详情" : "全屏展示藏品详情"}>
           {full ? "收起" : "全屏"}<IconChevronRight size={15} />
         </button>
-      }
+        {canEdit && model && (
+          <StageAction model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
+        )}
+      </>}
     >
       {model ? (
         <div className={styles.layout}>

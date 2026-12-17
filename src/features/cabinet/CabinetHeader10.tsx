@@ -1,35 +1,28 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { createPortal } from "react-dom";
+import { useToast } from "@/components/ui/Toast";
+import Sheet from "@/components/ui/Sheet";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconCabinet } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconGlobe } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import type { OwnedModel, User } from "@/lib/types";
-import { IconSliders } from "@/components/ui/Icons";
 import { storageGet, storageSet } from "@/lib/utils";
-import { useToast } from "@/components/ui/Toast";
 import { coverSource, exhibition } from "./featured";
-import FeaturedPicker from "./FeaturedPicker";
 import s from "./gallery.module.css";
-
-// 部分触屏浏览器会延迟触发 :active，触摸时立即反馈，滑动取消时复原。
-const touchFeedback = {
-  onTouchStart: (event) => { event.currentTarget.dataset.touching = "true"; },
-  onTouchEnd: (event) => { delete event.currentTarget.dataset.touching; },
-  onTouchCancel: (event) => { delete event.currentTarget.dataset.touching; },
-} satisfies React.DOMAttributes<HTMLButtonElement>;
 
 interface Props {
   owner: User;
   models: OwnedModel[];
   ids: string[];
-  onPins: (ids: string[]) => void;
   preferenceKey: string;
   totalBoxes: number;
   virtualCount: number;
   setsCount: number;
   likes?: number;
-  actions?: ReactNode;
+  onShare: () => Promise<void>;
   toolbar?: ReactNode;
   section: string;
   onSection: (key: string) => void;
@@ -42,13 +35,12 @@ export default function CabinetHeader10({
   owner,
   models,
   ids,
-  onPins,
   preferenceKey: key,
   totalBoxes,
   virtualCount,
   setsCount,
   likes,
-  actions,
+  onShare,
   toolbar,
   section,
   onSection,
@@ -56,29 +48,24 @@ export default function CabinetHeader10({
   add,
   onStudio,
 }: Props) {
+  const { show: notify } = useToast();
+  const [sharing, setSharing] = useState(false);
+  const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 959px)");
+    const sync = () => setMobileBar(mobile.matches ? document.getElementById("cabinet-actions") : null);
+    sync();
+    mobile.addEventListener("change", sync);
+    return () => mobile.removeEventListener("change", sync);
+  }, []);
   const [selected, setSelected] = useState("");
   const [failed, setFailed] = useState<string[]>([]);
   const [start, setStart] = useState<{ x: number; y: number }>();
-  const [picking, setPicking] = useState(false);
   const [whole, setWhole] = useState<string[]>([]);
-  const { show: notify } = useToast();
   useEffect(() => {
     setWhole(key ? storageGet<string[]>(key + ".whole", []) : []);
   }, [key]);
   const photos = exhibition(models, ids, failed);
-  function save(ids: string[]) {
-    onPins(ids);
-    setSelected("");
-    setPicking(false);
-    requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-    notify(
-      storageSet(key, ids)
-        ? ids.length
-          ? "镇柜作品已保存在本机"
-          : "已恢复自动展示"
-        : "浏览器存储不可用，仅本次生效",
-    );
-  }
   const index = Math.max(
     0,
     photos.findIndex((m) => m.id === selected),
@@ -102,8 +89,43 @@ export default function CabinetHeader10({
   const turn = (step: number) => setSelected(photos[(index + step + photos.length) % photos.length].id);
   // 镇柜作品属于整个展柜，分区只切换下方列表。
   const show = !!(current || add);
+  const share = (
+    <button type="button" className={s.share} onClick={() => setSharing(true)}>
+      <IconForward size={18} />分享
+    </button>
+  );
+  const addButton = add && current && (
+    <button type="button" className={s.enter} onClick={add}>
+      <IconPlus size={17} />入柜
+    </button>
+  );
+  const follow = !add && <FollowButton profileUserId={owner.id} compact />;
   return (
     <>
+      {mobileBar && createPortal(
+        <div className={s.actions} role="group" aria-label="展柜操作">{share}{addButton}{follow}</div>,
+        mobileBar,
+      )}
+      {sharing && (
+        <Sheet open title="分享展柜" onClose={() => setSharing(false)}>
+          <div className={s.shareList}>
+            {add && owner.handle && (
+              <Link href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
+                <IconGlobe size={19} />预览公开版
+              </Link>
+            )}
+            <button type="button" onClick={() => { setSharing(false); void onShare(); }}>
+              <IconForward size={19} />复制展柜链接
+            </button>
+            {current && (
+              <button type="button" onClick={() => { setSharing(false); onStudio(current); }}>
+                <IconGallery size={19} />海报工坊
+              </button>
+            )}
+            {add && <p className={s.hint}>{location.protocol === "file:" ? "离线副本仅供预览，选择不会对外公开。" : "访客可看到展台上的作品与顺序，入手价和私人备注仅自己可见。"}</p>}
+          </div>
+        </Sheet>
+      )}
       <section
         className={s.hero}
         data-expanded={!!show}
@@ -148,36 +170,35 @@ export default function CabinetHeader10({
           <div className={s.identity}>
             <strong>{owner.name}的展柜</strong>
             <span>
-              {owner.stats?.followers ?? 0} 粉丝{likes != null ? "　" + likes + " 获赞" : ""}
-              {owner.handle ? "　@" + owner.handle : ""}
+              {owner.handle && "@" + owner.handle}
+              {!!owner.stats?.followers && "　" + owner.stats.followers + " 粉丝"}
+              {!!likes && "　" + likes + " 获赞"}
             </span>
           </div>
-          {actions || <FollowButton profileUserId={owner.id} compact />}
+          {!mobileBar && <div className={s.actions} role="group" aria-label="展柜操作">{share}{follow}</div>}
         </div>
         {show && (
           <div className={s.content}>
-            {!current && <div className={s.kicker}>展柜示例</div>}
-            <h1>{current ? current.modelName : "你的第一件镇柜之作"}</h1>
-            {!current && <p>选一张模型照片，试试入柜效果</p>}
+            <div className={s.caption}>
+              <div className={s.kicker}>{current ? "镇柜之作" : "展柜示例"}</div>
+              {current ? (
+                <>
+                  <h1>
+                    <button type="button" onClick={() => onDetail(current)} title="查看藏品">
+                      <span>{current.modelName}</span><IconChevronRight size={18} />
+                    </button>
+                  </h1>
+                  {current.craftNote && <p>{current.craftNote}</p>}
+                </>
+              ) : (
+                <>
+                  <h1>你的第一件镇柜之作</h1>
+                  <p>选一张模型照片，试试入柜效果</p>
+                  {add && <button type="button" className={s.enter} onClick={add}><IconPlus size={18} />拍照入柜</button>}
+                </>
+              )}
+            </div>
             <div className={s.tools}>
-              {add && (
-                <button {...touchFeedback} type="button" className={s.add} onClick={add}>
-                  <IconPlus size={18} />
-                  {current ? "入柜" : "拍照入柜"}
-                </button>
-              )}
-              {current && (
-                <button {...touchFeedback} type="button" onClick={() => onDetail(current)}>
-                  <IconCabinet size={17} />
-                  查看藏品
-                </button>
-              )}
-              {current && (
-                <button {...touchFeedback} type="button" onClick={() => onStudio(current)}>
-                  <IconGallery size={17} />
-                  海报工坊
-                </button>
-              )}
               {current && photos.length > 1 && (
                 <div className={s.pager} role="group" aria-label="作品浏览">
                   <button type="button" aria-label="上一件镇柜作品" onClick={() => turn(-1)}>
@@ -211,18 +232,10 @@ export default function CabinetHeader10({
             </button>
           ))}
         </div>
-        {show && add && current && (
-          <button type="button" className={s.arrange} onClick={() => setPicking(true)}>
-            <IconSliders size={15} />
-            布展
-          </button>
-        )}
       </div>
       {toolbar}
+      {!mobileBar && addButton}
       </div>
-      {picking && show && add && (
-        <FeaturedPicker models={models} initial={ids} onSave={save} onClose={() => setPicking(false)} />
-      )}
     </>
   );
 }
