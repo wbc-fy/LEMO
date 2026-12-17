@@ -17,10 +17,11 @@ import { ErrorBox, SkeletonGrid } from "@/components/ui/States";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSets, getFollowerCount, getOwnedModels, getVirtualCollectibles } from "@/lib/api";
+import { getCabinetStage, getCollectionSets, getFollowerCount, getOwnedModels, getVirtualCollectibles } from "@/lib/api";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 
 interface CabinetData {
+  stage: OwnedModel[];
   models: OwnedModel[];
   virtual: VirtualCollectible[];
   sets: CollectionSet[];
@@ -71,12 +72,13 @@ export default function CabinetLoader() {
     setError(false);
     void (async () => {
       try {
-        const [models, virtual, sets] = await Promise.all([
+        const [models, virtual, sets, stage] = await Promise.all([
           getOwnedModels(uid),
           getVirtualCollectibles(uid),
           getCollectionSets(uhandle),
+          getCabinetStage(uid),
         ]);
-        if (active) setData({ models, virtual, sets });
+        if (active) setData({ models, virtual, sets, stage });
       } catch {
         if (active) setError(true);
       }
@@ -101,7 +103,9 @@ export default function CabinetLoader() {
 
   return (
     <CabinetView
+      key={owner.id}
       mode="own"
+      initialStage={data.stage}
       owner={owner}
       initialModels={data.models}
       initialVirtual={data.virtual}

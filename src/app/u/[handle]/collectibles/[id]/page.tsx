@@ -1,3 +1,4 @@
+import { OwnerStageAction } from "@/features/cabinet/StageAction";
 /**
  * 公开展品页（指南 11）——/u/[handle]/collectibles/[id]
  *
@@ -89,6 +90,7 @@ export default async function CollectiblePage({ params }: Props) {
 
         <header className="lm-detail__section">
           <h1 className="lm-detail__title">{model.modelName}</h1>
+          <OwnerStageAction model={model} />
           <div className="lm-detail__badges">
             <StatusBadge status={model.status} />
             {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}

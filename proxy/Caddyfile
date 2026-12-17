@@ -94,6 +94,17 @@
 	}
 	respond @pushDelivery 403
 	request_header -X-Lemo-Push
+	# 只提供已验签的版本化 Android 安装包，允许断点续传。
+	@androidAPK {
+		method GET HEAD
+		path_regexp apk ^/downloads/lemo-[0-9]+[.][0-9]+[.][0-9]+[.]apk$
+	}
+	handle @androidAPK {
+		root * /srv/lemo-android
+		header Content-Type application/vnd.android.package-archive
+		header Content-Disposition attachment
+		file_server
+	}
 	@notAgentSSE not path /api/agent/*
 	encode @notAgentSSE zstd gzip
 	# 动态详情页会再向 PB 取数，单独排队，避免挤占静态页面和对话流。

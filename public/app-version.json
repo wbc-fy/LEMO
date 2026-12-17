@@ -1,8 +1,11 @@
 {
-  "latestVersionCode": 32,
-  "latestVersionName": "0.1.32",
+  "latestVersionCode": 43,
+  "latestVersionName": "0.1.43",
   "minSupportedVersionCode": 1,
-  "updateUrl": "https://lemo67.com/help",
+  "updateUrl": "https://lemo67.com/downloads/lemo-0.1.43.apk",
   "feedbackUrl": "https://lemo67.com/help",
-  "notes": "Alpha 渠道：0.1.32（versionCode 32）为 2026-12-08 正式签名包，证书 SHA-256 c200463b…f4e22；低于 32 的已装包会提示更新。"
+  "highlights": [
+    "桌面图标和启动画面换成了乐模猫耳板件标志。",
+    "可在「关于乐模」中检查更新并获取 Android 安装包。"
+  ]
 }

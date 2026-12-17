@@ -22,6 +22,13 @@ export const metadata: Metadata = {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/brand/lemo-m15.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   description:
     "乐模 LEMO 模型爱好者社区。查找模型档案和适配改件，体验 3D 预拼装，用数字展柜记录收藏和制作进度，与同好分享作品。",
 };
