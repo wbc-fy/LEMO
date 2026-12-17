@@ -61,7 +61,12 @@ for (const width of [375, 1280]) {
     await expect(note.getByText("查看关联模型资料")).toHaveCount(0);
     await expect(note.getByRole("link", { name: "#女神装置" })).toBeVisible();
     const geometry = await note.evaluate(el => ({
-      text: el.querySelector(".lm-note-view__text")!.getBoundingClientRect().left,
+      text: (() => {
+        // 手机正文的左右内边距在段落内部，直接量首个文字行。
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector(".lm-note-view__text")!);
+        return range.getClientRects()[0].left;
+      })(),
       tags: [...el.querySelectorAll(".lm-note-view__tags a")].map(a => a.getBoundingClientRect().left),
       overflow: el.scrollWidth > el.clientWidth,
     }));
