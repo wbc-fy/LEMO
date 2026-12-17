@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value, row = "catalog-preview") {
+async function store(mode, value, row = "museum22-polish") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -215,7 +215,7 @@ function hero() {
     esc(cabinet.intro) +
     "</p></div></div>" +
     button("view", icon("expand"), "", 'class="expand square" aria-label="全屏欣赏"') +
-    '<div class="heroFoot"><div class="eyebrow">镇柜之作</div>' +
+    '<div class="heroFoot"><div class="eyebrow">展台精选</div>' +
     button(
       "detail",
       "<span>" + esc(m.name) + "</span>" + icon("right"),
@@ -259,8 +259,9 @@ function render() {
       : guest
         ? button("leave", "返回我的展柜", "back")
         : button("preview", "预览", "eye") + button("share", "分享", "share") + button("add", "入柜", "add"));
-  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　展柜 2.1　·　离线副本";
+  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.2　·　精修副本";
   hero();
+  drawTreasures();
   library();
 }
 // 与正式展柜共用的浏览规则：同组多选取并集，不同组取交集。
@@ -285,7 +286,7 @@ function enrich() {
   for (const m of cabinet.items) {
     if (m.virtual) continue;
     const [s, t, p] = demo[m.id] || [0, "", null];
-    m.status ??= statuses[s];
+    if (!stamp) m.status ??= statuses[s];
     m.tags ??= t.split(" ").filter(Boolean);
     if (!stamp) m.price ??= p;
   }
@@ -310,7 +311,11 @@ function matches(m, chosen) {
 }
 function filterPanel() {
   const models = cabinet.items.filter((m) => !m.virtual);
-  const groups = [statuses, [...new Set(models.map(brand))], [...new Set(models.flatMap((m) => m.tags))]];
+  const groups = [
+    guest ? [] : statuses,
+    [...new Set(models.map(brand))],
+    [...new Set(models.flatMap((m) => m.tags))],
+  ];
   pending = filters.slice();
   options = [];
   const html = groups
@@ -373,7 +378,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".catalog.browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".museum22-polish.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -382,7 +387,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".catalog.browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".museum22-polish.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -441,7 +446,7 @@ function toolbar() {
   }
 }
 function metadata(m) {
-  if (!m.status) return esc(m.meta);
+  if (guest || !m.status) return esc(m.meta);
   const price = !guest && [2, 3].includes(sort) && m.price != null ? " · ¥" + m.price : "";
   return (
     esc(m.meta) +
@@ -561,11 +566,12 @@ function detail(id) {
       esc(m.name) +
       '</h3><p class="muted">' +
       esc(m.meta) +
-      (m.status ? " · " + esc(m.status) : "") +
+      (!guest && m.status ? " · " + esc(m.status) : "") +
       (m.boxes > 1 ? " · " + m.boxes + " 盒" : "") +
       (tools && m.price != null ? " · 入手价 ¥" + m.price : "") +
       (m.tags?.length ? "<br>" + esc(m.tags.join(" · ")) : "") +
       "</p>" +
+      storyBlock(m) +
       (m.kitId && byKit.has(m.kitId)
         ? button(
             "kitPage",
@@ -599,7 +605,7 @@ function settingsPanel() {
       '<label>展柜介绍<textarea id="intro" maxlength="60" rows="2">' +
       esc(cabinet.intro) +
       "</textarea></label>" +
-      '<div class="row"><b class="grow">镇柜之作</b><span class="muted">拖动排序 · 最多 5 件</span></div><div id="order"></div>' +
+      '<div class="row"><b class="grow">展台精选</b><span class="muted">拖动排序 · 最多 5 件</span></div><div id="order"></div>' +
       '<p class="muted">在藏品详情选择「放上展台」。未指定时，自动展示最近入柜的五件作品。</p>',
     button("save", "保存", "check"),
   );
@@ -735,7 +741,7 @@ function share() {
       esc(cabinet.name) +
       '</h3><p class="muted">' +
       active().length +
-      " 件镇柜之作 · " +
+      " 件展台藏品 · " +
       cabinet.items.length +
       " 件收藏</p>" +
       [
@@ -747,7 +753,7 @@ function share() {
           button(act, '<span class="grow">' + text + "</span>" + icon("right"), key, 'class="line"'),
         )
         .join("") +
-      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片和上台作品的展示图，接收者用浏览器打开即可欣赏。</p>',
+      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片、上台作品的展示图和已公开的故事和配图。私密故事、入手价与心愿单不会导出。</p>',
   );
 }
 function download(blob, ext, name = cabinet.name) {
@@ -767,7 +773,12 @@ function exportViewer() {
   delete copy.wishes;
   guestCatalog(doc, copy);
   for (const m of copy.items) {
+    delete m.status;
     delete m.price;
+    if (!m.published) {
+      delete m.story;
+      delete m.storyPhotos;
+    }
     if (!active().includes(m.id)) {
       delete m.banner;
       delete m.view;
@@ -822,6 +833,7 @@ function resetList() {
   library();
 }
 const actions = {
+  ...museumActions,
   ...albumActions,
   ...kitActions,
   settings: settingsPanel,
@@ -985,7 +997,19 @@ const actions = {
     if (tab === 2) jumpToShelf();
   },
   preview: () => {
-    backTo = { index, tab, group, query, sort, layout, filters, searching, series, showOnly };
+    backTo = {
+      scroll: window.scrollY,
+      index,
+      tab,
+      group,
+      query,
+      sort,
+      layout,
+      filters,
+      searching,
+      series,
+      showOnly,
+    };
     filters = [];
     guest = true;
     closeDialog();
@@ -999,13 +1023,13 @@ const actions = {
       preferences();
     }
     render();
-    if (tab === 2) jumpToShelf();
-    else window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   },
   leave: () => {
     guest = false;
     ({ index, tab, group, query, sort, layout, filters, searching, series, showOnly } = backTo);
     render();
+    window.scrollTo(0, backTo.scroll);
   },
   poster: () => poster().catch(() => toast("海报生成失败，请重试")),
   export: exportViewer,
@@ -1089,6 +1113,7 @@ document.addEventListener("keydown", (e) => {
 });
 dialog.addEventListener("cancel", (e) => {
   e.preventDefault();
+  if (dialog.querySelector(".zoomShot")) return dialog.querySelector(".zoomShot").click();
   closeDialog();
 });
 window.addEventListener("resize", () => {
@@ -1100,12 +1125,15 @@ window.addEventListener("resize", () => {
     try {
       cabinet =
         (await store("readonly")) ||
+        (await store("readonly", undefined, "museum22")) ||
+        (await store("readonly", undefined, "catalog-preview")) ||
         (await store("readonly", undefined, "albums-preview")) ||
         (await store("readonly", undefined, "preview")) ||
         cabinet;
     } catch {
       toast("仅本次预览有效");
     }
+  initMuseum();
   loadAlbums();
   initCatalog();
   enrich();
