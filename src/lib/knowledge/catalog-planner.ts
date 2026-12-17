@@ -315,7 +315,17 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
         const selected = session.citations.find((c) => c.marker === marker);
         const unknown = selected
           ? unverifiedFinish(session.excluded, selected.excerpt)
-          : [];
+          : unverifiedFinish(session.excluded, "").filter((term) => {
+              const kits = session.citations.filter((c) =>
+                c.sourceId.startsWith("kits/"),
+              );
+              return (
+                kits.length > 0 &&
+                kits.every(
+                  (c) => unverifiedFinish([term], c.excerpt).length > 0,
+                )
+              );
+            });
         if (unknown.length) {
           session.pick = "";
           const rows = session.citations
@@ -331,7 +341,7 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
               kind: "text",
               text: [
                 ...rows,
-                "还不能确认首选已排除" +
+                "当前证据不足以确认符合排除要求，待核工艺为" +
                   unknown.join("、") +
                   "。图片配色不能证明表面工艺，请先核实同版说明。",
               ].join("\n"),

@@ -155,6 +155,9 @@ it("换款时按引用独立检查单图和多图，不篡改多款比较", () =
   expect(
     checkedVisualReply("甲[S1]白色、金色、盾牌三项都有多图支持。", v),
   ).toContain("单图线索：盾牌");
+  expect(
+    checkedVisualReply("甲[S1]白色、盾牌都有多图印证 [S1]。", v),
+  ).toContain("单图线索：盾牌");
   const mixed = "[S1]和[S2]的盾牌均多图一致";
   expect(checkedVisualReply(mixed, v)).toBe(mixed);
 });
