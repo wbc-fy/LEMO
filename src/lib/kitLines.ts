@@ -34,7 +34,7 @@ const lines: Record<string,Record<string,RegExp>> = {
     "异度传说":/KOS-MOS|Xenosaga/i,"索斯机械兽":/ZOIDS|Xeno Rex/i,"一击杀虫":/HOIHOI-SAN/i,
     "Muv-Luv":/Muv-Luv|SHIRANUI/i,"斑鸠":/Ikaruga|Ginkei/i,"怒首领蜂":/怒首领蜂|DODONPATI/i,
     "GRANDE SCALE":/GRANDE SCALE/i,"ARTFX":/\bARTFX\b(?! J)/i,"ARTFX J":/\bARTFX J\b/i,"MEGALOMARIA":/MEGALOMARIA/i,"洛克人":/洛克人|Rockman|Mega Man/i,"装甲核心":/装甲核心|Armored Core/i,"骨装机兵":/FRAME ARMS(?! GIRL)/i,"EVA":/Evangelion|福音战士|式波·明日香/i,"变形金刚":/Transformers|变形金刚/i},
-  "暗源 JOYTOY":{"荷鲁斯之乱":/荷鲁斯之乱|Horus Heresy/i,"战锤40K":/战锤\s*40K|Warhammer (?:40,?000|40K)/i,"暗源战神":/暗源战神|God of War 86/i,"忍者神龟":/忍者神龟|TMNT/i,"拳皇":/拳皇|King of Fighters/i},
+  "暗源 JOYTOY":{"战星辰":/战星辰|戦星辰|Battle for the Stars/i,"荷鲁斯之乱":/荷鲁斯之乱|Horus Heresy/i,"战锤40K":/战锤\s*40K|Warhammer (?:40,?000|40K)/i,"暗源战神":/暗源战神|God of War 86/i,"忍者神龟":/忍者神龟|TMNT/i,"拳皇":/拳皇|King of Fighters/i},
   "铁创模型":{"TC 系列":/\bTC[- ]?\d|星恒|星坠|星渊/i},
   "机甲之城":{"焰鹰":/焰鹰|Fire ?Hawk|ZMX-?42/i,"MASX":/MASX-/i},
   "机核工业":{"地卫":/地卫|地衛/,"天卫":/天卫|天衛/},
@@ -63,7 +63,7 @@ const lines: Record<string,Record<string,RegExp>> = {
   "Good Smile":{"figma":/\bfigma\b/i,"THE合体":/THE\s*合体|THE GATTAI/i,"HELLO! GOOD SMILE":/HELLO! GOOD SMILE/i,"G.S. Collection":/G\.S\. Collection/i,"PLAMATEA":/PLAMATEA/i,"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
   "核金重构":{"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
   "和模线":{"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
-  "摩动核":{"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
+  "摩动核":{"迅勇级":/迅勇[级級]|BV-XH/i,"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
   "酋长大陆":{"超动骑兵":/超动骑兵|维吉兰特|斯塔格/,"锋狼":/锋狼|Fenrir-[AS]/i,"异人":/异人/,"三分钟计划":/三分钟计划|巫术师|3\s*min project/i},
   "藏玩阁":{"变创纪":/帝威|剑羿|罡雷|天啸|破刃|巨犀|异虫小队|变创纪/,"界神之战":/女娲|巴风特|炎帝|须佐之男|奥丁|伏羲|阿努比斯|界神之战/,"机娘":/赛玛瑙|莫菈|^珑(?: |$)/},
   "无限维度":{"复仇女神":/复仇女神/,"核心晶者":/核心晶者/},
@@ -71,7 +71,7 @@ const lines: Record<string,Record<string,RegExp>> = {
   "模寿":{"先祖效应":/先祖效应|MCT-(E|AP)\d/,"先锋级":/先锋级/,"至臻级":/至臻级|Ultimate Class/i,"至臻X级":/至臻X级/,"卓越级":/卓越级|Excellent Class/i,"精英级":/精英级/},
   "藏道模型":{"巡界使":/巡界使/,"皇家骑士团":/皇家骑士团/,"御魂使":/御魂使/,"四圣兽":/四圣兽/,"白银骑士团":/白银骑士团|CD-SK-/i,"三国":/三国/,"影域众":/影域众/,"和平装备":/和平装备/},
   "御模道":{"永恒白昼":/永恒白昼|永遠の白昼|Eternal Daylight/i,"无尽黑夜":/无尽黑夜/,"四圣兽":/四圣兽/,"复仇者联盟":/复仇者联盟/},
-  "橘猫工业":{"QOSMOS":/QOSMOS/i,"SUPER ROBOT HEROES":/SUPER ROBOT HEROES/i,"CODE BEAST":/CODE BEAST/i,"光能使者":/光能使者/},
+  "橘猫工业":{"宇宙骑士":/宇宙骑士|宇宙の騎士|Tekkaman/i,"多用途人形机器人":/多用途人形机器人|Multipurpose Humanoid Robot/i,"QOSMOS":/QOSMOS/i,"SUPER ROBOT HEROES":/SUPER ROBOT HEROES/i,"CODE BEAST":/CODE BEAST/i,"光能使者":/光能使者/},
   "蜗之壳":{"RPG":/RPG-/i,"G.N.PROJECT":/G\.N\.PROJECT/i,"SHELLWORKS":/SHELLWORKS/i,"胜利女神":/胜利女神|NIKKE/i,"米塔":/米塔|MiSide/i},
   "无限新星":{"复仇女神":/复仇女神|Nemesis/i,"RMD":/RMD/i,"UMD":/UMD/,"PMD":/PMD/},
 };
@@ -113,7 +113,8 @@ export function kitLines(kit:Product):string[] {
     if (/MEGAMI DEVICE|女神装置|メガミデバイス|PUNI☆MOFU|BUSTER DOLL/i.test(text)) return ["女神装置"];
     if (/FRAME ARMS[ -]GIRL|机甲少女|フレームアームズ・ガール/i.test(text)) return ["机甲少女"];
     if (/创彩少女庭园|創彩少女庭園|SOUSAI\s*SHOJO\s*TEIEN/i.test(text)) return ["创彩少女庭园"];
-    if (/HEXA GEAR|六角机牙|ヘキサギア/i.test(text)) return ["六角机牙"];
+    if (/HEXA GEAR|六角机牙|ヘキサギア/i.test(text))
+      return /MEGALOMARIA/i.test(text) ? ["MEGALOMARIA","六角机牙"] : ["六角机牙"];
     if (/ARCANADEA|阿尔卡纳蒂亚/i.test(text)) return ["阿尔卡纳蒂亚"];
     if (/MARUTTOYS/i.test(text)) return ["MARUTTOYS"];
     if (/D-STYLE/i.test(text)) return ["D-STYLE"];
