@@ -86,6 +86,10 @@ for (let offset = 0; offset < known.length; offset += 10) {
         await test.step(word, async () => {
           const queried = page.waitForResponse(r => {
             const url = new URL(r.url());
+            // 译名与特征词先查公开索引，再按 ID 回读档案。两条路径都要匹配当前搜索词。
+            if (url.pathname === "/api/search/kits" && r.request().method() === "POST") {
+              return r.request().postDataJSON()?.keyword === word;
+            }
             return pbRouteMatcher("/api/collections/kits/records")(url) &&
               !!url.searchParams.get("filter")?.includes(word.split(" ")[0]);
           });

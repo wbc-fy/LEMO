@@ -12,6 +12,7 @@
  * - 翻页用 state.page / totalPages 判断，失败保留已加载结果并给「重试」；
  * - 改件筛选无结果时筛选器仍然可见（否则用户无法改回）。
  */
+import { kitTitle } from "@/lib/kitText";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Button from "@/components/ui/Button";
@@ -147,7 +148,7 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
       <div className="lm-search-page__kits">
         {(preview ? kits.items.slice(0, 3) : kits.items).map(kit => (
           <Link prefetch={false} key={kit.id} href={`/kits/${encodeURIComponent(kit.id)}`}>
-            <strong>{kit.name}</strong>
+            <strong>{kitTitle(kit.name)}</strong>
             <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
               kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
           </Link>
