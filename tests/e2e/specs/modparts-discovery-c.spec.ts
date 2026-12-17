@@ -357,6 +357,9 @@ test.describe("改件发现页 · 排序偏好（Batch 02C）", () => {
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
 
+    // 排序按钮和列表请求先于作者、适配数据就绪。等新列表完成渲染再测试已完成的快照。
+    await expect(page.locator(".lm-discovery__stale, .lm-discovery__loading, .lm-discovery__stale--error")).toHaveCount(0);
+
     // 触发一次快照保存（pagehide 是生产里的真实保存时机），拿到"离开时"的快照
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
     const snapshot = await page.evaluate((key) => {
