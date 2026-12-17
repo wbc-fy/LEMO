@@ -16,6 +16,13 @@ describe("发现页排序", () => {
     expect(rankBatch(posts, { mode: "最新", tag: "涂装" })).toEqual([a, b, c]);
     expect(posts).toEqual([a, b, c]);
   });
+  it("旧作互动衰减，跨页尽量错开作者，只有同作者也不丢帖", () => {
+    const fresh = { ...c, time: "2026-12-17" };
+    const old = { ...b, time: "2026-11-01" };
+    expect(rankBatch([fresh, old], defaultTaste)).toEqual([fresh, old]);
+    expect(arrangeFeed([], [[a], [b, c]], defaultTaste, false)).toEqual([a, c, b]);
+    expect(arrangeFeed([], [[a], [b]], defaultTaste, false)).toEqual([a, b]);
+  });
   it("评论量使用服务端计数，按批次排序不打乱已经看过的笔记", () => {
     const replied = { ...c, repliesCount: 18 };
     const mode = { mode: "讨论", tag: "" } as const;

@@ -31,6 +31,22 @@ test.describe("全局搜索", () => {
     await expect(page.getByRole("link", { name: `查看笔记：${state.posts.search.title}` })).toHaveCount(0);
   });
 
+  test("大剑同时命中复合话题、改件英文简介与模型同义词", async ({ page }) => {
+    const chunks: number[] = [];
+    page.on("response", r => { if (r.url().includes("/_next/static/chunks/")) chunks.push(r.status()); });
+    const session = await page.context().newCDPSession(page);
+    await session.send("Network.enable");
+    const indexed = page.waitForResponse(r => r.url().endsWith("/api/search/kits"));
+    await page.goto("/search?q=" + encodeURIComponent("大剑"));
+    await page.waitForFunction(() => "next" in window && Object.keys(document.querySelector("input") ?? {}).some(k => k.startsWith("__react")));
+    expect(chunks).toContain(200);
+    expect(chunks.every(status => status < 400)).toBe(true);
+    expect((await indexed).status()).toBe(200);
+    await expect(page.getByRole("link", { name: "查看笔记：" + state.posts.search.title })).toBeVisible();
+    await expect(page.getByRole("link", { name: "查看改件：" + state.parts.search.title })).toBeVisible();
+    await expect(page.locator('a[href="/kits/gallerykit00001"]')).toBeVisible();
+  });
+
   test("设计师分页：第二页失败保留首屏，同页重试后追加无重复", async ({ page }) => {
     await page.goto(`/search?q=${encodeURIComponent(state.designers.keyword)}&tab=designers`);
 

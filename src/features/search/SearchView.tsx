@@ -32,7 +32,9 @@ import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/fe
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useKitResults } from "./useKitResults";
 import {
-  filterSearchDesigners,
+  rankSearchDesigners,
+  rankSearchNotes,
+  rankSearchParts,
   filterSearchModels,
   parseSearchUrl,
   SEARCH_STATE_KEY,
@@ -167,7 +169,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts({
-          items: res.parts,
+          items: rankSearchParts(res.parts, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -197,7 +199,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes({
-          items: res.posts,
+          items: rankSearchNotes(res.posts, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -233,7 +235,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         const byId: Record<string, ModPart[]> = {};
         for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
         setDesigners({
-          items: res.designers,
+          items: rankSearchDesigners(res.designers, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -302,7 +304,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...rankSearchParts(res.parts, q).filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -337,7 +339,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((d) => d.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.designers.filter((d) => !seen.has(d.id))],
+            items: [...prev.items, ...rankSearchDesigners(res.designers, q).filter((d) => !seen.has(d.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -376,7 +378,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...rankSearchNotes(res.posts, q).filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),

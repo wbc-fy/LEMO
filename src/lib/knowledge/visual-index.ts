@@ -49,7 +49,7 @@ function parseView(raw: unknown) {
 }
 type Rows = Record<string, unknown>;
 let cached: { version: string; rows: Rows } | undefined;
-async function load(): Promise<Rows> {
+export async function loadVisualRows(): Promise<Rows> {
   try {
     const s = await stat(file);
     if (s.size > 96_000_000) return {};
@@ -172,7 +172,7 @@ export async function visualCatalog() {
     refreshCatalog(),
     allCovers(),
     communityTerms(),
-    load(),
+    loadVisualRows(),
     reviews(),
     commentReviews(),
     details(),

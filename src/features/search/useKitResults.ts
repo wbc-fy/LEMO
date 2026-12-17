@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
+import { rankSearchKits } from "./searchUtils";
 import type { Kit } from "@/lib/types";
 
 function initial(query: string) {
@@ -19,7 +20,7 @@ export function useKitResults(query: string) {
       if (generation.current !== request) return;
       setState(prev => {
         const items = new Map(prev.items.map(item => [item.id, item]));
-        for (const item of result.items) items.set(item.id, item);
+        for (const item of rankSearchKits(result.items, keyword)) items.set(item.id, item);
         return { query: keyword, items: [...items.values()], total: result.total, page, loading: false, error: false };
       });
     } catch {
