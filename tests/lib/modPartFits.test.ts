@@ -12,7 +12,8 @@ describe("改件产品线关联", () => {
   it("迁移白名单与可选项一致，无重复", () => {
     const migration = readFileSync("backend/pb_migrations/1799950000_mod_part_fit_scopes.js", "utf8");
     const lines = readFileSync("backend/pb_migrations/1799980000_catalog_lines.js", "utf8");
-    const allowed = [migration,lines].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
+    const more = readFileSync("backend/pb_migrations/1799990000_catalog_lines.js", "utf8");
+    const allowed = [migration,lines,more].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
     expect(allowed.sort()).toEqual([...fitOptions].sort());
     expect(new Set(fitOptions).size).toBe(fitOptions.length);
   });
