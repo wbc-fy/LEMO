@@ -2,7 +2,7 @@
 import {weiboCycle} from "./lib/weibo-cycle.mjs";
 import {domesticCycle} from "./lib/domestic-cycle.mjs";
 import {DatabaseSync} from "node:sqlite";
-import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {existsSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {sources} from "../src/lib/catalogRegistry.mjs";
 import {candidate,normalizeProduct} from "./lib/catalog-index.mjs";
 import {downloader} from "./lib/catalog-download.mjs";
@@ -14,11 +14,14 @@ import {compatible,detailCode,hold,identities,line,official} from "./lib/catalog
 import sharp from "sharp";
 sharp.cache(false);
 sharp.concurrency(1);
+// 仅在 SQLite 单条写入之间退出，未提交图库沿用原有候选重试机制。
+setInterval(()=>{if(existsSync("/input/pause"))process.exit(75);},500).unref();
+const batchLimit=[2,4,8].find(n=>String(n)===process.env.LEMO_BATCH_LIMIT)??8;
 const db=new DatabaseSync("/state/queue.db");
 db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS cursor(k TEXT PRIMARY KEY,page INTEGER,next INTEGER,head INTEGER);"+
   "CREATE TABLE IF NOT EXISTS queue(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER);"+
   "CREATE TABLE IF NOT EXISTS evidence(page TEXT PRIMARY KEY,row TEXT,seen INTEGER);");
-const now=Date.now(),hour=3600000,get=downloader(),summary={sources:{},checked:0,retail:{scanned:0,scope:0,existing:0,eligible:0}};
+const now=Date.now(),hour=3600000,get=downloader(),summary={batchLimit,sources:{},checked:0,retail:{scanned:0,scope:0,existing:0,eligible:0}};
 const records=JSON.parse(readFileSync("/input/kits.json")),kits=identities(records);
 const hashes=new Set(readFileSync("/input/hashes","utf8").trim().split(/\s+/));
 const blocked=new Set();
@@ -95,7 +98,7 @@ while(queue.length) {
   const r=summary.checked%4===3&&oldest.length ? oldest.shift() : queue.shift();
   if(attempted.has(r.page))continue;
   attempted.add(r.page);
-  if(summary.checked>=24||batch.length>=8||Date.now()-now>380000)break;
+  if(summary.checked>=24||batch.length>=summary.batchLimit||Date.now()-now>380000)break;
   if(kits.has(r)||blocked.has(r.k))continue;
   const review=hold(r)||(!shortlist([r],new Set()).length?"需人工审核":"");
   if(review) {
