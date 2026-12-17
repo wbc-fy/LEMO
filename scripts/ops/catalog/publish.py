@@ -49,7 +49,7 @@ def snapshot():
     with sqlite3.connect(DB, uri=True, timeout=5) as db:
         db.row_factory = sqlite3.Row
         return [dict(row) for row in db.execute(
-            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName FROM kits")]
+            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName,productNo FROM kits")]
 
 
 def scan(root):
@@ -68,7 +68,7 @@ def scan(root):
             "--cpus=.4", "--memory=256m", "--pids-limit=64",
             "-v", f"{inputs}:/input:ro", "-v", f"{output}:/output", "-v", f"{state}:/state",
             "-v", f"{ROOT}/scripts:/app/scripts:ro", "-v", f"{ROOT}/src/lib:/app/src/lib:ro",
-            image, "node", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
+            image, "node", "--expose-gc", "--max-old-space-size=96", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
     summary = json.loads(run(args, timeout=600))
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     atomic(WORK/"last-scan.json", encode(summary))
@@ -86,10 +86,14 @@ def stage(root, rows):
         kit = row["kit"]
         page, uid = kit["sourceUrl"], kit["id"]
         require(uid == "auto"+digest((kit["brand"]+":"+page).encode())[:11], "identity mismatch")
-        require(re.fullmatch(r"https://[a-z0-9.-]+/products/[-\w]+", page) and
+        official = re.fullmatch(
+            r"https://(?:www\.nukematrix\.com/(?:products/(?:cyber-forest|senlindexiatian|chufeng)|limited)/\d+"
+            r"|cn\.moshowtoys\.com/yjzproduct/[a-f0-9]{8}|www\.mdhtoy\.com/(?:MNP|MNQ|MNQQ|MNM|MNZ)/\d+"
+            r"|www\.cangtoys\.com/products/\w+)\.html", page)
+        require((official or re.fullmatch(r"https://[a-z0-9.-]+/products/[-\w]+", page)) and
                 row["evidence"] == "page" and row["proof"] and row["info"]["series"] and
                 kit["productType"] in ("拼装", "成品") and kit["grade"] == "other" and
-                4 <= len(kit["name"]) <= 100 and uid not in covers, "invalid kit")
+                (2 if official else 4) <= len(kit["name"]) <= 100 and uid not in covers, "invalid kit")
         photos = row["photos"]
         require(2 <= len(photos) <= 3, "gallery size")
         folder = root/"output"/digest(page.encode())
@@ -106,7 +110,7 @@ def stage(root, rows):
                 require(digest(data) == sha and name not in checks, "file digest")
                 (upload/name).write_bytes(data)
                 checks[name] = sha
-        covers[uid] = dict(name=kit["name"], brand=kit["brand"], productNo="", page=page,
+        covers[uid] = dict(name=kit["name"], brand=kit["brand"], productNo=kit.get("productNo",""), page=page,
                            site=row["site"], file=photos[0]["file"], info=row["info"],
                            gallery=[p["file"] for p in photos[1:]])
     return checks, covers
