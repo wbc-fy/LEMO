@@ -199,3 +199,23 @@ it("清空工艺限制时拒绝规划器自行加回的旧排除项，允许新�
   ).toEqual(["电镀", "红色"]);
   expect(exclusionsFor("改看机甲，其他条件不变", ["电镀"])).toEqual(["电镀"]);
 });
+
+it("不把名称中出现的风格写成多图结论，保留同句其他型号的独立证据", () => {
+  const v = new Map([
+    [
+      "S1",
+      { title: "黑色骑士", visual: "多图一致：金色、重装甲。单图线索：威严" },
+    ],
+    ["S2", { title: "乙", visual: "多图一致：骑士风、金色" }],
+  ]);
+  const t = checkedVisualReply(
+    "我选 [S1]，它骑士风格的多图证据更齐，[S2] 骑士风格的多图证据更强。",
+    v,
+  );
+  expect(t).not.toContain("更齐");
+  expect(t).toContain("尚无多图一致标签");
+  expect(t).toContain("[S2] 骑士风格的多图证据更强");
+  expect(checkedVisualReply("[S1] 金色的多图证据更齐。", v)).toBe(
+    "[S1] 金色的多图证据更齐。",
+  );
+});

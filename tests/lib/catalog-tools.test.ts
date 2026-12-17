@@ -2,6 +2,8 @@ import { it, expect, vi, afterEach } from "vitest";
 import {
   catalogTools,
   typedTargetMatches,
+  editionName,
+  softComparison,
 } from "../../src/lib/knowledge/catalog-tools";
 import { officialSummary } from "../../src/lib/knowledge/official-model";
 import type { Kit } from "../../src/lib/knowledge/public-index";
@@ -514,4 +516,164 @@ it("点名成品时品类尾词可拆分，不混用不同品牌、拼装或其�
     "成品",
   ])
     expect(typedTargetMatches(name, target)).toBe(false);
+});
+
+it("追问按已引用的唯一档案绑定，换款和明确新型号不绑定", async () => {
+  const { referencedModels, namedReturn } =
+    await import("../../src/lib/knowledge/catalog-planner");
+  expect(
+    namedReturn("回到摩动核 MNP-XH03 敖丙普通版，能把刚才的反馈算给它吗？"),
+  ).toBe("摩动核 MNP-XH03 敖丙普通版");
+  expect(namedReturn("回到之前的话题，怎么修桩？")).toBeUndefined();
+  expect(namedReturn("改看AMS-129和AMS-119，有什么区别？")).toBeUndefined();
+  const refs = new Map([
+    ["前款2", "A"],
+    ["上轮首选", "A"],
+  ]);
+  for (const q of [
+    "能确定是膝盖紧还是腰部紧吗？不要混用威武色版。",
+    "能确定是哪个零件会掉吗？",
+    "只看这两款，哪款能确认是金色电镀？",
+  ])
+    expect(referencedModels(refs, q)).toEqual(["前款2"]);
+  for (const q of [
+    "再查另一款",
+    "这款和 RG 00 Raiser 比呢",
+    "换个需求",
+    "重新选款",
+    "给我推荐别的",
+  ])
+    expect(referencedModels(refs, q)).toEqual([]);
+  refs.set("前款4", "B");
+  expect(referencedModels(refs, "只看这两款，哪款能确认是金色电镀？")).toEqual([
+    "前款2",
+    "前款4",
+  ]);
+  expect(referencedModels(refs, "膝盖紧吗？")).toEqual([]);
+  expect(referencedModels(refs, "刚才推荐的那款呢？")).toEqual(["上轮首选"]);
+});
+
+it("档案版本括号与用户省略括号等价，尾码和版别仍然隔离", () => {
+  const v = editionName("摩动核 MNP-XH03E 地会星 寒龙子 敖丙（精制版）");
+  expect(v).toBe(editionName("摩动核 MNP-XH03E 地会星 寒龙子 敖丙精制版"));
+  expect(v).not.toBe(editionName("摩动核 MNP-XH03 地会星 寒龙子 敖丙普通版"));
+  expect(v).not.toBe(editionName("摩动核 MNP-XH03T 地会星 寒龙子 敖丙彩透版"));
+});
+
+it("双款偏好可按覆盖度排序，但明确硬约束和跨轮要求不放宽", () => {
+  const q = "找两款金色、重装、骑士风格的机甲，比较外观";
+  expect(softComparison(q)).toBe(true);
+  for (const h of [
+    "必须是金色",
+    "只要电镀",
+    "不要重装",
+    "两款都得有盾牌",
+    "一定要金色",
+  ]) {
+    expect(softComparison(q, h)).toBe(false);
+    expect(softComparison(q + h)).toBe(false);
+  }
+});
+
+it("区分来源站点、摘要与直接引语", async () => {
+  const { reviewWording } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const refs = [
+    { excerpt: "玩家观察·Pocchi公开摘要（零件易掉）〔评123456789abc〕" },
+  ];
+  expect(reviewWording("日本玩家 Poggi 公开摘要，原话是“零件易掉”", refs)).toBe(
+    "Pocchi 公开摘要，反馈摘要为零件易掉",
+  );
+  expect(reviewWording("GUNDAM 零件易掉", refs)).toBe("GUNDAM 零件易掉");
+  expect(reviewWording("作者原话是“零件易掉”", [])).toBe(
+    "作者原话是“零件易掉”",
+  );
+});
+
+it("型号称谓由当轮档案渲染，不允许历史编号越界或重复引用", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    { marker: "S1", sourceId: "kits/cnmodel00000028", title: "敖丙（精制版）" },
+  ];
+  expect(renderKitNames("【款1】 [S1] 偏紧，【款2】", rows)).toBe(
+    "敖丙(精制版) [S1] 偏紧，未核实型号",
+  );
+});
+
+it("规划器同时给出型号和占位符时只显示一次名称", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/cnmodel00000026",
+      title: "MNP-XH03 地会星 寒龙子 敖丙",
+    },
+  ];
+  const name = "摩动核 " + rows[0].title;
+  for (const text of [name + "【款1】", "【款1】" + name]) {
+    const answer = renderKitNames(text, rows);
+    expect(answer.match(/MNP-XH03/g)).toHaveLength(1);
+    expect(answer).toContain("[S1]");
+  }
+});
+
+it("同款译名带双空格时不重复渲染已有的名称与编号", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S2",
+      sourceId: "kits/auto48d9984392a",
+      title: "MGEX 1/100 强袭自由高达  机械透明版",
+    },
+  ];
+  const name = "万代 MGEX 1/100 强袭自由高达 机械透明版 [S2]";
+  expect(renderKitNames("【款2】" + name, rows)).toBe(name);
+});
+
+it("全名位于句首时，句末及后续同款占位符只补引文", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/cnmodel00000028",
+      title: "MNP-XH03E 地会星 寒龙子 敖丙（精制版）",
+    },
+  ];
+  for (const s of [
+    "摩动核 MNP-XH03E 地会星 寒龙子 敖丙精制版，组合略紧【款1】。",
+    "【款1】有反馈，追问【款1】。",
+  ]) {
+    const answer = renderKitNames(s, rows);
+    expect(answer.match(/MNP-XH03E/g)).toHaveLength(1);
+    expect(answer).toContain("[S1]");
+  }
+});
+
+it("同一份公开摘要里混用方括号或全角括号仍指向同一档案", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/auto05859d629d6",
+      title: "HG 1/144 基拉祖鲁 AMS-129",
+    },
+  ];
+  const text = renderKitNames(
+    "Pocchi公开摘要[款1]只给了一条玩家观察［款1］，提到零件易掉【款1】。",
+    rows,
+  );
+  expect(text.match(/AMS-129/g)).toHaveLength(1);
+  expect(text).not.toContain("款1");
+  expect(text.match(/S1/g)).toHaveLength(3);
 });

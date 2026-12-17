@@ -286,3 +286,9 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 配置 LEMO_PB_SERVER_URL 后，服务端匿名读取公开评论和关联帖子。按需扫描元数据，进程内缓存一分钟，冷启动重新核对。新型号出现后，模型直评及明确关联该型号的公开非广告帖评论随检索进入核对。只对新增、修改、改绑项读取正文，移除失效证据。仅输出可识别的体验标签，按型号对作者和相同内容去重。展示前复核原评论链接，失败时停用。原楼层自动定位最多查十页。
 
 运行 tests/lib/player-web-live.test.ts 时，LEMO_LIVE_COMMENT_CHECK=yes 启用真实多轮检查，会消耗模型额度。另设 LEMO_FIXTURE_COMMENTS=yes 仅用于隔离评论对照，禁止计入真实覆盖。逐款覆盖检查见 tests/lib/knowledge-coverage-live.test.ts。
+
+## 追问与增量核对
+
+官网商品页、品牌官微和海外商品页经发布器审核后，共用 src/lib/liveSource.mjs 校验。官微必须由发布器先检查作者 UID 和原帖。图文批处理遇到清单变化或素材缺失时保留旧配色文件，等待下一轮重试。仅新增索引不会启用付费视觉分析。
+
+运行 tests/lib/player-web-live.test.ts 时，LEMO_LIVE_CONTINUITY=yes 可用真实供应商检查敖丙版本切换、双款外观追问、工艺证据及 HG 基拉祖鲁的同版评测。需要本地已核对的评测和图文索引，会消耗模型额度。评测摘要及私有索引不纳入仓库。
