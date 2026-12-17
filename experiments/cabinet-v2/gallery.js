@@ -77,7 +77,7 @@ const key = "lemo.experiment.cabinet2";
 let cabinet = stamp || structuredClone(seed),
   guest = !!stamp,
   index = 0,
-  tab = 0,
+  tab = 2,
   layout = 0,
   sort = 0;
 let query = "",
@@ -90,7 +90,7 @@ let query = "",
   alarm,
   swipe,
   held;
-const sets = [
+let sets = [
   ["机甲档案", [3, 0, 4, 5]],
   ["极速收藏", [1, 6]],
   ["海岸线", [8, 10, 11]],
@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value) {
+async function store(mode, value, row = "albums-preview") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -128,7 +128,7 @@ async function store(mode, value) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction("cabinet", mode);
     const table = tx.objectStore("cabinet");
-    const req = value ? table.put(value, "preview") : table.get("preview");
+    const req = value ? table.put(value, row) : table.get(row);
     tx.oncomplete = () => resolve(req.result);
     tx.onabort = () => reject(tx.error);
   });
@@ -353,14 +353,17 @@ function updateChoices() {
 function sorts() {
   return guest || tab !== 0 ? [0, 1, 4] : [0, 1, 2, 3, 4];
 }
+function sortLabel(i) {
+  return tab === 2 && i < 2 ? ["最新创建", "最早创建"][i] : sortNames[i];
+}
 function sortPanel() {
   panel(
-    "藏品排序",
+    tab === 2 ? "收藏集排序" : "藏品排序",
     sorts()
       .map((i) =>
         button(
           "chooseSort",
-          '<span class="grow">' + sortNames[i] + "</span>" + (sort === i ? icon("check") : ""),
+          '<span class="grow">' + sortLabel(i) + "</span>" + (sort === i ? icon("check") : ""),
           "",
           'class="line" data-id="' + i + '" aria-pressed="' + (i === sort) + '"',
         ),
@@ -370,7 +373,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".albums.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -379,7 +382,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".albums.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -409,6 +412,7 @@ function toolbar() {
         ["grid", "compact", "single"][layout],
         "当前" + layouts[layout] + "，切换到" + layouts[(layout + 1) % 3],
       );
+  if (tab === 2) collectionTools();
   $("#applied").innerHTML =
     tab === 0
       ? filters
@@ -445,7 +449,7 @@ function library() {
   const nums = [
     cabinet.items.filter((m) => !m.virtual).length,
     cabinet.items.filter((m) => m.virtual).length,
-    sets.length,
+    sets.length + atlas.length,
   ];
   $("nav").innerHTML = ["实体收藏", "虚拟收藏", "收藏集"]
     .map((n, i) =>
@@ -461,18 +465,10 @@ function library() {
   drawList();
 }
 function drawList() {
-  const list =
-    tab === 2 && group < 0
-      ? sets.map(([name, ids], id) => ({
-          name,
-          meta: ids.length + " 件藏品",
-          id,
-          photo: item(ids[0]).photo,
-          set: true,
-        }))
-      : group >= 0
-        ? sets[group][1].map(item)
-        : cabinet.items.filter((m) => +m.virtual === tab);
+  $("#grid").className = ["", "dense", "single"][layout];
+  if (tab === 2 && series >= 0) return drawSeries();
+  if (tab === 2 && group < 0) return drawAlbums();
+  const list = group >= 0 ? sets[group][1].map(item) : cabinet.items.filter((m) => +m.virtual === tab);
   if (group < 0) {
     if (sort === 1) list.reverse();
     if (sort === 4) list.sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
@@ -485,17 +481,16 @@ function drawList() {
             : (a.price - b.price) * (sort === 2 ? -1 : 1),
       );
   }
-  $("#grid").className = ["", "dense", "single"][layout];
-  $("#grid").innerHTML =
+  const html =
     list
       .filter((m) => matches(m, filters))
       .map((m) =>
         button(
-          m.set ? "set" : "detail",
+          "detail",
           '<div class="tile"><img alt="" src="' +
             m.photo +
             '">' +
-            (!guest && !m.set && cabinet.order.includes(m.id)
+            (!guest && cabinet.order.includes(m.id)
               ? '<span class="mark" aria-label="已上展台">' + icon("star") + "</span>"
               : "") +
             '</div><b class="cut">' +
@@ -509,6 +504,16 @@ function drawList() {
       )
       .join("") ||
     '<p class="empty">没有匹配的收藏　' + button("clear", tab === 0 ? "清除搜索和筛选" : "清除搜索") + "</p>";
+  $("#grid").innerHTML =
+    (group >= 0
+      ? '<div class="collectionHeading"><h2>' +
+        esc(sets[group][0]) +
+        "</h2><p>" +
+        sets[group][1].length +
+        " 件藏品 " +
+        esc(sets[group][2] || "") +
+        "</p></div>"
+      : "") + html;
 }
 function showViewer() {
   const m = item(active()[index]);
@@ -560,6 +565,9 @@ function detail(id) {
             "crop",
             'class="line"',
           ) + '<p class="muted">单独设置展台照片，不改变收藏列表封面。</p>'
+        : "") +
+      (!guest
+        ? button("addToAlbum", '<span class="grow">加入收藏集</span>' + icon("right"), "books", 'class="line"')
         : "") +
       (m.banner && (!guest || pinned) ? '<img class="detail" alt="展台照片" src="' + m.banner + '">' : ""),
     tools ? button("pin", pinned ? "从展台撤下" : "放上展台", "star") : "",
@@ -682,6 +690,7 @@ function upload(done) {
   input.click();
 }
 function add() {
+  entrySlot = undefined;
   draft = null;
   panel(
     "新藏品",
@@ -724,10 +733,10 @@ function share() {
       '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片和上台作品的展示图，接收者用浏览器打开即可欣赏。</p>',
   );
 }
-function download(blob, ext) {
+function download(blob, ext, name = cabinet.name) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = cabinet.name.replace(/[^a-zA-Z0-9一-龥]/g, "_") + "." + ext;
+  a.download = name.replace(/[^a-zA-Z0-9一-龥]/g, "_") + "." + ext;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
@@ -738,6 +747,7 @@ function exportViewer() {
   doc.querySelector("dialog").removeAttribute("open");
   doc.querySelector("title").textContent = cabinet.name + " · 乐模展柜";
   const copy = structuredClone(cabinet);
+  delete copy.wishes;
   for (const m of copy.items) {
     delete m.price;
     if (!active().includes(m.id)) {
@@ -786,6 +796,7 @@ async function poster() {
   canvas.toBlob((b) => (b ? download(b, "png") : toast("海报导出失败")));
 }
 function resetList() {
+  series = -1;
   query = "";
   group = -1;
   searching = false;
@@ -793,6 +804,7 @@ function resetList() {
   library();
 }
 const actions = {
+  ...albumActions,
   settings: settingsPanel,
   detail,
   share,
@@ -809,8 +821,11 @@ const actions = {
   },
   set: (id) => {
     group = id;
+    series = -1;
+    searching = false;
     query = "";
     library();
+    jumpToShelf();
   },
   sets: resetList,
   density: () => {
@@ -917,7 +932,7 @@ const actions = {
     const name = nameValue();
     if (!name) return;
     if (!draft) return toast("请先选择照片");
-    cabinet.items.unshift({
+    const model = {
       name,
       meta: $("#meta").value.trim() || "个人收藏",
       id: cabinet.items.length,
@@ -929,25 +944,48 @@ const actions = {
       price: $("#price").value ? Math.max(0, $("#price").valueAsNumber) : null,
       photo: draft,
       virtual: false,
-    });
-    tab = 0;
-    filters = [];
-    resetList();
-    commit("已加入实体收藏");
+    };
+    const updated = assignSlot(model);
+    cabinet.items.unshift(model);
+    if (entrySlot != null) {
+      series = atlas.findIndex((a) => a.slots.includes(entrySlot));
+      group = -1;
+      showOnly = "all";
+      tab = 2;
+      query = "";
+      searching = false;
+    } else {
+      tab = 0;
+      filters = [];
+      resetList();
+    }
+    const msg = updated
+      ? updated.name + " · 已收集 " + albumStats(updated).count + "/" + updated.slots.length
+      : "已加入实体收藏";
+    commit(msg, index);
+    if (tab === 2) jumpToShelf();
   },
   preview: () => {
-    backTo = { index, tab, group, query, sort, layout, filters, searching };
+    backTo = { index, tab, group, query, sort, layout, filters, searching, series, showOnly };
     filters = [];
     guest = true;
     closeDialog();
-    tab = index = 0;
-    resetList();
+    index = 0;
+    if (tab !== 2) {
+      tab = 0;
+      resetList();
+    } else {
+      searching = false;
+      query = "";
+      preferences();
+    }
     render();
-    window.scrollTo(0, 0);
+    if (tab === 2) jumpToShelf();
+    else window.scrollTo(0, 0);
   },
   leave: () => {
     guest = false;
-    ({ index, tab, group, query, sort, layout, filters, searching } = backTo);
+    ({ index, tab, group, query, sort, layout, filters, searching, series, showOnly } = backTo);
     render();
   },
   poster: () => poster().catch(() => toast("海报生成失败，请重试")),
@@ -1041,10 +1079,11 @@ window.addEventListener("resize", () => {
 (async () => {
   if (!stamp)
     try {
-      cabinet = (await store("readonly")) || cabinet;
+      cabinet = (await store("readonly")) || (await store("readonly", undefined, "preview")) || cabinet;
     } catch {
       toast("仅本次预览有效");
     }
+  loadAlbums();
   enrich();
   preferences();
   render();

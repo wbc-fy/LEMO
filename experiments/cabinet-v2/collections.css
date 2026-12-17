@@ -1,0 +1,276 @@
+/* 收藏集借用原展柜的分区与浏览工具，只在相应分区内排版。 */
+.albums,
+.collectionHeading {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.albumSection,
+.albumLabel,
+.progressText {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.albumSection {
+  min-height: 46px;
+  margin-top: 16px;
+}
+.albumSection:first-child {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+}
+.albumSection h3 {
+  font-size: 18px;
+  letter-spacing: 0.03em;
+}
+.albumSection button {
+  font-size: 14px;
+  font-weight: 500;
+}
+.atlasList,
+.albumList {
+  display: grid;
+  gap: 22px 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.albumList {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.albumCard {
+  display: block;
+  text-align: left;
+  min-width: 0;
+}
+.albumCard img,
+.mosaic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+  min-width: 0;
+}
+.seriesPhoto,
+.mosaic {
+  border-radius: 7px;
+  overflow: hidden;
+}
+.seriesPhoto {
+  position: relative;
+  aspect-ratio: 3.1;
+  isolation: isolate;
+  background: #20212a;
+}
+.seriesPhoto img {
+  position: absolute;
+  object-position: 50% 38%;
+}
+.seriesPhoto:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(60deg, #090b15bf, transparent 75%);
+}
+.seriesPhoto span {
+  position: absolute;
+  bottom: 12%;
+  left: 5%;
+  font-size: 24px;
+  letter-spacing: 0.05em;
+  color: white;
+  z-index: 1;
+}
+.progressText {
+  margin: 10px 0 7px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.progressText strong,
+.progressText b {
+  color: var(--ink);
+  font-size: 16px;
+}
+.meter {
+  background: var(--line);
+  height: 3px;
+}
+.meter div {
+  background: var(--red);
+  height: 100%;
+}
+.mosaic {
+  display: grid;
+  aspect-ratio: 1.86;
+  gap: 3px;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.mosaic img:first-child,
+.pieces2 img {
+  grid-row: span 2;
+}
+.pieces1 {
+  grid-template-columns: 1fr;
+}
+.pieces2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.albumLabel {
+  margin: 11px 0 4px;
+}
+.albumLabel b {
+  font-size: 16px;
+}
+.albumCard small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  flex: none;
+}
+.sample {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 26px;
+}
+.collectionHeading {
+  border-top: 1px solid var(--line);
+  padding: 18px 0 0;
+  overflow-wrap: anywhere;
+}
+.collectionHeading h2 {
+  font-size: 22px;
+}
+.collectionHeading p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 5px 0 18px;
+}
+.collectionHeading .switch {
+  margin-top: 10px;
+  gap: 24px;
+}
+.unowned .tile {
+  background: #eee;
+}
+.unowned img {
+  filter: grayscale(1);
+  opacity: 0.49;
+}
+.unowned b {
+  color: var(--muted);
+}
+.picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 10px;
+  margin-top: 15px;
+}
+.picker button {
+  display: block;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  min-width: 0;
+}
+.picker span {
+  display: block;
+  margin-top: 5px;
+}
+.picker strong:not(:empty) {
+  position: absolute;
+  inset: 0;
+  background: #10111a55;
+  color: white;
+  font: 600 24px/1 Arial;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--red);
+  border-radius: 7px;
+}
+.single .atlasList,
+.single .albumList {
+  grid-template-columns: 1fr;
+}
+.dense .atlasList,
+.dense .albumList {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.dense .seriesPhoto {
+  aspect-ratio: 1.7;
+}
+@media (max-width: 959px) {
+  .albumSection {
+    min-height: 44px;
+    margin-top: 12px;
+  }
+  .albumSection h3 {
+    font-size: 16px;
+  }
+  .albumSection button {
+    font-size: 13px;
+  }
+  .atlasList,
+  .albumList {
+    gap: 16px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .seriesPhoto,
+  .mosaic {
+    aspect-ratio: 1.5;
+  }
+  .seriesPhoto span {
+    font-size: 17px;
+    left: 9%;
+    bottom: 10%;
+  }
+  .progressText {
+    margin: 7px 0;
+    font-size: 12px;
+  }
+  .progressText strong,
+  .progressText b {
+    font-size: 13px;
+  }
+  .albumLabel {
+    margin: 7px 0 1px;
+  }
+  .albumLabel b {
+    font-size: 14px;
+  }
+  .albumCard small {
+    font-size: 12px;
+  }
+  .dense .albumList,
+  .dense .atlasList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+  .dense .albumLabel,
+  .dense .progressText {
+    display: block;
+  }
+  .dense .seriesPhoto span {
+    font-size: 13px;
+  }
+  .dense .progressText b {
+    display: none;
+  }
+  .collectionHeading .switch {
+    gap: 16px;
+  }
+  .collectionHeading .switch button {
+    font-size: 13px;
+  }
+}
+
+#filters [data-act="newAlbum"] {
+  margin-right: 12px;
+}
+@media (min-width: 960px) {
+  .seriesPhoto img {
+    object-position: 50% 22%;
+  }
+}

@@ -6,15 +6,17 @@ let html = read("index.html").replace(
   /<link rel="stylesheet" href="([^"]+)"\s*\/?>/g,
   (_, path) => "<style>" + read(path) + "</style>",
 );
-const js = read("gallery.js").replace(
-  /\.\.\/\.\.\/public\/[\w/-]+\.(webp|svg)/g,
-  (path, ext) =>
-    "data:image/" +
-    (ext === "svg" ? "svg+xml" : ext) +
-    ";base64," +
-    readFileSync(new URL(path, import.meta.url)).toString("base64"),
-);
-html = html.replace('<script src="gallery.js"></script>', () => "<script>" + js + "</script>");
+html = html.replace(/<script src="(\w+\.js)"><\/script>/g, (_, file) => {
+  const js = read(file).replace(
+    /\.\.\/\.\.\/public\/[\w/-]+\.(webp|svg)/g,
+    (path, ext) =>
+      "data:image/" +
+      (ext === "svg" ? "svg+xml" : ext) +
+      ";base64," +
+      readFileSync(new URL(path, import.meta.url)).toString("base64"),
+  );
+  return "<script>" + js + "</script>";
+});
 if (
   html.includes('<link rel="stylesheet"') ||
   html.includes("<script src=") ||
@@ -22,4 +24,4 @@ if (
 ) {
   throw new Error("文件仍有外部依赖，打包中止");
 }
-writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.0.html", import.meta.url)), html);
+writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.0收藏集.html", import.meta.url)), html);
