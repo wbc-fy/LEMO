@@ -75,6 +75,7 @@ export default function QuickReplyBar({
   /** 收藏数增量：只累计本次会话的切换，避免把「本地已收藏」重复加进服务端基线 */
   const [favDelta, setFavDelta] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const insertedCaret = useRef<number | null>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -92,13 +93,19 @@ export default function QuickReplyBar({
     }
     setError("");
     const next = text.slice(0, start) + value + text.slice(end);
+    insertedCaret.current = start + value.length;
     setText(next);
-    requestAnimationFrame(() => {
-      el?.focus();
-      const caret = Math.min(500, start + value.length);
-      el?.setSelectionRange(caret, caret);
-    });
   };
+
+  // 受控输入更新后立即恢复光标，避免下一帧改写用户刚刚选中的文本。
+  useLayoutEffect(() => {
+    const caret = insertedCaret.current;
+    if (caret === null) return;
+    insertedCaret.current = null;
+    const input = inputRef.current;
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(caret, caret);
+  }, [drafts]);
 
   const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
   const liked = isLiked(postId);
