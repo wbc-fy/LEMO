@@ -19,7 +19,7 @@
  * - ModelDetailSheet.tsx —— 藏品详情抽屉
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
 import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
@@ -76,6 +76,38 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
   const [studio, setStudio] = useState("");
   // 访客筛选只修改分页列表，首屏作品及海报始终使用原来的展台。
   const own = mode === "own";
+  const gallery = useRef<HTMLDivElement>(null);
+  const depths = useRef(new Map<string, number>());
+  const pendingDepth = useRef<number | undefined>(undefined);
+
+  // 未吸顶时共享当前视角，吸顶后分别记住各列表在分区栏下滚过的距离。
+  function stickyDepth() {
+    const dock = gallery.current?.querySelector<HTMLElement>("[data-cabinet-dock]");
+    const panel = gallery.current?.querySelector<HTMLElement>("[data-active-panel]");
+    if (!dock || !panel) return -1;
+    const style = getComputedStyle(dock);
+    const rect = dock.getBoundingClientRect();
+    if (rect.top > parseFloat(style.top) + 1) return -1;
+    return Math.max(0, rect.bottom + parseFloat(style.marginBottom) - panel.getBoundingClientRect().top);
+  }
+
+  function changeSection(next: string) {
+    if (next === data.section) return;
+    const depth = stickyDepth();
+    if (depth >= 0) depths.current.set(data.section, depth);
+    else depths.current.delete(data.section);
+    pendingDepth.current = depth >= 0 ? depths.current.get(next) : undefined;
+    data.setSection(next);
+  }
+
+  useLayoutEffect(() => {
+    const target = pendingDepth.current;
+    pendingDepth.current = undefined;
+    if (target === undefined) return;
+    const current = stickyDepth();
+    if (current >= 0 && Math.abs(target - current) > 1)
+      window.scrollBy({ top: target - current, behavior: "instant" });
+  }, [data.section]);
   const extra = initialStage.filter(m => !initialModels.some(item => item.id === m.id));
   const exhibits = own ? data.models : [...initialModels, ...extra];
   const preferenceKey = own ? featuredKey(owner.id) : "";
@@ -129,11 +161,11 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
   }, [mode, openAddNew]);
 
   return (
-    <JournalContext.Provider value={{...journal,data,owner,own}}><div className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,data,owner,own}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         treasures={<Treasures models={exhibits}/>}
-        toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
+        toolbar={data.totalBoxes > 0 ? (
           <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
         ) : null}
         ids={ids}
@@ -145,12 +177,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
         onShare={data.onShare}
-        onSection={(next) => {
-          if (next === data.section) return;
-          data.setSection(next);
-          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-        }}
+        onSection={changeSection}
       />
 
       {studio && (
@@ -162,7 +189,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
       )}
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
-      <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+      <div className={styles.panel} data-active-panel={data.section === "physical" ? "" : undefined} style={{ display: data.section === "physical" ? "flow-root" : "none" }}>
         {own && data.filters.statuses.includes("stash") && <NextBuild/>}
         <PhysicalSection
           featured={own ? ids : []}
@@ -174,7 +201,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         />
         <LoadMore kind="models" data={data} />
       </div>
-      <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
+      <div className={styles.panel} data-active-panel={data.section === "virtual" ? "" : undefined} style={{ display: data.section === "virtual" ? "flow-root" : "none" }}>
         {own && data.section==="virtual" && <LibrarySection virtual/>}
         <VirtualSection
           virtual={data.virtual}
@@ -185,7 +212,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         />
         <LoadMore kind="virtual" data={data} />
       </div>
-      <div style={{ display: data.section === "sets" ? "block" : "none" }}>
+      <div className={styles.panel} data-active-panel={data.section === "sets" ? "" : undefined} style={{ display: data.section === "sets" ? "flow-root" : "none" }}>
         {own && data.section==="sets" && <LibrarySection/>}
         <SetsSection
           mode={mode}

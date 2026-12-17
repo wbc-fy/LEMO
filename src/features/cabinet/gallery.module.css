@@ -6,7 +6,12 @@
   padding: 0;
   font: inherit;
 }
+.panel {
+  /* 空结果也留出足够的滚动范围，避免浏览器把分区栏挤回展台。 */
+  min-block-size: calc(100dvh - var(--lemo-header-h) - 48px);
+}
 .gallery {
+  overflow-anchor: none;
   min-width: 0;
   color: var(--lemo-text);
 }

@@ -218,7 +218,7 @@ export default function CabinetHeader10({
         )}
       </section>
       {treasures}
-      <div className={s.dock}>
+      <div className={s.dock} data-cabinet-dock>
       <div className={s.navigation}>
         <div className={s.tabs} role="tablist" aria-label="展柜分区">
           {tabs.map(([key, label]) => (
