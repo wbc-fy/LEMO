@@ -1,6 +1,6 @@
 .lm-my-posts {
   display: grid;
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-card-gap);
   max-width: 760px;
   margin-inline: auto;
 }
@@ -51,7 +51,7 @@
 }
 
 .lm-my-posts__summary:hover h2 { text-decoration: underline; }
-.lm-my-posts__cover { border-radius: var(--lemo-radius-sm); }
+.lm-my-posts__cover { border-radius: var(--lemo-radius-content-card); }
 .lm-my-posts__meta { display: grid; gap: var(--lemo-space-1); overflow-wrap: anywhere; }
 .lm-my-posts__meta h2, .lm-my-posts__meta p, .lm-my-posts__menu p, .lm-my-posts__error p { margin: 0; }
 .lm-my-posts__meta h2 { font-size: var(--lemo-fs-body); font-weight: 650; }

@@ -3,12 +3,12 @@
   min-width: 0;
   overflow: hidden;
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
 }
 .card:hover :global(.lm-note__title) { color: var(--lemo-primary); }
 .card :global(.lm-meta) { font-size: var(--lemo-fs-meta); flex: none; }
 @media (min-width: 960px) {
-  .card { background: transparent; border-radius: 0; }
+  .card { background: transparent; }
 }
 .article { grid-column: 1/-1; }
 .article :global(.lm-note-view__badges) { flex-wrap: wrap; font-size: var(--lemo-fs-aux); }

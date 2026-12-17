@@ -97,7 +97,6 @@ export default function Cover({
               justifyContent: "center",
             }
           : null),
-        borderRadius: rounded ? "var(--lemo-radius-card)" : undefined,
         ...(onClick ? { cursor: "zoom-in" } : null),
       }}
       role="img"

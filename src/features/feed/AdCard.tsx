@@ -16,7 +16,7 @@ export default function AdCard({ ad }: { ad: AdSlot }) {
       role="complementary"
       aria-label={`广告：${ad.title}`}
     >
-      <div style={{ flex: "none", width: 88, borderRadius: 12, overflow: "hidden" }}>
+      <div style={{ flex: "none", width: 88, borderRadius: "var(--lemo-radius-content-card)", overflow: "hidden" }}>
         <Cover cover={ad.cover} ratio="1-1" artSize={30} />
       </div>
       <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 4 }}>
