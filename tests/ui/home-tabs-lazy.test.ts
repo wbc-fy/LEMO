@@ -71,6 +71,22 @@ describe("首页非首屏频道首次访问才挂载", () => {
     expect(news.style.display).toBe("none");
   });
 
+  it("发现排序跟随频道栏收起和展开，切换频道时保留排序", () => {
+    const initial = { ...emptyPage, items: [{ id: "p", tags: ["素组"] }] } as PlazaPage;
+    const { container } = render(createElement(HomeTabs, { plazaInitial: initial, ads: [] }));
+    const bar = container.querySelector(".lm-channelbar")!;
+    expect(bar.classList.contains("lm-channelbar--shown")).toBe(false);
+    expect(bar.querySelector(".lm-plaza__sort")).toBeTruthy();
+    expect(container.querySelector("#lm-panel-plaza .lm-plaza__sort")).toBeNull();
+    fireEvent.wheel(window, { deltaY: -20 });
+    expect(bar.classList.contains("lm-channelbar--shown")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "最新" }));
+    fireEvent.click(screen.getByRole("tab", { name: "官方" }));
+    expect(bar.querySelector(".lm-plaza__sort")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "发现" }));
+    expect(screen.getByRole("button", { name: "最新" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("点开官方才挂载官方列表", () => {
     const { container } = render(createElement(HomeTabs, { plazaInitial: emptyPage, ads: [] }));
     const official = container.querySelector("#lm-panel-official") as HTMLElement;

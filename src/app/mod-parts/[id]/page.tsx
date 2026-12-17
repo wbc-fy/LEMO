@@ -15,6 +15,7 @@
  * 3D 入口用 canPreviewModPart 判「真能预览」，票据路径没加工完的作品不挂空入口。
  * 店铺：展示作品关联的作者店铺，停用渠道不展示。
  */
+import DesignerBadges from "@/features/modparts/DesignerBadges";
 import Link from "next/link";
 import { cache } from "react";
 import type { Metadata } from "next";
@@ -22,6 +23,7 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
+import { tagHref } from "@/lib/siteTags";
 import { KitEntries } from "@/features/modparts/KitMarket";
 import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
@@ -93,7 +95,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 )}
                 {part.authorOfficial ? <VerifyBadge /> : null}
               </span>
-              <span className="lm-meta lm-ellipsis-1">原创模型设计</span>
+              <DesignerBadges owner={part.authorId} compact />
             </span>
           </span>
           {part.authorHandle ? <FollowButton profileUserId={part.authorId} compact /> : null}
@@ -110,6 +112,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
+          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>查看相关帖子和藏品 →</Link>
           <div className="lm-work-info">
             {part.category && <span>{part.category}</span>}
             <span>{hasModel ? "3D 体验" : "图文展示"}</span>
@@ -119,7 +122,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || linkedKits.length || part.fitText ? (
+        {hasModel || linkedKits.length || part.fitScopes?.length || part.fitText ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -129,7 +132,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 poster={part.effectPhotos[0]?.url}
               />
             ) : null}
-            {linkedKits.length || part.fitText ? <KitEntries kits={linkedKits} fitText={part.fitText} /> : null}
+            {linkedKits.length || part.fitScopes?.length || part.fitText ? <KitEntries kits={linkedKits} fitScopes={part.fitScopes} fitText={part.fitText} /> : null}
           </div>
         ) : null}
 

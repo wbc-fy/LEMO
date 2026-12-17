@@ -90,6 +90,7 @@
     "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --lemo-fs-brand: 28px;  /* 品牌大标题 1.2/700 */
   --lemo-fs-h1: 23px;     /* 页面标题 22–24 1.3/650–700 */
+  --lemo-designer-gold: #bb831f; /* 认证设计师徽章 */
   --lemo-fs-h2: 17px;     /* 卡片标题 17–18 1.35/600 */
   --lemo-fs-body: 15px;   /* 正文 15–16 1.55/400 */
   --lemo-fs-aux: 13px;    /* 辅助信息 13–14 1.45/400 */

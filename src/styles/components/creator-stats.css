@@ -18,14 +18,12 @@
   min-height: var(--lemo-touch-min);
   padding: var(--lemo-space-1);
   border: 0;
-  border-radius: var(--lemo-radius-md);
-  background: var(--lemo-surface);
+  background: none;
   color: var(--lemo-text-secondary);
   cursor: pointer;
 }
 
 .lm-creator-stats__filters button[aria-pressed="true"] {
-  background: var(--lemo-primary-soft);
   color: var(--lemo-text);
   font-weight: 700;
 }

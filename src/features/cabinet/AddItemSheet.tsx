@@ -33,16 +33,19 @@ import styles from "./entry.module.css";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
-import SearchInput from "@/components/ui/SearchInput";
+import dynamic from "next/dynamic";
+import { productTags } from "@/lib/collectionTags";
+import { useTagNames } from "./CollectionTagLinks";
+import tagStyles from "./tags.module.css";
+const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
-import { listModPartsPage } from "@/lib/api/modparts";
 import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
-import type { CabinetStatus, CoverStyle, ModPart, OwnedModel } from "@/lib/types";
+import type { CabinetStatus, CoverStyle, Kit, OwnedModel } from "@/lib/types";
 import useDraftForm from "@/lib/useDraftForm";
-import { clamp, cn, uid } from "@/lib/utils";
+import { clamp, uid } from "@/lib/utils";
 import { remember, type Settings } from "./poster";
 import { Showcase } from "./Showcase";
 import MultiPhotoPicker from "./MultiPhotoPicker";
@@ -55,7 +58,7 @@ interface AddItemSheetProps {
   open: boolean;
   onClose: () => void;
   ownerId: string;
-  initialKit?: { id: string; name: string; brand?: string };
+  initialKit?: Kit;
   author?: string;
   /** 保存成功后回调（父组件把新藏品插入列表，模拟后端返回） */
   onAdded: (model: OwnedModel) => void;
@@ -83,6 +86,9 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   const idx = presetIndexOf(m.cover);
   return {
     name: m.modelName ?? "",
+    kitId: m.kitId ?? "",
+    productLine: m.productLine ?? "",
+    marketPartIds: m.marketPartIds ?? [],
     brand: m.brand ?? "",
     boxes: m.boxes ?? 1,
     price: m.price ?? undefined,
@@ -112,27 +118,23 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
-  /* M2-b 改件标签：目录懒加载（开 sheet 才拉）+ 搜索过滤；标签不进草稿以外的状态机 */
-  // 纯前端演示没有改件关系表，补照片时不发远程读写请求。
   const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
-  const [tagQ, setTagQ] = useState("");
-  const [tagAll, setTagAll] = useState<ModPart[]>([]);
-  const tagOptions = useMemo(() => {
-    const q = tagQ.trim();
-    const hit = q ? tagAll.filter((p) => p.title.includes(q)) : tagAll;
-    return hit.slice(0, 30);
-  }, [tagAll, tagQ]);
-  useEffect(() => {
-    if (!open || !modPartsOn) return;
-    let dead = false;
-    listModPartsPage({ perPage: 200 }).then((c) => {
-      if (!dead) setTagAll(c.parts);
-    }).catch(() => { if (!dead) setTagAll([]); });
-    return () => {
-      dead = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
+  const [picking, setPicking] = useState(false);
+  const tagTrigger = useRef<HTMLButtonElement>(null);
+  const finishPicking = () => {
+    setPicking(false);
+    requestAnimationFrame(() => tagTrigger.current?.focus({ preventScroll: true }));
+  };
+  const kitId = watch("kitId") ?? "";
+  const brand = watch("brand") ?? "";
+  const productLine = watch("productLine") ?? "";
+  const marketPartIds = watch("marketPartIds") ?? [];
+  const modPartIds = watch("modPartIds") ?? [];
+  const names = useTagNames(kitId, [], []);
+  const partCount = marketPartIds.length + modPartIds.length;
+  const summary = [brand, productLine.split(" · ")[1], partCount ? partCount + " 件改件" : "",
+    kitId && (names[kitId] || "已选型号")].filter(Boolean).join(" · ");
   /* 批次13④：图片状态机（entries/coverKey/touched + buildEdit/coverIndexOf）——
      旧 coverTouched+photoFile 双散装的收口替代；预设选择的 touched 单列
      （presetTouched：无图态下换预设也算「动过封面」，编辑态原封面不保留） */
@@ -157,6 +159,8 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
     if (!open) return;
+    setPicking(false);
+    setTagStatus("ready");
     stage.current = null;
     setPreviewStarted(false);
     setPresetTouched(false); // 每次打开重置预设改动标记
@@ -165,16 +169,21 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
       photos.init(editModel.photos, editModel.cover?.url, editModel.cover?.photo);
       // M2-b 标签预填：关系表读回（modPartIds + 自由文本行）
       if (modPartsOn) {
-        listModTagsByLegacy(editModel.id).then((tags) => {
+        let active = true;
+        setTagStatus("loading");
+        listModTagsByLegacy(editModel.id, true).then((tags) => {
+          if (!active) return;
           setValue("modPartIds", tags.filter((t) => t.modPartId).map((t) => t.modPartId));
           setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
-        });
+          setTagStatus("ready");
+        }).catch(() => { if (active) setTagStatus("error"); });
+        return () => { active = false; };
       }
       return;
     }
     photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）
     if (initialKit) {
-      reset({ ...ADD_ITEM_DEFAULT, kitId: initialKit.id, name: initialKit.name, brand: initialKit.brand?.slice(0,30) ?? "" });
+      reset({ ...ADD_ITEM_DEFAULT, ...productTags(initialKit) });
       return;
     }
     const saved = draft.readDraft();
@@ -182,7 +191,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
       reset({ ...ADD_ITEM_DEFAULT, ...saved, status: normalizeCabinetStatus(saved.status) });
       toast.show("已恢复上次未提交的草稿", "info");
-    }
+    } else reset(ADD_ITEM_DEFAULT);
     // 仅在打开（或编辑目标变化）时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editModel, reset]);
@@ -204,7 +213,7 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
 
   /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
   const syncTags = async (legacyId: string, data: AddItemFormValues) => {
-    if (!modPartsOn) return;
+    if (!modPartsOn || tagStatus !== "ready") return;
     const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "");
     if (!ok) toast.show("已保存，但改件标签没写上，可稍后编辑补", "error");
   };
@@ -223,6 +232,9 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
         // 编辑：保留 id/ownerId/addedAt/progress/buildLog 等，只改表单可编辑字段
         const updated: OwnedModel = {
           ...editModel,
+          kitId: data.kitId ?? "",
+          productLine: data.productLine ?? "",
+          marketPartIds: data.marketPartIds ?? [],
           modelName: data.name,
           brand: data.brand || undefined, // zod 契约已 trim
           status: data.status,
@@ -249,6 +261,8 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
           id: uid("om"),
           ownerId,
           kitId: data.kitId,
+          productLine: data.productLine,
+          marketPartIds: data.marketPartIds,
           modelName: data.name,
           brand: data.brand || undefined,
           status: data.status,
@@ -287,8 +301,20 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
   const statusChips = cabinetStatusFilters.filter((f) => f.key !== "all");
 
   return (
-    <Sheet className={styles.sheet} open={open} onClose={onClose} title={isEdit ? "编辑藏品" : "添加藏品"}>
-      <div className={styles.fields}>
+    <Sheet className={styles.sheet} open={open} onClose={picking ? finishPicking : onClose}
+      title={picking ? "站内标签" : isEdit ? "编辑藏品" : "添加藏品"}>
+      {picking && <CollectionTagPicker initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
+        allowParts={modPartsOn && tagStatus === "ready"} cancel={finishPicking}
+        onSave={tags => {
+          setValue("name", tags.name, { shouldValidate: !!tags.name });
+          setValue("brand", tags.brand, { shouldValidate: true });
+          setValue("productLine", tags.productLine);
+          setValue("kitId", tags.kitId);
+          setValue("modPartIds", tags.modPartIds);
+          setValue("marketPartIds", tags.marketPartIds, { shouldValidate: true });
+          finishPicking();
+        }} />}
+      <div className={styles.fields} hidden={picking}>
         {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
         <MultiPhotoPicker
           cabinet
@@ -319,6 +345,16 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
             {...register("name")}
           />
           {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
+        </section>
+
+        <section>
+          <button type="button" ref={tagTrigger} className={styles.row} disabled={tagStatus === "loading"} onClick={() => setPicking(true)}>
+            <span className={tagStyles.label}>站内标签</span>
+            <small className={tagStyles.summary}>{tagStatus === "loading" ? "加载中…" : summary || "品牌、产品线、型号、改件"}</small><IconChevronRight size={16} />
+          </button>
+          {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
+          {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
+            <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
         </section>
 
         {/* ---- 第三步：状态（四值枚举见 CabinetStatus 契约，收藏展示居首） ---- */}
@@ -355,22 +391,10 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
             onClick={() => setValue("showMore", !showMore)}
             aria-expanded={showMore}
           >
-            更多属性 <small>品牌、盒数、价格与备注</small><IconChevronRight size={16} />
+            更多属性 <small>盒数、价格与备注</small><IconChevronRight size={16} />
           </button>
           {showMore ? (
             <div className="lm-col" style={{ gap: 12 }}>
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-brand">品牌（选填）</label>
-                <input
-                  id="item-brand"
-                  className={`lm-input ${errors.brand ? "lm-input--error" : ""}`}
-                  placeholder="如：星河重工"
-                  maxLength={30}
-                  aria-invalid={Boolean(errors.brand)}
-                  {...register("brand")}
-                />
-                {errors.brand ? <span className="lm-field__error">{errors.brand.message}</span> : null}
-              </div>
               {/* 盒数 1-99 与提交侧 clamp 上限一致（§04.1：输入约束前后双保险） */}
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-boxes">同型号盒数（批量入库仍创建独立记录）</label>
@@ -425,41 +449,13 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
                 />
                 {errors.craftNote ? <span className="lm-field__error">{errors.craftNote.message}</span> : null}
               </div>
-              {modPartsOn ? (
+              {modPartsOn && tagStatus === "ready" ? (
                 <div className="lm-field">
-                  <span className="lm-field__label">用过的改件（选填）</span>
-                  <SearchInput value={tagQ} onChange={setTagQ} placeholder="搜改件名" ariaLabel="搜索改件" />
-                  <div className="lm-modtag-list" role="group" aria-label="用过的改件">
-                    {tagOptions.length === 0 ? (
-                      <span className="lm-meta">没有匹配的改件；未收录的可在下方兜底写一句。</span>
-                    ) : (
-                      tagOptions.map((p) => {
-                        const picked = watch("modPartIds") ?? [];
-                        const on = picked.includes(p.id);
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className={cn("lm-chip", on && "lm-chip--active")}
-                            aria-pressed={on}
-                            onClick={() =>
-                              setValue(
-                                "modPartIds",
-                                on ? picked.filter((x) => x !== p.id) : [...picked, p.id],
-                                { shouldDirty: true }
-                              )
-                            }
-                          >
-                            {p.title}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
+                  <label className="lm-field__label" htmlFor="item-modnote">其他改件（选填）</label>
                   <input
                     id="item-modnote"
                     className="lm-input"
-                    placeholder="其他改件描述（未收录改件兜底，选填）"
+                    placeholder="其他改件（选填）"
                     maxLength={200}
                     {...register("modNote")}
                   />
@@ -470,12 +466,12 @@ export default function AddItemSheet({ initialKit, open, onClose, ownerId, autho
           ) : null}
         </section>
       </div>
-      <footer className={styles.footer}>
+      {!picking && <footer className={styles.footer}>
         <span>{entry ? "原照可能公开" : isEdit ? "使用预设封面" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
           {photos.reading ? "读取中…" : isSubmitting ? "保存中…" : isEdit ? "保存修改" : "保存入库"}
         </Button>
-      </footer>
+      </footer>}
     </Sheet>
   );
 }

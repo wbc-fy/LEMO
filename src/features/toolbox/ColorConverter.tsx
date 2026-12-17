@@ -11,7 +11,7 @@ export default function ColorConverter() {
   return (
     <section className="lm-tool-card" id="tool-color" tabIndex={-1} aria-labelledby="tool-color-title">
       <h3 className="lm-tool-card__title" id="tool-color-title">颜色转换</h3>
-      <p className="lm-tool-card__hint">数字颜色空间换算；上漆效果受底漆与光照影响。</p>
+      <p className="lm-tool-card__hint">实际颜色受底漆和光照影响。</p>
       <label className="lm-tool-card__label" htmlFor="tool-color-hex">HEX</label>
       <div className="lm-tool-card__colorrow">
         <input

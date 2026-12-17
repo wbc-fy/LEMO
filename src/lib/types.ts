@@ -181,6 +181,8 @@ export interface ModPart {
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
+  /** 厂商限定的产品线或样式，与单款取并集 */
+  fitScopes?: string[];
   /** 作品选择的购买渠道，空数组表示不展示店铺。 */
   shopIds?: string[];
   /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
@@ -285,6 +287,7 @@ export type PostStatus = "published" | "removed" | "draft" | "pending";
  */
 export interface Post {
   kitId?: string;
+  siteTags?: string[];
   id: string;
   /** 所属板块（见 config.forumBoards） */
   board: string;
@@ -364,6 +367,7 @@ export interface Post {
  */
 export interface PostDraftSnapshot {
   kitId?: string;
+  siteTags?: string[];
   legacyId: string;
   title: string;
   /** 正文（表单 content，落库为 excerpt） */
@@ -590,6 +594,8 @@ export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
   kitId?: string;
+  productLine?: string;
+  marketPartIds?: string[];
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;

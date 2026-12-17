@@ -24,6 +24,7 @@ export const mockOwnedModels: OwnedModel[] = [
   {
     id: "om1",
     kitId: "k1",
+    marketPartIds: [],
     ownerId: CURRENT_USER_ID,
     modelName: "星空侦察机甲 LM-01",
     brand: "乐模",

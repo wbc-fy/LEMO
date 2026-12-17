@@ -156,7 +156,7 @@ export default function AnnouncementsPanel() {
       ) : !list?.length ? (
         <EmptyState
           icon={<IconMegaphone size={40} strokeWidth={1.5} />}
-          text="还没有公告——发布第一条，全站用户在首页看到"
+          text="暂无公告"
         />
       ) : (
         <section className="lm-col" style={{ gap: 8 }}>

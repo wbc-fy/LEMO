@@ -67,7 +67,6 @@
 }
 
 .lm-draft-box .lm-btn--primary::before { background: var(--lemo-primary); }
-:is(.lm-draft-box, .lm-draft-box__confirm) .lm-btn--soft::before { background: var(--lemo-primary-soft); }
 .lm-draft-box__confirm .lm-btn--danger::before { border-color: var(--lemo-danger); }
 
 @media (min-width: 960px) {

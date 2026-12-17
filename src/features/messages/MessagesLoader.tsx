@@ -165,21 +165,21 @@ function Inbox({ ownerId }: { ownerId: string }) {
   return (
     <div className="lm-msg-inbox">
       <div className="lm-flow-tools">
-        <SearchInput value={search} onChange={setSearch} placeholder="搜索已加载的联系人或最后一条消息" ariaLabel="搜索会话" />
+        <SearchInput value={search} onChange={setSearch} placeholder="搜索联系人或最近消息" ariaLabel="搜索会话" />
         <div className="lm-flow-row">
           <button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>只看未读 · {unread.length}</button>
-          <span role="status" className="lm-meta">显示 {visible.length} / 已加载 {items.length} 个会话</span>
+          {needle && visible.length > 0 && <span role="status" className="lm-meta">{visible.length} 个会话{hasMore ? " · 仅搜索已加载内容" : ""}</span>}
         </div>
       </div>
       {error === "refresh" ? (
         <div className="lm-msg-inbox__notice">
-          <p className="lm-meta" role="status">暂时无法同步，当前显示最近加载的会话。</p>
+          <p className="lm-meta" role="status">会话同步失败</p>
           <Button type="button" variant="soft" onClick={refresh}>重试</Button>
         </div>
       ) : null}
       {visible.length ? <ConversationList items={visible} /> :
         <div className="lm-flow-row">
-          <span className="lm-meta">{hasMore ? "已加载的会话中没有匹配项，可继续加载" : "没有符合条件的会话"}</span>
+          <span className="lm-meta">{hasMore ? "未找到，试试加载更多" : "没有符合条件的会话"}</span>
           <button onClick={() => { setSearch(""); setUnreadOnly(false); }}>显示全部</button>
         </div>}
       {error === "more" ? <p className="lm-meta" role="status">更多会话加载失败，请重试。</p> : null}

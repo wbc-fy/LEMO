@@ -215,7 +215,7 @@ function Likes({ ownerId }: { ownerId: string | null }) {
             ))}
           </ul>
         ) : loading ? <SkeletonGrid /> : !failed && !busy && (category !== "part" || ownerId) ? (
-          <EmptyState text="还没有喜欢的内容，去发现看看吧。"
+          <EmptyState text="暂无喜欢的内容"
             action={<Link className="lm-btn lm-btn--soft" href="/">去发现</Link>} />
         ) : null}
         {visible.length > limit ? (

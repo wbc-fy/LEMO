@@ -19,6 +19,21 @@ try {
     await route.fulfill({contentType:"text/html; charset=utf-8",body:url.hostname==="lemo67.com"?"ok":html});
   });
   const launcher=await ctx.newPage();
+  // 扩展创建的标签页可能已出现在 Chromium 目标列表中，但尚未触发 Playwright 的 page 事件。
+  // 只看本次点击后新增的目标，核对实际打开的完整报价链接。
+  const cdp=await ctx.newCDPSession(launcher);
+  const targets=async()=> (await cdp.send("Target.getTargets")).targetInfos;
+  async function reviewTab(pop) {
+    const existing=new Set((await targets()).map(t=>t.targetId));
+    await pop.click("button.primary");
+    const deadline=Date.now()+6000;
+    while(Date.now()<deadline) {
+      const tab=(await targets()).find(t=>t.type==="page" && !existing.has(t.targetId) && t.url.startsWith("https://lemo67.com/kits/"));
+      if(tab) return tab;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.fail("采价扩展未打开乐模报价页");
+  }
   const popupUrl="chrome-extension://"+extId+"/popup.html";
   await launcher.goto(popupUrl);
   const product=await ctx.newPage();
@@ -62,20 +77,20 @@ try {
       assert.equal(saved.cents,23550);
       await download.delete();
     }
-    const opened=ctx.waitForEvent("page",{timeout:6000});
-    await pop.click("button.primary");
-    const review=await opened;
-    await review.waitForURL("https://lemo67.com/kits/**");
-    const data=JSON.parse(decodeURIComponent(new URL(review.url()).hash.slice(7)));
+    const review=await reviewTab(pop);
+    const reviewUrl=new URL(review.url);
+    assert.equal(reviewUrl.pathname,"/kits/"+kit);
+    assert.ok(reviewUrl.hash.startsWith("#quote="));
+    const data=JSON.parse(decodeURIComponent(reviewUrl.hash.slice(7)));
     assert.equal(data.platform,platform);
     assert.equal(data.kit,kit);
     assert.equal(data.item,"12345");
     assert.equal(data.cents,pre?2700:platform==="jd"?22700:23550);
     assert.equal(data.kind,kind);
     if(pre) assert.match(data.ship,/2027年3月/);
-    assert.ok(!review.url().includes("discard"));
+    assert.ok(!review.url.includes("discard"));
     console.log(platform,data.cents,data.kind,"OK");
-    await review.close();
+    await cdp.send("Target.closeTarget",{targetId:review.targetId});
     await product.locator("[role=option]").evaluate(el=>{el.textContent="另一规格";});
     await pop.click("button.primary");
     await pop.getByText(/页面或规格已变化/).waitFor({timeout:4000});

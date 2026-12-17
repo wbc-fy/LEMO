@@ -18,6 +18,7 @@ import {
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
+import { isFitScope } from "@/lib/modPartFits";
 import KitSelector from "@/features/modparts/KitSelector";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import type { DesignerShop, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
@@ -66,6 +67,7 @@ export default function ModPartUploadPage() {
   const [fitText, setFitText] = useState("");
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
   const [license, setLicense] = useState<ModPartLicense>("online");
+  const [fitScopes, setFitScopes] = useState<string[]>([]);
   const [kitSel, setKitSel] = useState<string[]>([]);
   const ownedKits = useCabinetKits();
   const [shopIds, setShopIds] = useState<string[]>([]);
@@ -107,6 +109,7 @@ export default function ModPartUploadPage() {
         setIntro(data.intro ?? "");
         setCategory(data.category ?? "");
         setFitText(data.fitText ?? "");
+        setFitScopes(data.fitScopes ?? []);
         setLicense(data.license);
         setDisplayBody(data.displayBody ?? "none");
         setCoverFocus(data.coverFocus);
@@ -165,7 +168,7 @@ export default function ModPartUploadPage() {
     let leaving = false;
     const fields = {
       title: title.trim(), intro: intro.trim(), category, license,
-      fitText: fitText.trim(), displayBody, coverFocus: coverFocus ?? null, shopIds,
+      fitText: fitText.trim(), fitScopes, displayBody, coverFocus: coverFocus ?? null, shopIds,
     };
     try {
       setBusy("正在保存作品…");
@@ -341,7 +344,11 @@ export default function ModPartUploadPage() {
             <ChipRow items={CATEGORY_ITEMS} activeKey={category} onChange={setCategory} ariaLabel="改件分类" />
             <label className="lm-field__label" htmlFor="mod-publish-fit">适配机体（选填）</label>
             <input id="mod-publish-fit" className="lm-input" placeholder="如：MG 独角兽" value={fitText} maxLength={120} onChange={(event) => setFitText(event.target.value)} />
-            <KitSelector multiple label="关联已收录机体" value={kitSel} onChange={setKitSel} owned={ownedKits} />
+            <KitSelector multiple allowLines label="关联产品线或机体" value={[...fitScopes, ...kitSel]} owned={ownedKits}
+              onChange={ids => {
+                setFitScopes(ids.filter(isFitScope));
+                setKitSel(ids.filter(id => !isFitScope(id)));
+              }} />
           </section>
 
           <section className="lm-publish__field" aria-label="3D 模型">

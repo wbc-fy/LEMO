@@ -234,7 +234,7 @@ function KitsSection() {
       ) : error ? (
         <ErrorBox title="机体列表加载失败" desc={error} onRetry={() => void load()} />
       ) : !list?.length ? (
-        <EmptyState text="还没有机体——新增第一台，改件适配选择才有得维护" />
+        <EmptyState text="暂无机体" />
       ) : (
         <ul className="lm-col" style={{ gap: 8, listStyle: "none", margin: 0, padding: 0 }}>
           {list.map((k) => (

@@ -1,5 +1,5 @@
 /* ============================================================
-   标签 / 筛选 Chips（规范 §04.1：28–34px 胶囊型，可横向滚动）
+   文字筛选（可横向滚动）
    触控口径（2026-10-21 裁决）：视觉高度维持 §04.1 的 32px，
    热区用 ::before 撑到 §09 要求的 44px —— 行高 min-height:44 让热区
    落在行内（overflow-x:auto 会把 overflow-y 计算成 auto，超出行盒的
@@ -54,10 +54,10 @@
   align-items: center;
   justify-content: center;
   height: 32px;
-  padding: 0 var(--lemo-space-3);
-  border-radius: var(--lemo-radius-pill);
-  border: 1px solid var(--lemo-border);
-  background: var(--lemo-surface);
+  min-width: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
   color: var(--lemo-text-secondary);
   font-size: var(--lemo-fs-aux);
   font-weight: 500;
@@ -70,12 +70,9 @@
   position: absolute;
   inset: -6px 0;
 }
-/* 选中态：黑底白字（模块选项统一黑灰语言，不用品牌红；字重同时加深） */
 .lm-chip--active {
-  background: var(--lemo-text);
-  border-color: transparent;
-  color: #fff;
-  font-weight: 600;
+  color: var(--lemo-text);
+  font-weight: 700;
 }
 /* 信息小标签（非交互，11-16 适配机体退为标签）：比 chip 小一档，
    无热区伪元素——纯展示不吃指针事件，不抢邻接点击 */

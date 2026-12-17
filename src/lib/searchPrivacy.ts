@@ -10,7 +10,11 @@ export function savesSearches() {
   }
 }
 
+// 清除后，返回旧页面也不能恢复之前的关键词。
+export let searchGeneration = 0;
+
 export function clearSearches() {
+  searchGeneration++;
   window.localStorage.removeItem(SEARCH_HISTORY_KEY);
   window.localStorage.removeItem(MODPART_SEARCH_HISTORY_KEY);
   window.sessionStorage.removeItem(SEARCH_STATE_KEY);

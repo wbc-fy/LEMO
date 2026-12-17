@@ -20,6 +20,7 @@
  * isAdmin = 高危授权 → 先 站内确认 再走同一乐观更新链（自我撤销有专属警示文案）。
  * 隐私：email 受 emailVisibility 保护本面板拿不到——明示「邮箱仅超管在 /_/ 可见」。
  */
+import DesignerManager, { usePrimaryAdmin } from "./DesignerManager";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -95,6 +96,8 @@ export default function UsersPanel() {
   const [banDuration, setBanDuration] = useState<BanDuration>("week");
   const [banning, setBanning] = useState(false);
   const [quotas, setQuotas] = useState<Record<string, number>>({});
+  const primary = usePrimaryAdmin();
+  const [honorTarget, setHonorTarget] = useState<User | null>(null);
   const [quotaTarget, setQuotaTarget] = useState<User | null>(null);
   const [quotaDraft, setQuotaDraft] = useState("20");
   const [savingQuota, setSavingQuota] = useState(false);
@@ -198,7 +201,7 @@ export default function UsersPanel() {
   /** isAdmin 指认/撤销：高危授权，先确认再走 toggleFlag（自我撤销专属警示） */
   const toggleAdmin = async (u: User, next: boolean) => {
     const text = next
-      ? `确认将 @${u.handle} 指认为运营管理员？对方将获得后台全部权限：删除任意内容、封禁用户、管理敏感词，以及指认/撤销其他管理员。`
+      ? `确认将 @${u.handle} 指认为运营管理员？对方可删除任意内容、封禁用户、管理敏感词，以及指认/撤销其他管理员。`
       : u.id === me
         ? `这是你自己的账号：撤销后你将立即失去运营后台权限（页面即时降级），需超管或其他管理员恢复。确认撤销？`
         : `确认撤销 @${u.handle} 的运营管理员权限？撤销即时生效——对方即使在线也会立刻失去权限。`;
@@ -312,6 +315,7 @@ export default function UsersPanel() {
                       disabled={busyId === u.id}
                       onToggle={(next) => void toggleFlag(u, "official", next)}
                     />
+                    {primary && <Button size="sm" variant="secondary" onClick={() => setHonorTarget(u)}>荣誉与认证</Button>}
                     <FlagSwitch
                       flag="isAdmin"
                       checked={Boolean(u.isAdmin)}
@@ -335,6 +339,7 @@ export default function UsersPanel() {
         </>
       )}
 
+      {primary && honorTarget && <DesignerManager key={honorTarget.id} user={honorTarget} close={() => setHonorTarget(null)} />}
       {/* 封禁管理抽屉（同一时刻仅此一个 Sheet，遵守模态不嵌套约束） */}
       <Sheet
         open={banTarget !== null}

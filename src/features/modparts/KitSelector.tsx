@@ -1,5 +1,6 @@
 "use client";
 
+import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/modp
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
-const scopes = ["全部机体", "我的展柜", "最近使用", "已选"] as const;
+const scopes = ["全部机体", "产品线", "我的展柜", "最近使用", "已选"] as const;
 
 function recentIds(key: string): string[] {
   try {
@@ -39,14 +40,18 @@ interface Props {
   onChange: (ids: string[]) => void;
   owned: Set<string>;
   label: string;
+  toolbar?: boolean;
   multiple?: boolean;
+  allowLines?: boolean;
   selected?: Kit;
 }
 
 export default function KitSelector(props: Props) {
   const [open, setOpen] = useState(false);
   const { value, label, multiple, selected, onChange } = props;
-  const name = multiple ? "已选 " + value.length + " 款" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
+  const first = props.allowLines && isFitScope(value[0]) ? fitLabel(value[0]).replace(/^[^·]+ · /, "") : "";
+  const name = first ? first + (value.length > 1 ? " 等 " + value.length + " 项" : "")
+    : multiple ? "已选 " + value.length + " 款" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
   return (
     <div className="lm-kit-trigger">
       <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -55,7 +60,10 @@ export default function KitSelector(props: Props) {
         {!value.length || multiple ? <IconChevronRight size={16} /> : null}
       </button>
       {!!value.length && !multiple && (
-        <button type="button" className="lm-icon-btn" aria-label="清除机体" onClick={() => onChange([])}><IconClose size={16} /></button>
+        <button type="button" className={props.toolbar ? "lm-discovery__clear-kit" : "lm-icon-btn"} aria-label="清除机体" onClick={() => onChange([])}>
+          {props.toolbar && <span className="lm-ellipsis-1">{name}</span>}
+          <IconClose size={16} />
+        </button>
       )}
       <Sheet className="lm-kit-sheet" title={multiple ? "选择适配机体" : "选择机体"} open={open} onClose={() => setOpen(false)}>
         {open && <Picker {...props} close={() => setOpen(false)} />}
@@ -64,10 +72,10 @@ export default function KitSelector(props: Props) {
   );
 }
 
-function Picker({ value, onChange, owned, multiple, close }: Props & { close: () => void }) {
+function Picker({ allowLines, value, onChange, owned, multiple, close }: Props & { close: () => void }) {
   const { user } = useAuth();
   const recentKey = "lemo.kit.recents." + (user?.id ?? "guest");
-  const [scope, setScope] = useState<typeof scopes[number]>("全部机体");
+  const [scope, setScope] = useState<typeof scopes[number]>(allowLines && isFitScope(value[0]) ? "产品线" : "全部机体");
   const [draft, setDraft] = useState(value);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState(blank);
@@ -77,9 +85,18 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const source = scope === "我的展柜" ? JSON.stringify([...owned]) :
-    scope === "已选" ? JSON.stringify(draft) : "";
+    scope === "已选" ? JSON.stringify(draft.filter(id => !isFitScope(id))) : "";
+  const byLine = scope === "产品线";
+  const lines = (byLine ? fitOptions : scope === "已选" ? draft.filter(isFitScope) : [])
+    .filter(line => matchesScope(line, query.keyword) && matchesScope(line, query.brand));
   useEffect(() => {
     let active = true;
+    if (scope === "产品线") {
+      setRows([]);
+      setTotal(0);
+      setState("ready");
+      return;
+    }
     setState("loading");
     if (page === 1) setRows([]);
     const timer = setTimeout(async () => {
@@ -105,7 +122,7 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
 
   function save(ids: string[]) {
     try {
-      const latest = [...new Set([...ids, ...recentIds(recentKey)])].slice(0, 20);
+      const latest = [...new Set([...ids.filter(id => !isFitScope(id)), ...recentIds(recentKey)])].slice(0, 20);
       localStorage.setItem(recentKey, JSON.stringify(latest));
     } catch { /* 隐私模式仍可选择 */ }
     close();
@@ -123,15 +140,15 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
   return (
     <div className="lm-kit-panel">
       <div className="lm-kit-tools">
-        <SearchInput ariaLabel="搜索机体" placeholder="搜索名称、型号或别名" value={query.keyword}
+        <SearchInput ariaLabel="搜索机体" placeholder={byLine ? "搜索品牌、产品线或样式" : "搜索名称、型号或别名"} value={query.keyword}
           onChange={text => change({ keyword: text.slice(0, 60) })} />
-        <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
+        {!byLine && <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
           onClick={() => setExpanded(v => !v)}>
           <IconSliders size={18} />筛选{count > 0 && <b>{count}</b>}
-        </button>
+        </button>}
       </div>
-      <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />
-      {expanded && (
+      {!byLine && <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />}
+      {!byLine && expanded && (
         <div className="lm-kit-facets">
           <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>
           <label>等级<ChoiceMenu label="等级" value={query.grade}
@@ -141,16 +158,32 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
         </div>
       )}
       <div className="lm-discovery__tabs">
-        {scopes.filter(s => multiple || s !== "已选").map(s =>
+        {scopes.filter(s => (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
           <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
-            aria-pressed={scope === s} onClick={() => { setScope(s); setPage(1); }}>{s}</button>)}
+            aria-pressed={scope === s} onClick={() => { if (s === "产品线") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
+            {allowLines && multiple ? ({ "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}
       </div>
       <div className="lm-kit-status" role="status">
-        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + total + " 款"}</span>
+        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
         {filtered && <button type="button" className="lm-kit-reset" onClick={() => change(blank)}>重置筛选</button>}
       </div>
       <div className="lm-kit-results" key={JSON.stringify([scope, query])}>
-        {rows.map(k => {
+        {lines.map(line => {
+          const [brand, series, style] = line.split(" · ");
+          const checked = draft.includes(line);
+          return (
+            <button key={line} type="button" className="lm-kit-result" aria-pressed={checked} onClick={() => toggle(line)}>
+              <span className="lm-kit-copy">
+                <strong>{style || series + " 全系"}</strong>
+                <small>{style ? brand + " · " + series : brand}</small>
+              </span>
+              {checked || multiple ? (
+                <span className="lm-kit-tick">{checked && <IconCheck size={15} strokeWidth={2.4} />}</span>
+              ) : <IconChevronRight size={17} />}
+            </button>
+          );
+        })}
+        {!byLine && rows.map(k => {
           const checked = draft.includes(k.id);
           const grade = k.grade && k.grade !== "other" ? k.grade : "";
           return (
@@ -167,10 +200,10 @@ function Picker({ value, onChange, owned, multiple, close }: Props & { close: ()
           );
         })}
         {state === "error" && <Button variant="soft" block type="button" onClick={() => setRetry(n => n + 1)}>重试</Button>}
-        {state === "ready" && !total && (
+        {state === "ready" && !total && !lines.length && (
           <div className="lm-kit-empty">
             <IconSearch size={28} />
-            <p>{filtered ? "没有匹配的机体" : scope === "我的展柜" ? "还没有关联机体的藏品" : scope === "最近使用" ? "还没有选择记录" : scope === "已选" ? "暂无已选机体" : "资料库暂无机体"}</p>
+            <p>{byLine ? "没有匹配的产品线或样式" : filtered ? "没有匹配的机体" : scope === "我的展柜" ? "还没有关联机体的藏品" : scope === "最近使用" ? "还没有选择记录" : scope === "已选" ? "暂无已选机体" : "资料库暂无机体"}</p>
             {scope !== "全部机体" ? <Button variant="soft" type="button" onClick={() => { setScope("全部机体"); setPage(1); }}>查看全部机体</Button> :
               <Link href={"/kits?request=" + encodeURIComponent(query.keyword)} target="_blank" rel="noopener">申请收录新机体 <IconChevronRight size={15} /></Link>}
           </div>

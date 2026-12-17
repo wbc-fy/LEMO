@@ -62,6 +62,15 @@ describe("ModPartCard 变体边界", () => {  it("default：类型标签仍在�
     expect(container.textContent).toContain("2 图");
   });
 
+  it("发现页只展示真实分件数，展柜匹配独立强调", () => {
+    const { container } = render(h(ModPartCard, {
+      part: { ...part, category: "机娘", pieceCount: 6 }, fit: "展柜适配 · 甲", variant: "discovery",
+    }));
+    expect(container.querySelector(".lm-part-pieces")?.textContent).toBe("6 个分件");
+    expect(container.querySelector(".lm-part-label")?.textContent).toBe("机娘");
+    expect(container.querySelector(".lm-kit-spec[data-owned]")?.textContent).toContain("展柜适配 · 甲");
+  });
+
   it("discovery：无昵称回落「设计师」，点赞 0 也照实展示（不隐藏）", () => {
     const { container } = render(
       h(ModPartCard, {
@@ -182,7 +191,7 @@ describe("ModPartDiscoverySkeleton 契约", () => {
     expect(container.querySelectorAll(".lm-discovery__skel-cover")).toHaveLength(4);
     expect(container.querySelectorAll(".lm-discovery__skel-avatar")).toHaveLength(4);
     expect(container.querySelectorAll(".lm-discovery__skel-like")).toHaveLength(4);
-    // 通用卡骨架不应出现（否则桌面 4:5 vs 16:9 又会错位）
+    // 发现页使用带作者行的专用骨架。
     expect(container.querySelector(".lm-card")).toBeNull();
   });
 });

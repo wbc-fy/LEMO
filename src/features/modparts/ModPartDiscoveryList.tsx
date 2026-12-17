@@ -8,9 +8,11 @@
  * （移动 2 列 / 8px 间距，封面上角标写类型、作者行写创作者与点赞），
  * 卡片走 `variant="discovery"`，其他页面的 ModPartCard 保持 default 不变。
  */
+import { useLayoutEffect, useRef } from "react";
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
+import MarketParts, { type Product } from "./MarketParts";
 import { fitSummary } from "@/lib/kitMarket";
 import type { Kit, ModPart } from "@/lib/types";
 
@@ -23,9 +25,11 @@ export default function ModPartDiscoveryList({
   hasMore,
   onLoadMore,
   onNavigate,
-  children,
+  market,
+  limit,
 }: {
-  children?: React.ReactNode;
+  market: Product[] | null;
+  limit: number;
   catalog: Map<string, Kit>;
   owned: Set<string>;
   items: ModPart[];
@@ -36,14 +40,38 @@ export default function ModPartDiscoveryList({
   /** 点卡片前的滚动位冻结（返回保持用） */
   onNavigate: () => void;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = grid.current;
+    if (!node || !market || typeof ResizeObserver === "undefined") return;
+    const cards = Array.from(node.children) as HTMLElement[];
+    // 先读完自然高度再写入行跨度。预留两格间隙，不改变 DOM 和键盘访问顺序。
+    node.dataset.waterfall = "";
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(node).gridAutoRows);
+      if (!unit) return;
+      const spans = cards.map(card => Math.ceil(card.offsetHeight / unit) + 2);
+      cards.forEach((card, i) => { card.style.gridRowEnd = "span " + spans[i]; });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    cards.forEach(card => observer.observe(card));
+    return () => {
+      observer.disconnect();
+      delete node.dataset.waterfall;
+      cards.forEach(card => card.style.removeProperty("grid-row-end"));
+    };
+  }, [market, limit, items]);
+
   const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
   return (
     <>
       <div
+        ref={grid}
         className="lm-discovery__grid"
         onClickCapture={(e) => {
-          if ((e.target as Element).closest("a")) onNavigate();
+          if ((e.target as Element).closest("a.lm-note")) onNavigate();
         }}
       >
         {items.map((part) => (
@@ -56,7 +84,7 @@ export default function ModPartDiscoveryList({
             variant="discovery"
           />
         ))}
-        {children}
+        {market && <MarketParts listings={market.slice(0, limit)} />}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">

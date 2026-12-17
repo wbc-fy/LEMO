@@ -70,7 +70,7 @@ export default function FollowButton({ profileUserId, compact = false }: FollowB
   const onClick = async () => {
     /* 三态门控：离线演示 → 提示；登出 → 引导登录；远程登录 → 真关注 */
     if (!ready || !isRemote) {
-      toast.show("后端不可达，离线演示模式暂不能关注", "info");
+      toast.show("离线时无法关注", "info");
       return;
     }
     if (loggedOut || !isLoggedIn) {

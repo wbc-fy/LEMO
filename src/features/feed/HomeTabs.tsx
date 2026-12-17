@@ -21,11 +21,12 @@ import dynamic from "next/dynamic";
 import { defaultTaste } from "./recommend";
 import { previousHome, rememberHome, resumeScroll } from "./homeReturn";
 import { preferences, watchPreferences } from "@/lib/experience";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
-import Tabs from "@/components/ui/Tabs";
+import Tabs, { usePullBar } from "@/components/ui/Tabs";
 import { IconSliders } from "@/components/ui/Icons";
 import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
@@ -80,6 +81,10 @@ interface HomeTabsProps {
 
 export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const [taste, setTaste] = useState(defaultTaste);
+  const [feedItems, setFeedItems] = useState(plazaInitial.items);
+  const topics = useMemo(() => Array.from(new Set(
+    feedItems.filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
+  )).slice(0, 30), [feedItems]);
   const [hideAds, setHideAds] = useState(false);
   useEffect(() => watchPreferences(() => setHideAds(preferences().hideAds)), []);
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
@@ -110,7 +115,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     setOfficialVisited(saved.tab === "official");
     setForumVisited(saved.tab === "forum");
     setChannelFilters({ [saved.tab]: { ...EMPTY_FILTER, category: saved.category } });
-    setBarShown(true);
+    setBarShown(saved.tab !== "plaza");
     if (saved.y > 0) return resumeScroll(saved.y);
   }, []);
 
@@ -158,66 +163,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      所以另挂两条兜底：顶部往上滚（滚轮/触控板 deltaY<0）或按住往下拖 12px（触摸）
      都直接拉出（照用户录屏里那一下）。
      桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
-  const [barShown, setBarShown] = useState(false);
-  /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
-  const suppressDirUntil = useRef(0);
-  useEffect(() => {
-    let lastY = window.scrollY || 0;
-    let acc = 0;
-    let startX = 0;
-    let startY = 0;
-    /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
-    const DIR_EPS = 6;
-    /* 顶部下拉 / 上滚阈值 */
-    const PULL_EPS = 12;
-    const WHEEL_EPS = 4;
-    const onScroll = () => {
-      const y = window.scrollY || 0;
-      const dy = y - lastY;
-      lastY = y;
-      if (performance.now() < suppressDirUntil.current) return;
-      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
-      if (y <= 0) return;
-      acc += dy;
-      if (Math.abs(acc) < DIR_EPS) return;
-      /* 往回看（往下划）→ 拉出；继续看内容（往上划）→ 收回 */
-      setBarShown(acc < 0);
-      acc = 0;
-    };
-    /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
-    const onWheel = (e: WheelEvent) => {
-      if ((window.scrollY || 0) > 0) return;
-      if (e.deltaY < -WHEEL_EPS) setBarShown(true);
-    };
-    const onTouchStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (!t) return;
-      startX = t.clientX;
-      startY = t.clientY;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
-      if ((window.scrollY || 0) > 0) return;
-      const t = e.touches[0];
-      if (!t) return;
-      const dy = t.clientY - startY;
-      const dx = Math.abs(t.clientX - startX);
-      if (dy > PULL_EPS && dy > dx) {
-        startY = t.clientY;
-        setBarShown(true);
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-    };
-  }, []);
+  const { barShown, setBarShown, suppressDirUntil } = usePullBar();
 
   /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供推位占位同步长出。
      渠道条是 fixed 不占文档流；没有这个占位，内容不会被「推下去」，看着就还是浮层。 */
@@ -426,10 +372,22 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </button>
             </div>
           ) : null}
+          {/* 与频道栏共用显隐、滑动和高度测量，不在内容流里额外占位。 */}
+          {activeTab === "plaza" && (feedItems.length > 0 || localPosts.length > 0) && (
+            <div className="lm-flow-row lm-plaza__sort" role="group" aria-label="发现排序">
+              {(["推荐", "最新", "讨论"] as const).map(mode =>
+                <button key={mode} aria-pressed={taste.mode === mode} onClick={() => setTaste({ ...taste, mode })}>{mode}</button>)}
+              {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
+                <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => setTaste({ ...taste, tag })}
+                  options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
+                    .map(tag => ({ value: tag, label: "#" + tag }))]} />
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="lm-page">
+      <div className={cn("lm-page", activeTab === "plaza" && "lm-plaza-page")}>
         <div className="lm-col" style={{ gap: 12 }}>
           {/* ============ 面板一：发现（小红书式瀑布流） ============ */}
           <div
@@ -448,7 +406,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
 
             {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader taste={taste} onTaste={setTaste} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

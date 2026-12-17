@@ -174,6 +174,7 @@ routerAdd("POST", "/api/lemo/designers/query", (e) => {
             processedKey: String(ex.processedKey || ""),
             pieceCount: Number(ex.pieceCount || 0),
             fitText: String(ex.fitText || ""),
+            fitScopes: ex.fitScopes || [],
             coverFocus: ex.coverFocus || null,
             effectPhotos: ex.effectPhotos || [],
             created: String(ex.created || ""),

@@ -9,6 +9,7 @@
  *   - types.ts 仍是唯一数据契约，本文件只负责"校验并归一化"。
  */
 import { z } from "zod";
+import { readTagKey } from "./siteTags";
 import { noteArtIds } from "./noteCovers";
 import type { CabinetStatus } from "./types";
 
@@ -57,6 +58,8 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  productLine: textOpt,
+  marketPartIds: json(z.array(z.string().max(128)).max(20)).catch(undefined),
   kitId: textOpt,
   id: z.string(),
   ownerId: z.string(),
@@ -251,6 +254,7 @@ export const modPartRowSchema = z.object({
   commentCount: z.number().optional().catch(undefined),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
+  fitScopes: z.array(z.string()).catch([]),
   // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。
   // 坏值/缺值兜 undefined = 居中取景，不整行消失（保守侧教义同 placement）。
   coverFocus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
@@ -440,6 +444,7 @@ export const commentSchema = z.object({
 });
 
 export const postSchema = z.object({
+  siteTags: z.array(z.string()).optional(),
   kitId: textOpt,
   id: z.string(),
   board: z.string(),
@@ -477,6 +482,11 @@ export const postSchema = z.object({
   // 2026-12-03 收藏数（前端先行字段）：posts 暂无此列，缺省 undefined；底栏据此决定
   // 是否显示数字。后端落地时须是原子计数列（CLAUDE.md 红线 11），不吃客户端回写。
   favorites: z.number().optional(),
+}).overwrite(post => {
+  const siteTags = post.tags.filter(tag => readTagKey(tag));
+  if (!siteTags.length) return post;
+  const typed = new Set(siteTags);
+  return { ...post, siteTags: [...typed], tags: post.tags.filter(tag => !typed.has(tag)) };
 });
 
 /* ---------- 拼装会话 ---------- */

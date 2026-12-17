@@ -25,15 +25,15 @@ export default function LiveAlerts() {
     void Promise.all([
       client.collection("private_messages").subscribe("*", event => {
         if (event.action === "create" && event.record.recipientId === owner &&
-            !event.record.read && !event.record.deletedForRecipient) alert("收到新私信，可在消息中心查看");
+            !event.record.read && !event.record.deletedForRecipient) alert("收到新私信");
       }, { filter: 'recipientId="' + owner + '"' }),
       client.collection("notifications").subscribe("*", event => {
         if (event.action !== "delete" && event.record.ownerId === owner)
-          alert("有新的互动或通知，可在消息中心查看");
+          alert("有新互动或通知");
       }, { filter: 'ownerId="' + owner + '"' }),
     ]).then(() => { if (!active) stop(); }).catch(() => {
       stop();
-      if (active) show("实时提醒暂不可用，可在消息中心查看", "info");
+      if (active) show("实时提醒暂不可用", "info");
     });
     return () => { active = false; stop(); };
   }, [owner, show]);

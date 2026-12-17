@@ -121,12 +121,7 @@ export default function AdminLoader() {
           <IconShield size={40} strokeWidth={1.5} />
         </span>
         <h2 style={{ fontSize: 18, fontWeight: 700 }}>当前账号不是运营管理员</h2>
-        <p className="lm-meta" style={{ maxWidth: 440, margin: 0 }}>
-          运营后台仅对打上管理员标记（isAdmin）的站内账号开放。获取方式：由站点运营者在服务器
-          配置 ADMIN_USER_EMAIL 并执行初始化，或由现有管理员在「用户管理」面板指认。
-          被标记后需重新登录，「我的」页面才会显示入口；本页访问始终以服务端实时校验为准，
-          撤销权限即时生效。
-        </p>
+        <p className="lm-meta">如需访问，请联系管理员。</p>
         <Link href="/me" className="lm-btn lm-btn--primary" style={{ maxWidth: 240 }}>
           返回「我的」
         </Link>

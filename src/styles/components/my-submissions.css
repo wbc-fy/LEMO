@@ -13,17 +13,15 @@
 
 .lm-own-parts__filters button {
   min-height: var(--lemo-touch-min);
-  padding-inline: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-1);
   border: 0;
-  border-radius: var(--lemo-radius-md);
   color: var(--lemo-text-secondary);
-  background: var(--lemo-surface-soft);
+  background: none;
   cursor: pointer;
 }
 
 .lm-own-parts__filters button[aria-pressed="true"] {
   color: var(--lemo-text);
-  background: var(--lemo-primary-soft);
   font-weight: 700;
 }
 

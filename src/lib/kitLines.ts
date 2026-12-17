@@ -40,6 +40,15 @@ const lines: Record<string,Record<string,RegExp>> = {
   "无限新星":{"RMD":/RMD/,"UMD":/UMD/,"PMD":/PMD/},
 };
 
+
+// 与模型库共用系列名称。无法归类的兜底项不能被选为全系适配。
+export const productLines = [
+  ...Object.keys(kotobukiya).filter(name => name !== "其他手办").concat("世界树", "FRAME ARTIST").map(name => "寿屋 · " + name),
+  ...["高达", "30MS", "30MM", "30MF", "食玩", "S.H.Figuarts", "S.H.MonsterArts", "FiguartsZERO",
+    "一番赏", "ROBOT魂", "METAL BUILD", "超合金", "宝可梦", "假面骑士", "Figure-rise"].map(name => "万代 · " + name),
+  ...Object.entries(lines).flatMap(([brand, rules]) => Object.keys(rules).map(name => brand + " · " + name)),
+];
+
 export function kitLines(kit:Product):string[] {
   const text=[kit.name,kit.productNo,kit.aliases].filter(Boolean).join(" ").normalize("NFKC");
   if (kit.brand==="万代") {

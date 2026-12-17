@@ -1,5 +1,6 @@
 "use client";
 
+import { externalOnly, sourceLabels, type PartSource } from "./partSource";
 import { savesSearches } from "@/lib/searchPrivacy";
 
 /**
@@ -73,6 +74,7 @@ export const DISCOVERY_CATEGORY_KEYS = DISCOVERY_CATEGORIES.filter((c) => c.key)
 type PartsKind = "all" | "model" | "photo";
 interface QueryParams {
   kind: PartsKind;
+  source: PartSource;
   /** 多品类（已规范化：白名单 + 去重 + 码点排序）；空数组 = 全部品类 */
   categories: string[];
   /** 实际下推的（防抖后的）关键词 */
@@ -90,6 +92,7 @@ interface OwnedList {
 
 export interface DiscoverySnapshot {
   kind: DiscoveryKind;
+  source?: PartSource;
   /** v3：多品类（规范化后）；v1/v2 的 `category` 单值在解析时迁移成数组 */
   categories: string[];
   keyword: string;
@@ -100,15 +103,16 @@ export interface DiscoverySnapshot {
   total: number;
   page: number;
   totalPages: number;
+  marketPage?: number;
   scroll: number;
 }
 
 function snapshotKey(
-  params: { kind: DiscoveryKind; categories: string[]; keyword: string; sort: ModPartSort },
+  params: { kind: DiscoveryKind; source?: PartSource; categories: string[]; keyword: string; sort: ModPartSort },
   attempt = 0
 ): string {
   /* 品类数组先规范化再拼键：点选顺序不同、重复点选都必须落到同一个归属键 */
-  return `${params.kind}|${normalizeModPartCategories(params.categories).join(",")}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
+  return `${params.kind}|${params.source ?? "all"}|${normalizeModPartCategories(params.categories).join(",")}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
 }
 
 /** 旧快照缺少 totalPages 时按每页条数推算：只会偏小（安全下界），真实值由下一页响应校正 */
@@ -180,7 +184,12 @@ export function parseDiscoverySnapshot(
         Array.isArray((p as ModPart).effectPhotos)
     );
 
+    const source = rawSnap.source ?? "all";
+    if (typeof source !== "string" || !Object.hasOwn(sourceLabels, source)) return null;
+    if (source !== "all" && rawSnap.kind !== "all" && rawSnap.kind !== "photo") return null;
+    if (externalOnly(source as PartSource) && (items.length || rawSnap.total || totalPages > 1)) return null;
     return {
+      ...(source !== "all" ? { source: source as PartSource } : {}),
       kind: rawSnap.kind as DiscoveryKind,
       categories,
       keyword: rawSnap.keyword,
@@ -190,6 +199,8 @@ export function parseDiscoverySnapshot(
       total: rawSnap.total,
       page: rawSnap.page,
       totalPages,
+      ...(Number.isSafeInteger(rawSnap.marketPage) && Number(rawSnap.marketPage) > 1
+        ? { marketPage: Number(rawSnap.marketPage) } : {}),
       scroll: rawSnap.scroll,
     };
   } catch {
@@ -239,7 +250,9 @@ function readSnapshot(kitId: string): DiscoverySnapshot | null {
   return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY_V1), { version: 1 });
 }
 
-export function useModPartDiscovery(kitId = "") {
+export function useModPartDiscovery(kitId = "", fitScope = "") {
+  const target = fitScope || kitId;
+  const [source, setSource] = useState<PartSource>("all");
   const [kind, setKind] = useState<DiscoveryKind>("all");
   const [categories, setCategoriesState] = useState<string[]>([]);
   const [keyword, setKeyword] = useState("");
@@ -248,6 +261,9 @@ export function useModPartDiscovery(kitId = "") {
   const [items, setItems] = useState<ModPart[]>([]);
   const [designers, setDesigners] = useState<ModPartDesigner[]>([]);
   const [total, setTotal] = useState(0);
+  const [marketPage, setMarketPage] = useState(1);
+  const marketPageRef = useRef(1);
+  marketPageRef.current = marketPage;
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -281,6 +297,7 @@ export function useModPartDiscovery(kitId = "") {
 
   const currentKey = snapshotKey({
     kind,
+    source,
     categories,
     keyword: kwDeb,
     sort: resolveModPartSort(sort),
@@ -310,7 +327,7 @@ export function useModPartDiscovery(kitId = "") {
      摆好，否则默认条件的请求会覆盖快照里的多页结果。 */
   useEffect(() => {
     navPending.current = false;
-    const snap = readSnapshot(kitId);
+    const snap = readSnapshot(target);
     const preference = readModPartSortPreference();
     /* 首屏排序优先级：合法快照 > 合法本地偏好 > 默认综合。
        快照的排序对应"离开时真正加载过的那组数据"，绝不能被本地偏好改写
@@ -320,10 +337,12 @@ export function useModPartDiscovery(kitId = "") {
       const worksKind = snap.kind === "designers" ? null : snap.kind;
       const key = snapshotKey({
         kind: snap.kind,
+        source: snap.source,
         categories: snap.categories,
         keyword: snap.keyword.trim(),
         sort: snap.sort,
       });
+      setSource(snap.source ?? "all");
       setKind(snap.kind);
       /* 快照条件恰好等于首屏默认条件时，**不要把 categories 换成新数组**：
          setState 的新引用会触发一次多余的重渲染，让下面的拉取 effect 再次运行，
@@ -345,6 +364,7 @@ export function useModPartDiscovery(kitId = "") {
         /* 作品 tab 的快照才认领作品分页归属；设计师 tab 走索引请求，另作一轮 */
         const params: QueryParams = {
           kind: worksKind,
+          source: snap.source ?? "all",
           categories: snap.categories,
           keyword: snap.keyword.trim(),
           sort: snap.sort,
@@ -352,6 +372,7 @@ export function useModPartDiscovery(kitId = "") {
         setItems(snap.items);
         setTotal(snap.total);
         setPage(snap.page);
+        setMarketPage(snap.marketPage ?? 1);
         setTotalPages(snap.totalPages);
         ownedKey.current = key;
         ownedParams.current = params;
@@ -407,6 +428,7 @@ export function useModPartDiscovery(kitId = "") {
             /* 只写"最后归属明确"的那组条件与数据：条件已变但结果还没到时不写，
                避免把旧列表配新条件存进快照 */
             kind: ownedResult!.params.kind,
+            source: ownedResult!.params.source,
             categories: ownedResult!.params.categories,
             keyword: ownedResult!.params.keyword,
             sort: ownedResult!.params.sort,
@@ -415,11 +437,12 @@ export function useModPartDiscovery(kitId = "") {
             total: ownedResult!.total,
             page: ownedResult!.page,
             totalPages: ownedResult!.totalPages,
+            ...(marketPageRef.current > 1 ? { marketPage: marketPageRef.current } : {}),
             scroll: scrollRef.current,
           };
       try {
         if (!savesSearches()) return;
-        window.sessionStorage.setItem(kitId ? STORE_KEY + ":" + kitId : STORE_KEY, JSON.stringify(payload));
+        window.sessionStorage.setItem(target ? STORE_KEY + ":" + target : STORE_KEY, JSON.stringify(payload));
         /* v3 已写入：清掉 v2 / v1，避免多代快照长期并存（读取顺序 v3 → v2 → v1，兜底仍在） */
         window.sessionStorage.removeItem(LEGACY_STORE_KEY_V2);
         window.sessionStorage.removeItem(LEGACY_STORE_KEY_V1);
@@ -510,9 +533,11 @@ export function useModPartDiscovery(kitId = "") {
       return;
     }
 
+    setMarketPage(1);
     const key = currentKey;
     const params: QueryParams = {
       kind,
+      source,
       categories,
       keyword: kwDeb,
       sort: resolveModPartSort(sort),
@@ -527,8 +552,11 @@ export function useModPartDiscovery(kitId = "") {
        切换瞬间点进详情，快照仍会写"最后归属明确"的那组条件，不会错配。
        结果回来后才整体替换。 */
 
-    listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, ...params, strict: true })
-      .then((r) => {
+    // 纯外链查询使用本地目录，不等待站内接口，也不继承站内分页。
+    const request = externalOnly(source)
+      ? Promise.resolve({ parts: [] as ModPart[], totalItems: 0, page: 1, totalPages: 1 })
+      : listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true });
+    request.then((r) => {
         if (my !== seq.current) return;
         if (liveKey.current !== key) return;
         ownedKey.current = key;
@@ -561,7 +589,7 @@ export function useModPartDiscovery(kitId = "") {
       });
     // 条件全部体现在 currentKey 里，逐个列出便于阅读
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, categories, kwDeb, sort, attempt, currentKey]);
+  }, [kind, source, categories, kwDeb, sort, attempt, currentKey]);
 
   function loadMore() {
     if (kind === "designers") return;
@@ -579,7 +607,7 @@ export function useModPartDiscovery(kitId = "") {
     setLoading(true);
     setError("");
     setErrorKind("");
-    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, ...params, strict: true })
+    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
         if (ownedKey.current !== key || liveKey.current !== key) return;
@@ -633,6 +661,7 @@ export function useModPartDiscovery(kitId = "") {
   }
 
   function clearFilters() {
+    setSource("all");
     setKind("all");
     setCategories([]);
     setKeyword("");
@@ -661,12 +690,16 @@ export function useModPartDiscovery(kitId = "") {
   return {
     kind,
     setKind,
+    source,
+    setSource,
     categories,
     setCategories,
     keyword,
     setKeyword,
     sort,
     setSort: chooseSort,
+    marketPage,
+    moreMarket: () => setMarketPage(n => n + 1),
     items,
     designers,
     total,

@@ -19,6 +19,8 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
+import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
+import { readSelection } from "@/lib/siteTags";
 import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
@@ -113,6 +115,7 @@ export default async function PostPage({ params }: Props) {
               />
 
               <NoteBody text={post.excerpt} tags={post.tags} />
+              <CollectionTagLinks model={{ id: post.id, kitId: post.kitId, ...readSelection(post.siteTags) }} />
 
               {guess && !post.kitId ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
