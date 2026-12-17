@@ -105,3 +105,40 @@ test("帖子讨论：访客能重试读取、筛选和返回登录入口", async
   await expect(login).toHaveAttribute("href", "/login?returnTo=" + encodeURIComponent("/posts/" + state.posts.search.legacyId));
   expect(await login.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
 });
+
+for (const isKit of [true, false]) {
+  test("帖子讨论：" + (isKit ? "模型" : "站内改件") + "详情的评论和回复", async ({ page }) => {
+    await loginAs(page, state.accounts.bob);
+    const path = isKit ? "/kits/gallerykit00001" : "/mod-parts/" + state.parts.search.id;
+    const thread = page.locator("#lm-comments");
+    const editor = page.getByLabel("评论输入框");
+    const root = thread.locator(".lm-cmt__item").filter({ hasText: "这套组合如何" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    await page.waitForFunction(() => "next" in window);
+    await expect(thread.getByRole("link", { name: "查看 " + state.accounts.bob.name + " 的主页" })).toHaveCount(1);
+    await page.locator('a[href="#lm-comments"]').first().click();
+    await thread.locator(".lm-cmt__prompttext").click();
+    await editor.fill("这套组合如何");
+    const send = page.locator(".lm-qreply").getByRole("button", { name: "发送", exact: true });
+    await send.click();
+    await expect(root).toBeVisible();
+    await root.getByRole("button", { name: "回复", exact: true }).first().click();
+    await editor.fill("素组效果很好");
+    await send.click();
+    await expect(root.locator(".lm-cmt__reply")).toContainText("素组效果很好");
+    await expect(page.locator(".lm-qreply")).toHaveCount(0);
+    await settleFrames(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath(isKit ? "kit.png" : "part.png") });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.reload();
+    await expect(root.locator(".lm-cmt__reply")).toContainText("素组效果很好");
+    await expect(page.getByRole("button", { name: "只看作者" })).toHaveCount(isKit ? 0 : 1);
+    await page.getByRole("button", { name: "最新优先" }).click();
+    await root.locator(".lm-cmt__reply").getByRole("button", { name: "回复", exact: true }).click();
+    await expect(editor).toBeFocused();
+    await expect(page.locator(".lm-qreply__quote")).toHaveText("素组效果很好");
+    await page.screenshot({ path: test.info().outputPath(isKit ? "kit-desktop.png" : "part-desktop.png") });
+  });
+}

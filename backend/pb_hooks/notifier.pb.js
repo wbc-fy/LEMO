@@ -64,22 +64,23 @@ onRecordAfterCreateSuccess((e) => {
     const postId = rec.getString("postId");
     if (!actorId || !postId) return;
     const kind = rec.getString("targetType") || "post";
-    if (kind !== "post" && kind !== "mod_part") return;
+    if (kind !== "post" && kind !== "mod_part" && kind !== "kit") return;
+    const kit = kind === "kit";
     const modPart = kind === "mod_part";
 
     // 按迁移写入的关系行定位目标，避免重复业务编号串到其他帖子。
-    const targetRow = rec.getString(modPart ? "partRecord" : "postRecord");
+    const targetRow = rec.getString(kit ? "kitRecord" : modPart ? "partRecord" : "postRecord");
     if (!targetRow) return;
     let post = null;
     try {
-      post = e.app.findRecordById(modPart ? "mod_parts" : "posts", targetRow);
+      post = e.app.findRecordById(kit ? "kits" : modPart ? "mod_parts" : "posts", targetRow);
     } catch (err) {
       post = null;
     }
     if (!post) return; // 帖无服务端行：防御性跳过（批次5 种子后远程帖都有行）
     // P0-3 原子化：单条 UPDATE 同时写 lastReplyTime 与 repliesCount 自增，
     //   不在 JS 里读旧值（并发评论会丢计数）。post 变量此后只作只读用途。
-    try {
+    if (!kit) try {
       e.app
         .db()
         .newQuery(
@@ -112,8 +113,8 @@ onRecordAfterCreateSuccess((e) => {
 
     const col = e.app.findCollectionByNameOrId("notifications");
     const now = new Date().toISOString();
-    const label = modPart ? "改件" : "帖子";
-    const title = post.getString("title") || label;
+    const label = kit ? "模型" : modPart ? "改件" : "帖子";
+    const title = post.getString(kit ? "name" : "title") || label;
     const notified = {}; // 同条评论内去重：主通知与提及同一个人只建一行
 
     // 主通知分流：楼中楼 → 被回复者（replyToHandle → users 行；查无回落父楼层作者）；
@@ -134,7 +135,7 @@ onRecordAfterCreateSuccess((e) => {
       if (!target) {
         let floor = null;
         try {
-          const targetFilter = modPart ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
+          const targetFilter = kind === "kit" ? "targetType='kit'" : modPart ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
           floor = e.app.findFirstRecordByFilter("comments", "legacyId={:p} && postId={:target} && " + targetFilter, { p: parentId, target: postId });
         } catch (err) {
           floor = null;
@@ -152,7 +153,7 @@ onRecordAfterCreateSuccess((e) => {
         text = actorName + " 回复了你的评论";
       }
     } else {
-      recipient = post.getString("authorId");
+      recipient = kit ? "" : post.getString("authorId");
       text = actorName + " 评论了你的" + label + "《" + title + "》";
     }
     if (recipient === actorId) recipient = ""; // 自回复/自评论不通知
@@ -232,8 +233,8 @@ onRecordAfterDeleteSuccess((e) => {
     const kind = rec.getString("targetType") || "post";
 
     // 1) 级联：子行 delete 重入本 handler（探针实证），各自完成自己的撤回+减数
-    if (myLegacy && (kind === "post" || kind === "mod_part")) {
-      const targetFilter = kind === "mod_part" ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
+    if (myLegacy && (kind === "post" || kind === "mod_part" || kind === "kit")) {
+      const targetFilter = kind === "kit" ? "targetType='kit'" : kind === "mod_part" ? "targetType='mod_part'" : "(targetType='' || targetType='post')";
       const replies = e.app.findRecordsByFilter(
         "comments", "postId={:id} && parentId={:parent} && " + targetFilter, "", 0, 0, { id: postId, parent: myLegacy }
       );

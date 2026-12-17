@@ -10,7 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
-import { getCommentsPage } from "@/lib/api/posts/comments";
+import { getCommentsPage, type CommentTarget } from "@/lib/api/posts/comments";
 import { commentGroups } from "./commentGroups";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
@@ -56,19 +56,21 @@ function AuthorName({ c }: { c: PostComment }) {
 
 export default function ThreadSection({
   postId,
-  postAuthorId,
-  initialComments,
-  initialLikes,
+  target = "post",
+  postAuthorId = "",
+  initialComments = [],
+  initialLikes = 0,
   initialFavorites = 0,
   recommendations,
   children,
 }: {
   postId: string;
+  target?: CommentTarget;
   /** 楼主用户 id（「作者」角标判定键） */
-  postAuthorId: string;
-  initialComments: PostComment[];
+  postAuthorId?: string;
+  initialComments?: PostComment[];
   /** 服务端权威赞数（桌面 tab / 移动「N 赞」入口计数） */
-  initialLikes: number;
+  initialLikes?: number;
   /** 收藏数（前端先行字段：posts.favorites，缺省 0 时底栏不显示数字） */
   initialFavorites?: number;
   /** 主楼（图片/标题/正文）由服务端详情页作为 children 传进来 */
@@ -77,7 +79,10 @@ export default function ThreadSection({
 }) {
   const { user, isLoggedIn, loggedOut } = useAuth();
   const { likeCountOf } = useInteractions();
-  const liveLikes = likeCountOf(postId, initialLikes);
+  const embedded = target !== "post";
+  const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
+  const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
+  const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
@@ -137,7 +142,7 @@ export default function ThreadSection({
   useEffect(() => {
     let active = true;
     setLoadState("loading");
-    getCommentsPage(postId, "post", page, 200).then(result => {
+    getCommentsPage(postId, target, page, 200).then(result => {
       if (!active) return;
       setComments(previous => {
         const merged = new Map(previous.map(c => [c.id, c]));
@@ -153,17 +158,18 @@ export default function ThreadSection({
       setLoadState("ready");
     }).catch(() => { if (active) setLoadState("error"); });
     return () => { active = false; };
-  }, [postId, page, retry]);
+  }, [postId, target, page, retry]);
 
   useEffect(() => {
     const node = discussion.current;
     if (!node) return;
+    if (embedded && window.location.hash === "#lm-comments") node.scrollIntoView();
     const observer = new IntersectionObserver(([entry]) => {
       node.toggleAttribute("data-reading", entry.isIntersecting);
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [embedded]);
 
   const jumpTo = (next: "comments" | "likes") => {
     setTab(next);
@@ -253,7 +259,8 @@ export default function ThreadSection({
           if (!target) return prev;
           return prev.filter((x) => x.id !== target.id && x.parentId !== target.id);
         });
-      }
+      },
+      target
     ).then((fn) => {
       if (active) unsub = fn;
       else fn(); // 组件已卸载：立即解除，防订阅泄漏
@@ -262,7 +269,7 @@ export default function ThreadSection({
       active = false;
       if (unsub) unsub();
     };
-  }, [postId]);
+  }, [postId, target]);
 
   const { visibleFloors, childrenOf } = useMemo(
     () => commentGroups(comments, postAuthorId, onlyOp),
@@ -379,6 +386,7 @@ export default function ThreadSection({
       setSending(true);
       const created = await addComment({
         postId,
+        target,
         text,
         authorName: user.name || user.handle,
         authorAvatar: user.avatar,
@@ -516,7 +524,7 @@ export default function ThreadSection({
     <div className="lm-cmt__namerow">
       <AuthorName c={c} />
       {root && onlyOp && c.authorId !== postAuthorId && <span className="lm-meta">原评论</span>}
-      {c.authorId === postAuthorId && <span className="lm-cmt__op">作者</span>}
+      {postAuthorId && c.authorId === postAuthorId && <span className="lm-cmt__op">作者</span>}
       {published === c.id ? (
         <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
       ) : (
@@ -554,7 +562,7 @@ export default function ThreadSection({
   };
 
   return (
-    <div className="lm-thread-wrap">
+    <div className="lm-thread-wrap" data-embedded={embedded || undefined}>
       {/* 移动端 display:contents（整页白底通栏），桌面还原旧的白色圆角面板 */}
       <section className="lm-thread">
         {/* 主楼（图片/标题/正文）由详情页传入 */}
@@ -562,14 +570,14 @@ export default function ThreadSection({
 
         <div ref={discussion} className="lm-discussion">
           <div className="lm-posttabs">
-            <Tabs
+            {embedded ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
               tabs={[
                 { key: "comments", label: `评论 ${count}` },
                 { key: "likes", label: `赞 ${liveLikes}` },
               ]}
               activeKey={tab}
               onChange={(k) => jumpTo(k as "comments" | "likes")}
-            />
+            />}
             {tab === "comments" && <button type="button" className="lm-chip" aria-pressed={sortBy === "hot"}
               onClick={() => sortBy === "hot" ? setSortBy("time") : sortHot()}>按热度</button>}
             {tab === "comments" && (
@@ -577,7 +585,7 @@ export default function ThreadSection({
                 className={sortBy === "new" ? "lm-chip lm-chip--active" : "lm-chip"}
                 onClick={() => setSortBy(sortBy === "new" ? "time" : "new")}>最新优先</button>
             )}
-            {tab === "comments" ? (
+            {postAuthorId && tab === "comments" ? (
               <button
                 type="button"
                 className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
@@ -651,7 +659,7 @@ export default function ThreadSection({
                       >
                         按热度
                       </button>
-                      <button
+                      {postAuthorId && <button
                         type="button"
                         role="menuitemcheckbox"
                         aria-checked={onlyOp}
@@ -662,7 +670,7 @@ export default function ThreadSection({
                         }}
                       >
                         只看作者
-                      </button>
+                      </button>}
                       {liveLikes > 0 ? (
                         <button
                           type="button"
@@ -685,7 +693,7 @@ export default function ThreadSection({
                 {user && <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={28} artSize={13} />}
                 <div className="lm-cmt__promptbox">
                   {loggedOut ? (
-                    <Link className="lm-cmt__prompttext" href={"/login?returnTo=" + encodeURIComponent("/posts/" + postId)}>
+                    <Link className="lm-cmt__prompttext" href={"/login?returnTo=" + encodeURIComponent(returnTo)}>
                       登录后参与讨论
                     </Link>
                   ) : <button
@@ -791,9 +799,10 @@ export default function ThreadSection({
       </section>
 
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
-      <div className="lm-thread__spacer" aria-hidden />
+      {!embedded && <div className="lm-thread__spacer" aria-hidden />}
 
       <QuickReplyBar
+        embedded={embedded}
         key={user?.id ?? "guest"}
         busy={sending}
         loggedOut={loggedOut}

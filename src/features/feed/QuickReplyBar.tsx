@@ -33,6 +33,7 @@ const QUICK_EMOJIS = ["😋", "😂", "😢", "😭", "😘", "🥰", "🐶"];
 export default function QuickReplyBar({
   busy,
   loggedOut,
+  embedded = false,
   open,
   onOpenChange,
   replyTarget,
@@ -47,6 +48,7 @@ export default function QuickReplyBar({
   busy: boolean;
   loggedOut: boolean;
   /** 输入面板展开态（与评论区顶部「有话要说」卡共用） */
+  embedded?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   replyTarget: ReplyTarget | null;
@@ -165,6 +167,8 @@ export default function QuickReplyBar({
   const placeholder = replyTarget ? `回复 ${targetLabel}…` : "说点什么...";
 
   /* XHS 顺序：❤ 喜欢（带数字）→ ★ 收藏（带数字）→ 💬 评论数；游客同样可见可点 */
+  // 模型和改件沿用页面原有操作栏，收起时保留各回复目标的草稿。
+  if (embedded && (!open || loggedOut)) return null;
   const cluster = (
     <span className="lm-qreply__cluster">
       <button

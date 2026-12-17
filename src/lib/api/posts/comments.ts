@@ -21,9 +21,9 @@ import { uid } from "../../utils";
 
 /* ---------- 评论 realtime（批次4） ---------- */
 
-/** 目标类型（迁移 1797100000）：帖子评论是缺省 `post`；改件作品评论是 `mod_part`。
+/** 目标类型（迁移 1797100000）：帖子评论是缺省 `post`；站内作品与模型分别为 `mod_part`、`kit`。
  *  存量行 targetType 为空串（迁移回填前写入的），帖子侧查询把空串一并算作 post。 */
-export type CommentTarget = "post" | "mod_part";
+export type CommentTarget = "post" | "mod_part" | "kit";
 
 function targetFilter(targetId: string, target: CommentTarget): string {
   const id = `postId=${q(targetId)}`;
@@ -126,12 +126,12 @@ export async function getCommentsPage(
 export async function getComments(postId: string, target: CommentTarget = "post"): Promise<PostComment[]> {
   const remote = await remoteBoot();
   if (!remote) {
-    if (target === "mod_part") throw new Error("暂时无法连接评论服务");
+    if (target !== "post") throw new Error("暂时无法连接评论服务");
     return mockReturn(findPostById(postId)?.comments ?? []);
   }
   try {
     const filter = targetFilter(postId, target);
-    const rows = target === "mod_part"
+    const rows = target !== "post"
       ? await pb().collection("comments").getFullList<Row>({ filter, sort: "created,id", requestKey: rk() })
       : await listRows("comments", filter, "created");
     // 批次9：rowId 影子字段（PB 行 id）从原始行取——withId 会把 id 覆盖成 legacyId，
@@ -145,7 +145,7 @@ export async function getComments(postId: string, target: CommentTarget = "post"
     // 快照=现值，无需覆盖；下次整页加载自然刷新）
     return await overlayAuthors(out);
   } catch (error) {
-    if (target === "mod_part") throw error;
+    if (target !== "post") throw error;
     return demoLocal() ? (findPostById(postId)?.comments ?? []) : [];
   }
 }

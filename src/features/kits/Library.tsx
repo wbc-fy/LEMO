@@ -28,6 +28,7 @@ import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
+import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
 import { pb } from "@/lib/pocketbase";
 import type { Kit } from "@/lib/types";
@@ -330,6 +331,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
             <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{inCabinet ? "再入一盒" : "加入展柜"}</Button>}
           <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>
+          <a className="lm-btn lm-btn--soft lm-product-discuss" href="#lm-comments">参与评论</a>
         </div>
         {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
       </section>
@@ -366,6 +368,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
       </section>}
       </div>
     </div>
+    <ThreadSection key={kit.id} target="kit" postId={kit.id} />
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
       <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}

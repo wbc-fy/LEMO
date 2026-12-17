@@ -1,5 +1,5 @@
 /* 帖子详情：手机通栏，桌面居中阅读。楼层、讨论动作和输入区保持一致。
-   改件详情复用部分基础类，帖子专属规则限定在 .lm-discussion。 */
+   模型、改件与帖子复用讨论区，嵌入时不占用原有操作栏。 */
 
 /* ============================================================
    移动端基础（小红书语言）
@@ -1405,9 +1405,7 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
   }
 
   .lm-discussion .lm-cmt__prompt { padding-block: var(--lemo-space-4); }
-  .lm-discussion .lm-cmt__head,
-  .lm-work .lm-cmt__more-action { display: none; }
-  .lm-work .lm-cmt__actions { display: inline-flex; }
+  .lm-discussion .lm-cmt__head { display: none; }
   .lm-posttabs .lm-chip[aria-pressed="true"] {
     color: var(--lemo-text);
     font-weight: 700;
@@ -1567,3 +1565,16 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
 .lm-note-art .lm-cover {
   border-radius: var(--lemo-radius-md);
 }
+
+.lm-thread-wrap[data-embedded] {
+  width: 100%;
+  max-width: var(--lemo-thread-w);
+  margin-inline: auto;
+  min-width: 0;
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+}
+.lm-thread-wrap[data-embedded] .lm-discussion { border-top: 0; }
+.lm-thread-wrap[data-embedded] .lm-cmt { scroll-margin-top: calc(2 * var(--lemo-posthead-h)); }
+.lm-thread-wrap[data-embedded] .lm-posttabs { flex-wrap: wrap; }
+body:has(.lm-thread-wrap[data-embedded] .lm-qreply--open) .lm-v31-work-actions { visibility: hidden; }

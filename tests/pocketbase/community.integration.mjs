@@ -1040,6 +1040,29 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await superuser.remove("posts", official.id);
   });
 
+  await t.test("模型讨论隔离楼层、互动和级联删除", async () => {
+    const kit = await superuser.create("kits", { name: "讨论测试模型" });
+    const part = await newPart();
+    const root = await alice.create(comments, commentData(alice, kit.id, "kit"));
+    assert.equal((await guest.get(comments, root.id)).targetType, "kit");
+    rejected(await bob.tryCreate(comments, commentData(bob, part.id, "kit")), 400);
+    rejected(await bob.tryCreate(comments, commentData(bob, part.id, "mod_part", { parentId: root.legacyId })), 400);
+    const reply = await bob.create(comments, commentData(bob, kit.id, "kit", { parentId: root.legacyId }));
+    assert.deepEqual((await notifsFor(alice, kit.id)).map(row => row.targetType), ["kit"]);
+    const reaction = await alice.create("comment_reactions", {
+      ownerId: idOf(alice), postId: kit.id, commentId: reply.legacyId, emoji: "",
+    });
+    const path = "/api/lemo/comment-engagement?postId=" + kit.id;
+    assert.equal((await guest.request("GET", path)).body.counts[reply.legacyId].likes, 1);
+    assert.equal((await guest.get("comment_reactions", reaction.id)).id, reaction.id);
+    await alice.remove(comments, root.id);
+    rejected(await superuser.tryGet(comments, reply.id), 404);
+    rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
+    const last = await alice.create(comments, commentData(alice, kit.id, "kit"));
+    await superuser.remove("kits", kit.id);
+    rejected(await superuser.tryGet(comments, last.id), 404);
+  });
+
   await t.test("评论校验目标、楼层和不可变字段，帖子兼容空目标类型", async () => {
     const part = await newPart();
     const post = await newPost();
@@ -1136,11 +1159,12 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
       for (const reader of [author, admin]) {
         assert.equal((await reader.get(comments, initial.id)).id, initial.id);
         assert.ok((await commentsFor(reader, key)).some(({ id }) => id === initial.id));
-        await reader.create(comments, commentData(reader, key, type));
+        if (type === "mod_part") rejected(await reader.tryCreate(comments, commentData(reader, key, type)), 400);
+        else await reader.create(comments, commentData(reader, key, type));
       }
-      assert.equal((await commentsFor(superuser, key)).length, 3);
+      assert.equal((await commentsFor(superuser, key)).length, type === "mod_part" ? 1 : 3);
       await superuser.update(collection, row.id, { status: "published" });
-      assert.equal((await commentsFor(guest, key)).length, 3);
+      assert.equal((await commentsFor(guest, key)).length, type === "mod_part" ? 1 : 3);
     }
   });
 
