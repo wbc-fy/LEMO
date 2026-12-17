@@ -14,7 +14,7 @@ WebView → https://lemo67.com  （现有 Next.js 站点）
 | `www/` | 仅本地兜底页：`offline.html` 与极小 `index.html` |
 | `android/` | Capacitor Android 原生工程与壳层 Java 代码 |
 | `assets/` | 1024 图标、启动图源文件 |
-| `scripts/generate-assets.py` | 重新生成图标/启动图（Pillow，可选） |
+| `scripts/generate-assets.mjs` | 以 `public/brand/lemo-m15.svg` 为源生成网站与 App 图标、启动图。先在仓库根目录运行 `npm ci`，再运行 `npm --prefix mobile run assets`。产物随代码提交。 |
 
 ## 环境
 

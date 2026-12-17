@@ -13,6 +13,7 @@
  * - 演示一键登录与页脚明文凭据仅本地后端显示（isLocalBackend）；
  * - 错误贴字段：服务端 400/403 显示在表单内（authFlow.authErrorMessage）。
  */
+import BrandMark from "@/components/ui/BrandMark";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
@@ -405,7 +406,7 @@ export default function LoginPage() {
       <div className="lm-page lm-auth">
         <header className="lm-auth__brand">
           <h1 className="lm-auth__logo">
-            LEMO <span>乐模</span>
+            <BrandMark size={64} /> <span>乐模</span>
           </h1>
           <p className="lm-auth__tagline">记录你的模型生活</p>
         </header>
