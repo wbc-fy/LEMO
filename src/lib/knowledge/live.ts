@@ -1,3 +1,4 @@
+import {visualCatalog} from "./visual-index";
 import "server-only";
 import { readFileSync } from "node:fs";
 import manifest from "../../../services/knowledge/corpus/authorizations.json";
@@ -250,7 +251,7 @@ export async function retrievePublic(query: string) {
       kitQuestion ||
       (!facts.length && !/你是|你好|天气|知识库|后台|什么模型/.test(query))
     ) {
-      const snapshot = await refreshCatalog();
+      const snapshot = await visualCatalog();
       revision = snapshot.version;
       facts = searchKits(query, [...snapshot.kits.values()]);
     }

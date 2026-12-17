@@ -281,6 +281,11 @@ do {
         await promisify(execFile)(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./player-reviews.mjs",import.meta.url))],{timeout:600000});
       } catch(e){console.warn("玩家评价部分不可用",e.stderr?.slice(-250));if(!watch)process.exitCode=1}
     }
+    if((watch || options.has("--details")) && process.env.LEMO_PB_SERVER_URL){
+      try{
+        await promisify(execFile)(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./kit-detail.mjs",import.meta.url))],{timeout:600000});
+      }catch{console.warn("公开规格补采中止，沿用有效记录");if(!watch)process.exitCode=1}
+    }
     const ok=await run(depth);
     depth=1;
     if(!ok && !watch) process.exitCode=1;

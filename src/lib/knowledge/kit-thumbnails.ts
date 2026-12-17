@@ -46,7 +46,10 @@ export function localizeKitCitation(source: CitationSource): CitationSource {
       (t) =>
         t !== source.title &&
         !t.startsWith("中文检索别名 ") &&
-        !/[\u30a0-\u30ff]{3}|[a-zA-Z]{4,} [a-zA-Z]{4,}/.test(t),
+        (/^(规格出处|尺寸|材质|系列|页面货号|形态|内容物|原型师|适龄标注|页面标注日期|页面标价（非实时）) /.test(
+          t,
+        ) ||
+          !/[\u30a0-\u30ff]{3}|[a-zA-Z]{4,} [a-zA-Z]{4,}/.test(t)),
     );
   const topics = i < 0 ? [] : foreignTopics(parts.slice(i).join(" "));
   const excerpt = [

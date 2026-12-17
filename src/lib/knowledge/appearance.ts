@@ -1,4 +1,5 @@
 import "server-only";
+import { heightMm } from "./kit-specs";
 import { sameBrand } from "./hobby";
 import { similarity, type Vector } from "./clip";
 import { featureWords } from "./kit-chinese";
@@ -108,6 +109,7 @@ export function lookMatches(
   const exclude = q.exclude?.flatMap(featureWords);
   for (const k of kits) {
     if (
+      k.pendingVerification ||
       !["拼装", "成品"].includes(k.productType) ||
       (q.productType && q.productType !== k.productType) ||
       accessory.test(k.name)
@@ -118,12 +120,22 @@ export function lookMatches(
     if (q.brand && !sameBrand(k.brand, q.brand)) continue;
     if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
     if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
-    const text = norm([k.text, desc, ...(k.playerTerms ?? [])].join(" "));
+    const text = norm(
+      [
+        k.text.replace(/(?:档案来源|规格出处) [^·]+/g, ""),
+        desc,
+        ...(k.playerTerms ?? []),
+      ].join(" "),
+    );
     if (exclude?.some((t) => findTerm(text, t) >= 0)) continue;
     const height = text.match(
       /(?:全高|成品高|total height|height of|stands)\s*(?:约|約|:|approximately|approx\.?|about)?\s*(\d{2,4})\s*mm\b|(\d{2,4})\s*mm tall\b/i,
     );
-    const mm = height ? Number(height[1] ?? height[2]) : undefined;
+    const mm = k.size
+      ? heightMm(k.size)
+      : height
+        ? Number(height[1] ?? height[2])
+        : undefined;
     if (q.maxHeightMm && (!mm || mm > q.maxHeightMm)) continue;
     const hits = new Set<string>();
     for (const synonyms of groups) {
@@ -131,7 +143,8 @@ export function lookMatches(
       if (hit) hits.add(norm(hit));
     }
     const coverage = hits.size;
-    if (height) hits.add(height[0]);
+    if (mm && k.size) hits.add(k.size);
+    else if (!k.size && height) hits.add(height[0]);
     const views = k.views ?? [];
     const consensus = groups.filter(
       (terms) =>

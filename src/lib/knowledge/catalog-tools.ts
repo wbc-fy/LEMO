@@ -231,6 +231,7 @@ export function catalogTools(
             name: kit.name,
             zh: kit.zh,
             visual: kit.visual,
+            specs: kit.specs,
             feedback: kit.feedback,
             productType: kit.productType,
             imageRank,
@@ -385,6 +386,7 @@ export function catalogTools(
             ? exact
             : all.filter(
                 (k) =>
+                  (countOnly || target || !k.pendingVerification) &&
                   (!g.brand || sameBrand(k.brand, g.brand)) &&
                   (!g.grade ||
                     compact(k.grade) === compact(g.grade) ||
@@ -433,6 +435,8 @@ export function catalogTools(
               k.name,
               k.zh,
               k.visual,
+              k.specs,
+              k.pendingVerification && "档案待复核，禁止推荐",
               k.feedback && "玩家反馈：" + k.feedback,
               k.brand,
               k.grade,
@@ -619,6 +623,14 @@ export function catalogTools(
       return budgetNote(prices.get(marker) ?? null);
     },
     eligible(marker: string) {
+      if (
+        citations.some(
+          (c) =>
+            c.marker === marker &&
+            c.excerpt.includes("仅展示登记信息，不作推荐"),
+        )
+      )
+        return false;
       const price = prices.get(marker);
       return budget === undefined || (price != null && price <= budget);
     },

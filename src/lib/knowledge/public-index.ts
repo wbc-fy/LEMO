@@ -1,11 +1,12 @@
 import "server-only";
+import { checkedJan, sourceHost } from "./kit-specs";
 import { localizedName } from "./kit-chinese";
 import { createHash } from "node:crypto";
 
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const fields =
-  "id,updated,name,brand,grade,scale,productType,productNo,priceJpy,machineCode,version,englishName,aliases,jan,releaseDate,intro,sourceUrl";
+  "id,updated,name,brand,grade,scale,productType,productNo,priceJpy,machineCode,version,englishName,aliases,jan,janUrl,releaseDate,intro,sourceUrl";
 type Row = Record<string, string>;
 export type Kit = {
   identityHash?: string;
@@ -14,6 +15,11 @@ export type Kit = {
   views?: { tags: string[]; vector?: import("./clip").Vector }[];
   playerTerms?: string[];
   feedback?: string;
+  specs?: string;
+  size?: string;
+  jan?: string;
+  detailKey?: string;
+  pendingVerification?: boolean;
   id: string;
   updated: string;
   name: string;
@@ -50,6 +56,8 @@ function indexKit(row: Row): Kit {
   ].map(clean);
   if (!name || !brand) throw Error("模型档案不完整");
   const zh = localizedName(name);
+  const barcode = checkedJan(row.jan, row.janUrl);
+  const host = sourceHost(row.sourceUrl);
   const text = [
     brand,
     name,
@@ -59,6 +67,7 @@ function indexKit(row: Row): Kit {
     clean(row.version),
     clean(row.productNo) && "品番 " + clean(row.productNo),
     clean(row.machineCode),
+    barcode,
     clean(row.releaseDate),
     clean(row.intro),
     zh && "中文检索别名 " + zh,
@@ -67,11 +76,25 @@ function indexKit(row: Row): Kit {
     .join(" · ");
   return {
     id: row.id,
+    detailKey:
+      brand === "寿屋"
+        ? hash(
+            JSON.stringify([
+              row.id,
+              row.name,
+              row.brand,
+              row.productNo || "",
+              row.sourceUrl,
+              row.updated,
+            ]),
+          )
+        : undefined,
     identityHash: hash(
       JSON.stringify([row.id, row.name, row.brand, row.productNo ?? ""]),
     ),
     updated: row.updated,
     name,
+    jan: barcode ? row.jan : undefined,
     zh: zh || undefined,
     brand,
     grade,
@@ -82,14 +105,11 @@ function indexKit(row: Row): Kit {
       ? Number(row.priceJpy)
       : null,
     sourceUrl: String(row.sourceUrl ?? ""),
-    text,
+    text: host ? text + " · 档案来源 " + host : text,
     search: compact(
-      [
-        text,
-        clean(row.englishName),
-        clean(row.jan),
-        clean(String(row.aliases || "")),
-      ].join(" "),
+      [text, clean(row.englishName), clean(String(row.aliases || ""))].join(
+        " ",
+      ),
     ),
   };
 }

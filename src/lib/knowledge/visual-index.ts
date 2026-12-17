@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { allCovers } from "../makerCovers";
 import { communityTerms, playerTerms } from "./player-terms";
 import { reviews, bindReviews } from "./web-reviews";
+import { details, resolveSpecs } from "./kit-detail";
+import { sameEdition } from "./kit-specs";
 import { decodeVector } from "./clip";
 import { coverPath } from "../publicKitCovers";
 import type { KitPreviews } from "../kitPreviews";
@@ -59,18 +61,34 @@ async function load(): Promise<Rows> {
   }
 }
 
+export function withSpecs(k: Kit, covers: KitPreviews, rows: Rows = {}): Kit {
+  const result = resolveSpecs(k, covers, rows);
+  if ("blocked" in result || result.issue === "参数冲突")
+    return {
+      ...k,
+      pendingVerification: true,
+      text:
+        k.text + " · 待复核：" + result.issue + "，仅展示登记信息，不作推荐",
+    };
+  if (!result.fields) return k;
+  const { summary, fields, concise } = result;
+  return {
+    ...k,
+    scale: k.scale || fields.scale || "",
+    size: fields.size,
+    specs: concise || undefined,
+    text: k.text + " · " + summary,
+    search: k.search + "|" + compact(Object.values(fields).join("|")),
+  };
+}
+
 export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
   const cover = covers[k.id],
     identity = cover?.identity;
   if (!identity || !cover.image.startsWith(coverPath)) return k;
   // 展示名会清除引用符号，版本名可能正好包含方括号。以清洗前的完整身份比对。
   const original = [k.id, identity.name, identity.brand, identity.productNo];
-  if (
-    hash(JSON.stringify(original)) !==
-    (k.identityHash ??
-      hash(JSON.stringify([k.id, k.name, k.brand, k.productNo])))
-  )
-    return k;
+  if (!sameEdition(k, identity)) return k;
   const entry = rows[k.id];
   if (entry && typeof entry === "object" && "views" in entry) {
     const files = [cover.image, ...(cover.gallery ?? [])].map((path) =>
@@ -134,17 +152,26 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
 
 // 每轮共享同一个公开快照；图集派生值不写回档案，撤图或改版立即失效。
 export async function visualCatalog() {
-  const [snapshot, covers, terms, rows, external] = await Promise.all([
-    refreshCatalog(),
-    allCovers(),
-    communityTerms(),
-    load(),
-    reviews(),
-  ]);
+  const [snapshot, covers, terms, rows, external, detailRows] =
+    await Promise.all([
+      refreshCatalog(),
+      allCovers(),
+      communityTerms(),
+      load(),
+      reviews(),
+      details(),
+    ]);
 
-  const web = bindReviews(snapshot.kits, external);
+  const detailed = new Map(
+    [...snapshot.kits].map(([id, k]) => [id, withSpecs(k, covers, detailRows)]),
+  );
+  const web = bindReviews(detailed, external);
   const kits = new Map<string, Kit>();
-  for (const [id, k] of snapshot.kits) {
+  for (const [id, k] of detailed) {
+    if (k.pendingVerification) {
+      kits.set(id, k);
+      continue;
+    }
     const online = web.get(id);
     const aliases = playerTerms(k.name, [
       ...(terms.aliases.get(id) || []),
