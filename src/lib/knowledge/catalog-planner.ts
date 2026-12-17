@@ -47,7 +47,33 @@ export function plannedProvider(
                   )
                 : m.content.replace(/鸡娘/g, "机娘").replace(/技甲/g, "机甲"),
           }));
-      if (!step) session.setQuestion(conversation.at(-1)?.content || "");
+      if (!step) {
+        // 切换选款任务时截断旧条件，继续比较或明确保留的偏好仍可追溯。
+        for (let i = conversation.length - 1; i >= 0; i--) {
+          const m = conversation[i];
+          if (m.role !== "user") continue;
+          const explicit =
+            /(?:清空|重置|取消|去掉|不用|不考虑).{0,20}(?:全部|所有|之前的|上面的)(?:条件|要求|偏好|限制)|(?:前面|之前|上面)的?(?:要求|条件|限制)全部取消|换个需求|换个话题/.test(
+              m.content,
+            );
+          const fresh =
+            /^(?:现在|这次|那我|我)?(?:改看|换个题材|换个品类|重新选款)/.test(
+              m.content.trim(),
+            ) &&
+            !/保留|沿用|不变|还是要|仍然|依然|除了|其余|照旧|同样|刚才那|这两款|预算还是/.test(
+              m.content,
+            );
+          if (!explicit && !fresh) continue;
+          if (
+            i === conversation.length - 1 &&
+            !/这两款|刚才那|上轮首选|这款|这盒/.test(m.content)
+          )
+            session.previous.clear();
+          conversation = conversation.slice(i);
+          break;
+        }
+        session.setQuestion(conversation.at(-1)?.content || "");
+      }
       const previous = request.messages.at(-1);
       const lastAction = request.messages.at(-2)?.toolCalls?.[0]?.name;
       if (previous?.role === "tool") results.push(JSON.parse(previous.content));
@@ -227,7 +253,8 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
         if (!firstAction) {
           messages.push({
             role: "system",
-            content: "上次计划格式无效，请重新生成单个合法 JSON 对象，包含 action 和 args。不要输出代码围栏或说明文字。",
+            content:
+              "上次计划格式无效，请重新生成单个合法 JSON 对象，包含 action 和 args。不要输出代码围栏或说明文字。",
           });
           continue;
         }
@@ -293,6 +320,13 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
           session.pick = "";
           const rows = session.citations
             .filter((c) => c.sourceId.startsWith("kits/"))
+            .sort((a, b) => Number(b === selected) - Number(a === selected))
+            .slice(
+              0,
+              /两款|两盒|两台|两只|2款/.test(conversation.at(-1)?.content ?? "")
+                ? 2
+                : session.citations.length,
+            )
             .map(
               (c) =>
                 session.comparisonFact(c) +
@@ -316,8 +350,13 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
         if (
           (session.budgetJpy !== undefined ||
             session.budgetCny !== undefined) &&
-          /^S\d+$/.test(marker) &&
-          !session.pick
+          !session.pick &&
+          (/^S\d+$/.test(marker) ||
+            (session.citations.some((c) => c.sourceId.startsWith("kits/")) &&
+              !session.citations.some(
+                (c) =>
+                  c.sourceId.startsWith("kits/") && session.eligible(c.marker),
+              )))
         ) {
           // 不把越过预算或价格未核实的首选当成可买建议，也不擅自替模型选款。
           const kits = session.citations.filter((c) =>
@@ -336,9 +375,14 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
             : "没有能确认符合预算的款式，建议先核实到手价再决定。";
           yield {
             kind: "text",
-            text: [...kits.map((c) => session.comparisonFact(c)), note].join(
-              "\n",
-            ),
+            text: [
+              ...kits.map(
+                (c) =>
+                  session.comparisonFact(c) +
+                  (session.evidence.get(c.sourceId)?.imageEvidence ?? ""),
+              ),
+              note,
+            ].join("\n"),
           };
           yield { kind: "finish" };
           return;

@@ -306,13 +306,11 @@ it("对比引用遗漏时补齐事实，不能把超预算档案设为首选卡�
 });
 
 it("用户并列给出完整型号，规划器翻译或省略版本后仍逐款回查", async () => {
-  const items = records
-    .slice(0, 2)
-    .map((r, i) => ({
-      ...r,
-      updated: "full" + i,
-      name: "HG 1/144 Example " + i + " (Custom Use)",
-    }));
+  const items = records.slice(0, 2).map((r, i) => ({
+    ...r,
+    updated: "full" + i,
+    name: "HG 1/144 Example " + i + " (Custom Use)",
+  }));
   vi.stubGlobal("fetch", async () =>
     Response.json({ totalItems: items.length, items }),
   );
@@ -367,4 +365,84 @@ it("查询无结果时不允许模型沿用上轮引用编造比较", async () =
   expect(answer).toContain("没查到");
   expect(answer).not.toContain("[S1]");
   expect(session.pick).toBe("");
+});
+
+it("没有首选时仍分开说明未知价和超预算", async () => {
+  const { session } = comparisonSetup();
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "search_models",
+      args: {
+        budgetJpy: 2000,
+        groups: [{ target: "HGCE 样品" }, { target: "MG 样品" }],
+      },
+    }),
+    JSON.stringify({
+      action: "compare_models",
+      args: { keys: ["K1", "K2"], online: false },
+    }),
+    "PICK=NONE\n两款都超预算 [S1] [S2]",
+  ];
+  const provider = plannedProvider(
+    {
+      async *complete() {
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const e of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [{ role: "user", content: "2000日元，两款都要核对" }],
+  }))
+    if (e.type === "text_delta") text += e.text;
+  expect(text).toContain("超预算 200 日元");
+  expect(text).toContain("参考价未知");
+  expect(text).not.toContain("两款都超预算");
+});
+it.each([
+  ["清空上面的颜色、工艺等全部限制，换个需求，选军武风", false],
+  ["改看厚甲机甲", false],
+  ["改看厚甲机甲，其他条件不变", true],
+] as const)("计划历史按用户要求重置：%s", async (content, inherit) => {
+  const { session } = setup();
+  session.previous.set("前款1", "abc");
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        const data = JSON.parse(req.messages.at(-1)!.content);
+        expect(data.conversation.length).toBe(inherit ? 3 : 1);
+        expect(data.previous.length).toBe(inherit ? 1 : 0);
+        yield {
+          kind: "text",
+          text: '{"action":"search_appearance","args":{"kind":"机甲","traits":[["军事"]]}}',
+        };
+      },
+    },
+    session,
+  );
+  const events = [];
+  for await (const e of provider.complete(
+    {
+      messages: [
+        { role: "user", content: "不要电镀" },
+        { role: "assistant", content: "待核 [S1]" },
+        { role: "user", content },
+      ],
+      tools: session.tools,
+    },
+    AbortSignal.timeout(3000),
+  ))
+    events.push(e);
+  expect(events.some((e) => e.kind === "tool")).toBe(true);
 });
