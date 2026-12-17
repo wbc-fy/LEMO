@@ -1,0 +1,17 @@
+[Unit]
+Description=LEMO application image retention
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lemo
+StateDirectory=lemo-images
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B scripts/ops/catalog/images.py --apply
+TimeoutStartSec=8min
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077

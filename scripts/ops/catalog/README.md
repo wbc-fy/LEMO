@@ -29,3 +29,9 @@
 五个厂商 UID 在 src/lib/weiboAccounts.json。每 6 小时检查一次新浪公开列表，优先查带规格的机甲和机娘。按帖子 ID 去重，每轮至多核验 10 条，与官网、零售共用 8 款发布上限。401、403、429 暂停六小时，不使用登录态。原帖必须匹配作者名、UID、文章地址，仅读取正文图片。结构化新品按名称、类型、规格、既有产品线解析。特殊排版经人工核对后可在 weibo-posts.mjs 添加正文锚点与指定原图。九宫格疑似切片、版本不明及图片不足均不发布。
 
 查看 .model-sync/continuous/last-scan.json 的 weibo 字段了解队列状态。daily.json 按北京时间当日已完成回执和当前库中的 ID、来源交叉统计自动新增，含全部来源，按厂商拆分。候选数和 ready 均不代表已写库。回滚旧版前先恢复兼容的图库指针及数据库快照，避免旧版无法识别新图源。
+
+## 应用镜像保留
+
+在 /opt/lemo 先执行 python3 -B scripts/ops/catalog/images.py 只读预览。确认后把 lemo-images.service 与 lemo-images.timer 安装至 /etc/systemd/system，执行 systemctl daemon-reload 和 systemctl enable --now lemo-images.timer。可用 systemctl start lemo-images.service 首次登记，journalctl -u lemo-images.service 查看结果。停用执行 systemctl disable --now lemo-images.timer。
+
+北京时间每天 04:35 至 04:40 执行，压力过高本轮退让。仅处理 lemo-web、lemo-pocketbase、lemo-worker 的发布标签和曾登记的同一镜像 ID。每个服务至少保留最新 5 个镜像和最近 7 天的全部镜像。所有容器引用、latest、未知标签、跨仓库共享及来源未知的无标签镜像都保留。用 keep- 前缀标签固定额外版本。每次最多处理 10 个镜像，不强删、不递归、不操作数据卷、数据库、备份或构建缓存。已登记归属存于 /var/lib/lemo-images/known.json，丢失后不再识别历史无标签镜像。
