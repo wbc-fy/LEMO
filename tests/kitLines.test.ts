@@ -68,3 +68,12 @@ it("按厂商区分龙纹镖局、铁啸和同名联名款，识别高达机体�
   expect(kitLines({brand:"万代",name:"HGUC TX-ff104 Alyzeus"})).toEqual(["高达"]);
   expect(kitLines({brand:"小T",name:"逍遥子"})).toEqual(["其他系列"]);
 });
+
+it("极狐与真骨彫分开归档，并可按作品查找",()=>{
+  const bandai=(name:string)=>kitLines({brand:"万代",name});
+  expect(bandai("S.H. Figuarts Kamen Rider Geats IX")).toEqual(["S.H.Figuarts","假面骑士"]);
+  expect(bandai("SHF 真骨雕 假面骑士龙骑")).toEqual(["S.H.Figuarts","真骨彫製法","假面骑士"]);
+  expect(bandai("S.H.Figuarts 真骨彫製法 迪迦")).toEqual(["S.H.Figuarts","真骨彫製法"]);
+  expect(kitLines({brand:"核金重构",name:"紫微星·白"})).toEqual(["紫微星"]);
+  expect(kitLines({brand:"御模道",name:"A.T.K.GIRL 妲己"})).toEqual(["A.T.K.GIRL"]);
+});

@@ -5,7 +5,7 @@ import {sources,brands} from "../src/lib/catalogRegistry.mjs";
 import {indexCatalog,normalizeProduct} from "./lib/catalog-index.mjs";
 import {prepare,rowId,shortlist} from "./lib/catalog-prepare.mjs";
 import {downloader} from "./lib/catalog-download.mjs";
-import {focusQueue,modelFocus} from "./lib/model-focus.mjs";
+import {focusQueue,hotTopic,modelFocus} from "./lib/model-focus.mjs";
 
 const args=process.argv.slice(2);
 const opt=(name,def)=>args.find(s=>s.startsWith("--"+name+"="))?.split("=")[1]??def;
@@ -63,13 +63,20 @@ async function run(){
   // 独立采集器覆盖不到的发行版本也进入私有审核，发布仍受来源及逐款版本绑定约束。
   const filter=opt("brand","");
   if(filter&&!brands.includes(filter)) throw Error("未知厂商");
-  const groups=shortlist(rows.filter(r=>keys.includes(r.k)&&!used.has(r.page)&&(!filter||r.brand===filter)&&!done.has(rowId(r))),new Set());
+  const pending=rows.filter(r=>keys.includes(r.k)&&!used.has(r.page)&&(!filter||r.brand===filter)&&!done.has(rowId(r)));
+  // 热门也不能跳过版本拆分、参数和多图检查。单列缺口，避免在初筛时丢失。
+  const today=new Date().toISOString().slice(0,10);
+  await save(resolve(root,"catalog-hot-review.json"),pending.flatMap(r=>{
+    const priority=r.issue && hotTopic(r,today);
+    return priority ? [{id:rowId(r),brand:r.brand,name:r.name,page:r.page,issue:r.issue,priority}] : [];
+  }));
+  const groups=shortlist(pending,new Set());
   const totals=new Map();
   for(const r of state.products) totals.set(r.kit.brand,(totals.get(r.kit.brand)||0)+1);
   groups.sort((a,b)=>(totals.get(a[0].brand)||0)-(totals.get(b[0].brand)||0));
-  const queue=focusQueue(groups);
+  const queue=focusQueue(groups,today);
   await save(resolve(root,"catalog-queue.json"),queue.map(r=>({
-    id:rowId(r),brand:r.brand,name:r.name,page:r.page,productType:r.productType,...modelFocus(r)
+    id:rowId(r),brand:r.brand,name:r.name,page:r.page,productType:r.productType,...modelFocus(r),priority:hotTopic(r,today)
   })));
   let attempts=0;
   // 每轮按厂商轮转，不让单个大厂耗尽下载预算。
