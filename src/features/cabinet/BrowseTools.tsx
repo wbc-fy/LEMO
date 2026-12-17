@@ -107,7 +107,7 @@ export default function BrowseTools(props: Props) {
 
   // 搜索结果变短时浏览器会自动向上滚动，清空后等分页恢复再还原位置。
   useEffect(() => {
-    if (data.query || data.queryPending || data.refreshing || !scroll.current) return;
+    if (data.section !== "physical" || data.query || data.queryPending || data.refreshing || !scroll.current) return;
     const page = data.paging.models;
     if (page?.paged && page.page < Math.min(page.totalPages, scroll.current.page)) {
       if (!data.loadingMore) void data.loadMore("models");
@@ -116,6 +116,9 @@ export default function BrowseTools(props: Props) {
     window.scrollTo({ top: scroll.current.y });
     scroll.current = null;
   }, [data]);
+  // 搜索状态常驻，切回时不自动聚焦抢滚动。
+  const searchInput = useRef<HTMLInputElement>(null);
+  if (data.section !== "physical") return null;
   function cancel() {
     data.setQuery("");
     setSearching(false);
@@ -128,7 +131,7 @@ export default function BrowseTools(props: Props) {
         <>
           <label className={s.search}>
             <IconSearch size={17} />
-            <input type="search" autoFocus value={data.query} placeholder="搜索藏品、品牌或标签"
+            <input type="search" ref={searchInput} value={data.query} placeholder="搜索藏品、品牌或标签"
               aria-label="搜索藏品" onKeyDown={e => { if (e.key === "Escape" && !e.nativeEvent.isComposing) cancel(); }}
               onChange={e => {
                 if (!data.query && !scroll.current) scroll.current = { y: window.scrollY, page: data.paging.models?.page ?? 1 };
@@ -164,7 +167,10 @@ export default function BrowseTools(props: Props) {
               </div>
             </Sheet>
           )}
-          <button ref={trigger} type="button" aria-label="搜索藏品" onClick={() => setSearching(true)}>
+          <button ref={trigger} type="button" aria-label="搜索藏品" onClick={() => {
+            setSearching(true);
+            requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }));
+          }}>
             <IconSearch size={19} />
           </button>
           <button type="button" aria-label={"当前" + cabinetLayouts[index].label + "，切换到" + next.label}

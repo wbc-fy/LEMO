@@ -911,6 +911,7 @@ export async function listModTagsByRow(rowId: string, strict = false): Promise<O
 }
 
 export async function listModTagsByLegacy(legacyId: string, strict = false): Promise<OwnedModTag[]> {
+  if (apiConfig.backend === "mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1") return [];
   const row = await rowByLegacyId("owned_models", legacyId);
   return row ? listModTagsByRow(row.id, strict) : [];
 }

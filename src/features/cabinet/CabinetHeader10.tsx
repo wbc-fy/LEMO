@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
@@ -12,8 +12,16 @@ import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
 import { coverSource, exhibition } from "./featured";
 import s from "./gallery.module.css";
+import {JournalContext} from "./Journal";
+import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
+import {ShareExtras} from "./CabinetExport";
+import {IconEdit,IconPlay} from "@/components/ui/Icons";
+import Lightbox from "@/components/ui/Lightbox";
+import {useAuth} from "@/features/auth/useAuth";
 
 interface Props {
+  preview?:()=>void;
+  leavePreview?:()=>void;
   owner: User;
   models: OwnedModel[];
   ids: string[];
@@ -24,6 +32,7 @@ interface Props {
   likes?: number;
   onShare: () => Promise<void>;
   toolbar?: ReactNode;
+  treasures?: ReactNode;
   section: string;
   onSection: (key: string) => void;
   onDetail: (model: OwnedModel) => void;
@@ -41,7 +50,7 @@ export default function CabinetHeader10({
   setsCount,
   likes,
   onShare,
-  toolbar,
+  toolbar, treasures, preview, leavePreview,
   section,
   onSection,
   onDetail,
@@ -49,11 +58,16 @@ export default function CabinetHeader10({
   onStudio,
 }: Props) {
   const { show: notify } = useToast();
+  const c=useContext(JournalContext)!;
+  const {user}=useAuth();
+  const [settings,edit]=useState(false);
+  const [viewer,watch]=useState(false);
+  const [small,setSmall]=useState(true);
   const [sharing, setSharing] = useState(false);
   const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 959px)");
-    const sync = () => setMobileBar(mobile.matches ? document.getElementById("cabinet-actions") : null);
+    const sync = () => {setSmall(mobile.matches);setMobileBar(mobile.matches ? document.getElementById("cabinet-actions") : null)};
     sync();
     mobile.addEventListener("change", sync);
     return () => mobile.removeEventListener("change", sync);
@@ -72,7 +86,8 @@ export default function CabinetHeader10({
   );
   const current = photos[index];
   const url = current && coverSource(current);
-  const image = current?.photos?.find((p) => p.url === url)?.urlLg || url;
+  const art=current?c.state.art[current.id]:undefined;
+  const image = art?.banner || current?.photos?.find((p) => p.url === url)?.urlLg || url;
   const full = current && Array.isArray(whole) && whole.includes(current.id);
   function toggleFit() {
     const visible = new Set(models.map((m) => m.id));
@@ -99,19 +114,27 @@ export default function CabinetHeader10({
       <IconPlus size={17} />入柜
     </button>
   );
-  const follow = !add && <FollowButton profileUserId={owner.id} compact />;
+  const follow = !add && !leavePreview && <FollowButton profileUserId={owner.id} compact />;
   return (
     <>
       {mobileBar && createPortal(
         <div className={s.actions} role="group" aria-label="展柜操作">{share}{addButton}{follow}</div>,
         mobileBar,
       )}
+      {settings&&<Settings c={c} close={()=>edit(false)}/>}
+      {viewer&&<Lightbox open images={photos.map(m=>c.state.art[m.id]?.banner||coverSource(m)!)} index={index} alt={current.modelName} onIndexChange={i=>{if(photos[i])setSelected(photos[i].id)}} onClose={()=>watch(false)}/>}
       {sharing && (
+        // 入柜提示也使用 Radix 浮层。焦点在分享抽屉内时，Esc 应始终能关闭它。
+        <div style={{ display: "contents" }} onKeyDown={event => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) setSharing(false);
+        }}>
         <Sheet open title="分享展柜" onClose={() => setSharing(false)}>
           <div className={s.shareList}>
+            {preview&&<button type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
+            {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<Link href="/cabinet"><IconChevronLeft size={19}/>返回我的展柜</Link>:null}
             {add && owner.handle && (
               <Link href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
-                <IconGlobe size={19} />预览公开版
+                <IconGlobe size={19} />打开公开链接
               </Link>
             )}
             <button type="button" onClick={() => { setSharing(false); void onShare(); }}>
@@ -122,9 +145,11 @@ export default function CabinetHeader10({
                 <IconGallery size={19} />海报工坊
               </button>
             )}
-            {add && <p className={s.hint}>{location.protocol === "file:" ? "离线副本仅供预览，选择不会对外公开。" : "访客可看到展台上的作品与顺序，入手价和私人备注仅自己可见。"}</p>}
+            {add&&<ShareExtras c={c} current={current} photos={photos}/>}
+            {add && <p className={s.hint}>访客预览包含本机的公开故事和构图。链接仅展示已同步内容。入手价、私人备注和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
+        </div>
       )}
       <section
         className={s.hero}
@@ -144,6 +169,7 @@ export default function CabinetHeader10({
           <img
             key={image}
             className={s.picture}
+            style={full?undefined:stageStyle(art,small)}
             data-whole={!!full}
             src={image || "/cabinet/comet.webp"}
             data-panorama={!image || image === "/cabinet/comet.webp"}
@@ -168,13 +194,19 @@ export default function CabinetHeader10({
         <div className={s.bar}>
           <AvatarLink handle={owner.handle} cover={owner.avatar} name={owner.name} size={38} artSize={22} />
           <div className={s.identity}>
-            <strong>{owner.name}的展柜</strong>
+            <button className={s.name} type="button" aria-label={add?"编辑展柜信息":"关于展柜"} onClick={()=>edit(true)}>
+              <strong>{cabinetName(c)}</strong>{add&&<IconEdit size={14}/>}
+            </button>
+            {intro(c)&&<span className={s.intro}>{intro(c)}</span>}
             <span>
               {owner.handle && "@" + owner.handle}
               {!!owner.stats?.followers && "　" + owner.stats.followers + " 粉丝"}
               {!!likes && "　" + likes + " 获赞"}
             </span>
           </div>
+          {current&&<button type="button" aria-label="沉浸欣赏" className={s.expandArt} onClick={()=>watch(true)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg>
+          </button>}
           {!mobileBar && <div className={s.actions} role="group" aria-label="展柜操作">{share}{follow}</div>}
         </div>
         {show && (
@@ -216,10 +248,11 @@ export default function CabinetHeader10({
           </div>
         )}
       </section>
-      <div className={s.dock}>
+      {treasures}
+      <div className={s.dock} data-cabinet-dock>
       <div className={s.navigation}>
         <div className={s.tabs} role="tablist" aria-label="展柜分区">
-          {tabs.map(([key, label, n]) => (
+          {tabs.map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -228,7 +261,7 @@ export default function CabinetHeader10({
               onClick={() => onSection(key)}
             >
               {label}
-              <span>{n}</span>
+
             </button>
           ))}
         </div>

@@ -31,7 +31,7 @@ export default function StageAction({ model, ids, onChange, onPhoto }: Props) {
     if (!active && ids.length >= maxFeatured &&
         !await confirmAction("展台已满", "已选 5 件。要用这件替换最后一件，并放在首位吗？")) return;
     const next = active ? ids.filter(id => id !== model.id) : [model.id, ...ids].slice(0, maxFeatured);
-    const preview = location.protocol === "file:";
+    const preview = location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock";
     setSaving(true);
     try {
       if (preview) {
