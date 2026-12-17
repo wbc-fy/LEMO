@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value, row = "museum22") {
+async function store(mode, value, row = "museum22-polish") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -259,7 +259,7 @@ function render() {
       : guest
         ? button("leave", "返回我的展柜", "back")
         : button("preview", "预览", "eye") + button("share", "分享", "share") + button("add", "入柜", "add"));
-  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.2　·　离线副本";
+  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.2　·　精修副本";
   hero();
   drawTreasures();
   library();
@@ -378,7 +378,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".museum22.browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".museum22-polish.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -387,7 +387,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".museum22.browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".museum22-polish.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -753,7 +753,7 @@ function share() {
           button(act, '<span class="grow">' + text + "</span>" + icon("right"), key, 'class="line"'),
         )
         .join("") +
-      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片、上台作品的展示图和已公开的故事。私密故事、入手价与心愿单不会导出。</p>',
+      '<p class="muted">离线副本不会生成线上链接。只读文件包含全部列表照片、上台作品的展示图和已公开的故事和配图。私密故事、入手价与心愿单不会导出。</p>',
   );
 }
 function download(blob, ext, name = cabinet.name) {
@@ -775,7 +775,10 @@ function exportViewer() {
   for (const m of copy.items) {
     delete m.status;
     delete m.price;
-    if (!m.published) delete m.story;
+    if (!m.published) {
+      delete m.story;
+      delete m.storyPhotos;
+    }
     if (!active().includes(m.id)) {
       delete m.banner;
       delete m.view;
@@ -994,7 +997,19 @@ const actions = {
     if (tab === 2) jumpToShelf();
   },
   preview: () => {
-    backTo = { index, tab, group, query, sort, layout, filters, searching, series, showOnly };
+    backTo = {
+      scroll: window.scrollY,
+      index,
+      tab,
+      group,
+      query,
+      sort,
+      layout,
+      filters,
+      searching,
+      series,
+      showOnly,
+    };
     filters = [];
     guest = true;
     closeDialog();
@@ -1014,6 +1029,7 @@ const actions = {
     guest = false;
     ({ index, tab, group, query, sort, layout, filters, searching, series, showOnly } = backTo);
     render();
+    window.scrollTo(0, backTo.scroll);
   },
   poster: () => poster().catch(() => toast("海报生成失败，请重试")),
   export: exportViewer,
@@ -1097,6 +1113,7 @@ document.addEventListener("keydown", (e) => {
 });
 dialog.addEventListener("cancel", (e) => {
   e.preventDefault();
+  if (dialog.querySelector(".zoomShot")) return dialog.querySelector(".zoomShot").click();
   closeDialog();
 });
 window.addEventListener("resize", () => {
@@ -1108,6 +1125,7 @@ window.addEventListener("resize", () => {
     try {
       cabinet =
         (await store("readonly")) ||
+        (await store("readonly", undefined, "museum22")) ||
         (await store("readonly", undefined, "catalog-preview")) ||
         (await store("readonly", undefined, "albums-preview")) ||
         (await store("readonly", undefined, "preview")) ||

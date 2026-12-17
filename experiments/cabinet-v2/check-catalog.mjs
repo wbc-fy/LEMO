@@ -63,13 +63,42 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     await page.setViewportSize({ width: 390, height: 844 });
+    await click("preview");
+    await snap("publicHome");
+    await click("readStory", 3);
+    await snap("publicStory");
+    await click("close");
+    await click("leave");
     await page.reload();
     await page.waitForSelector("#treasures button");
     assert.match(await page.innerText(".identity"), /回退测试馆/);
     await click("readStory", 3);
     await snap("story22");
+    await click("pieceDetails");
+    await page.locator("dialog [aria-label=返回故事]").click();
+    await click("photoFocus", 0);
+    await page.waitForSelector(".zoomShot");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".zoomShot").count(), 0);
     await click("editStory");
     await snap("edit22");
+    for (let n = 1; n <= 2; n++) {
+      const file = page.waitForEvent("filechooser");
+      await click("attachShot");
+      await (await file).setFiles(resolve("public/cabinet/samurai.webp"));
+      await page.waitForSelector("#photoDraft div:nth-child(" + n + ") img");
+    }
+    await click("saveStory");
+    await page.waitForSelector("#notice:empty", { state: "attached" });
+    await click("preview");
+    await click("readStory",3);
+    assert.equal(await page.locator(".storyShot").count(),2);
+    await click("close");
+    await click("leave");
+    await click("readStory",3);
+    await click("editStory");
+    await click("dropShot", 1);
+    assert.equal(await page.locator("#photoDraft img").count(), 1);
     await page.fill("#memo", "仅掌柜可见TEST22");
     await page.uncheck("#publishStory");
     await click("saveStory");
@@ -84,6 +113,7 @@ try {
     await page.reload();
     await page.waitForSelector("#treasures button");
     assert.match(await page.innerText("#treasures"), /仅掌柜可见TEST22/);
+    assert.equal(await page.evaluate(() => item(3).storyPhotos.length), 1);
     assert.deepEqual(await page.evaluate(() => cabinet.treasures), [3, 1, 2]);
     assert.equal(
       await page.evaluate(async () =>
@@ -98,7 +128,11 @@ try {
     assert.doesNotMatch(await page.innerText("dialog"), /TEST22/);
     await page.locator("dialog [data-act=readStory]").click();
     assert.match(await page.innerText("dialog"), /橱窗/);
-    await click("close");
+    await click("previousPiece");
+    await page.locator("dialog [data-act=readStory]").click();
+    await page.locator("dialog [data-act=readStory]").click();
+    await click("seeCabinet");
+    assert.equal(await page.evaluate(() => tab), 0);
     await click("leave");
   }
   for (const width of [1366, 960, 360, 390]) {
@@ -144,6 +178,7 @@ try {
   await guest.goto(pathToFileURL(dest).href);
   await guest.waitForSelector(".guidePhoto");
   assert.equal((await guest.content()).includes("仅掌柜可见TEST22"), false);
+  assert.equal(await guest.evaluate(() => Boolean(item(3).storyPhotos)), false);
   assert.equal(await guest.locator("[data-act=curate],[data-act=editStory]").count(), 0);
   assert.equal(await guest.locator("#snapshot").evaluate((el) => "plans" in JSON.parse(el.textContent)), false);
   assert.equal(await guest.locator('[data-act="wishes"],[data-act="catalog"]').count(), 0);
