@@ -20,7 +20,7 @@
  */
 import { useMemo, useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
+import { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kitUrl } from "@/lib/kitMarket";
@@ -44,6 +44,8 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
   const {
     kind,
     setKind,
+    source,
+    setSource,
     categories,
     setCategories,
     keyword,
@@ -69,17 +71,19 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
   const catalog = new Map(kits.map(k => [k.id, k]));
 
   const selected = catalog.get(kitId);
-  const market = useMemo(() => kitId && !selected ? [] : filterMarket(keyword, categories, fitScope || selected),
-    [keyword, categories, fitScope, kitId, selected]);
+  const market = useMemo(() => kitId && !selected ? [] : filterMarket(keyword, categories, fitScope || selected, source),
+    [keyword, categories, fitScope, kitId, selected, source]);
 
   if (!featureFlags.modPartsIndex) {
     return <EmptyState text="改件索引暂未开放。" />;
   }
 
   const isDesigners = kind === "designers";
-  const hasFilters = kind !== "all" || categories.length > 0 || keyword.trim() !== "";
+  const hasFilters = source !== "all" || kind !== "all" || categories.length > 0 || keyword.trim() !== "";
   const emptyText = target && !hasFilters ? "暂无关联改件" : hasFilters ? "没有符合条件的改件" : "还没有公开的改件作品";
-  const showMarket = kind === "all" && sort === "comprehensive" && !error && !loading && !hasMore && !stale && !staleError && market.length > 0;
+  // 外链缺少可比的热度和上架时间，在站内排序结果后保留目录顺序。
+  const showMarket = (kind === "all" || kind === "photo") && (!hasMore || hasFilters || !!target) &&
+    !error && !loading && !stale && !staleError && market.length > 0;
   const limit = marketPage * MARKET_BATCH;
   const firstLoad = loading && !error && (isDesigners ? !designers.length : !items.length);
 
@@ -100,6 +104,8 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
           keyword={keyword}
           onKeyword={value => { setSearching(true); setKeyword(value); }}
           kind={kind}
+          source={source}
+          onSource={setSource}
           onKind={setKind}
           sort={sort}
           onSort={setSort}
@@ -165,11 +171,10 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
               loading={loading}
               hasMore={hasMore}
               onLoadMore={loadMore}
-              marketCount={showMarket ? Math.min(limit, market.length) : 0}
+              market={showMarket ? market : null}
+              limit={limit}
               onNavigate={freezeScroll}
-            >
-              {showMarket && <MarketParts listings={market.slice(0, limit)} />}
-            </ModPartDiscoveryList>
+            />
           ) : null}
           {showMarket && limit < market.length && (
             <button type="button" className="lm-market-more" onClick={moreMarket}>

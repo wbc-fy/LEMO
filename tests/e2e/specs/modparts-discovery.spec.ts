@@ -528,6 +528,28 @@ test("综合页在作品之后混排三个平台的商品，支持翻页和机�
   await expect(page.locator(".lm-discovery__grid[data-waterfall]")).toHaveCount(0);
   await applyPartFilters(page, "图文展示");
   await expect(page.locator(CARD)).toHaveCount(7);
+  await expect(listings).toHaveCount(24);
+  await expect(page.locator('a.lm-market-part:not([data-category="机娘"])')).toHaveCount(0);
+  await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
+});
+
+test("外链来源与品类、排序叠加，切换平台和重置不残留结果", async ({ page }) => {
+  await page.goto("/mod-parts");
+  await waitFirstPaint(page);
+  const listings = page.locator("a.lm-market-part");
+  await applyPartFilters(page, "淘宝", "机娘");
+  for (const sort of ["最新", "热门"]) {
+    await page.getByRole("button", { name: sort, exact: true }).click();
+    await expect(listings).toHaveCount(24);
+    await expect(page.locator('a[data-market="taobao"][data-category="机娘"]')).toHaveCount(24);
+    await expect(page.locator(CARD)).toHaveCount(0);
+  }
+  await applyPartFilters(page, "重置", "京东");
+  await expect(page.locator('a[data-market="jd"]')).toHaveCount(24);
+  await applyPartFilters(page, "闲鱼");
+  await expect(page.locator('a[data-market="xianyu"]').first()).toBeVisible();
+  await expect(page.locator('a[data-market="jd"]')).toHaveCount(0);
+  await applyPartFilters(page, "重置");
+  await expect(page.locator(CARD).first()).toBeVisible();
   await expect(listings).toHaveCount(0);
-  await expect(page.locator(".lm-discovery__grid")).not.toHaveAttribute("data-waterfall", "");
 });

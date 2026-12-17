@@ -1,5 +1,6 @@
 "use client";
 
+import { sourceLabels, type PartSource } from "./partSource";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
@@ -10,21 +11,25 @@ interface Props {
   open: boolean;
   onClose: () => void;
   kind: DiscoveryKind;
+  source: PartSource;
   applied: string[];
-  onConfirm: (kind: DiscoveryKind, categories: string[]) => void;
+  onConfirm: (kind: DiscoveryKind, categories: string[], source: PartSource) => void;
 }
 
-export default function ModPartDiscoveryFilterSheet({ open, onClose, kind, applied, onConfirm }: Props) {
+export default function ModPartDiscoveryFilterSheet({ open, onClose, kind, source, applied, onConfirm }: Props) {
   const [type, setType] = useState(kind);
+  const [origin, setOrigin] = useState(source);
+  const allowMarket = type === "all" || type === "photo";
   const [draft, setDraft] = useState(applied);
 
   // 关闭不提交草稿，再次打开从已生效条件开始。
   useEffect(() => {
     if (open) {
       setType(kind);
+      setOrigin(source);
       setDraft(applied);
     }
-  }, [open, kind, applied]);
+  }, [open, kind, source, applied]);
 
   function toggle(key: string) {
     setDraft(prev => !key ? [] : prev.includes(key)
@@ -59,10 +64,23 @@ export default function ModPartDiscoveryFilterSheet({ open, onClose, kind, appli
             </div>
           </section>
         )}
+        {allowMarket && (
+          <section className="lm-filter-sheet__section">
+            <h3 className="lm-filter-sheet__heading">来源</h3>
+            <div className="lm-filter-sheet__chips" role="group" aria-label="来源">
+              {(Object.keys(sourceLabels) as PartSource[]).map(key => (
+                <button key={key} type="button" className="lm-discovery__cat"
+                  aria-pressed={origin === key} onClick={() => setOrigin(key)}>
+                  {sourceLabels[key]}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         <div className="lm-filter-sheet__actions">
-          <Button variant="soft" onClick={() => { setType("all"); setDraft([]); }}>重置</Button>
+          <Button variant="soft" onClick={() => { setType("all"); setOrigin("all"); setDraft([]); }}>重置</Button>
           <Button variant="primary" block onClick={() => {
-            onConfirm(type, type === "designers" ? applied : draft);
+            onConfirm(type, type === "designers" ? applied : draft, allowMarket ? origin : "all");
             onClose();
           }}>确认</Button>
         </div>

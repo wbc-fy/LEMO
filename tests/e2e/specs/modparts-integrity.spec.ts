@@ -13,6 +13,11 @@
  */
 import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
 import { state } from "../support/helpers";
 
 const LIST = "/api/collections/mod_parts/records";

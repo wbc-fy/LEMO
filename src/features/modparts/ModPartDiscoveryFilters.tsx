@@ -1,5 +1,6 @@
 "use client";
 
+import { sourceLabels, type PartSource } from "./partSource";
 import { useEffect, useState } from "react";
 import { savesSearches } from "@/lib/searchPrivacy";
 import Link from "next/link";
@@ -28,6 +29,8 @@ export default function ModPartDiscoveryFilters({
   onKeyword,
   kind,
   onKind,
+  source,
+  onSource,
   sort,
   onSort,
   categories,
@@ -39,6 +42,8 @@ export default function ModPartDiscoveryFilters({
   keyword: string;
   onKeyword: (value: string) => void;
   kind: DiscoveryKind;
+  source: PartSource;
+  onSource: (value: PartSource) => void;
   onKind: (value: DiscoveryKind) => void;
   sort: ModPartSort;
   onSort: (value: ModPartSort) => void;
@@ -49,7 +54,8 @@ export default function ModPartDiscoveryFilters({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const selected = kind === "all" ? categories : [DISCOVERY_KINDS.find(item => item.key === kind)?.label, ...categories];
+  const selected = kind === "all" ? [...categories] : [DISCOVERY_KINDS.find(item => item.key === kind)?.label, ...categories];
+  if (source !== "all") selected.push(sourceLabels[source]);
   const showWorksFilters = kind !== "designers";
 
   /* 挂载后再读：首帧服务端没有 localStorage（也不要为它读一次），面板本来也不展开 */
@@ -153,8 +159,10 @@ export default function ModPartDiscoveryFilters({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         kind={kind}
+        source={source}
         applied={categories}
-        onConfirm={(nextKind, nextCategories) => {
+        onConfirm={(nextKind, nextCategories, nextSource) => {
+          if (nextSource !== source) onSource(nextSource);
           if (nextKind !== kind) onKind(nextKind);
           if (nextCategories.length !== categories.length || nextCategories.some((value, i) => value !== categories[i])) onCategories(nextCategories);
         }}

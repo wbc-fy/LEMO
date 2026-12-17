@@ -12,6 +12,7 @@ import { useLayoutEffect, useRef } from "react";
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
+import MarketParts, { type Product } from "./MarketParts";
 import { fitSummary } from "@/lib/kitMarket";
 import type { Kit, ModPart } from "@/lib/types";
 
@@ -24,11 +25,11 @@ export default function ModPartDiscoveryList({
   hasMore,
   onLoadMore,
   onNavigate,
-  marketCount,
-  children,
+  market,
+  limit,
 }: {
-  marketCount: number;
-  children?: React.ReactNode;
+  market: Product[] | null;
+  limit: number;
   catalog: Map<string, Kit>;
   owned: Set<string>;
   items: ModPart[];
@@ -42,7 +43,7 @@ export default function ModPartDiscoveryList({
   const grid = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = grid.current;
-    if (!node || !marketCount || typeof ResizeObserver === "undefined") return;
+    if (!node || !market || typeof ResizeObserver === "undefined") return;
     const cards = Array.from(node.children) as HTMLElement[];
     // 先读完自然高度再写入行跨度。预留两格间隙，不改变 DOM 和键盘访问顺序。
     node.dataset.waterfall = "";
@@ -60,7 +61,7 @@ export default function ModPartDiscoveryList({
       delete node.dataset.waterfall;
       cards.forEach(card => card.style.removeProperty("grid-row-end"));
     };
-  }, [marketCount, items]);
+  }, [market, limit, items]);
 
   const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
@@ -83,7 +84,7 @@ export default function ModPartDiscoveryList({
             variant="discovery"
           />
         ))}
-        {children}
+        {market && <MarketParts listings={market.slice(0, limit)} />}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">

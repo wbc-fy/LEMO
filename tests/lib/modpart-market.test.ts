@@ -3,6 +3,16 @@ import { filterMarket, MARKET_BATCH, marketHref } from "../../src/features/modpa
 
 describe("改件商品目录", () => {
   const all = filterMarket("", []);
+  it("来源与搜索、品类取交集，外链包含三个平台和中转商品", () => {
+    expect(filterMarket("", [], undefined, "local")).toEqual([]);
+    expect(filterMarket("", [], undefined, "external")).toEqual(all);
+    for (const platform of ["taobao", "jd", "xianyu"] as const) {
+      expect(filterMarket("", [], undefined, platform)).toEqual(all.filter(x => x.platform === platform));
+    }
+    const hits = filterMarket("女神装置", ["机娘"], undefined, "taobao");
+    expect(hits.some(x => x.via)).toBe(true);
+    expect(hits).toEqual(filterMarket("女神装置", ["机娘"]).filter(x => x.platform === "taobao"));
+  });
   it("商品编号、标题和缩略图唯一，只有三家平台", () => {
     expect(new Set(all.map(x => x.platform))).toEqual(new Set(["xianyu", "jd", "taobao"]));
     expect(new Set(all.map(x => x.platform + x.id)).size).toBe(all.length);

@@ -1,5 +1,6 @@
 "use client";
 
+import { externalOnly, sourceLabels, type PartSource } from "./partSource";
 import { savesSearches } from "@/lib/searchPrivacy";
 
 /**
@@ -73,6 +74,7 @@ export const DISCOVERY_CATEGORY_KEYS = DISCOVERY_CATEGORIES.filter((c) => c.key)
 type PartsKind = "all" | "model" | "photo";
 interface QueryParams {
   kind: PartsKind;
+  source: PartSource;
   /** 多品类（已规范化：白名单 + 去重 + 码点排序）；空数组 = 全部品类 */
   categories: string[];
   /** 实际下推的（防抖后的）关键词 */
@@ -90,6 +92,7 @@ interface OwnedList {
 
 export interface DiscoverySnapshot {
   kind: DiscoveryKind;
+  source?: PartSource;
   /** v3：多品类（规范化后）；v1/v2 的 `category` 单值在解析时迁移成数组 */
   categories: string[];
   keyword: string;
@@ -105,11 +108,11 @@ export interface DiscoverySnapshot {
 }
 
 function snapshotKey(
-  params: { kind: DiscoveryKind; categories: string[]; keyword: string; sort: ModPartSort },
+  params: { kind: DiscoveryKind; source?: PartSource; categories: string[]; keyword: string; sort: ModPartSort },
   attempt = 0
 ): string {
   /* 品类数组先规范化再拼键：点选顺序不同、重复点选都必须落到同一个归属键 */
-  return `${params.kind}|${normalizeModPartCategories(params.categories).join(",")}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
+  return `${params.kind}|${params.source ?? "all"}|${normalizeModPartCategories(params.categories).join(",")}|${params.keyword}|${resolveModPartSort(params.sort)}|${attempt}`;
 }
 
 /** 旧快照缺少 totalPages 时按每页条数推算：只会偏小（安全下界），真实值由下一页响应校正 */
@@ -181,7 +184,12 @@ export function parseDiscoverySnapshot(
         Array.isArray((p as ModPart).effectPhotos)
     );
 
+    const source = rawSnap.source ?? "all";
+    if (typeof source !== "string" || !Object.hasOwn(sourceLabels, source)) return null;
+    if (source !== "all" && rawSnap.kind !== "all" && rawSnap.kind !== "photo") return null;
+    if (externalOnly(source as PartSource) && (items.length || rawSnap.total || totalPages > 1)) return null;
     return {
+      ...(source !== "all" ? { source: source as PartSource } : {}),
       kind: rawSnap.kind as DiscoveryKind,
       categories,
       keyword: rawSnap.keyword,
@@ -244,6 +252,7 @@ function readSnapshot(kitId: string): DiscoverySnapshot | null {
 
 export function useModPartDiscovery(kitId = "", fitScope = "") {
   const target = fitScope || kitId;
+  const [source, setSource] = useState<PartSource>("all");
   const [kind, setKind] = useState<DiscoveryKind>("all");
   const [categories, setCategoriesState] = useState<string[]>([]);
   const [keyword, setKeyword] = useState("");
@@ -288,6 +297,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
 
   const currentKey = snapshotKey({
     kind,
+    source,
     categories,
     keyword: kwDeb,
     sort: resolveModPartSort(sort),
@@ -327,10 +337,12 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
       const worksKind = snap.kind === "designers" ? null : snap.kind;
       const key = snapshotKey({
         kind: snap.kind,
+        source: snap.source,
         categories: snap.categories,
         keyword: snap.keyword.trim(),
         sort: snap.sort,
       });
+      setSource(snap.source ?? "all");
       setKind(snap.kind);
       /* 快照条件恰好等于首屏默认条件时，**不要把 categories 换成新数组**：
          setState 的新引用会触发一次多余的重渲染，让下面的拉取 effect 再次运行，
@@ -352,6 +364,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
         /* 作品 tab 的快照才认领作品分页归属；设计师 tab 走索引请求，另作一轮 */
         const params: QueryParams = {
           kind: worksKind,
+          source: snap.source ?? "all",
           categories: snap.categories,
           keyword: snap.keyword.trim(),
           sort: snap.sort,
@@ -415,6 +428,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
             /* 只写"最后归属明确"的那组条件与数据：条件已变但结果还没到时不写，
                避免把旧列表配新条件存进快照 */
             kind: ownedResult!.params.kind,
+            source: ownedResult!.params.source,
             categories: ownedResult!.params.categories,
             keyword: ownedResult!.params.keyword,
             sort: ownedResult!.params.sort,
@@ -523,6 +537,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
     const key = currentKey;
     const params: QueryParams = {
       kind,
+      source,
       categories,
       keyword: kwDeb,
       sort: resolveModPartSort(sort),
@@ -537,8 +552,11 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
        切换瞬间点进详情，快照仍会写"最后归属明确"的那组条件，不会错配。
        结果回来后才整体替换。 */
 
-    listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true })
-      .then((r) => {
+    // 纯外链查询使用本地目录，不等待站内接口，也不继承站内分页。
+    const request = externalOnly(source)
+      ? Promise.resolve({ parts: [] as ModPart[], totalItems: 0, page: 1, totalPages: 1 })
+      : listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true });
+    request.then((r) => {
         if (my !== seq.current) return;
         if (liveKey.current !== key) return;
         ownedKey.current = key;
@@ -571,7 +589,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
       });
     // 条件全部体现在 currentKey 里，逐个列出便于阅读
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, categories, kwDeb, sort, attempt, currentKey]);
+  }, [kind, source, categories, kwDeb, sort, attempt, currentKey]);
 
   function loadMore() {
     if (kind === "designers") return;
@@ -643,6 +661,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
   }
 
   function clearFilters() {
+    setSource("all");
     setKind("all");
     setCategories([]);
     setKeyword("");
@@ -671,6 +690,8 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
   return {
     kind,
     setKind,
+    source,
+    setSource,
     categories,
     setCategories,
     keyword,

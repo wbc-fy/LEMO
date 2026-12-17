@@ -2,9 +2,8 @@ import { fitLabel, kitFitScopes, megami, scopeTargets } from "@/lib/modPartFits"
 import type { Kit } from "@/lib/types";
 import { taobaoParts, type StudioBody } from "./taobaoParts";
 import { jdParts } from "./jdParts";
-import { markets } from "@/lib/kitPrices";
+import { sourceLabels as labels, type PartSource } from "./partSource";
 
-const labels = { ...markets, xianyu: "闲鱼" };
 const productLinks = {
   xianyu: (id: string) => `https://www.goofish.com/item?id=${id}&categoryId=126860318`,
   taobao: (id: string) => `https://item.taobao.com/item.htm?id=${id}`,
@@ -156,7 +155,7 @@ const parts: Listing[] = [
 
 export const MARKET_BATCH = 24;
 
-type Product = Listing & { category: string; via?: { shop: string }; studioBody?: StudioBody };
+export type Product = Listing & { category: string; via?: { shop: string }; studioBody?: StudioBody };
 
 export function marketHref(product: Product) {
   return product.via
@@ -253,7 +252,8 @@ export function marketByIds(ids: readonly string[]) {
   return indexed.filter(({ product }) => keys.has(marketKey(product))).map(row => row.product);
 }
 
-export function filterMarket(keyword: string, categories: readonly string[], target?: Kit | string): Product[] {
+export function filterMarket(keyword: string, categories: readonly string[], target?: Kit | string, source: PartSource = "all"): Product[] {
+  if (source === "local") return [];
   const scopes = typeof target === "string" ? scopeTargets(target) : target && kitFitScopes(target);
   const query = normalize(keyword);
   const dedicated = /女神装置|女神裝置|megamidevice/.test(query) &&
@@ -268,6 +268,7 @@ export function filterMarket(keyword: string, categories: readonly string[], tar
     .trim().split(/\s+/).map(normalize)
     .filter(Boolean);
   return indexed.filter(({ product, text }) =>
+    (source === "all" || source === "external" || product.platform === source) &&
     (!scopes || scopes.includes(productFits.get(product.id) ?? "")) &&
     (!dedicated || product.studioBody === "女神装置专用") &&
     (!categories.length || categories.includes(product.category)) &&
