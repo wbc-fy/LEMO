@@ -41,3 +41,11 @@ it("发售排序先覆盖完整厂商索引，再分页，缺失日期排最后"
   await searchKits(query, 1);
   expect(getList).toHaveBeenLastCalledWith(1, 30, expect.objectContaining({ sort:"-releaseDate,name,id", filter:'scale="1/100"' }));
 });
+
+it("资料库、品牌筛选和 PB 文字回落复用知识库同义词", () => {
+  const query = { ...blank, line: "", keyword: "胸大 白毛" };
+  const rows = [{ ...kit, intro: "白发 胸部丰满" }, { ...kit, intro: "白发 微胖" }];
+  expect(brandResults(rows, query, 1).items).toEqual([rows[0]]);
+  expect(kitFilter(query)).toContain('aliases~"%巨乳%"');
+  expect(matchesKit(rows[0], { ...blank, keyword: "large bust" })).toBe(true);
+});

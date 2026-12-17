@@ -54,7 +54,7 @@ export const compact = (v: string) =>
     .toLowerCase()
     .replace(/[\s·\-_/]/g, "");
 
-function indexKit(row: Row): Kit {
+export function indexKit(row: Row): Kit {
   const [name, brand, grade, scale] = [
     row.name,
     row.brand,
