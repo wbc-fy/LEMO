@@ -1,31 +1,6 @@
 "use client";
 
-/**
- * 帖子详情页评论区（批次9 贴吧化起家；2026-12-03 移动端小红书排版对齐）：
- * 楼层 = 顶层评论（parentId 空，或 parentId 指向未知楼层——realtime 竞态容错降级），
- *   按时间/热度排序；无楼号；楼主徽章 =「作者」角标。
- *
- * 两套语言（同一 DOM，thread.css 按 960 切换）：
- *   - 移动 <960：`共 N 条评论` + 右侧排序/筛选面板（按时间 / 按热度 / 只看作者 /
- *     查看赞）、顶部「有话要说，快来评论」输入卡、评论行右侧 ❤ 点赞 + ☺ 表情；
- *     楼中楼 = 灰块改为**缩进头像行**（作者地域与回复对象前缀）。
- *   - 桌面 ≥960：旧「评论 N / 赞 N」吸顶 tab + 只看作者 chip，行右侧仍是删除/举报。
- *
- * 评论互动（2026-11-30）：comment_reactions 集合（emoji="" 点赞 / 非空表情）。
- *   挂载拉全帖互动聚合；点赞/表情乐观更新，失败回滚并 toast；未登录只提示不写。
- *   移动端支持长按与「评论操作」按钮（删除/举报），桌面沿用原 meta 行按钮。
- *   ⚠️ 内嵌 mock 评论没有服务端行（rowId 空）——图标照常显示但置灰，点击只提示，
- *   不再整块隐藏：移动端排版要跟小红书一致，缺能力用诚实降级而不是少一块。
- *
- * 楼中楼：parentId===楼层 id 的子行平铺（一层扁平）；「回复 X：」前缀与楼层
- *   作者相同时省略；预览 2 条 +「展开 N 条回复」。
- * 回复目标 replyTarget 与 QuickReplyBar 共享：回复楼层 → {parentId: 楼层id,
- *   replyToHandle: 作者handle, replyToName: 作者名}；回复子回复 → parentId 仍填楼层 id。
- * realtime：create append（按 id 去重）；delete 按 rowId 移除该行及其子行。
- * 权限/举报：仅本人可删（服务端 deleteRule 兜底）；非本人 → ReportSheet
- *   （targetKind=comment、targetId=评论 legacyId、postId=父帖）。
- * 数据 = 内嵌 mock 评论 + getComments 远程行按 id 去重合并（SSR/首帧只渲染内嵌）。
- */
+/** 帖子讨论。回复统一归入根评论，手机和桌面共享排序、互动与回复状态。 */
 import {
   useEffect,
   useMemo,
@@ -35,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
+import { getCommentsPage, type CommentTarget } from "@/lib/api/posts/comments";
 import { commentGroups } from "./commentGroups";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
@@ -54,7 +30,6 @@ import ReportSheet from "@/features/feed/ReportSheet";
 import {
   addComment,
   deleteComment,
-  getComments,
   subscribeComments,
   COMMENT_REACTIONS,
   EMPTY_COMMENT_ENGAGEMENT,
@@ -81,19 +56,21 @@ function AuthorName({ c }: { c: PostComment }) {
 
 export default function ThreadSection({
   postId,
-  postAuthorId,
-  initialComments,
-  initialLikes,
+  target = "post",
+  postAuthorId = "",
+  initialComments = [],
+  initialLikes = 0,
   initialFavorites = 0,
   recommendations,
   children,
 }: {
   postId: string;
+  target?: CommentTarget;
   /** 楼主用户 id（「作者」角标判定键） */
-  postAuthorId: string;
-  initialComments: PostComment[];
+  postAuthorId?: string;
+  initialComments?: PostComment[];
   /** 服务端权威赞数（桌面 tab / 移动「N 赞」入口计数） */
-  initialLikes: number;
+  initialLikes?: number;
   /** 收藏数（前端先行字段：posts.favorites，缺省 0 时底栏不显示数字） */
   initialFavorites?: number;
   /** 主楼（图片/标题/正文）由服务端详情页作为 children 传进来 */
@@ -102,7 +79,10 @@ export default function ThreadSection({
 }) {
   const { user, isLoggedIn, loggedOut } = useAuth();
   const { likeCountOf } = useInteractions();
-  const liveLikes = likeCountOf(postId, initialLikes);
+  const embedded = target !== "post";
+  const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
+  const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
+  const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
   const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [onlyOp, setOnlyOp] = useState(false);
@@ -119,12 +99,13 @@ export default function ThreadSection({
   };
   const focusActions = () => actionTrigger.current?.focus();
   const pressProps = useCommentLongPress(openActions);
-  /** 排序/筛选面板（移动端标题右侧；桌面 header 整体隐藏） */
+  /** 手机排序菜单与桌面快捷筛选共用状态。 */
   const [sortBy, setSortBy] = useState<"time" | "hot" | "new">("time");
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
-  /** 吸底评论面板展开态（顶部「有话要说」卡与底部栏共用） */
+  /** 顶部输入提示和底栏共用回复面板。 */
   const [composerOpen, setComposerOpen] = useState(false);
+  const [sending, setSending] = useState(false);
   /** 评论互动：commentId → 快照（点赞数 / 表情计数 / 我的表态） */
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
   const [rankingSnapshot, setRankingSnapshot] = useState<{ scope: string; values: Record<string, CommentEngagement> }>();
@@ -146,31 +127,61 @@ export default function ThreadSection({
   // 点赞和不同表情可以并行，同一评论的写入结束后共享一次权威刷新。
   const inflightRef = useRef(new Map<string, Set<string>>());
 
-  /* 挂载后拉独立集合评论，与内嵌 mock 评论合并去重（按 id，旧语义平移） */
+  const [page, setPage] = useState(1);
+  const [loadedPage, setLoadedPage] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const count = loadedPage < pages ? Math.max(total, comments.length) : comments.length;
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [retry, setRetry] = useState(0);
+  const discussion = useRef<HTMLDivElement>(null);
+  const [published, setPublished] = useState("");
+  const removed = useRef(new Set<string>());
+
+  // 合并首屏、分页和实时消息，慢请求不能覆盖刚提交的回复或复活已删除的评论。
   useEffect(() => {
     let active = true;
-    getComments(postId)
-      .then((remote) => {
-        if (!active) return;
-        const seen = new Set<string>();
-        const merged: PostComment[] = [];
-        for (const c of [...(initialComments ?? []), ...remote]) {
-          if (c?.id && !seen.has(c.id)) {
-            seen.add(c.id);
-            merged.push(c);
-          }
+    setLoadState("loading");
+    getCommentsPage(postId, target, page, 200).then(result => {
+      if (!active) return;
+      setComments(previous => {
+        const merged = new Map(previous.map(c => [c.id, c]));
+        for (const c of result.items) {
+          if (c.rowId && removed.current.has(c.rowId)) continue;
+          merged.set(c.id, c);
         }
-        setComments(merged);
-      })
-      .catch(() => {
-        /* 拉取失败：保留内嵌评论 */
+        return Array.from(merged.values());
       });
-    return () => {
-      active = false;
-    };
-    // 仅在 postId 变化时重拉；initialComments 来自 RSC 稳定 props，无需入依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [postId]);
+      setLoadedPage(page);
+      setPages(result.totalPages);
+      setTotal(result.totalItems);
+      setLoadState("ready");
+    }).catch(() => { if (active) setLoadState("error"); });
+    return () => { active = false; };
+  }, [postId, target, page, retry]);
+
+  useEffect(() => {
+    const node = discussion.current;
+    if (!node) return;
+    if (embedded && window.location.hash === "#lm-comments") node.scrollIntoView();
+    const observer = new IntersectionObserver(([entry]) => {
+      node.toggleAttribute("data-reading", entry.isIntersecting);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [embedded]);
+
+  const jumpTo = (next: "comments" | "likes") => {
+    setTab(next);
+    requestAnimationFrame(() => discussion.current?.scrollIntoView({ block: "start" }));
+  };
+
+  useEffect(() => {
+    if (!published) return;
+    document.getElementById("comment-" + published)?.scrollIntoView({ block: "center" });
+    const timer = window.setTimeout(() => setPublished(""), 2200);
+    return () => window.clearTimeout(timer);
+  }, [published]);
 
   /* 等待有效基线期间暂缓写入。帖子或账号切换后，旧请求的结果不再生效。 */
   useEffect(() => {
@@ -199,8 +210,18 @@ export default function ThreadSection({
       if (t?.closest(".lm-cmt__picker") || t?.closest(".lm-cmt__emoji-btn")) return;
       setPickerFor(null);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPickerFor(null);
+        document.querySelector<HTMLButtonElement>('.lm-cmt__emoji-btn[aria-expanded="true"]')?.focus();
+      }
+    };
     document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", escape);
+    };
   }, [pickerFor]);
 
   /* 排序/筛选面板点外面关闭（移动端） */
@@ -232,12 +253,14 @@ export default function ThreadSection({
       },
       (rowId) => {
         if (!active) return;
+        removed.current.add(rowId);
         setComments((prev) => {
           const target = prev.find((x) => x.rowId === rowId);
           if (!target) return prev;
           return prev.filter((x) => x.id !== target.id && x.parentId !== target.id);
         });
-      }
+      },
+      target
     ).then((fn) => {
       if (active) unsub = fn;
       else fn(); // 组件已卸载：立即解除，防订阅泄漏
@@ -246,19 +269,21 @@ export default function ThreadSection({
       active = false;
       if (unsub) unsub();
     };
-  }, [postId]);
+  }, [postId, target]);
 
   const { visibleFloors, childrenOf } = useMemo(
     () => commentGroups(comments, postAuthorId, onlyOp),
     [comments, postAuthorId, onlyOp]
   );
 
-  /** 打开吸底输入面板；游客只提示登录（顶部评论卡/回复按钮共用） */
-  const requestComposer = () => {
+  /** 回复按钮保留原文，未登录访客可以从底栏登录后返回。 */
+  const requestComposer = (target: ReplyTarget | null = null) => {
+    if (sending) return;
     if (loggedOut) {
       toast.show("登录后参与评论", "info");
       return;
     }
+    setReplyTarget(target);
     setComposerOpen(true);
   };
 
@@ -354,9 +379,14 @@ export default function ThreadSection({
 
   const submitReply = async (text: string): Promise<string | null> => {
     if (!user) return "登录后参与评论";
+    if (replyTarget && !comments.some(c => c.id === replyTarget.commentId)) {
+      return "这条评论已删除，请取消回复后重试";
+    }
     try {
+      setSending(true);
       const created = await addComment({
         postId,
+        target,
         text,
         authorName: user.name || user.handle,
         authorAvatar: user.avatar,
@@ -364,12 +394,18 @@ export default function ThreadSection({
         replyToHandle: replyTarget?.replyToHandle ?? "",
       });
       setComments((prev) => (prev.some((x) => x.id === created.id) ? prev : [...prev, created]));
+      const parent = replyTarget?.parentId;
+      if (parent) setExpanded(current => ({ ...current, [parent]: true }));
+      setTab("comments");
+      setOnlyOp(false);
+      setPublished(created.id);
       setReplyTarget(null);
       setComposerOpen(false);
-      toast.show("评论已发布", "success");
       return null;
     } catch (err) {
       return err instanceof Error ? err.message : "评论失败，请稍后重试";
+    } finally {
+      setSending(false);
     }
   };
 
@@ -378,6 +414,9 @@ export default function ThreadSection({
     if (!comments.some(c => c.id === commentId && canDelete(c))) return;
     const ok = await deleteComment(commentId);
     if (ok) {
+      for (const c of comments) {
+        if (c.rowId && (c.id === commentId || c.parentId === commentId)) removed.current.add(c.rowId);
+      }
       setComments((prev) => prev.filter((x) => x.id !== commentId && x.parentId !== commentId));
       toast.show("评论已删除", "info");
     } else {
@@ -386,22 +425,6 @@ export default function ThreadSection({
   };
 
   const canDelete = (comment: PostComment) => Boolean(isLoggedIn && user && comment.authorId === user.id);
-  const modButtons = (c: PostComment) => (
-    <>
-      <span className="lm-cmt__actions">
-        {canDelete(c) ? (
-          <button type="button" onClick={() => setDeleteId(c.id)} aria-label="删除评论">删除</button>
-        ) : (
-          <button type="button" onClick={(event) => {
-            actionTrigger.current = event.currentTarget;
-            setReportId(c.id);
-          }} aria-label="举报评论">举报</button>
-        )}
-      </span>
-      <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
-    </>
-  );
-
   /** 行内互动簇：❤ 点赞 + ☺ 表情。
    *  mock 内嵌评论也渲染（排版与小红书一致），点击走 onToggleReaction 的诚实提示。 */
   const engageButtons = (c: PostComment) => {
@@ -483,29 +506,40 @@ export default function ThreadSection({
   };
 
   /* 评论元信息与回复操作 */
-  const metaRow = (c: PostComment) => (
+  const metaRow = (c: PostComment, parentId: string) => (
     <div className="lm-cmt__meta">
-      <span suppressHydrationWarning>{timeAgo(c.time)}</span>
-      {c.location ? <span className="lm-cmt__loc">{c.location}</span> : null}
-      <button
-        type="button"
-        className="lm-cmt__replybtn"
-        onClick={() => {
-          const floorId = c.parentId || c.id;
-          setReplyTarget({
-            parentId: floorId,
-            replyToHandle: c.authorHandle ?? "",
-            replyToName: c.authorName,
-          });
-          requestComposer();
-        }}
-      >
+      <button type="button" className="lm-cmt__replybtn"
+        onClick={() => requestComposer({
+          parentId, replyToHandle: c.authorHandle ?? "", replyToName: c.authorName,
+          excerpt: c.text, commentId: c.id,
+        })}>
         回复
       </button>
-      {modButtons(c)}
       {engageButtons(c)}
+      <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
     </div>
   );
+
+  const byline = (c: PostComment, root = false) => (
+    <div className="lm-cmt__namerow">
+      <AuthorName c={c} />
+      {root && onlyOp && c.authorId !== postAuthorId && <span className="lm-meta">原评论</span>}
+      {postAuthorId && c.authorId === postAuthorId && <span className="lm-cmt__op">作者</span>}
+      {published === c.id ? (
+        <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
+      ) : (
+        <span className="lm-cmt__stamp" suppressHydrationWarning>
+          {timeAgo(c.time)}{c.location && " · " + c.location}
+        </span>
+      )}
+    </div>
+  );
+
+  const sortHot = () => {
+    if (engagementStatus === "ready") setRankingSnapshot({ scope: engagementScope, values: engagement });
+    setSortBy("hot");
+    setSortOpen(false);
+  };
 
   /* 排序：默认时间正序（与旧楼层语义一致）；热度 = 点赞数 + 该楼回复数 */
   const sortedFloors = useMemo(() => {
@@ -519,7 +553,7 @@ export default function ThreadSection({
       (a, b) => heat(b) - heat(a) || (a.time ?? "").localeCompare(b.time ?? "")
     );
     // childrenOf 是 render 期闭包，随 comments/floors 同步；engagement 只在热度排序时参与
-  }, [visibleFloors, sortBy, engagement, engagementLoad?.scope, engagementScope, childrenOf]);
+  }, [visibleFloors, sortBy, rankingSnapshot, engagementScope, childrenOf]);
 
   /** 被回复者显示名：按 handle 在已加载评论里找快照，找不到回落 handle */
   const nameOfHandle = (handle?: string) => {
@@ -528,313 +562,249 @@ export default function ThreadSection({
   };
 
   return (
-    <div className="lm-thread-wrap">
+    <div className="lm-thread-wrap" data-embedded={embedded || undefined}>
       {/* 移动端 display:contents（整页白底通栏），桌面还原旧的白色圆角面板 */}
       <section className="lm-thread">
         {/* 主楼（图片/标题/正文）由详情页传入 */}
         {children}
 
-        {/* 桌面：旧「评论 N / 赞 N」tab 条；移动端用 .lm-cmt__head（CSS 二选一） */}
-        <div className="lm-posttabs">
-          <Tabs
-            tabs={[
-              { key: "comments", label: `评论 ${comments.length}` },
-              { key: "likes", label: `赞 ${liveLikes}` },
-            ]}
-            activeKey={tab}
-            onChange={(k) => setTab(k as "comments" | "likes")}
-          />
-          {tab === "comments" && (
-            <button type="button" aria-pressed={sortBy === "new"}
-              className={sortBy === "new" ? "lm-chip lm-chip--active" : "lm-chip"}
-              onClick={() => setSortBy(sortBy === "new" ? "time" : "new")}>最新优先</button>
-          )}
-          {tab === "comments" ? (
-            <button
-              type="button"
-              className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
-              aria-pressed={onlyOp}
-              onClick={() => setOnlyOp((v) => !v)}
-            >
-              只看作者
-            </button>
-          ) : null}
-        </div>
+        <div ref={discussion} className="lm-discussion">
+          <div className="lm-posttabs">
+            {embedded ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
+              tabs={[
+                { key: "comments", label: `评论 ${count}` },
+                { key: "likes", label: `赞 ${liveLikes}` },
+              ]}
+              activeKey={tab}
+              onChange={(k) => jumpTo(k as "comments" | "likes")}
+            />}
+            {tab === "comments" && <button type="button" className="lm-chip" aria-pressed={sortBy === "hot"}
+              onClick={() => sortBy === "hot" ? setSortBy("time") : sortHot()}>按热度</button>}
+            {tab === "comments" && (
+              <button type="button" aria-pressed={sortBy === "new"}
+                className={sortBy === "new" ? "lm-chip lm-chip--active" : "lm-chip"}
+                onClick={() => setSortBy(sortBy === "new" ? "time" : "new")}>最新优先</button>
+            )}
+            {postAuthorId && tab === "comments" ? (
+              <button
+                type="button"
+                className={`lm-chip${onlyOp ? " lm-chip--active" : ""}`}
+                aria-pressed={onlyOp}
+                onClick={() => setOnlyOp((v) => !v)}
+              >
+                只看作者
+              </button>
+            ) : null}
+          </div>
 
-        {tab === "likes" ? (
-          <section className="lm-cmt" aria-label="赞过的人">
-            <div className="lm-cmt__head">
-              <h2 className="lm-cmt__count">{formatCount(liveLikes)} 人赞过</h2>
-              <div className="lm-cmt__tools">
-                <button
-                  type="button"
-                  className="lm-cmt__tool"
-                  onClick={() => {
-                    setTab("comments");
-                    document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
-                  }}
-                >
-                  查看评论
-                </button>
-              </div>
-            </div>
-            <LikersPanel postId={postId} likeCount={liveLikes} />
-          </section>
-        ) : (
-          <section id="lm-comments" className="lm-cmt" aria-label="评论">
-            <div className="lm-cmt__head">
-              <h2 className="lm-cmt__count">共 {comments.length} 条评论</h2>
-
-              {/* 移动端：标题右侧只有一个排序/筛选入口（小红书同款） */}
-              <div className="lm-cmt__sortwrap" ref={sortRef}>
-                <button
-                  type="button"
-                  className="lm-cmt__sortbtn"
-                  aria-label="评论排序与筛选"
-                  aria-expanded={sortOpen}
-                  onClick={() => setSortOpen((v) => !v)}
-                >
-                  <IconSort size={20} />
-                </button>
-                {sortOpen ? (
-                  <div className="lm-cmt__sortmenu" role="menu" aria-label="评论排序与筛选">
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={sortBy === "time"}
-                      className={sortBy === "time" ? "is-on" : undefined}
-                      onClick={() => {
-                        setSortBy("time");
-                        setSortOpen(false);
-                      }}
-                    >
-                      最早优先
-                    </button>
-                    <button type="button" role="menuitemradio" aria-checked={sortBy === "new"}
-                      className={sortBy === "new" ? "is-on" : undefined}
-                      onClick={() => { setSortBy("new"); setSortOpen(false); }}>
-                      最新优先
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={sortBy === "hot"}
-                      className={sortBy === "hot" ? "is-on" : undefined}
-                      onClick={() => {
-                        if (engagementStatus === "ready") setRankingSnapshot({ scope: engagementScope, values: engagement });
-                        setSortBy("hot");
-                        setSortOpen(false);
-                      }}
-                    >
-                      按热度
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={onlyOp}
-                      className={onlyOp ? "is-on" : undefined}
-                      onClick={() => {
-                        setOnlyOp((v) => !v);
-                        setSortOpen(false);
-                      }}
-                    >
-                      只看作者
-                    </button>
-                    {liveLikes > 0 ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setTab("likes");
-                          setSortOpen(false);
-                          document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
-                        }}
-                      >
-                        查看 {formatCount(liveLikes)} 个赞
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              {/* 桌面端旧工具行（移动端隐藏，功能收进上方排序面板） */}
-              <div className="lm-cmt__tools lm-cmt__tools--desktop">
-                <button
-                  type="button"
-                  className={`lm-cmt__tool${onlyOp ? " lm-cmt__tool--on" : ""}`}
-                  aria-pressed={onlyOp}
-                  onClick={() => setOnlyOp((v) => !v)}
-                >
-                  只看作者
-                </button>
-                {liveLikes > 0 ? (
+          {tab === "likes" ? (
+            <section className="lm-cmt" aria-label="赞过的人">
+              <div className="lm-cmt__head">
+                <h2 className="lm-cmt__count">{formatCount(liveLikes)} 人赞过</h2>
+                <div className="lm-cmt__tools">
                   <button
                     type="button"
                     className="lm-cmt__tool"
                     onClick={() => {
-                      setTab("likes");
-                      document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
+                      jumpTo("comments");
                     }}
                   >
-                    {formatCount(liveLikes)} 赞
+                    查看评论
                   </button>
-                ) : null}
+                </div>
               </div>
-            </div>
+              <LikersPanel postId={postId} likeCount={liveLikes} />
+            </section>
+          ) : (
+            <section id="lm-comments" className="lm-cmt" aria-label="评论">
+              <div className="lm-cmt__head">
+                <h2 className="lm-cmt__count">共 {count} 条评论</h2>
 
-            {/* 顶部评论输入卡（移动端；点任意处展开吸底输入面板） */}
-            <div className="lm-cmt__prompt">
-              <AvatarLink
-                handle={user?.handle}
-                name={user?.name}
-                cover={user?.avatar}
-                size={28}
-                artSize={13}
-              />
-              <div className="lm-cmt__promptbox">
-                <button
-                  type="button"
-                  className="lm-cmt__prompttext"
-                  onClick={requestComposer}
-                >
-                  有话要说，快来评论
-                </button>
-              </div>
-            </div>
-
-            {(onlyOp || sortBy !== "time") && (
-              <div className="lm-cmt-filter" role="status">
-                <span>{[onlyOp && "只看作者", sortBy === "new" && "最新优先", sortBy === "hot" && "按热度"].filter(Boolean).join(" · ")}</span>
-                <button type="button" onClick={() => { setOnlyOp(false); setSortBy("time"); }}>恢复默认</button>
-              </div>
-            )}
-            {sortedFloors.length ? (
-              sortedFloors.map((f) => {
-                const kids = childrenOf(f.id);
-                const shown = onlyOp || expanded[f.id] ? kids : kids.slice(0, 2);
-                return (
-                  <article key={f.id} className="lm-cmt__item">
-                    <AvatarLink
-                      handle={f.authorHandle}
-                      name={f.authorName}
-                      cover={f.authorAvatar}
-                      size={32}
-                      artSize={14}
-                    />
-                    <div
-                      className="lm-cmt__main"
-                      {...pressProps(f.id)}
-                    >
-                      <div className="lm-cmt__namerow">
-                        <AuthorName c={f} />
-                        {onlyOp && f.authorId !== postAuthorId ? <span className="lm-meta">原评论</span> : null}
-                        {f.authorId === postAuthorId ? <span className="lm-cmt__op">作者</span> : null}
-                      </div>
-                      <p className="lm-cmt__text">{f.text}</p>
-                      {metaRow(f)}
-                      {reactionsRow(f)}
-
-                      {kids.length ? (
-                        <div className="lm-cmt__replies">
-                          {shown.map((k) => {
-                            const replyName = nameOfHandle(k.replyToHandle);
-                            const showPrefix =
-                              Boolean(k.replyToHandle) && k.replyToHandle !== f.authorHandle;
-                            return (
-                              <div key={k.id} className="lm-cmt__reply">
-                                <AvatarLink
-                                  handle={k.authorHandle}
-                                  name={k.authorName}
-                                  cover={k.authorAvatar}
-                                  size={24}
-                                  artSize={11}
-                                />
-                                <div
-                                  className="lm-cmt__replymain"
-                                  {...pressProps(k.id)}
-                                >
-                                  {/* 移动端：名字单独一行；桌面端名字回到「名字：内容」行内 */}
-                                  <div className="lm-cmt__replyname">
-                                    <AuthorName c={k} />
-                                    {k.authorId === postAuthorId ? (
-                                      <span className="lm-cmt__op">作者</span>
-                                    ) : null}
-                                  </div>
-                                  <p className="lm-cmt__replytext">
-                                    <span className="lm-cmt__replyinline">
-                                      {k.authorId === postAuthorId ? (
-                                        <span className="lm-cmt__op">作者</span>
-                                      ) : null}
-                                      <b>{k.authorName}</b>
-                                      {showPrefix ? (
-                                        <span className="lm-meta"> 回复 @{k.replyToHandle}</span>
-                                      ) : null}
-                                      ：
-                                    </span>
-                                    {showPrefix ? (
-                                      <span className="lm-cmt__replyprefix">
-                                        回复 {replyName}：
-                                      </span>
-                                    ) : null}
-                                    {k.text}
-                                  </p>
-                                  <div className="lm-cmt__replymeta">
-                                    <span suppressHydrationWarning>{timeAgo(k.time)}</span>
-                                    {k.location ? (
-                                      <span className="lm-cmt__loc">{k.location}</span>
-                                    ) : null}
-                                    <button
-                                      type="button"
-                                      className="lm-cmt__replybtn"
-                                      onClick={() => {
-                                        setReplyTarget({
-                                          parentId: f.id,
-                                          replyToHandle: k.authorHandle ?? "",
-                                          replyToName: k.authorName,
-                                        });
-                                        requestComposer();
-                                      }}
-                                    >
-                                      回复
-                                    </button>
-                                    {modButtons(k)}
-                                    {engageButtons(k)}
-                                  </div>
-                                  {reactionsRow(k)}
-                                </div>
-                              </div>
-                            );
-                          })}
-                          {!onlyOp && kids.length > 2 ? (
-                            <button
-                              type="button"
-                              className="lm-cmt__more-toggle"
-                              onClick={() => setExpanded((m) => ({ ...m, [f.id]: !m[f.id] }))}
-                            >
-                              {expanded[f.id] ? "收起回复" : `展开 ${kids.length - 2} 条回复`}
-                            </button>
-                          ) : null}
-                        </div>
+                {/* 移动端：标题右侧只有一个排序/筛选入口（小红书同款） */}
+                <div className="lm-cmt__sortwrap" ref={sortRef}>
+                  <button
+                    type="button"
+                    className="lm-cmt__sortbtn"
+                    aria-label="评论排序与筛选"
+                    aria-expanded={sortOpen}
+                    onClick={() => setSortOpen((v) => !v)}
+                  >
+                    <IconSort size={20} />
+                  </button>
+                  {sortOpen ? (
+                    <div className="lm-cmt__sortmenu" role="menu" aria-label="评论排序与筛选">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={sortBy === "time"}
+                        className={sortBy === "time" ? "is-on" : undefined}
+                        onClick={() => {
+                          setSortBy("time");
+                          setSortOpen(false);
+                        }}
+                      >
+                        最早优先
+                      </button>
+                      <button type="button" role="menuitemradio" aria-checked={sortBy === "new"}
+                        className={sortBy === "new" ? "is-on" : undefined}
+                        onClick={() => { setSortBy("new"); setSortOpen(false); }}>
+                        最新优先
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={sortBy === "hot"}
+                        className={sortBy === "hot" ? "is-on" : undefined}
+                        onClick={sortHot}
+                      >
+                        按热度
+                      </button>
+                      {postAuthorId && <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={onlyOp}
+                        className={onlyOp ? "is-on" : undefined}
+                        onClick={() => {
+                          setOnlyOp((v) => !v);
+                          setSortOpen(false);
+                        }}
+                      >
+                        只看作者
+                      </button>}
+                      {liveLikes > 0 ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            jumpTo("likes");
+                            setSortOpen(false);
+                          }}
+                        >
+                          查看 {formatCount(liveLikes)} 个赞
+                        </button>
                       ) : null}
                     </div>
-                  </article>
-                );
-              })
-            ) : (
-              <EmptyState
-                icon={<IconComment size={40} strokeWidth={1.5} />}
-                text={onlyOp ? "作者还没有参与讨论" : "暂无评论"}
-              />
-            )}
-          </section>
-        )}
+                  ) : null}
+                </div>
+              </div>
+
+              {/* 顶部入口始终新建顶层评论，底栏保留上次填写的回复目标。 */}
+              <div className="lm-cmt__prompt">
+                {user && <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={28} artSize={13} />}
+                <div className="lm-cmt__promptbox">
+                  {loggedOut ? (
+                    <Link className="lm-cmt__prompttext" href={"/login?returnTo=" + encodeURIComponent(returnTo)}>
+                      登录后参与讨论
+                    </Link>
+                  ) : <button
+                    type="button"
+                    className="lm-cmt__prompttext"
+                    onClick={() => requestComposer()}
+                  >
+                    说说你的看法…
+                  </button>}
+                </div>
+              </div>
+
+              {loadedPage > 0 && loadedPage < pages && <p className="lm-meta">已加载 {comments.length} 条，排序和筛选仅作用于已加载的评论</p>}
+              {(onlyOp || sortBy !== "time") && (
+                <div className="lm-cmt-filter" role="status">
+                  <span>{[onlyOp && "只看作者", sortBy === "new" && "最新优先", sortBy === "hot" && "按热度"].filter(Boolean).join(" · ")}</span>
+                  <button type="button" onClick={() => { setOnlyOp(false); setSortBy("time"); }}>恢复默认</button>
+                </div>
+              )}
+              {sortedFloors.length ? (
+                sortedFloors.map((f) => {
+                  const kids = childrenOf(f.id);
+                  const shown = onlyOp || expanded[f.id] ? kids : kids.slice(0, 2);
+                  return (
+                    <article key={f.id} id={"comment-" + f.id} data-fresh={published === f.id} className="lm-cmt__item">
+                      <AvatarLink
+                        handle={f.authorHandle}
+                        name={f.authorName}
+                        cover={user && f.authorId === user.id ? user.avatar : f.authorAvatar}
+                        size={32}
+                        artSize={14}
+                      />
+                      <div
+                        className="lm-cmt__main"
+                        {...pressProps(f.id)}
+                      >
+                        {byline(f, true)}
+                        <p className="lm-cmt__text">{f.text}</p>
+                        {metaRow(f, f.id)}
+                        {reactionsRow(f)}
+
+                        {kids.length ? (
+                          <div className="lm-cmt__replies">
+                            {shown.map((k) => {
+                              const replyName = nameOfHandle(k.replyToHandle);
+                              const showPrefix =
+                                Boolean(k.replyToHandle) && k.replyToHandle !== f.authorHandle;
+                              return (
+                                <div key={k.id} id={"comment-" + k.id} data-fresh={published === k.id} className="lm-cmt__reply">
+                                  <AvatarLink
+                                    handle={k.authorHandle}
+                                    name={k.authorName}
+                                    cover={user && k.authorId === user.id ? user.avatar : k.authorAvatar}
+                                    size={24}
+                                    artSize={11}
+                                  />
+                                  <div
+                                    className="lm-cmt__replymain"
+                                    {...pressProps(k.id)}
+                                  >
+                                    {byline(k)}
+                                    <p className="lm-cmt__replytext">
+                                      {showPrefix ? (
+                                        <span className="lm-cmt__replyprefix">
+                                          回复 {replyName}：
+                                        </span>
+                                      ) : null}
+                                      {k.text}
+                                    </p>
+                                    {metaRow(k, f.id)}
+                                    {reactionsRow(k)}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                            {!onlyOp && kids.length > 2 ? (
+                              <button
+                                type="button"
+                                className="lm-cmt__more-toggle"
+                                aria-expanded={!!expanded[f.id]}
+                                onClick={() => setExpanded((m) => ({ ...m, [f.id]: !m[f.id] }))}
+                              >
+                                {expanded[f.id] ? "收起回复" : `展开 ${kids.length - 2} 条回复`}
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })
+              ) : loadState === "ready" && (
+                <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />}
+                  text={onlyOp ? "作者还没有参与讨论" : "还没有评论，来聊聊吧"} />
+              )}
+              {loadState === "loading" ? <p className="lm-meta" role="status">正在加载评论…</p>
+                : loadState === "error" ? <button className="lm-cmt__tool" onClick={() => setRetry(v => v + 1)}>加载失败，重试</button>
+                : page < pages && <button className="lm-cmt__tool" onClick={() => setPage(v => v + 1)}>加载更多评论</button>}
+            </section>
+          )}
+        </div>
         {tab === "comments" && recommendations}
       </section>
 
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
-      <div className="lm-thread__spacer" aria-hidden />
+      {!embedded && <div className="lm-thread__spacer" aria-hidden />}
 
       <QuickReplyBar
+        embedded={embedded}
+        key={user?.id ?? "guest"}
+        busy={sending}
         loggedOut={loggedOut}
         open={composerOpen}
         onOpenChange={setComposerOpen}
@@ -844,11 +814,8 @@ export default function ThreadSection({
         postId={postId}
         initialLikes={initialLikes}
         initialFavorites={initialFavorites}
-        commentCount={comments.length}
-        onJumpComments={() => {
-          setTab("comments");
-          document.querySelector(".lm-cmt")?.scrollIntoView({ block: "start" });
-        }}
+        commentCount={count}
+        onJumpComments={() => jumpTo("comments")}
       />
 
       {/* 举报抽屉（批次6③平移）：评论级举报，targetId=评论行 legacyId、postId=父帖 */}

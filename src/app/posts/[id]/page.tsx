@@ -3,11 +3,7 @@
  * 广场与论坛共用同一帖子（同一 ID / 点赞 / 评论，规范 §08.1）。
  * 广告帖在详情页同样展示"广告/赞助"标识。
  *
- * 两套语言（2026-11-30）：
- *   - 移动 <960：小红书语言 —— 白底通栏、图片轮播圆点、大标题/正文/#话题、
- *     「猜你想搜」、评论列表与吸底评论栏（样式在 thread.css 的移动基础段）。
- *   - 桌面 ≥960：保持原有 B站/贴吧语言 —— 白面板 + 作者头像左栏 + 评论/赞 tab，
- *     同一套 DOM 由 thread.css 的 ≥960 段还原（文字、圆点、"猜你想搜" 在桌面隐藏）。
+ * 手机通栏阅读，桌面居中阅读并保留吸顶的评论与赞导航。作者头像统一在顶部展示。
  * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
 import { findCommunityPost } from "@/lib/communityLinks";
@@ -15,7 +11,6 @@ import CommunityArticle from "@/components/post/CommunityArticle";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
@@ -75,6 +70,7 @@ export default async function PostPage({ params }: Props) {
       <PostHead post={post} />
       <div className="lm-page lm-page--thread">
         <ThreadSection
+          key={post.id}
           postId={post.id}
           postAuthorId={post.authorId}
           recommendations={post.authorHandle && !post.isAd ? (
@@ -85,20 +81,9 @@ export default async function PostPage({ params }: Props) {
           initialFavorites={post.favorites ?? 0}
         >
           <article className="lm-note-view">
-            {/* 桌面：主楼左侧作者头像（移动端由顶栏承载，CSS 隐藏） */}
-            <div className="lm-note-view__avatar">
-              <AvatarLink
-                handle={post.authorHandle}
-                name={post.authorName}
-                cover={post.authorAvatar}
-                size={40}
-                artSize={18}
-              />
-            </div>
-
             <div className="lm-note-view__main">
               <div className="lm-note-view__badges">
-                {/* 桌面保留板块徽章；移动端板块并入 meta 行 */}
+                {/* 桌面保留板块徽章，手机只显示广告标识 */}
                 <span className="lm-badge lm-badge--neutral lm-note-view__board">{post.board}</span>
                 {post.isAd ? <AdBadge label={post.adLabel ?? "广告"} /> : null}
               </div>

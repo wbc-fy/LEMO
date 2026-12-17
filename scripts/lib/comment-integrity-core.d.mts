@@ -6,6 +6,7 @@ export interface CoreComment {
   postId?: string;
   targetType?: string;
   postRecord?: string;
+  kitRecord?: string;
   partRecord?: string;
 }
 
@@ -24,6 +25,7 @@ export interface CorePart {
 
 export interface CoreSnapshot {
   posts?: CorePost[];
+  kits?: { id: string }[];
   parts?: CorePart[];
   comments?: CoreComment[];
   likes?: { partId?: string }[];
@@ -65,5 +67,5 @@ export interface CoreSummary {
   warnings: number;
 }
 
-export function commentKind(comment: CoreComment): "post" | "mod_part" | undefined;
+export function commentKind(comment: CoreComment): "post" | "mod_part" | "kit" | undefined;
 export function analyzeSnapshot(snapshot: CoreSnapshot): { issues: CoreIssue[]; summary: CoreSummary };
