@@ -121,3 +121,31 @@ for (const viewport of [
     });
   });
 }
+
+for (const width of [390,1280]) {
+  test("玩家来源与站内模型链接分开 · "+width, async ({page})=>{
+    await page.setViewportSize({width,height:844});
+    await page.route("**/api/agent/history?id=*",async route=>{
+      const response=await route.fetch();
+      const json=await response.json();
+      const assistant=json.messages.find((m:{role:string})=>m.role==="assistant");
+      assistant.citations=[{
+        marker:"S1",sourceId:"kits/bandai002316367",href:"/kits/bandai002316367",
+        title:"MG 自由高达 2.0",section:"模型档案",excerpt:"贴吧公开摘要（桩位紧）",
+        reviewLinks:["https://tieba.baidu.com/p/9754209166","https://example.com/"]
+      }];
+      await route.fulfill({response,json});
+    });
+    await openSeededAgent(page);
+    await page.getByRole("button",{name:/回答依据/}).click();
+    const card=page.locator(".lm-agentcites__item");
+    await expect(card.getByRole("link")).toHaveCount(2);
+    const kit=card.getByText("查看模型资料");
+    await expect(kit).toHaveAttribute("href","/kits/bandai002316367");
+    await expect(kit).not.toHaveAttribute("target","_blank");
+    const review=card.getByText(/贴吧.*站外/);
+    await expect(review).toHaveAttribute("href","https://tieba.baidu.com/p/9754209166");
+    await expect(review).toHaveAttribute("target","_blank");
+    expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  });
+}

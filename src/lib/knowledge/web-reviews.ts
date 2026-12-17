@@ -1,0 +1,198 @@
+import "server-only";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { hash, type Kit } from "./public-index";
+import { reviewPlatform, observations } from "./review-links";
+import type { CitationSource } from "./citation-types";
+
+const schema = z.object({
+  title: z.string().max(140),
+  url: z.string().max(180).refine(reviewPlatform),
+  labels: z.array(z.string().refine((v) => observations.includes(v))).max(5),
+  alias: z
+    .string()
+    .regex(/^[\p{Script=Han}A-Za-z0-9]{2,8}$/u)
+    .optional(),
+  time: z.number().int(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+});
+type Review = z.infer<typeof schema>;
+let cache: { key: string; items: Review[] } | undefined;
+export async function reviews() {
+  const path = join(process.env.LEMO_SYNC_DIR || ".model-sync", "reviews.json");
+  try {
+    const info = await stat(path);
+    if (info.size > 8000000) return [];
+    const key = path + ":" + info.mtimeMs + ":" + info.size;
+    if (cache?.key !== key) {
+      const data = JSON.parse(await readFile(path, "utf8"));
+      const items: Review[] = [];
+      for (const item of data.rows.slice(0, 4000)) {
+        const result = schema.safeParse(item);
+        if (result.success) items.push(result.data);
+      }
+      cache = { key, items };
+    }
+    const now = Date.now();
+    return cache.items.filter(
+      (x) => x.time <= now && now - x.time < 7 * 86400000,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function norm(name: string) {
+  return name
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(
+      /1\/(?:60|100|144|48|12|72)\b|#\d+|ver\.?|高达|敢达|gundam|ガンダム|[\s·\-_/【】]/g,
+      "",
+    );
+}
+function summary(row: Review) {
+  const platform = reviewPlatform(row.url);
+  return (
+    (row.labels.includes("J4断桩修复教程") ? "教程线索·" : "玩家观察·") +
+    platform +
+    (platform === "贴吧"
+      ? "公开摘要"
+      : platform === "B站"
+        ? "视频标题或简介"
+        : "公开摘要") +
+    "（" +
+    row.labels.join("、") +
+    "）"
+  );
+}
+function tag(row: Review, id: string) {
+  return (
+    "〔评" +
+    hash(id + row.url + row.fingerprint + summary(row)).slice(0, 12) +
+    "〕"
+  );
+}
+
+// 每次以当前可见型号重新匹配。完整等级、机体、版本一并匹配，不能仅凭昵称和系列认款。
+export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
+  const byKey = new Map<string, Set<string>>();
+  const result = new Map<string, { feedback: string; aliases: string[] }>();
+  if (!items.length) return result;
+  for (const k of kits.values()) {
+    for (const name of [k.name, k.zh]) {
+      if (!name) continue;
+      let key = norm(name);
+      const grade = norm(k.grade || "");
+      if (
+        /^(mgex|mgsd|rg|hg|mg|pg|hguc)$/.test(grade) &&
+        !key.startsWith(grade)
+      )
+        key = grade + key;
+      if (key.length < 4 || /^(?:rg|mg|hg|pg)$/.test(key)) continue;
+      const ids = byKey.get(key) ?? new Set<string>();
+      ids.add(k.id);
+      byKey.set(key, ids);
+    }
+  }
+  const prefixes = new Set([...byKey.keys()].map((name) => name.slice(0, 4)));
+  const matches = new Map<string, Review[]>(),
+    seen = new Set<string>();
+  const votes = new Map<string, Map<string, Set<string>>>();
+  for (const row of items) {
+    if (seen.has(row.url) || seen.has(row.fingerprint)) continue;
+    const text = norm(row.title);
+    if ((text.match(/mgex|mgsd|hguc|mg|rg|pg|hg/g) || []).length > 1) continue;
+    const ids = new Set<string>();
+    for (let start = 0; start <= text.length - 4; start++) {
+      if (!prefixes.has(text.slice(start, start + 4))) continue;
+      if (start && /[a-z0-9]/.test(text[start - 1])) continue;
+      for (
+        let end = start + 4;
+        end <= Math.min(text.length, start + 100);
+        end++
+      ) {
+        const found = byKey.get(text.slice(start, end));
+        if (
+          !found ||
+          /^(?:[a-z0-9.]|限定|透明|电镀|豪华|全弹|特别版|改色|重涂|异色|特装|初音|未启动)/.test(
+            text.slice(end),
+          )
+        )
+          continue;
+        found.forEach((id) => ids.add(id));
+      }
+    }
+    if (ids.size !== 1) continue;
+    const [id] = ids,
+      k = kits.get(id)!;
+    const scale = row.title.match(/1\/\d{1,4}\b/)?.[0];
+    if (scale && k.scale !== scale) continue;
+    if (
+      /限定|透明|电镀|豪华|全弹|特别版|改色|重涂|异色|特装|初音|未启动|清透|会场版|高达基地|金属色|clearcolor|limited/.test(
+        text,
+      )
+    )
+      continue;
+    if (/万代|bandai/.test(text) && !/万代|bandai/i.test(k.brand)) continue;
+    if (/寿屋|狗屋|kotobukiya/.test(text) && !/寿屋|kotobukiya/i.test(k.brand))
+      continue;
+    seen.add(row.url);
+    seen.add(row.fingerprint);
+    if (row.labels.length) matches.set(id, [...(matches.get(id) || []), row]);
+    if (row.alias) {
+      const map = votes.get(row.alias) ?? new Map();
+      const platforms = map.get(id) ?? new Set();
+      platforms.add(reviewPlatform(row.url));
+      map.set(id, platforms);
+      votes.set(row.alias, map);
+    }
+  }
+  for (const [id, rows] of matches) {
+    const distinct = new Map(rows.map((r) => [reviewPlatform(r.url), r]));
+    const chosen = [...new Set([...distinct.values(), ...rows])].slice(0, 4);
+    result.set(id, {
+      feedback: chosen.map((r) => summary(r) + tag(r, id)).join("；"),
+      aliases: [],
+    });
+  }
+  for (const [term, map] of votes) {
+    if (map.size !== 1) continue;
+    const [[id, platforms]] = map;
+    if (platforms.size < 2) continue;
+    const r = result.get(id) ?? { feedback: "", aliases: [] };
+    r.aliases.push(term);
+    result.set(id, r);
+  }
+  return result;
+}
+
+// 链接从当前有效索引重建，历史只保留摘要和指纹。过期或撤回时去掉对应摘要。
+export async function linkReviews(sources: CitationSource[]) {
+  if (!sources.some((s) => s.excerpt.includes("〔评"))) return sources;
+  const items = await reviews();
+  return sources.map((s) => {
+    if (
+      !/^kits\/[a-z0-9]{15}$/.test(s.sourceId) ||
+      s.href !== "/" + s.sourceId ||
+      !s.excerpt.includes("〔评")
+    )
+      return s;
+    const links: string[] = [];
+    const excerpt = s.excerpt.replace(
+      /(?:教程线索·|玩家观察·)(?:贴吧公开摘要|B站视频标题或简介|知乎公开摘要|小红书公开摘要|微博公开摘要|78动漫公开摘要)（[^〔]{1,128}）〔评[a-f0-9]{12}〕/g,
+      (value) => {
+        const item = items.find(
+          (r) =>
+            value.startsWith(summary(r)) &&
+            summary(r) + tag(r, s.sourceId.slice(5)) === value,
+        );
+        if (!item) return "该评价已失效";
+        links.push(item.url);
+        return summary(item);
+      },
+    );
+    return { ...s, excerpt, reviewLinks: links.slice(0, 4) };
+  });
+}

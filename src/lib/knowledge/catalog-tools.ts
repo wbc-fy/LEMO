@@ -334,6 +334,11 @@ export function catalogTools(
           ((t.length >= 4 || /^[\p{Script=Han}]{2,}$/u.test(t)) &&
             !!keywordsById.get(k.id)?.includes(t));
         // 先在整份快照核对点名身份，不能让分页、推断出的等级或别名覆盖精确结果。
+        const versionName = (v: string) =>
+          compact(v)
+            .replace(/(?:ver\.?|版)(?=\d+\.\d+)/g, "")
+            .replace(/普通版$/, "")
+            .replace(/高达(?=\d+\.\d+|$)/, "");
         const identity = compact(target ?? "");
         const priorId = previous.get(target ?? "");
         const exact = priorId
@@ -346,7 +351,11 @@ export function catalogTools(
                   names.some(
                     (n) =>
                       compact(n) === identity ||
-                      compact(k.brand + n) === identity,
+                      compact(k.brand + n) === identity ||
+                      (!!versionName(identity) &&
+                        [versionName(n), versionName(k.brand + n)].includes(
+                          versionName(identity),
+                        )),
                   )
                 )
                   return true;
@@ -521,7 +530,9 @@ export function catalogTools(
             k.text +
             (k.priceJpy ? " · 参考价 " + k.priceJpy + " 日元" : "") +
             (quotes.has(k.id) ? " · " + quotes.get(k.id)!.note : "") +
-            (k.feedback ? " · 同款公开玩家反馈（个体体验）" + k.feedback : "") +
+            (k.feedback
+              ? " · 同款公开资料（体验仅代表个人）" + k.feedback
+              : "") +
             (extra ? " · " + extra : "");
           return { k, excerpt, extra };
         }),

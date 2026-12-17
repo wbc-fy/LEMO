@@ -276,6 +276,11 @@ do {
     await mkdir(lock);
     locked=true;
     await unlink(resolve(dir,file+".request")).catch(e=>{if(e.code!=="ENOENT") throw e});
+    if(watch || options.has("--reviews")){
+      try {
+        await promisify(execFile)(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./player-reviews.mjs",import.meta.url))],{timeout:600000});
+      } catch(e){console.warn("玩家评价部分不可用",e.stderr?.slice(-250));if(!watch)process.exitCode=1}
+    }
     const ok=await run(depth);
     depth=1;
     if(!ok && !watch) process.exitCode=1;

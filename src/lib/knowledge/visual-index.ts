@@ -4,6 +4,7 @@ import { z } from "zod";
 import { join } from "node:path";
 import { allCovers } from "../makerCovers";
 import { communityTerms, playerTerms } from "./player-terms";
+import { reviews, bindReviews } from "./web-reviews";
 import { decodeVector } from "./clip";
 import { coverPath } from "../publicKitCovers";
 import type { KitPreviews } from "../kitPreviews";
@@ -133,18 +134,26 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
 
 // 每轮共享同一个公开快照；图集派生值不写回档案，撤图或改版立即失效。
 export async function visualCatalog() {
-  const [snapshot, covers, terms, rows] = await Promise.all([
+  const [snapshot, covers, terms, rows, external] = await Promise.all([
     refreshCatalog(),
     allCovers(),
     communityTerms(),
     load(),
+    reviews(),
   ]);
 
+  const web = bindReviews(snapshot.kits, external);
   const kits = new Map<string, Kit>();
   for (const [id, k] of snapshot.kits) {
-    const aliases = playerTerms(k.name, terms.aliases.get(id));
+    const online = web.get(id);
+    const aliases = playerTerms(k.name, [
+      ...(terms.aliases.get(id) || []),
+      ...(online?.aliases || []),
+    ]);
     const entry = enrich(k, covers, rows);
-    const feedback = terms.feedback.get(id);
+    const feedback =
+      [terms.feedback.get(id), online?.feedback].filter(Boolean).join("；") ||
+      undefined;
     kits.set(
       id,
       aliases.length || feedback

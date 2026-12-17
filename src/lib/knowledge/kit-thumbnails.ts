@@ -1,4 +1,5 @@
 import "server-only";
+import { linkReviews } from "./web-reviews";
 import { cleanKitField } from "./public-index";
 import { localizedName, foreignTopics } from "./kit-chinese";
 import { allCovers } from "../makerCovers";
@@ -24,7 +25,7 @@ export async function addKitThumbnail(sources: CitationSource[]) {
       pick.thumbnail = listCover(cover.image);
     }
   }
-  return sources.map(localizeKitCitation);
+  return (await linkReviews(sources)).map(localizeKitCitation);
 }
 
 // 仅对已经核验的客户端副本做中文展示。历史与实时共用，审计层仍保留原文和原始标题。
