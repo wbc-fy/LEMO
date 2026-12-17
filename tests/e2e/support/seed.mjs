@@ -139,7 +139,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const searchPost = await post(alice, {
     title: "E2E 星尘笔记：改件试装",
     excerpt: "星尘 关键词正文",
-    tags: ["星尘", "巨剑涂装"],
+    tags: ["星尘", "巨剑涂装", "乐模 品牌/寿屋", "乐模 产品线/寿屋 · 女神装置"],
   });
   // 同一张仓库图片生成三张独立文件，测量使用真实 PB 缩略档的请求数和体积。
   const photos = new FormData();
@@ -148,6 +148,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   for (const name of ["front", "side", "back"]) {
     photos.append("photo", new Blob([jpeg], { type: "image/jpeg" }), name + ".jpg");
   }
+  photos.set("kitId", "gallerykit00001");
   const pictured = await api.update("posts", searchPost.id, photos);
   searchPost.legacyId = pictured.legacyId;
   searchPost.photo = pictured.photo;

@@ -154,6 +154,27 @@ export function checkedVisualReply(
   records: Map<string, { title: string; visual: string }>,
 ) {
   return reply.replace(/[^。！？；\n]+/g, (clause) => {
+    // 同句可同时提两款。对“某特征的多图证据更齐”按最近的前置引用逐项核对。
+    // 名称命中、单图线索、近邻排名均不能证明多图一致。
+    clause = clause.replace(
+      /的?多图(?:证据|依据|印证|支持)(?:更齐全|更齐|更充分|更明确|更强|很强|充分|确凿|很足|更足|扎实)/g,
+      (claim, offset: number) => {
+        const before = clause.slice(0, offset);
+        const id = [...before.matchAll(/\[(S\d+)\]/g)].at(-1)?.[1];
+        const local = before.split(/[，,：:]/).at(-1) ?? "";
+        if (!id || /并非|没有|谈不上|缺乏|不能|未见|不算/.test(local))
+          return claim;
+        const record = records.get(id);
+        if (!record) return claim;
+        const term = phrases.find(({ word }) =>
+          local.toLowerCase().endsWith(word),
+        );
+        if (!term) return claim;
+        const multi = record.visual.match(/多图一致：([^。；\n]+)/)?.[1] ?? "";
+        if (conceptHints(multi).includes(term.key)) return claim;
+        return "只能作为选款参考，尚无多图一致标签印证";
+      },
+    );
     const ids = [...clause.matchAll(/\[(S\d+)\]/g)];
     if (new Set(ids.map((m) => m[1])).size !== 1) return clause;
     const record = records.get(ids[0][1]);

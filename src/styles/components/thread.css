@@ -288,11 +288,27 @@
 .lm-note-view__tags {
   display: flex;
   flex-wrap: wrap;
-  column-gap: var(--lemo-space-3);
-  padding: 8px var(--lemo-space-4) 0;
+  gap: 0 var(--lemo-space-2);
+  padding: 0 var(--lemo-space-4);
   font-size: 15px;
   line-height: 1.7;
   word-break: break-word;
+}
+
+/* 话题与站内标签共用同一条换行流，边距跟随正文。 */
+.lm-note-view__tags:empty { display: none; }
+.lm-note-view__tags > [aria-label="站内标签"] { display: contents; }
+.lm-note-view__tags > [aria-label="站内标签"] a,
+.lm-note-view__tags .lm-note-view__tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lemo-touch-min);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.5;
+  text-decoration: none;
 }
 
 .lm-note-view__tag {
@@ -452,14 +468,7 @@
   display: block;
 }
 
-/* 「点图看原图」提示：移动端收起（原图角标仍在），桌面恢复 */
-.lm-gallery__hint {
-  display: none;
-  margin: -4px 0 0;
-  text-align: center;
-  font-size: var(--lemo-fs-meta);
-  color: var(--lemo-text-muted);
-}
+.lm-gallery--post .lm-photo-frame[role="button"] { cursor: zoom-in; }
 
 /* 预设渐变封面（无真实照片的老帖）：单张占满，多张 2 列 */
 .lm-gallery__presets {
@@ -1258,8 +1267,7 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
     max-height: 70vh !important;
   }
 
-  /* 图片被限高后比容器窄：让图片框收缩到图片实际宽度，
-     「原图」角标才会贴住图片右上角，而不是飘在空白里 */
+  /* 长图限高后按实际宽度居中。 */
   .lm-gallery--post .lm-photo-frame:has(> .lm-cover > img) {
     width: fit-content;
     max-width: 100%;
@@ -1332,26 +1340,7 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
     line-height: 1.8;
   }
 
-  /* 桌面话题回到旧「小灰标签」观感（不是小红书蓝色文字链） */
-  .lm-note-view__tags {
-    display: flex;
-    flex-wrap: wrap;
-    padding: 0;
-    gap: var(--lemo-space-2);
-  }
-
-  .lm-note-view__tag {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--lemo-touch-min);
-    padding: 0 var(--lemo-space-3);
-    border-radius: var(--lemo-radius-pill);
-    background: var(--lemo-surface-soft);
-    color: var(--lemo-text-secondary);
-    font-size: var(--lemo-fs-meta);
-    font-weight: 400;
-    line-height: 1.5;
-  }
+  .lm-note-view__tags { padding: 0; }
 
   /* 「猜你想搜」是移动端语言，桌面隐藏 */
   .lm-guess-search {
@@ -1381,10 +1370,6 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
 
   .lm-gallery--post .lm-gallery__thumbs {
     display: flex;
-  }
-
-  .lm-gallery__hint {
-    display: block;
   }
 
   /* 讨论导航吸顶于作者栏之下 */
@@ -1496,8 +1481,12 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
   align-items: center;
   flex-wrap: wrap;
   gap: var(--lemo-space-2);
-  margin: var(--lemo-space-3) var(--lemo-space-4);
+  margin: 0 var(--lemo-space-4) var(--lemo-space-1);
 }
+@media (min-width: 960px) {
+  .lm-note-kit { margin: 0; }
+}
+.lm-note-kit .lm-kit-row svg { flex: none; }
 .lm-note-kit .lm-kit-row {
   flex: 1;
   min-width: 0;

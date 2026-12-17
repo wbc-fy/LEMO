@@ -42,6 +42,10 @@ function frame(v) {
 function publicFields(data) {
   const view = {
     favorites: keys(data.favorites, 3),
+    tributes: map(data.tributes || {}, (entry) => ({
+      label: str(entry.label, 10),
+      caption: str(entry.caption, 40),
+    })),
     following: keys(data.following),
     virtual: keys(data.virtual),
     whole: keys(data.whole || []),
@@ -117,6 +121,7 @@ function visible(app, owner, v) {
     for (const k of Object.keys(v[field])) if (!(field === "art" ? shown : models).has(k)) delete v[field][k];
   }
   v.favorites = v.favorites.filter((k) => models.has(k));
+  for (const k of Object.keys(v.tributes || {})) if (!v.favorites.includes(k)) delete v.tributes[k];
   v.whole = v.whole.filter((k) => models.has(k));
   const all = new Set(models);
   if (v.albums.length)
