@@ -37,7 +37,7 @@ export function discover(key,body) {
   for(const p of JSON.parse(body).products){
     if(p.vendor?.trim().toLowerCase()!==m.vendor || !/^[a-z0-9_-]+$/i.test(p.handle)) continue;
     if(/accessor(y|ies)|outfit set|face plate|plush|keychain|replacement|doll eyes|doll clothes|parts set|stand only/i.test(p.title)) continue;
-    if(key==="good"&&!/\b(Nendoroid|POP UP PARADE)\b/i.test(p.title)) continue;
+    if(key==="good"&&!/\b(Nendoroid|POP UP PARADE|figma)\b/i.test(p.title)) continue;
     if(key==="inart"&&!/1\/6 Collectible Figure/i.test(p.title)) continue;
     if(key==="three"&&!/figure|DLX|FigZero|ROBO-DOU|Premium/i.test(p.title)) continue;
     const editions=distinct(p.variants.map(v=>v.title.split("|")[0].trim().replace(/^(Full Payment|Deposit)$/i,"")));
@@ -67,9 +67,9 @@ export async function detail(key,card,load) {
   const title=clean(first(html,/<title[^>]*>([\s\S]*?)<\/title>/i)||"");
   let name=card.title, line, productNo, urls=card.urls, scale, size, material, series, sculptor, finish, contents;
   if(key==="ice"){
-    if(!title.startsWith("冰感工作室")||!title.includes("蟲系列")||!title.includes("成品")||/單兵版.*小隊版/.test(title)) throw Error("冰感版本或品类待核");
+    if(!title.startsWith("冰感工作室")||!/(?:成品|可動人偶|可动人偶)/.test(title)||/單兵版.*小隊版|单兵版.*小队版|配件|零件|替換|替换/.test(title)) throw Error("冰感版本或品类待核");
     name=title.split("--")[0].replace(/^冰感工作室\s*/,"").replace("蟲系列","虫系列");
-    line="虫系列";
+    line=/[蟲虫]系列|VERMIN/i.test(name)?"虫系列":undefined;
     const text=clean(html);
     scale=first(text,/比例：\s*(1\/\d+)/);
     size=first(text,/尺寸：(?:高|體長)約\s*(\d+mm)/i);
@@ -102,7 +102,7 @@ export async function detail(key,card,load) {
       if(spec.Manufacturer!=="Good Smile Company") throw Error("制造商非 Good Smile Company");
       const t=spec.Specifications||"";
       if(!/figure|complete product/i.test(t)) throw Error("非独立人偶");
-      line=/POP UP PARADE/i.test(name)?"POP UP PARADE":/Nendoroid Doll/i.test(name)?"黏土人 Doll":"黏土人";
+      line=/\bfigma\b/i.test(name)?"figma":/POP UP PARADE/i.test(name)?"POP UP PARADE":/Nendoroid Doll/i.test(name)?"黏土人 Doll":"黏土人";
       size=first(t,/(\d+\s*mm)(?: \([^)]*\))? in height/i);
       scale=/non-scale/i.test(t)?"无固定比例":first(t,/(1\/\d+)[ -]scale/i);
       if(/plastic/i.test(t)) material="塑料";

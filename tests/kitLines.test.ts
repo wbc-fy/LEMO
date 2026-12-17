@@ -28,3 +28,17 @@ it("万代高达食玩独立于高达拼装，拒绝套装和外站图床",()=>{
   expect(()=>candyCatalog(html.replace("ガンダム","ガンダムセット"))).toThrow();
   expect(()=>candyCatalog(html.replace("https://www.bandai.co.jp/candy/published","https://example.com/candy/published"))).toThrow();
 });
+
+it("按实际厂商分配产品线，支持玩家惯用名",()=>{
+  const query={brand:"",keyword:"肥姑妈",grade:"",scale:"",line:"figma"};
+  const kits=["Max Factory","Good Smile","FREEing","Tomytec"].map((brand,id)=>({id:String(id),brand,name:"figma Link"}));
+  expect(brandResults(kits,query,1).total).toBe(4);
+  expect(brandResults(kits,{...query,brand:"FREEing"},1).total).toBe(1);
+  expect(brandResults([{brand:"冰感工作室",name:"虫系列 螳螂",id:"z"}],{...query,keyword:"兵感 蟲系列",line:"虫系列"},1).total).toBe(1);
+  for(const [brand,name,line] of [
+    ["和模线","玖莲","梅德塔残响"],["和模线","NZS-05-3 雷神","诸神之熵"],
+    ["万代","MG 1/100 MS-06J Zaku II","高达"],["万代","MG 1/35 Patlabor","机动警察"],
+    ["万代","RG 福音战士 三号机","福音战士"],["寿屋","FRAME ARMS GIRL","机甲少女"],
+    ["暗源 JOYTOY","荷鲁斯之乱 禁军","荷鲁斯之乱"],["将魂姬","七宗罪 暴食","七宗罪"]
+  ]) expect(kitLines({brand,name})).toContain(line);
+});
