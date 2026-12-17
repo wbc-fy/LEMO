@@ -1,6 +1,7 @@
 import {
   checkedVisualReply,
   conceptHints,
+  startsNewSelection,
   unverifiedFinish,
 } from "./player-semantics";
 import "server-only";
@@ -52,18 +53,7 @@ export function plannedProvider(
         for (let i = conversation.length - 1; i >= 0; i--) {
           const m = conversation[i];
           if (m.role !== "user") continue;
-          const explicit =
-            /(?:清空|重置|取消|去掉|不用|不考虑).{0,20}(?:全部|所有|之前的|上面的)(?:条件|要求|偏好|限制)|(?:前面|之前|上面)的?(?:要求|条件|限制)全部取消|换个需求|换个话题/.test(
-              m.content,
-            );
-          const fresh =
-            /^(?:现在|这次|那我|我)?(?:改看|换个题材|换个品类|重新选款)/.test(
-              m.content.trim(),
-            ) &&
-            !/保留|沿用|不变|还是要|仍然|依然|除了|其余|照旧|同样|刚才那|这两款|预算还是/.test(
-              m.content,
-            );
-          if (!explicit && !fresh) continue;
+          if (!startsNewSelection(m.content)) continue;
           if (
             i === conversation.length - 1 &&
             !/这两款|刚才那|上轮首选|这款|这盒/.test(m.content)

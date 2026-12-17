@@ -189,3 +189,13 @@ it("首轮损坏的计划只重试一次并累计两次用量，坏计划不执�
   expect(events.filter((e) => e.kind === "usage")).toHaveLength(2);
   expect(events.filter((e) => e.kind === "tool")).toHaveLength(1);
 });
+
+it("清空工艺限制时拒绝规划器自行加回的旧排除项，允许新需求明确排除", () => {
+  const q =
+    "清空上面的颜色、工艺等全部限制，换个需求。帮我选两款军武风、厚甲、独眼的机甲，给出首选。";
+  expect(exclusionsFor(q, ["电镀", "plating", "涂装"])).toEqual([]);
+  expect(
+    exclusionsFor(q + "不要电镀，避开红色。", ["电镀", "涂装", "红色"]),
+  ).toEqual(["电镀", "红色"]);
+  expect(exclusionsFor("改看机甲，其他条件不变", ["电镀"])).toEqual(["电镀"]);
+});
