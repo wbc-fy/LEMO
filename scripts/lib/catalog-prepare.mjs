@@ -29,13 +29,22 @@ export async function prepare(row,fetchBytes,save,verifyPage=true){
   const canonical=html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)/i)?.[1];
   if(!canonical||canonical.split("?")[0].replace(/\/$/,"")!==row.page) throw Error("单品页不匹配");
   }
+  const urls=row.photos.slice(0,6).filter(([url])=>validPhoto(k,url)&&(!html||html.includes(url.split("?")[0].split("/").pop())));
+  const photos=await buildGallery(id,urls,fetchBytes,save);
+  const {brand,name,page,productType,info}=row;
+  const kit={id,name,brand,sourceUrl:page,productType,grade:"other",...(info.scale?.startsWith("1/")?{scale:info.scale}:{})};
+  return {kit,vendor:row.vendor,info,evidence:html?"page":"catalog",site:sources[k][2],photos,checkedAt:new Date().toISOString()};
+}
+
+export async function buildGallery(id,urls,fetchBytes,save,official=false){
   const photos=[];
   const sharp=(await import("sharp")).default;
-  for(const [url,width,height] of row.photos.slice(0,6)){
+  for(const [url,expectedW,expectedH] of urls.slice(0,6)){
     if(photos.length>=3) break;
-    if(!validPhoto(k,url)||html&&!html.includes(url.split("?")[0].split("/").pop()))continue;
+    globalThis.gc?.();
     const buf=await fetchBytes(url,true),im=sharp(buf,{limitInputPixels:40000000}), meta=await im.metadata();
-    if(meta.width!==width||meta.height!==height||Math.max(width,height)<900||Math.min(width,height)<400||!["jpeg","png","webp"].includes(meta.format))continue;
+    const {width,height}=meta;
+    if((!official&&(width!==expectedW||height!==expectedH))||(official&&Math.max(width,height)/Math.min(width,height)>3.2)||Math.max(width,height)<900||Math.min(width,height)<400||!["jpeg","png","webp"].includes(meta.format))continue;
     const hash=sha(buf);
     if(photos.some(p=>p.sha===hash)) continue;
     const thumb=await im.rotate().resize({width:400,withoutEnlargement:true}).webp({quality:78}).toBuffer();
@@ -45,7 +54,5 @@ export async function prepare(row,fetchBytes,save,verifyPage=true){
     photos.push({file,width,height,sha:hash,thumb:sha(thumb),url});
   }
   if(photos.length<2) throw Error("高清图不足或无法对应详情页");
-  const {brand,name,page,productType,info}=row;
-  const kit={id,name,brand,sourceUrl:page,productType,grade:"other",...(info.scale?.startsWith("1/")?{scale:info.scale}:{})};
-  return {kit,vendor:row.vendor,info,evidence:html?"page":"catalog",site:sources[k][2],photos,checkedAt:new Date().toISOString()};
+  return photos;
 }
