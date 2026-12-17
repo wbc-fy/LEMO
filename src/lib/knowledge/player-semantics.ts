@@ -119,7 +119,7 @@ export function checkedVisualReply(
 ) {
   return reply.replace(/[^。！？；\n]+/g, (clause) => {
     const ids = [...clause.matchAll(/\[(S\d+)\]/g)];
-    if (ids.length !== 1) return clause;
+    if (new Set(ids.map((m) => m[1])).size !== 1) return clause;
     const record = records.get(ids[0][1]);
     if (!record || /并非|不是|未见|不能|没有|缺乏/.test(clause)) return clause;
     const split = record.visual.split("单图线索：");
