@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { catalogSource, sources } from "../../src/lib/catalogRegistry.mjs";
+import { approvedLiveSource } from "../../src/lib/liveSource.mjs";
 import { hash } from "./kit-palette.mjs";
 
 // 与 allCovers 相同的优先级。已有指针损坏时中止，避免用不完整清单覆盖旧索引。
@@ -17,15 +17,15 @@ export function liveGallery(root) {
   if (hash(raw) !== digest) throw Error("增量图库摘要不符");
   const rows = JSON.parse(raw.toString());
   for (const [id, row] of Object.entries(rows)) {
-    const source = catalogSource(row.page);
     if (
       !/^auto[a-f0-9]{11}$/.test(id) ||
       !row.name ||
       !row.brand ||
-      !source ||
-      sources[source][2] !== row.site ||
+      !approvedLiveSource(row.page, row.site, row.brand) ||
       !Array.isArray(row.gallery) ||
       !row.gallery.length ||
+      row.gallery.length > 8 ||
+      new Set([row.file, ...row.gallery]).size !== row.gallery.length + 1 ||
       [row.file, ...row.gallery].some(
         (f) =>
           typeof f !== "string" ||

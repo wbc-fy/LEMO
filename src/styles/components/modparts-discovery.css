@@ -6,7 +6,8 @@
 }
 .lm-discovery__head {
   position: sticky;
-  top: var(--lemo-header-h);
+  /* 两层吸顶栏独立合成时可能相差一个物理像素，筛选栏上沿伸入顶栏下方。 */
+  top: calc(var(--lemo-header-h) - 1px);
   z-index: 25;
   margin-bottom: var(--lemo-space-2);
   background: var(--lemo-bg-page);

@@ -141,7 +141,19 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
               "$1$2",
             )
           : key;
-      for (const exact of new Set([key, short, series])) {
+      // 只接受厂牌、拼装线、明确版别和完整角色同时出现；不从省略版别的简称反推普通版。
+      const variant =
+        k.brand === "摩动核" && k.productType === "拼装" && name === k.name
+          ? name
+              .normalize("NFKC")
+              .match(
+                /^MNP-XH\d+[A-Z]+\s+\S+星\s+\S+\s+(\p{Script=Han}{2,4})\s*\((精制版|彩透版)\)$/u,
+              )
+          : null;
+      const versioned = variant
+        ? ["拼装" + variant[2] + variant[1], "拼装" + variant[1] + variant[2]]
+        : [];
+      for (const exact of new Set([key, short, series, ...versioned])) {
         const ids = byKey.get(exact) ?? new Set<string>();
         ids.add(k.id);
         byKey.set(exact, ids);
@@ -243,6 +255,16 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
     const scale = row.title.match(/1\/\d{1,4}\b/)?.[0];
     if (scale && k.scale !== scale) continue;
     if (k.brand === "摩动核" && !text.includes("摩动核")) continue;
+    if (k.brand === "摩动核") {
+      const editions =
+        text.match(/精制版|彩透版|威武色版|普通版|标准版/g) ?? [];
+      if (
+        editions.some((v) => !norm(k.name).includes(v)) ||
+        (/成品/.test(text) && k.productType === "拼装") ||
+        (/拼装/.test(text) && k.productType === "成品")
+      )
+        continue;
+    }
     if (
       /高高|星动|万模汇|唯美|大班|长龙|长龍|方大竞|再版|放大版|魔改|扩展包|q版/.test(
         text,

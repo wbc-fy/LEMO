@@ -288,3 +288,49 @@ it("实测风险与优点按来源分开，教程不计数", () => {
     false,
   );
 });
+
+it("按拼装系列、完整角色和明确版本归档，不能借用精制版的手感", () => {
+  const base = {
+    ...kit,
+    grade: "",
+    brand: "摩动核",
+    productType: "拼装",
+    name: "MNP-XH03 地会星 寒龙子 敖丙",
+  } as Kit;
+  const special = {
+    ...base,
+    id: "cnmodel00000028",
+    name: "MNP-XH03E 地会星 寒龙子 敖丙（精制版）",
+  };
+  const catalog = new Map([base, special].map((k) => [k.id, k]));
+  const match = (s: string) =>
+    bindReviews(catalog, [
+      extract(video("BV1o3411f7DZ"), s + "！组合度偏紧！")!,
+    ]);
+  expect([...match("【摩动核】拼装精制版敖丙").keys()]).toEqual([special.id]);
+  for (const title of [
+    "摩动核拼装敖丙",
+    "摩动核成品精制版敖丙",
+    "摩动核拼装精制版敖丙彩透版",
+    "拼装精制版敖丙",
+    "摩动核 MNP-XH03 精制版",
+  ])
+    expect(match(title).size).toBe(0);
+});
+it("日文目录与正文均需对应同版 HG，不能借用近似名称", () => {
+  const zulu = { ...rg, name: "HG 1/144 基拉祖鲁 AMS-129", grade: "HG" };
+  const name = "HGUC ギラ・ズール";
+  const list = '<a href="' + jp + '">' + name + "</a>";
+  expect(candidates(list, [zulu])).toHaveLength(1);
+  expect(
+    candidates(list.replace(name, name + "(親衛隊仕様)"), [zulu]),
+  ).toHaveLength(0);
+  const body = article("パーツが外れやすい").replace(
+    "RG 1/144 ジャスティスガンダム",
+    name,
+  );
+  expect(parsePocchi(jp, body, zulu)?.labels).toContain("零件易掉");
+  expect(
+    parsePocchi(jp, body.replace(name, name + "(親衛隊仕様)"), zulu),
+  ).toBeUndefined();
+});
