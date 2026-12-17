@@ -14,13 +14,11 @@
  * 三档口径（批次13③ 纪律，全站唯一原图出口=Lightbox）：主图吃 1080x0、列表卡片吃
  * 640x0、灯箱吃原图 urlFull。photos/photoFull/photoLg 均由 posts.ts 读取端派生，
  * 其中 photoLg/photoFull 在多图语义下指**选中那一张**（withPhotoSelection 折算）。
- * 批次14 切换提速两条：① 主图 `eager`（当帧内容不该 lazy）+ 切图时按需加载展示档；② 主图右上角固定「原图」角标——三档纪律里"默认压缩、
- * 原图按需"此前只靠点整张图发现，看不见就等于没有。
+ * 图片本身就是原图入口，键盘和触摸都打开当前选中的照片。
  */
-import { useRef, useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
-import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import type { CoverStyle, ModelPhoto } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -79,25 +77,33 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
     );
   }
 
-  /* ---------- ② 单图：限高自适应完整显示 + 点图/角标看原图 ---------- */
+  const zoom = preview ? {} : {
+    role: "button",
+    tabIndex: 0,
+    "aria-label": multi ? `查看第 ${safeIdx + 1} 张原图` : "查看原图",
+    onClick: () => setOpen(true),
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      setOpen(true);
+    },
+  };
+
+  /* 单图和多图共用整图入口，预览不打开灯箱。 */
   if (!multi) {
     const original = preview ? undefined : photoFull ?? main?.urlFull;
     return (
       <>
         <div className="lm-gallery lm-gallery--post">
-          <div className="lm-photo-frame">
+          <div className="lm-photo-frame" {...zoom}>
             <Cover
               cover={{ ...covers[0], url: photoLg ?? main?.urlLg ?? covers[0]?.url }}
               maxHeight="min(75vh, 640px)"
               artSize={44}
               eager
-              onClick={original ? () => setOpen(true) : undefined}
             />
-            {/* 有真实照片才有原图可看；预设渐变封面不给这个入口（诚实降级） */}
-            {original ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
           </div>
         </div>
-        {original ? <p className="lm-gallery__hint">点图看原图</p> : null}
         <Lightbox
           open={open}
           images={original ? [original] : []}
@@ -117,6 +123,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
       <div className="lm-gallery lm-gallery--post">
         <div
           className="lm-photo-frame lm-gallery__swipe"
+          {...zoom}
           onTouchStart={({ touches }) => {
             touch.current = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : null;
           }}
@@ -136,13 +143,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
             maxHeight="min(80vh, 720px)"
             artSize={44}
             eager
-            onClick={preview ? undefined : () => setOpen(true)}
           />
-          {/* 角标跟随当前这张：无障碍名带序号，开的是灯箱里的同一张原图 */}
-          {!preview && <PhotoOriginalAction
-            onOpen={() => setOpen(true)}
-            label={`查看第 ${safeIdx + 1} 张原图`}
-          />}
         </div>
         {/* 圆点在图片下方白底上（不是压在图上） */}
         <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
@@ -179,7 +180,6 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
           ))}
         </div>
       </div>
-      {!preview && <p className="lm-gallery__hint">点图看原图</p>}
       <Lightbox
         open={open}
         images={list.map((p) => p.urlFull)}
