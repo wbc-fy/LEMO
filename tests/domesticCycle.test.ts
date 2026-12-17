@@ -31,6 +31,9 @@ it("模寿保留产品线和版本，排除周边、多价格选项",()=>{
   const html='<a href="/yjzproduct/55169255.html" class="woocommerce-loop-product__title "><span class="title">'+title+'</span></a>';
   const [item]=cards("moshow","/productcategory/",html);
   expect(item).toMatchObject({name:"至臻级 梵天丸夜色版",line:"至臻级",productType:"成品"});
+  const [regular]=cards("moshow","/productcategory/",html.replace("至臻级 梵天丸夜色版","卓越级 梵天丸"));
+  expect(duplicate(regular,[item])).toBe(false);
+  expect(duplicate(regular,[regular])).toBe(true);
   expect(cards("moshow","/productcategory/",html.replace("夜色版","胸像"))).toHaveLength(0);
   expect(()=>inspect(item,"<title>"+title+' &#8211; MOSHOWTOYS</title><div class="title-left">'+title+'</div><div id="price-panel" class="price-range">')).toThrow(/多价格/);
 });

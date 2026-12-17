@@ -64,7 +64,11 @@ export function duplicate(row,kits) {
     if(alias?.test(text)||normalize(text).includes(normalize(row.name)))return true;
     if(row.sku&&text.toUpperCase().split(/[^A-Z0-9-]+/).includes(row.sku))return true;
     if(row.k==="nuke"&&text.includes(row.title))return true;
-    if(row.k==="moshow"&&model.length>=2&&text.includes(model))return true;
+    if(row.k==="moshow"&&model.length>=2&&text.includes(model)){
+      // 同机体的卓越级与至臻级分别发行，不能用另一等级的名称命中。
+      const tier=v.name.match(/至臻X?级|卓越级|先锋级|精英级|匠心级/)?.[0];
+      return !tier||tier===row.series;
+    }
     return false;
   });
 }
