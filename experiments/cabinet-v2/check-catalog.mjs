@@ -45,6 +45,62 @@ const snap = async (name) => {
 try {
   await page.goto(pathToFileURL(resolve(process.argv[2])).href);
   await page.waitForSelector(".guidePhoto");
+  if (await page.locator("#treasures").count()) {
+    // 在隔离浏览器里模拟 2.1 存档，验证新版不会改写旧记录。
+    await page.evaluate(async () => {
+      const old = structuredClone(cabinet);
+      delete old.treasures;
+      for (const m of old.items) {
+        delete m.story;
+        delete m.published;
+      }
+      old.name = "回退测试馆";
+      await store("readwrite", old, "catalog-preview");
+    });
+    for (const width of [360, 390, 960, 1366]) {
+      await page.setViewportSize({ width, height: width > 900 ? 920 : 844 });
+      await snap("museum" + width);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await page.waitForSelector("#treasures button");
+    assert.match(await page.innerText(".identity"), /回退测试馆/);
+    await click("readStory", 3);
+    await snap("story22");
+    await click("editStory");
+    await snap("edit22");
+    await page.fill("#memo", "仅掌柜可见TEST22");
+    await page.uncheck("#publishStory");
+    await click("saveStory");
+    await page.waitForSelector("#notice:empty", { state: "attached" });
+    await click("curate");
+    await click("togglePick", 2);
+    assert.equal(await page.locator("#picks [aria-pressed=true]").count(), 3);
+    await click("togglePick", 0);
+    await click("togglePick", 2);
+    await click("savePicks");
+    await page.waitForSelector("#notice:empty", { state: "attached" });
+    await page.reload();
+    await page.waitForSelector("#treasures button");
+    assert.match(await page.innerText("#treasures"), /仅掌柜可见TEST22/);
+    assert.deepEqual(await page.evaluate(() => cabinet.treasures), [3, 1, 2]);
+    assert.equal(
+      await page.evaluate(async () =>
+        JSON.stringify(await store("readonly", undefined, "catalog-preview")).includes("TEST22"),
+      ),
+      false,
+    );
+    await click("preview");
+    await snap("visitor22");
+    assert.doesNotMatch(await page.innerText("#treasures"), /TEST22/);
+    await click("readStory", 3);
+    assert.doesNotMatch(await page.innerText("dialog"), /TEST22/);
+    await page.locator("dialog [data-act=readStory]").click();
+    assert.match(await page.innerText("dialog"), /橱窗/);
+    await click("close");
+    await click("leave");
+  }
   for (const width of [1366, 960, 360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.locator("nav").evaluate((e) => e.scrollIntoView());
@@ -87,6 +143,8 @@ try {
   monitor(guest);
   await guest.goto(pathToFileURL(dest).href);
   await guest.waitForSelector(".guidePhoto");
+  assert.equal((await guest.content()).includes("仅掌柜可见TEST22"), false);
+  assert.equal(await guest.locator("[data-act=curate],[data-act=editStory]").count(), 0);
   assert.equal(await guest.locator("#snapshot").evaluate((el) => "plans" in JSON.parse(el.textContent)), false);
   assert.equal(await guest.locator('[data-act="wishes"],[data-act="catalog"]').count(), 0);
   await guest.locator('[data-act="series"][data-id="2"]').click();

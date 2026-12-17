@@ -1,0 +1,127 @@
+#treasures {
+  margin: 8px var(--pad) 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.museumHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  gap: 8px;
+}
+.museumHead h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.museumHead span,
+.museumHead button {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.museumRail {
+  display: flex;
+  gap: 22px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+}
+.museumRail button {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 14px;
+  scroll-snap-align: start;
+}
+.museumRail img {
+  width: 84px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.museumRail span {
+  min-width: 0;
+}
+.museumRail b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+}
+.museumRail small {
+  color: var(--red);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-right: 9px;
+}
+.museumRail em {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-style: normal;
+  font-weight: 400;
+  font-size: 13px;
+  color: #636571;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+.tale {
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.tale p {
+  white-space: pre-wrap;
+  line-height: 1.85;
+  margin-top: 8px;
+}
+#picks button[aria-pressed="true"] {
+  color: var(--red);
+}
+.museumOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.museumOption input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--red);
+}
+#memo {
+  margin-top: 16px;
+  resize: vertical;
+  min-height: 145px;
+}
+@media (max-width: 959px) {
+  .museumRail {
+    scrollbar-width: none;
+    gap: 16px;
+  }
+  .museumRail button {
+    flex: 0 0 88%;
+    gap: 11px;
+  }
+  .museumRail img {
+    width: 72px;
+  }
+  .museumRail b {
+    font-size: 15px;
+  }
+  .museumHead h2 {
+    font-size: 16px;
+  }
+  #treasures {
+    margin-top: 0;
+    padding-bottom: 12px;
+  }
+  #treasures + nav {
+    margin-top: 0;
+  }
+}
