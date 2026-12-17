@@ -617,3 +617,18 @@ it("规划器同时给出型号和占位符时只显示一次名称", async () =
     expect(answer).toContain("[S1]");
   }
 });
+
+it("同款译名带双空格时不重复渲染已有的名称与编号", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S2",
+      sourceId: "kits/auto48d9984392a",
+      title: "MGEX 1/100 强袭自由高达  机械透明版",
+    },
+  ];
+  const name = "万代 MGEX 1/100 强袭自由高达 机械透明版 [S2]";
+  expect(renderKitNames("【款2】" + name, rows)).toBe(name);
+});

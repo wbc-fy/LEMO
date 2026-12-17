@@ -101,10 +101,12 @@ export function renderKitNames(
       const title = localizedName(kit.title) || kit.title;
       const citation = "[" + kit.marker + "]";
       // 偶尔生成“全名+占位符”或“占位符+厂牌+全名”。只消除相邻的同款名称。
-      const before = text.slice(0, offset).trimEnd();
-      const after = text.slice(offset + token.length).trimStart();
-      for (const name of new Set([title, kit.title])) {
+      const normalize = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ");
+      const before = normalize(text.slice(0, offset)).trimEnd();
+      const after = normalize(text.slice(offset + token.length)).trimStart();
+      for (const name of new Set([normalize(title), normalize(kit.title)])) {
         if (!name) continue;
+        if (before.endsWith(name + " " + citation)) return "";
         if (before.endsWith(name)) return " " + citation;
         const pos = after.indexOf(name);
         if (
@@ -112,9 +114,14 @@ export function renderKitNames(
           pos <= 12 &&
           /^[\p{L}\d .-]*$/u.test(after.slice(0, pos))
         )
-          return citation + " ";
+          return after
+            .slice(pos + name.length)
+            .trimStart()
+            .startsWith(citation)
+            ? ""
+            : citation + " ";
       }
-      return title + " " + citation;
+      return normalize(title) + " " + citation;
     },
   );
 }
