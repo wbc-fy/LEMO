@@ -33,7 +33,7 @@ export default async function PublicCabinetPage({ params }: Props) {
 
   return (
     <>
-      <TopBar title={`${user.name}的展柜`} showBack backHref={`/u/${user.handle}`} />
+      <TopBar title="公开展柜" showBack backHref={`/u/${user.handle}`}><div id="cabinet-actions" /></TopBar>
       <div className="lm-page">
         <CabinetView
           mode="public"

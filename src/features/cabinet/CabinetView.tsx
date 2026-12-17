@@ -20,9 +20,7 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { IconForward, IconGlobe } from "@/components/ui/Icons";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
 import { CABINET_ADD_EVENT } from "@/lib/config";
@@ -141,25 +139,14 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         onDetail={data.setDetailModel}
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
-        actions={mode==="own" ? <div className={styles.ownerTools} role="group" aria-label="展柜操作">
-              {owner.handle && <Link
-                href={`/u/${encodeURIComponent(owner.handle)}/cabinet`}
-                aria-label="公开版"
-                title="查看公开版"
-              >
-                <IconGlobe size={19} />
-              </Link>}
-              <button type="button" aria-label="分享" title="分享展柜" onClick={() => void data.onShare()}>
-                <IconForward size={20} />
-              </button>
-            </div> : undefined}
-          onSection={(next) => {
-            if (next === data.section) return;
-            data.setSection(next);
-            /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
-            requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-          }}
-        />
+        onShare={data.onShare}
+        onSection={(next) => {
+          if (next === data.section) return;
+          data.setSection(next);
+          /* 各分区共用 document 滚动：切走时不回位，短分区会停在半空 */
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
+      />
 
       {studio && (
         <dialog className={styles.studio} aria-label="海报工坊"

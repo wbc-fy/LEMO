@@ -24,7 +24,7 @@
 }
 .skeleton,
 .hero[data-expanded="true"] {
-  min-height: clamp(380px, 35vw, 540px);
+  min-height: clamp(300px, 27vw, 376px);
   padding-bottom: clamp(32px, 4vw, 64px);
 }
 .picture,
@@ -83,9 +83,6 @@
   font-size: 12px;
   color: #eee;
 }
-.ownerTools,
-.ownerTools a,
-.ownerTools button,
 .bar :global(.lm-btn),
 .tools button,
 .pager button {
@@ -106,12 +103,7 @@
   gap: 6px;
   text-shadow: 0 1px 5px #0008;
 }
-.ownerTools {
-  align-self: flex-start;
-  gap: 0;
-  margin: -10px -8px 0 0;
-  cursor: auto;
-}
+
 .fit {
   position: absolute;
   inset: 72px 0 120px;
@@ -160,23 +152,6 @@
   color: #eee;
   margin: 0;
 }
-.tools {
-  margin-top: 24px;
-  gap: 0;
-  flex-wrap: wrap;
-}
-.tools button {
-  position: relative;
-  padding: 0 clamp(12px, 1.4vw, 22px);
-}
-.tools button:first-child:not(.add) {
-  padding-left: 0;
-}
-.tools .add {
-  margin-right: 8px;
-  padding: 0 20px;
-  font-weight: 650;
-}
 .pager {
   margin-left: auto;
   text-shadow: 0 1px 5px #0008;
@@ -194,7 +169,7 @@
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  .ownerTools :is(button, a):hover,
+  .bar .share:hover,
   .tools button:hover {
     background: #ffffff1a;
   }
@@ -444,7 +419,7 @@
   white-space: nowrap;
 }
 .info {
-  margin-top: 4px;
+  flex-shrink: 0;
 }
 .info span {
   display: inline-flex;
@@ -471,13 +446,7 @@
   font-weight: 600;
   color: var(--lemo-text);
 }
-.info time {
-  margin-left: auto;
-  padding-right: 2px;
-  font-variant-numeric: tabular-nums;
-  color: #737780;
-  font-size: 12px;
-}
+
 .studio {
   margin: auto;
   inset: 0;
@@ -543,8 +512,8 @@
   }
   .skeleton,
   .hero[data-expanded="true"] {
-    min-height: clamp(360px, 102.31vw, 520px);
-    padding-bottom: 5px;
+    min-height: clamp(308px, 85.64vw, 420px);
+    padding-bottom: var(--lemo-space-4);
   }
   .hero:after {
     background: linear-gradient(#050408d1, transparent 29%, transparent 42%, #05040899 72%, #050408f5);
@@ -580,46 +549,9 @@
     line-height: 18px;
     margin-top: 1px;
   }
-  .ownerTools {
-    margin-top: -13px;
-  }
-  .tools {
-    margin: 0 -8px 0 0;
-    flex-wrap: nowrap;
-  }
-  .tools button {
-    min-width: 0;
-    padding: 0 8px;
-    font-weight: 600;
-    font-size: 12px;
-    gap: 5px;
-    white-space: nowrap;
-  }
-  .tools button svg {
-    width: 15px;
-    height: 15px;
-  }
-  .tools .add {
-    padding: 0 8px;
-    margin: 0;
-  }
+
   .pager span {
     font-size: 13px;
-  }
-  .tools .pager button {
-    width: 27px;
-  }
-  .tools .pager svg {
-    width: 18px;
-    height: 18px;
-  }
-  .tools .pager button:first-child {
-    justify-content: flex-end;
-    padding-right: 3px;
-  }
-  .tools .pager button:last-child {
-    justify-content: flex-start;
-    padding-left: 3px;
   }
   .dock { margin-bottom: 14px; }
   .navigation {
@@ -650,11 +582,11 @@
   }
   .wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 12px;
+    gap: var(--lemo-space-4) var(--lemo-space-3);
   }
   .frame,
   .openTile {
-    border-radius: 4px;
+    border-radius: var(--lemo-radius-sm);
   }
   .title {
     font-size: 14px;
@@ -664,10 +596,6 @@
   .meta,
   .info {
     font-size: 12px;
-  }
-  .info time {
-    font-size: 12px;
-    padding-right: 0;
   }
   .supply {
     bottom: 12%;
@@ -786,39 +714,6 @@
     width: 100%;
     left: 0;
   }
-  .arrange {
-    font-size: 13px;
-    font-weight: 650;
-    gap: 6px;
-    justify-content: center;
-    width: 18%;
-  }
-  .navigation:has(.arrange) .tabs button {
-    font-size: 13px;
-  }
-}
-@media (max-width: 380px) {
-  .tools button {
-    padding: 0 5px;
-    gap: 3px;
-  }
-  .tools .add {
-    padding: 0 7px;
-  }
-  .pager span {
-    font-size: 12px;
-  }
-}
-@media (max-width: 349px) {
-  .tools > button:not(.add) svg {
-    display: none;
-  }
-  .navigation .arrange svg {
-    display: none;
-  }
-  .tabs span {
-    font-size: 11px;
-  }
 }
 
 .wall[data-layout="compact"] {
@@ -848,4 +743,68 @@
 }
 @media (max-width: 680px) {
   .wall[data-layout="compact"] { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+}
+
+/* 展台铭牌与分区工具 */
+.actions, .actions .share, .enter, .caption button, .shareList :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.actions .share, .enter, .caption h1 button, .shareList :is(button, a) {
+  min-height: var(--lemo-touch-min);
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.actions .share, .enter, .caption .enter, .bar .arrange {
+  padding-inline: var(--lemo-space-3);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--lemo-radius-pill);
+}
+.enter, .caption .enter {
+  color: white;
+  background: var(--lemo-primary);
+}
+.caption .enter { margin-top: var(--lemo-space-2); }
+.bar .arrange, .bar .share {
+  background: rgb(0 0 0 / 36%);
+  border: 1px solid rgb(255 255 255 / 28%);
+  color: white;
+  width: auto;
+  backdrop-filter: blur(12px);
+}
+.shareList :is(button, a) { width: 100%; min-height: 52px; }
+.shareList :is(button, a):hover { color: var(--lemo-primary); }
+.content { display: flex; align-items: flex-end; gap: var(--lemo-space-2); }
+.caption { flex: 1; min-width: 0; }
+.content h1 { display: block; margin: 0; }
+.caption h1 button { max-width: 100%; text-align: left; }
+.caption h1 span, .caption p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caption h1 svg { flex-shrink: 0; }
+.caption .kicker { margin: 0; font-size: 12px; gap: var(--lemo-space-2); }
+.caption .kicker:before { width: 24px; background: var(--lemo-primary); }
+.tools .pager button { min-width: var(--lemo-touch-min); }
+@media (max-width: 680px) {
+  .caption h1 { font-size: 23px; }
+  .caption p { margin: 0; }
+  .tools { margin-right: -12px; }
+  .pager span { font-size: 12px; }
+}
+@media (min-width: 960px) {
+  .dock {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    column-gap: var(--lemo-space-6);
+  }
+  .navigation { border: 0; }
+  .dock [data-browse] { grid-column: 2; min-width: 300px; }
+  .dock .enter { grid-column: 3; grid-row: 1; }
+  .dock [data-browse] ~ div { grid-column: 1 / -1; }
+  .caption h1 { margin-block: var(--lemo-space-2); }
 }
