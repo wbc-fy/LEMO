@@ -79,7 +79,12 @@ while(queue.length) {
   if(attempted.has(r.page))continue;
   attempted.add(r.page);
   if(summary.checked>=24||batch.length>=8||Date.now()-now>380000)break;
-  if(kits.has(r)||blocked.has(r.k)||hold(r)||!shortlist([r],new Set()).length)continue;
+  if(kits.has(r)||blocked.has(r.k))continue;
+  const review=hold(r)||(!shortlist([r],new Set()).length?"需人工审核":"");
+  if(review) {
+    db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run(review,Number.MAX_SAFE_INTEGER,r.page);
+    continue;
+  }
   summary.checked++;
   let reason="",next=now+hour;
   try {
@@ -96,7 +101,7 @@ while(queue.length) {
       const matches=db.prepare("SELECT row FROM evidence WHERE page<>? AND json_extract(row,'$.brand')=? AND "+
         "((?<>'' AND json_extract(row,'$.code')=?) OR EXISTS(SELECT 1 FROM json_each(json_extract(row,'$.images')) WHERE value IN (SELECT value FROM json_each(?))))")
         .all(r.page,r.brand,r.code,r.code,JSON.stringify(images)).map(x=>JSON.parse(x.row));
-      const peer=matches.find(b=>compatible(info,b) && (
+      const peer=matches.find(b=>!hold(b)&&compatible(info,b) && (
         (r.code && r.code===b.code) ||
         result.photos.filter(p=>b.images.includes(p.sha)||b.images.includes(p.thumb)).length>=2
       ));

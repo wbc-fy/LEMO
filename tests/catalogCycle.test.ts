@@ -59,3 +59,20 @@ it("不同渠道附加系列、比例与游戏名也不重复收录",()=>{
   for(const name of ["Megalomaria Unlimited Universe x Hexa Gear Ash (Armor Type Pawn A1) Model Kit",
     "1/72 Crest CR-C90U3 Dualface Ver. (Armored Core)"]) expect(db.has({...row,name})).toBe(true);
 });
+
+it("厂商官网有独立条码的手型、换装和扩展套件不得当作整机",()=>{
+  for(const name of ["MEGAMI DEVICE M.S.G 09 HAND SET SKIN COLOR E","Frame Arms Girl HANDS",
+    "30MS Option Body Parts","Megami Device Hair Set","MODEROID Extension Kit"]) {
+    expect(hold({...row,name})).toBe("配件或组合待核");
+  }
+  expect(hold({...row,name:"FRAME ARMS GIRL GOURAI 2"})).toBe("");
+});
+
+it("识别旧别名中的条码和跨站调整词序的标题",()=>{
+  const brand="Good Smile";
+  const old={brand,name:"MODEROID 环太平洋 暴风赤红",aliases:"4570232595804 MODEROID Crimson Typhoon (Pacific Rim)"};
+  const r={...row,brand,name:"Pacific Rim - MODEROID Crimson Typhoon Model Kit",code:"4570232595804"};
+  expect(identities([old]).has(r)).toBe(true);
+  expect(identities([{...old,aliases:"",sourceUrl:"https://www.gundamplanet.com/products/moderoid-crimson-typhoon-pacific-rim"}]).has({...r,code:""})).toBe(true);
+  expect(identities([old]).has({...r,name:"Pacific Rim - MODEROID Striker Eureka Model Kit",code:"4570232599369"})).toBeFalsy();
+});
