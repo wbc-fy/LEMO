@@ -46,7 +46,8 @@ it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(
         publicTools: session.tools,
       })) {
         if (e.type === "text_delta") answer += e.text;
-        if (e.type === "tool_result") console.log(e.name);
+        if (e.type === "tool_result")
+          console.log(e.name, JSON.stringify(e.result).slice(0, 125));
         if (e.type === "usage") console.log(e.input, e.output);
       }
       console.log(

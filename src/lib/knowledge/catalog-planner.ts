@@ -42,6 +42,7 @@ export function plannedProvider(
                   )
                 : m.content.replace(/鸡娘/g, "机娘").replace(/技甲/g, "机甲"),
           }));
+      if (!step) session.setQuestion(conversation.at(-1)?.content || "");
       const previous = request.messages.at(-1);
       const lastAction = request.messages.at(-2)?.toolCalls?.[0]?.name;
       if (previous?.role === "tool") results.push(JSON.parse(previous.content));
@@ -53,6 +54,25 @@ export function plannedProvider(
         (step >= 2 &&
           !request.tools.some((t) => t.name === "compare_models")) ||
         !!(lastAction && !session.tools.some((t) => t.name === lastAction));
+      if (
+        finalize &&
+        !session.citations.length &&
+        ["search_models", "search_appearance", "compare_models"].includes(
+          lastAction || "",
+        )
+      ) {
+        const unavailable = results.some(
+          (r) => r && typeof r === "object" && "error" in r,
+        );
+        yield {
+          kind: "text",
+          text: unavailable
+            ? "这次没能完成档案核对，暂时不能确认型号和参数。请稍后再试。"
+            : "这次没查到能核对的同版档案。能补充一下品牌、货号或版本吗？",
+        };
+        yield { kind: "finish" };
+        return;
+      }
       // 所有命中项均有结构化冲突时，直接说明核验结果，避免让模型推断制造商。
       if (
         finalize &&
@@ -210,6 +230,13 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
         });
       }
       if (finalize) {
+        raw = raw.replace(
+          /[〔【［\[]\s*(?:本)?[Ss](\d+)\s*[〕】］\]]/g,
+          (_, n) =>
+            session.citations.some((c) => c.marker === "S" + n)
+              ? "[S" + n + "]"
+              : "",
+        );
         const header = raw.match(/^\s*PICK\s*[=：:]\s*\[?(S\d+|NONE)\]?/i);
         const reply = raw
           .slice(header?.[0].length ?? 0)

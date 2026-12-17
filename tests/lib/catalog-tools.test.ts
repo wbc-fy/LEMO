@@ -138,7 +138,7 @@ it("DeepSeek 自主规划，最终撰写仅接收本轮已核对档案，首选�
           kind: "text",
           text:
             rounds++ === 2
-              ? "PICK=S2\n选扎古 [S2]。"
+              ? "PICK=S2\n选扎古 〔S2〕。"
               : JSON.stringify(replies[rounds - 1]),
         };
         yield { kind: "usage", input: 5, output: 1 };
@@ -302,5 +302,69 @@ it("对比引用遗漏时补齐事实，不能把超预算档案设为首选卡�
   }
   expect(text).toContain("RG 样品 [S2]，参考价 3080 日元，超预算 1080 日元");
   expect(text).toContain("HGCE 样品 [S1]");
+  expect(session.pick).toBe("");
+});
+
+it("用户并列给出完整型号，规划器翻译或省略版本后仍逐款回查", async () => {
+  const items = records
+    .slice(0, 2)
+    .map((r, i) => ({
+      ...r,
+      updated: "full" + i,
+      name: "HG 1/144 Example " + i + " (Custom Use)",
+    }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ totalItems: items.length, items }),
+  );
+  const { session, run } = setup();
+  session.setQuestion(items[1].name + "和" + items[0].name + "对比");
+  await run("search_models", {
+    groups: [{ target: "误译甲" }, { target: "误译乙" }],
+  });
+  await run("compare_models", { keys: ["K1"], online: false });
+  expect(session.citations.map((c) => c.title)).toEqual([
+    items[1].name,
+    items[0].name,
+  ]);
+});
+it("查询无结果时不允许模型沿用上轮引用编造比较", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ totalItems: 0, items: [] }),
+  );
+  const { session } = setup();
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        yield {
+          kind: "text",
+          text: req.json
+            ? JSON.stringify({
+                action: "search_models",
+                args: { groups: [{ target: "未收录的型号" }] },
+              })
+            : "PICK=S1\n这款推荐 [S1]",
+        };
+      },
+    },
+    session,
+  );
+  let answer = "";
+  for await (const e of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "推荐未收录的型号" },
+    ],
+  })) {
+    if (e.type === "text_delta") answer += e.text;
+  }
+  expect(answer).toContain("没查到");
+  expect(answer).not.toContain("[S1]");
   expect(session.pick).toBe("");
 });

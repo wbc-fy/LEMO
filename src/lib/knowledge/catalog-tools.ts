@@ -112,6 +112,7 @@ export function catalogTools(
     return key;
   }
   const citations: AuditCitation[] = [];
+  let question = "";
   const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
   function currentSnapshot() {
@@ -283,6 +284,37 @@ export function catalogTools(
         budgetJpy = undefined;
         groups = groups.map((g) => ({ ...g, maxJpy: undefined }));
       }
+      const { kits } = await currentSnapshot();
+      // 只纠正被翻译或截短的完整对比型号，不推断用户偏好，也不替模糊检索挑款。
+      if (
+        !stats &&
+        groups.length >= 2 &&
+        question &&
+        !groups.some((g) => g.exclude?.length)
+      ) {
+        const literal = [...kits.values()].filter(
+          (k) =>
+            compact(k.name).length >= 10 && question.includes(compact(k.name)),
+        );
+        const full = literal.filter(
+          (k) =>
+            !literal.some(
+              (other) =>
+                other !== k && compact(other.name).includes(compact(k.name)),
+            ),
+        );
+        if (full.length === groups.length) {
+          full.sort(
+            (a, b) =>
+              question.indexOf(compact(a.name)) -
+              question.indexOf(compact(b.name)),
+          );
+          groups = full.map((k, i) => ({
+            target: k.name,
+            maxJpy: groups[i].maxJpy,
+          }));
+        }
+      }
       const named = groups.some((g) => g.target) || targets.size > 0;
       const comparing =
         named ||
@@ -296,7 +328,6 @@ export function catalogTools(
             (comparing ? groups.find((g) => g.maxJpy)?.maxJpy : undefined),
         );
       const countOnly = stats && !named;
-      const { kits } = await currentSnapshot();
       const useSeries =
         !countOnly &&
         groups.some(
@@ -607,6 +638,9 @@ export function catalogTools(
     previous,
     pick: "",
     conflicts,
+    setQuestion(value: string) {
+      question = compact(value);
+    },
     evidence,
     required,
     get budgetCny() {
