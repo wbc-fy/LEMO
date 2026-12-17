@@ -13,7 +13,7 @@ import { savesSearches } from "@/lib/searchPrivacy";
  *
  * 口径：
  * - 搜索范围：改件（名称/简介/适配机体）、笔记（标题/摘要/作者/标签）、
- *   设计师（昵称/乐模号）、模型（名称/系列/品类，静态目录客户端过滤）
+ *   设计师（昵称/乐模号）、模型档案（资料库检索）及预拼装（静态包过滤）
  * - 无输入只显示本机历史（热门词无真实数据 → 不渲染假词）
  *
  * V3.1.5 搜索可靠性：
@@ -30,6 +30,7 @@ import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
 import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
+import { useKitResults } from "./useKitResults";
 import {
   filterSearchDesigners,
   filterSearchModels,
@@ -249,6 +250,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       });
   }, [query, attempt.designers]);
 
+  const kits = useKitResults(query);
   const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
 
   const suggestions = useMemo(() => {
@@ -446,17 +448,19 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           <div onClickCapture={event => {
             if ((event.target as Element).closest("a[href]")) remember(query);
           }}>
-            <p className="lm-meta lm-flow-wrap" role="status">
+            <p className="lm-muted lm-flow-wrap" role="status">
               {([
                 ["改件", parts], ["笔记", notes], ["设计师", designers],
               ] as const).map(([label, state]) => {
                 return label + " " + (state.query !== query || state.loading ? "搜索中" : state.error && !state.items.length ? "暂不可用" : state.total);
-              }).join(" · ")} · 模型 {filteredModels.length}
+              }).join(" · ")} · 模型 {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}
+              {filteredModels.length > 0 && ` · 预拼装 ${filteredModels.length}`}
             </p>
             <SearchResults
               tab={tab}
               query={query}
               models={filteredModels}
+              kits={kits}
               parts={parts}
               notes={notes}
               designers={designers}

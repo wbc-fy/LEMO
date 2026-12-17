@@ -27,6 +27,31 @@
   display: block;
 }
 
+.lm-search-page__kits {
+  display: grid;
+  gap: var(--lemo-space-2);
+}
+.lm-search-page__kits a {
+  display: grid;
+  align-content: center;
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-3);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-sm);
+  overflow-wrap: anywhere;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+}
+.lm-search-page__kits a:is(:hover, :focus-visible) { border-color: var(--lemo-link); }
+.lm-search-page__kits span {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+}
+@media (min-width: 960px) {
+  .lm-search-page__kits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* 五个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
 .lm-search-page__tabs {
   display: flex;

@@ -2,12 +2,12 @@
 
 /**
  * 指南 02 搜索结果区（展示层）。
- * 综合 = 分组：设计师（首行 + 代表作 4 图）→ 改件作品 → 笔记 → 模型；
+ * 综合 = 分组：模型档案 → 设计师 → 改件作品 → 笔记 → 预拼装；
  * 单标签 = 该类型完整列表 + 加载更多；空结果保留关键词并给「清除筛选」。
  *
  * V3.1.5 搜索可靠性：
  * - **分组各自展示** loading / error / empty：任何一组失败都不再把整页打成错误，
- *   模型标签（纯静态目录）永远不受远程失败影响；
+ *   预拼装的静态目录不受资料库失败影响；
  * - 渲染前再校验结果归属（query / category），不匹配就按"加载中"处理，避免旧结果闪回；
  * - 翻页用 state.page / totalPages 判断，失败保留已加载结果并给「重试」；
  * - 改件筛选无结果时筛选器仍然可见（否则用户无法改回）。
@@ -27,6 +27,7 @@ import type { ModPartDesigner } from "@/lib/api";
 import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 import PartCategoryFilter from "@/features/search/PartCategoryFilter";
 import type { SearchTab } from "@/features/search/searchUtils";
+import type { KitResults } from "./useKitResults";
 
 export interface SearchPartState {
   items: ModPart[];
@@ -134,10 +135,39 @@ function PartsGrid({ parts }: { parts: ModPart[] }) {
   );
 }
 
+function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolean; onMore: () => void }) {
+  if (kits.error && !kits.page) return <GroupError what="模型档案" onRetry={kits.next} />;
+  if (!kits.page) return <SkeletonRows count={1} />;
+  if (!kits.items.length) return null;
+  return (
+    <section className="lm-search-page__section">
+      <SectionHeader title="模型档案" extra={preview && kits.total > 3 ? (
+        <button type="button" className="lm-search-page__more" onClick={onMore}>查看全部 {kits.total} 款 ›</button>
+      ) : null} />
+      <div className="lm-search-page__kits">
+        {(preview ? kits.items.slice(0, 3) : kits.items).map(kit => (
+          <Link prefetch={false} key={kit.id} href={`/kits/${encodeURIComponent(kit.id)}`}>
+            <strong>{kit.name}</strong>
+            <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
+              kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
+          </Link>
+        ))}
+      </div>
+      {!preview && kits.error && <GroupError what="更多模型档案" onRetry={kits.next} />}
+      {!preview && kits.more && !kits.error && (
+        <Button block variant="soft" disabled={kits.loading} onClick={kits.next}>
+          {kits.loading ? "正在加载更多…" : `加载更多模型（${kits.items.length}/${kits.total}）`}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 export default function SearchResults({
   tab,
   query,
   models,
+  kits,
   parts,
   notes,
   designers,
@@ -156,6 +186,7 @@ export default function SearchResults({
   tab: SearchTab;
   query: string;
   models: BuildModelSummary[];
+  kits: KitResults;
   parts: SearchPartState;
   notes: SearchNoteState;
   designers: SearchDesignerState;
@@ -188,8 +219,6 @@ export default function SearchResults({
     ? designers
     : { items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false, query };
 
-  const anyLoading = p.loading || n.loading || d.loading;
-  const anyError = p.error || n.error || d.error;
   const partsError = p.error;
   const notesError = n.error;
   const designersError = d.error;
@@ -239,6 +268,7 @@ export default function SearchResults({
   if (tab === "all") {
     return (
       <div className="lm-search-page__groups">
+        <KitGroup kits={kits} preview onMore={() => onSeeMore("models")} />
         {d.items.length ? (
           <section className="lm-search-page__section lm-search-page__section--designer">
             <SectionHeader
@@ -292,7 +322,7 @@ export default function SearchResults({
         {models.length ? (
           <section className="lm-search-page__section">
             <SectionHeader
-              title="模型"
+              title="3D 预拼装"
               extra={
                 <button type="button" className="lm-search-page__more" onClick={() => onSeeMore("models")}>
                   查看更多 ›
@@ -362,18 +392,22 @@ export default function SearchResults({
     );
   }
 
-  /* models：纯静态目录，不受远程失败影响 */
+  /* 档案加载失败时仍显示匹配的预拼装包。 */
   return (
     <div className="lm-search-page__groups">
+      <KitGroup kits={kits} preview={false} onMore={() => onSeeMore("models")} />
       {models.length ? (
-        <div className="lm-grid-2col">
-          {models.map((model) => (
-            <ModelCard key={model.id} model={model} />
-          ))}
-        </div>
-      ) : (
+        <section className="lm-search-page__section">
+          <SectionHeader title="3D 预拼装" />
+          <div className="lm-grid-2col">
+            {models.map((model) => (
+              <ModelCard key={model.id} model={model} />
+            ))}
+          </div>
+        </section>
+      ) : kits.page && !kits.items.length ? (
         <EmptyState text={`没有找到「${query}」相关模型`} />
-      )}
+      ) : null}
     </div>
   );
 }

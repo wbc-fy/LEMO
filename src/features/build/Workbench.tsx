@@ -107,6 +107,7 @@ export default function Workbench({ model }: WorkbenchProps) {
 
   /* 选中零件派生：依赖 zustand 视口态，故留在主文件（不进 useBuildSession） */
   const selectedPart = selectedPartId ? partsById[selectedPartId] : undefined;
+  const hasGates = parts.some(part => part.gates?.length);
 
   /* ---------- 模型包不可用（§09.2 状态矩阵） ---------- */
   if (unavailable) {
@@ -170,14 +171,16 @@ export default function Workbench({ model }: WorkbenchProps) {
               >
                 <IconTray size={18} strokeWidth={1.9} />
               </button>
-              <button
-                type="button"
-                className={cn(styles30.viewBtn, showGates && styles30.viewBtnActive)}
-                aria-pressed={showGates}
-                onClick={toggleGates}
-              >
-                ● 水口标记 {showGates ? "开" : "关"}
-              </button>
+              {hasGates && (
+                <button
+                  type="button"
+                  className={cn(styles30.viewBtn, showGates && styles30.viewBtnActive)}
+                  aria-pressed={showGates}
+                  onClick={toggleGates}
+                >
+                  ● 水口标记 {showGates ? "开" : "关"}
+                </button>
+              )}
             </span>
           </div>
 
@@ -243,6 +246,7 @@ export default function Workbench({ model }: WorkbenchProps) {
           M5-B：steps 传有效步骤序列（linear 下与 steps 引用相等，抽屉 DOM
           零变化；byPart 下步骤/结构面板随重排序列显示，并出部位分组标题） */}
       <WorkbenchDrawer
+        hasGates={hasGates}
         modelName={model.name}
         runners={runners}
         steps={orderedSteps}

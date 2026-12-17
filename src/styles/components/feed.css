@@ -108,16 +108,16 @@
 .lm-note__name {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
 }
 .lm-note__like {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
-  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
 }
 
 /* ---------- 首页公告横幅（移动端首屏折叠） ---------- */

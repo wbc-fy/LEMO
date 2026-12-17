@@ -217,7 +217,7 @@ function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { as
 
       {/* 操作提示（读屏隐藏，桌面/触屏均适用） */}
       <div className={styles.hint3d} aria-hidden>
-        拖动旋转 · 双指/滚轮缩放 · 点击零件查看编号与水口
+        拖动旋转 · 双指/滚轮缩放 · 点击零件查看详情
       </div>
     </div>
   );

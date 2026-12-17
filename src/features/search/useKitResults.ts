@@ -1,0 +1,46 @@
+import { useEffect, useRef, useState } from "react";
+import { KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
+import type { Kit } from "@/lib/types";
+
+function initial(query: string) {
+  return { query, items: [] as Kit[], total: 0, page: 0, loading: !!query, error: false };
+}
+
+/** 与资料库共用检索和分页口径，预拼装包仍可独立离线显示。 */
+export function useKitResults(query: string) {
+  const [state, setState] = useState(() => initial(query));
+  const generation = useRef(0);
+
+  async function load(keyword: string, page: number) {
+    const request = ++generation.current;
+    setState(prev => page === 1 ? initial(keyword) : { ...prev, loading: true, error: false });
+    try {
+      const result = await searchKits({ keyword, brand: "", grade: "", scale: "", catalog: true }, page);
+      if (generation.current !== request) return;
+      setState(prev => {
+        const items = new Map(prev.items.map(item => [item.id, item]));
+        for (const item of result.items) items.set(item.id, item);
+        return { query: keyword, items: [...items.values()], total: result.total, page, loading: false, error: false };
+      });
+    } catch {
+      if (generation.current === request) setState(prev => ({ ...prev, loading: false, error: true }));
+    }
+  }
+
+  useEffect(() => {
+    if (query) void load(query, 1);
+    else setState(initial(""));
+    return () => { generation.current++; };
+  }, [query]);
+
+  const current = state.query === query ? state : initial(query);
+  const more = current.page * KIT_PAGE_SIZE < current.total;
+  return {
+    ...current, more,
+    next: () => {
+      if (query && !current.loading && (current.error || more)) void load(query, current.page + 1);
+    },
+  };
+}
+
+export type KitResults = ReturnType<typeof useKitResults>;
