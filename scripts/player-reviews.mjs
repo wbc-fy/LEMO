@@ -1,3 +1,4 @@
+import { origin, candidates, parsePocchi } from "./lib/pocchi.mjs";
 import {
   mkdir,
   rename,
@@ -81,6 +82,36 @@ try {
     }
   }
   await Promise.all([
+    plan.rows?.length &&
+      run(new URL(origin).host, async (read) => {
+        const work = new Map();
+        for (const page of ["universal-century", "another-gundam"]) {
+          const list = candidates(
+            await read(origin + "/mokuji-" + page + "/"),
+            plan.rows || [],
+          );
+          for (const { url, kit } of list) work.set(url, kit);
+        }
+        const pending = [...work]
+          .filter(
+            ([url, kit]) =>
+              !checked[url] ||
+              (kit.changed && rows.get(url)?.edition !== kit.id) ||
+              now - checked[url] > 3 * day,
+          )
+          .sort(
+            ([a, x], [b, y]) =>
+              Number(y.changed) - Number(x.changed) ||
+              (checked[a] || 0) - (checked[b] || 0),
+          );
+        for (const [url, kit] of pending.slice(0, 64)) {
+          if (Date.now() - now > 480000) break;
+          const row = parsePocchi(url, await read(url), kit);
+          checked[url] = now;
+          if (row) rows.set(url, row);
+          else rows.delete(url);
+        }
+      }),
     run("tieba.baidu.com", async (read) => {
       for (const name of [
         "模型",
@@ -125,12 +156,13 @@ try {
       ];
       for (const id of [...new Set(work)].slice(0, 32)) {
         const url = video(id);
-        checked[id] = now;
+
         const {
           row,
           next,
           priority: featured,
         } = parseVideo(url, await read(url), wanted);
+        checked[id] = now;
         if (row) rows.set(url, row);
         else rows.delete(url);
         for (const n of [...featured, ...next])

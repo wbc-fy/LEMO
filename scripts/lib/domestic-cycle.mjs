@@ -150,7 +150,7 @@ export async function domesticCycle({db,get,now,hour,records,hashes,saveFor,summ
     .map(v=>JSON.parse(v.row)).sort((a,b)=>Number(!!hotTopic(b))-Number(!!hotTopic(a)));
   const update=db.prepare("UPDATE domestic SET reason=?,next=? WHERE page=?");
   for(const r of queue){
-    if(batch.length>=8||summary.checked-checked>=10||Date.now()-now>145000)break;
+    if(batch.length>=summary.batchLimit||summary.checked-checked>=10||Date.now()-now>145000)break;
     if(paused.has(r.k))continue;
     if(duplicate(r,records)||kits.has(r)){update.run("已收录",now+24*hour,r.page);continue;}
     if(!domesticSources[r.k]||domesticSource(r.page)!==domesticSources[r.k])throw Error("非官网地址");

@@ -32,7 +32,7 @@ export async function weiboCycle({db,get,now,hour,records,hashes,saveFor,summary
   const update=db.prepare("UPDATE social SET reason=?,next=? WHERE id=?");
   const known=new Set(records.map(r=>r.sourceUrl));
   for(const {id,uid} of queue){
-    if(paused||batch.length>=8||summary.checked-checked>=10||Date.now()-now>145000)break;
+    if(paused||batch.length>=summary.batchLimit||summary.checked-checked>=10||Date.now()-now>145000)break;
     if(known.has(postUrl(id))){update.run("已收录",now+24*hour,id);continue;}
     summary.checked++;
     try{

@@ -273,3 +273,16 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 - 真实对话验收需显式启用 LEMO_LIVE_SEMANTICS=yes，配置真实提供方和公开目录，运行 tests/lib/player-semantics-live.test.ts，会产生 API 费用。普通测试默认跳过。
 
 生产 Web 通过 LEMO_KIT_FACTS_DIR 只读挂载 .model-sync/kit-facts，目录内仅分发 kit-detail.json、brand-pages.json、reviews.json。图像和向量沿用 public-covers，包含 flash-v2.json。单机采集不配置该变量，保留原有路径。先核对清单版本及文件摘要，再原子替换并在容器内验证。
+
+### 小乐同版评测增量核对（2026-12-17）
+
+- 在有公开数据服务的采集机上，models:watch 每轮调用 knowledge:sync。按 knowledge-plan.json 的未暂停档案，在已有中文来源外检查 Pocchi 两个公开目录。目录链接只用于发现，正文标题、规范链接、款式和可见比例均须通过核对。每轮最多 64 篇，按变更与上次核验时间排队。保留七天有效期、域限速和访问限制。目录无适配版本时留空，原页不转存。
+- 私有 reviews.json 增加原始款名 original、站内 ID edition 和每条固定标签对应的规范化原句 SHA-256 数组 proofs。复查时按原页、标题、核验时间与标签顺序核对。页面改动需重新提取，撤下或过期时不再引用。平台摘要不计为多位作者，教程不计为故障人数。
+- 配色、本机视觉任务和 Flash 同读 public-covers/live.sha256。先同步对应清单和已审核原图、小图到采集机，再原子替换指针。配色结果驱动 kit-clip.py 增量编码，沿用原模型版本。缺图待下轮再试，损坏指针阻止覆盖原索引。一次性预算不可写入常驻任务。
+- 验收开关 LEMO_LIVE_PLAYER_DEPTH=yes 配合 tests/lib/player-web-live.test.ts、公开数据服务、私有索引及获授权的 DeepSeek 配置，检查真实四轮回复与来源。静态测试无需密钥。上线时先发布兼容读取器，再原子同步私有数据。回退时恢复同批快照。
+
+## 小乐站内玩家体验
+
+配置 LEMO_PB_SERVER_URL 后，服务端匿名读取公开评论和关联帖子。按需扫描元数据，进程内缓存一分钟，冷启动重新核对。新型号出现后，模型直评及明确关联该型号的公开非广告帖评论随检索进入核对。只对新增、修改、改绑项读取正文，移除失效证据。仅输出可识别的体验标签，按型号对作者和相同内容去重。展示前复核原评论链接，失败时停用。原楼层自动定位最多查十页。
+
+运行 tests/lib/player-web-live.test.ts 时，LEMO_LIVE_COMMENT_CHECK=yes 启用真实多轮检查，会消耗模型额度。另设 LEMO_FIXTURE_COMMENTS=yes 仅用于隔离评论对照，禁止计入真实覆盖。逐款覆盖检查见 tests/lib/knowledge-coverage-live.test.ts。

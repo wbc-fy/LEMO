@@ -172,3 +172,119 @@ it("分开收录开箱和可核实的体验，拒绝翻模、异版及歧义", a
   expect(result?.feedback).toContain("评测线索");
   expect(result?.feedback).not.toContain("玩家观察");
 });
+
+import { candidates, parsePocchi } from "../../scripts/lib/pocchi.mjs";
+const jp = "https://gunplapocchi.com/rg-justice-gundam/";
+const rg = {
+  ...kit,
+  name: "RG 1/144 正义高达 ZGMF-X09A",
+  grade: "RG",
+  priority: 1,
+};
+const article = (p: string) =>
+  '<title>【ガンプラ】RG 1/144 ジャスティスガンダム レビュー | 実測</title><link rel="canonical" href="' +
+  jp +
+  '" /><div class="entry-content cf"><p>' +
+  p +
+  '</p></div><div class="under-entry-content"><p>ポロリしやすい</p></div>';
+it("目录和正文独立确认同版，原文摘要只提取可追溯词条", async () => {
+  const list = '<a href="' + jp + '">RG ジャスティスガンダム</a>';
+  expect(candidates(list, [rg])).toEqual([{ url: jp, kit: rg }]);
+  expect(candidates(list, [rg, { ...rg, id: "another" }])).toHaveLength(0);
+  const entry = parsePocchi(
+    jp,
+    article("重く自立が難しいです。細かく色分けされています。"),
+    rg,
+  )!;
+  expect(entry.labels).toEqual(["背包较重，独立站立困难", "分色好评"]);
+  expect(entry.proofs).toHaveLength(2);
+  expect(JSON.stringify(entry)).not.toContain("重く");
+  expect(
+    parsePocchi(jp, article("細かく色分け").replace("1/144", "1/100"), rg),
+  ).toBeUndefined();
+  expect(
+    parsePocchi(jp + "extra/", article("細かく色分け"), rg),
+  ).toBeUndefined();
+  const other = { ...rg, name: rg.name + " 限定版" };
+  expect(bindReviews(new Map([[id, other]]), [entry]).size).toBe(0);
+  const dir = await mkdtemp(join(tmpdir(), "lemo-jp-"));
+  vi.stubEnv("LEMO_SYNC_DIR", dir);
+  try {
+    await writeFile(
+      join(dir, "reviews.json"),
+      JSON.stringify({ rows: [entry] }),
+    );
+    const excerpt = bindReviews(new Map([[id, rg]]), await reviews()).get(
+      id,
+    )!.feedback;
+    const [source] = await linkReviews([
+      {
+        marker: "S1",
+        sourceId: "kits/" + id,
+        href: "/kits/" + id,
+        title,
+        section: "模型档案",
+        excerpt,
+      },
+    ]);
+    expect(source.reviewLinks).toEqual([jp]);
+    expect(source.excerpt).not.toContain("〔评");
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true });
+  }
+});
+it("拒绝其他等级、系列印象、否定、广告和转载", () => {
+  for (const s of [
+    "HG版はポロリしやすい",
+    "RGってポロリが多いイメージですが、今回は問題ありませんでした。",
+    "自立が難しいわけではない",
+    "広告 可動域が広い",
+    "比較すると組みやすいです",
+  ])
+    expect(parsePocchi(jp, article(s), rg)).toBeUndefined();
+  expect(
+    extract(url, title, "我这盒拼起来很丝滑，水口明显，但是贴纸有点多")?.labels,
+  ).toEqual(["拼装顺手", "水口明显", "贴纸偏多"]);
+  expect(extract(url, title, "转载，水口明显")).toBeUndefined();
+});
+
+it("同厂牌货号保留全部尾码，改版和混评不串款", () => {
+  const codeKit = {
+    ...kit,
+    name: "另一款",
+    productNo: "MNP-XH01",
+    brand: "摩动核",
+    grade: "other",
+  };
+  const data = new Map([
+    [id, codeKit],
+    ["other", { ...codeKit, id: "other", productNo: "MNP-XH01E" }],
+  ]);
+  const match = (title: string) => bindReviews(data, [{ ...row, title }]);
+  expect(match("摩动核 MNP-XH01 素组")).toHaveProperty("size", 1);
+  expect(match("摩动核 MNP-XH01E 素组").has("other")).toBe(true);
+  for (const t of [
+    "摩动核 MNP-XH01EX",
+    "MNP-XH01",
+    "摩动核 MNP-XH01 MNP-XH01E",
+  ])
+    expect(match(t).size).toBe(0);
+});
+
+import { experienceEvidence } from "../../src/lib/knowledge/review-links";
+it("实测风险与优点按来源分开，教程不计数", () => {
+  const text =
+    "玩家观察·Pocchi公开摘要（背包较重，独立站立困难、分色好评）〔评123456789abc〕；教程线索·B站视频标题或简介（J4断桩修复教程）〔评123456789abc〕";
+  expect(experienceEvidence(text, "无支架站尸")).toEqual([
+    {
+      来源: "Pocchi公开摘要",
+      优点: ["分色好评"],
+      风险或局限: ["背包较重，独立站立困难"],
+      与独立站立要求冲突: true,
+    },
+  ]);
+  expect(experienceEvidence(text, "配支架摆放")[0].与独立站立要求冲突).toBe(
+    false,
+  );
+});
