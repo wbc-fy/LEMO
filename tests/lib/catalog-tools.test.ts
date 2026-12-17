@@ -446,3 +446,28 @@ it.each([
     events.push(e);
   expect(events.some((e) => e.kind === "tool")).toBe(true);
 });
+
+it("用户只要两款时不让第四款污染指代，明确点名的型号不受上限影响", async () => {
+  const { run, session } = comparisonSetup();
+  session.setQuestion("我要厚甲机甲，帮我挑两款对比");
+  await run("search_models", {
+    groups: [{ grade: "HG" }, { grade: "RG" }, { grade: "MG" }],
+  });
+  await run("compare_models", { keys: ["K1", "K2", "K3"], online: false });
+  expect(session.citations).toHaveLength(2);
+  expect(session.required.size).toBe(2);
+  const other = comparisonSetup();
+  other.session.setQuestion("之前两款加上MG样品，全部比较");
+  await other.run("search_models", {
+    groups: [
+      { target: "HGCE 样品" },
+      { target: "RG 样品" },
+      { target: "MG 样品" },
+    ],
+  });
+  await other.run("compare_models", {
+    keys: ["K1", "K2", "K3"],
+    online: false,
+  });
+  expect(other.session.citations).toHaveLength(3);
+});
