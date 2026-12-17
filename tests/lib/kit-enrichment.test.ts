@@ -172,3 +172,51 @@ it("生产规格、原页、评价独立挂载，视觉仍读原图库", async (
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("相同文件只算一次，头盔、长短发和轻重甲冲突不作为证据", () => {
+  const duplicate = { ...cover, gallery: [cover.image] };
+  const entry = flashEntry(k, duplicate, {
+    [file]: {
+      tags: ["头盔", "长发", "短发", "白发", "重装甲", "轻装甲", "机械"],
+    },
+  });
+  const result = enrich(k, { [k.id]: duplicate }, { [k.id]: entry });
+  expect(entry?.checked).toBe(1);
+  expect(result.visual).toBe("单图线索：头盔、机械");
+});
+
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { liveGallery } from "../../scripts/lib/live-gallery.mjs";
+import { hash as digest } from "../../scripts/lib/kit-palette.mjs";
+it("增量图库按摘要和来源验证，串款或损坏时阻止重写索引", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lemo-live-"));
+  try {
+    expect(liveGallery(dir)).toEqual({});
+    const id = "auto123456789ab";
+    const item = {
+      name: "新款",
+      brand: "Good Smile",
+      site: "Good Smile US",
+      page: "https://www.goodsmileus.com/products/sample-12345",
+      file: id + "-aaaaaaaaaaaaaaaaaaaa.jpg",
+      gallery: [id + "-bbbbbbbbbbbbbbbbbbbb.jpg"],
+    };
+    const save = () => {
+      const data = JSON.stringify({ [id]: item });
+      const key = digest(data);
+      writeFileSync(join(dir, "live.sha256"), key);
+      const path = join(dir, "live-" + key + ".json");
+      writeFileSync(path, data);
+      return path;
+    };
+    const path = save();
+    expect(liveGallery(dir)[id]).toEqual(item);
+    writeFileSync(path, "{}");
+    expect(() => liveGallery(dir)).toThrow();
+    item.gallery = [file];
+    save();
+    expect(() => liveGallery(dir)).toThrow();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
