@@ -1,2 +1,2 @@
 // 仅核验通过的批次可用于入库与图库签发。
-export const makerDigest = "50b2172092d3c2aa0293aabb87deeee9769ba2b2e28956b58d38fabbb066690c";
+export const makerDigest = "4183646bc1bb97545644e0c8f77e6a0af75811fba9750a53e33da9fe05c22d10";
