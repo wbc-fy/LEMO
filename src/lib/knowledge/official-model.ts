@@ -3,23 +3,34 @@ import { focusedExcerpt } from "./appearance";
 import { compact, type Kit } from "./public-index";
 
 // 只重建已登记商品的固定厂商端点。模型、聊天和网页都不能指定 URL、请求头或重定向。
-function endpoint(raw: string) {
+function endpoint(kit: Kit) {
+  if(kit.pendingVerification)return;
+  const raw = kit.sourceUrl;
   const bandai =
     /^https:\/\/www\.bandaispirits\.co\.jp\/products\/search\/detail\.php\?grp_id=(\d{1,8})&prd_id=(\d{10,20})$/.exec(
       raw,
     );
-  if (bandai)
+  if (bandai) {
+    // 万代登记的商品页编号由同版 JAN 和三位后缀组成，串版或缺少可核对条码时不引用。
+    if (
+      kit.brand !== "万代" ||
+      !kit.jan ||
+      bandai[2].length !== 16 ||
+      !bandai[2].startsWith(kit.jan)
+    )
+      return;
     return (
       "https://www.bandaispirits.co.jp/products/search/detail.php?grp_id=" +
       bandai[1] +
       "&prd_id=" +
       bandai[2]
     );
+  }
   const k = /^https:\/\/kotobukiya-us\.com\/products\/(\d{8,16})$/.exec(raw);
   if (k) return "https://kotobukiya-us.com/products/" + k[1] + ".js";
 }
 
-export const hasOfficial = (kit: Kit) => !!endpoint(kit.sourceUrl);
+export const hasOfficial = (kit: Kit) => !!endpoint(kit);
 const plain = (s: string) =>
   s
     .replace(/<[^>]{0,512}>/g, " ")
@@ -33,7 +44,7 @@ export async function officialSummary(
   signal: AbortSignal,
   terms: string[] = [],
 ) {
-  const url = endpoint(kit.sourceUrl);
+  const url = endpoint(kit);
   if (!url) return "";
   try {
     const body = await limitedText(url, signal, 400000);

@@ -98,17 +98,34 @@ info 支持 scale、size、material、series、sku、contents、sculptor、price
 
 ### 小乐中文视觉索引
 
-图库打包机使用本地 Ollama 及 `qwen3-vl:2b-instruct`。把核对过的清单放在工作目录的 `.model-sync/public-covers/catalog-gallery.json`。在项目根目录运行以下常驻任务，末尾可追加多个批次的 objects 目录。去掉 `--watch` 则只同步一次。
+图库打包机运行本地 Ollama 的 `qwen3-vl:2b-instruct` 与中文 CLIP。Web 只读发布目录，默认通过预编码中文词向量检索，无需在 Web 常驻大模型。两个进程使用独立终端，推理接口只绑定回环地址。
+
+1. 在打包机用 Python 3.11+ 独立环境安装 CPU 版 PyTorch、Transformers 和 Pillow。已验证 torch 2.6.0+cpu、transformers 4.48.0。下载 OFA-Sys/chinese-clip-vit-base-patch16 的 36e679e65c2a2fead755ae21162091293ad37834 版本，将 config.json、vocab.txt、preprocessor_config.json 和 pytorch_model.bin 放在同一私有目录。启动时检查权重 SHA-256。
+2. 将核验后的 catalog-gallery.json 以及与 src/lib/makerRelease.ts 对应的 makers-摘要.json 放到 `$LEMO_SYNC_DIR/public-covers`，默认根目录是 .model-sync。所有原图和缩略图只交给打包机，目录列表覆盖历史批次和新入库的稳定输出目录。
+3. 先启动编码器，再启动常驻分析任务。下列为 POSIX shell 示例。生产打包设置 LEMO_REQUIRE_MAKERS=1，避免清单未同步时回收厂商索引。单次运行去掉 --watch。未设置 LEMO_CLIP_PORT 时只生成标签。
 
 ```sh
+# 终端一
+python scripts/kit-clip.py /private/chinese-clip
+# 终端二
 ollama pull qwen3-vl:2b-instruct
-node scripts/kit-visual-index.mjs --watch .model-sync/批次名/objects
+LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --watch /private/current/objects /private/history/objects
 ```
 
-- 任务只走回环地址，端口默认 11434，可设置 `LEMO_VISION_PORT`。每轮完成后等待 60 秒再检查清单。先核对原图与缩略图的组合摘要，只有首图缩略图和商品名进入本地模型。旧版原图目录的 `<id>.original.jpeg` 等及 `<id>.list.webp` 也可用。
-- 每个目录运行一个写入任务。按档案 ID、品牌、名称、品番、首图文件名及模型提示版本复用结果，清单移除的项会回收。处理期间原子替换 `visual-zh.json`，中断可续跑。失败退出码非零，常驻模式下下一轮重试。升级模型或提示后核对样本并检查成功数。
-- 将生成的 `visual-zh.json` 和匹配的图库清单放在同一私有发布目录，沿用图库发布流程。两者均不入 Git。Web 仍只读挂载该目录，无需 GPU。只更新标签文件时原子替换，下一轮查询重新加载。更换图库清单仍按上文要求更新发布摘要。回滚标签时移走派生文件即可，原始档案和外文检索仍可用。
-- 封面识别含主观判断，局部图、包装、背景色可能造成误判。视觉标签只辅助选型，不能代替尺寸、零件、价格等厂商资料。中文索引保留外文原名、品番和别名供匹配，引用卡从已核对记录提取中文信息和原文关键词。广告语或否定句里的关键词不表示商品一定有该特征。
+- 每目录单写。每轮间隔 60 秒，首图优先，逐张验证原图与缩略图组合摘要。按身份、文件摘要、模型与提示版本复用，每款最多 9 图，每图最多 48 个去重中文标签。只推理新增或变化的图片，失败后下一轮重试。原图撤回或版本变化时，读取端拒绝沿用旧图库组合。单图和多图一致都可能误判，不能从图片确定实物尺寸、年龄或价格。
+- 生成的 visual-zh.json、clip-zh.json 与清单同目录，禁止入 Git。打包机和 Web 分离时，沿用图库发布链将两份索引原子替换到 Web 只读挂载的 .model-sync/public-covers。更新清单仍需发布对应审核摘要。变更派生文件后下轮检索热读，回滚时移开派生文件。不要直接把样本目录用于全量发布。
+- 打包机将中文概念编码成向量，Web 以同义词归一后的向量均值查询。若 Web 同一网络命名空间运行编码器且设置 LEMO_CLIP_PORT，优先实时编码本轮正向外观条件。不可用时尝试离线词向量，然后回到档案和标签搜索。向量近邻只用于召回，最终由 DeepSeek 根据本轮档案作比较。未收录、缺图、无模型服务不会产生推测性标签。
+- 俗称来源包括档案别名、系列词表和最近 1000 条公开非广告关联帖子标题。每五分钟按需重算，示例格式为“外号「紫电」”。至少两位不同作者明确指向同一款且没有歧义才参与检索，不向模型提供帖子原文。未采集私聊、个人搜索历史和未发布内容。
+- 可选真实验收会消耗 DeepSeek 额度。明确授权后在隔离环境配置测试密钥、公开 LEMO_PB_SERVER_URL、图库和向量文件，执行 `LEMO_LIVE_VISUAL=yes npm test -- tests/lib/visual-live.test.ts`。默认跳过，不写入用户会话。
+
+### 玩家术语、同款体验与消费语境
+
+- 模玩词条在 src/lib/knowledge/hobby.ts。DeepSeek 规划与最终对比共用同一份术语提示，最近三条用户发言按新到旧匹配，最多取十条。仅带入受控释义，原始提问保留否定、程度与换题材信息。品牌昵称还在工具端归一化，模型昵称继续走档案与称谓索引。
+- 解释“站尸”时要区分展示用途和可动评价。用户说“不想大力金刚指”表示在意装配松紧，不要搜一款名为“大力金刚指”的商品。新增词条应包括适用语境和判断边界，不能把具体型号的好坏编入词条。
+- 复用公开同款帖的五分钟缓存，从标题和摘要按整句提取少量可核对的体验标签。按档案、标签和作者去重，保留相反反馈。只把预设标签和作者人数作为个人体验提供给对比环节，不传作者信息或帖子全文。样本稀少时不能据此宣称普遍优缺点。未对全网评测、私聊或评论做推断。
+- 人民币预算按候选 ID 查询公开 kit_prices，沿用模型库的北京当日、各平台最低有效分值规则。报价不代表成交、库存或含运费总价。没有有效报价时不能把日元换算为平台价，也不能把缺价款标为预算内。仅比较候选，暂不支持全库人民币预算统计。
+- “这款”的上一轮定位只取当前用户会话中已展示的服务端引用，忽略旧价格、旧描述和旧工具编号。重新生成时从目标问题之前的回答取定位，本轮仍须按公开档案重新授权。旧档案下架时不自动换成同名款。
+- 在已获准的测试环境可设置 LEMO_LIVE_HOBBY=yes 并单独运行 tests/lib/hobby-live.test.ts，使用真实供应商和公开模型库，覆盖术语解释、白发机娘、同款人民币预算、切换成品与舰模。默认跳过。此测试不模拟消息落库，浏览器引用展示另走 agent-citations.spec.ts。
 
 ## 成品厂商与自动扩库
 
@@ -205,3 +222,50 @@ node scripts/kit-visual-index.mjs --watch .model-sync/批次名/objects
 厂商图库从 3,548 款扩至 3,587 款。备份并核验图库后，先运行 `1800008800_joytoy.js`（暗源 21 款），再运行 `1800008900_assembled.js`（拼装 18 款）。每批回读校验旧记录和新增字段。小队成员按编号和装备区分，渠道组合装不重复收录。
 
 厂商图库从 3,486 款扩至 3,548 款。来源站点触发访问保护或重复跳回首页时停止采集。保留已有图源和署名，在私有核验表中另记交叉核验的公开单品页。包装尺寸不作本体高度。同款仅译名或渠道不同的保留旧记录。备份并验证图库后依次运行 `1800008600_joytoy.js`（暗源 29 款）和 `1800008700_finished.js`（其余厂商 33 款）。两批均为成品，每批核对新增字段及写入前记录摘要。
+
+## 小乐的互联网玩家观察
+
+- 在能访问公开页面的采集机执行 `node --experimental-strip-types scripts/player-reviews.mjs`。常驻 `npm run models:watch` 已接入，单次联跑可加 `--reviews`。采集不需要用户登录态、管理员凭据或模型密钥。主任务与各平台独立降级。
+- B 站由公开种子视频沿关联视频发现候选，每轮最多核对 16 页，以详情页标题、简介为准。贴吧读取模型、高达模型和机娘吧可访问的精品列表摘要。未解析视频画面、音轨、弹幕、评论区或私密内容。不会对每个型号穷举全网。遵守 robots、限速、页面索引指令，拒绝重定向，遇到访问限制停止该域。当平台规则变化时停用相应任务。
+- 可选 `LEMO_PUBLIC_REVIEWS` 为本机授权的公开摘要 JSONL 路径。每行提供 url、title、summary 和 time（核验时的毫秒时间戳），最大 4 MB。仅收录 review-links.ts 所列规范地址，含知乎、微博、小红书和 78 动漫。由授权上游更新，采集器不访问这些地址。撤回文件时同时取消该变量，重跑即移除导入行。不接受聊天记录、受限空间和用户身份字段。
+- 每域六小时去重，已查视频三天后可复核，七天无更新自动过期。私有 `LEMO_SYNC_DIR/reviews.json` 包含短标题、规范链接、固定标签、指纹、时间与队列，不保存正文和账号。与 Web 共享相同私有目录或原子同步此文件，不能放入 public、图库或 Git。移走快照即停用外部观察，已生成的历史回答正文仍保留。
+- 每轮用可见档案重建匹配，新品能命中未过期的旧观察。等级、版本和明确比例必须对应，排除改件、限定和歧义候选。相同规范地址或相同文本指纹只计一次，不保证不同平台一定来自不同作者。两平台不同内容明确标注同一俗称且无跨款冲突才参与检索，俗称不作为商品事实。仅允许固定体验标签进入回答，教程另计。没有证据就保留空缺。
+- 可选实测在隔离目录准备上述快照，配置公开 LEMO_PB_SERVER_URL 和已获授权的测试密钥，执行 `LEMO_LIVE_REVIEWS=yes npm test -- tests/lib/player-web-live.test.ts`。该用例依赖 MG 自由 2.0 当前可查的两条公开来源，会调用真实 DeepSeek，不写生产会话。
+
+## 小乐全量知识覆盖核验
+
+- 检索沿用公开资料库的增量读和同版发布清单。主表增加型号后可直接查档。补充规格沿用详情页的两份清单，需要发布匹配摘要的文件并重启 Web 进程。不要另建一份人工维护的 Agent 商品表。
+- 补充字段核对原始品牌、名称、品番和 ID。比例或成品与拼装冲突时整组不采用。来源显示档案登记域名和规格清单中的站点。来源登记仅说明可追溯，不保证原站始终可访问或独立验证了每个字段。页面货号、页面标价和页面日期保持原有含义。供应商标注高度与玩家实测需区分，体长、箱规及多件混合描述不作单体高度。
+- 发布前在隔离工作树安装对应版本的 catalog-gallery.json 和 makers 清单，准备需要验收的玩家与视觉索引。指定只读公开 LEMO_PB_SERVER_URL，设置 LEMO_KNOWLEDGE_AUDIT=yes 后执行 npm test -- tests/lib/knowledge-coverage-live.test.ts。逐款核对公开清单和实际检索快照，检查同版信息确实进入证据，再通过选款工具抽查引用。采样期间目录变化时重跑。
+- 报告位于 LEMO_SYNC_DIR 下的 knowledge-coverage.csv，默认 .model-sync，不提交 Git。优先核对缺失与冲突，然后按缺少尺寸、材质或内容物筛选待补档案。没有固定比例也可以是明确资料。玩家反馈和图库标签取自当前验收机的有效快照，不等于线上覆盖。补采仍须按原有来源、版本与发布要求核验。
+
+### 缺失规格补采和制造商核对
+
+- 在采集机指定 LEMO_PB_SERVER_URL 和与 Web 共享的 LEMO_SYNC_DIR，执行 node --experimental-strip-types scripts/kit-detail.mjs。models:watch 配置公开目录后自动联跑，每轮最多 40 款，单次 --backfill 最多 170 款。仅通过匿名公开目录发现登记在寿屋美国站的固定数字商品地址，优先新档案和缺字段型号。没有开放任意网址抓取。
+- 遵守 robots、请求间隔与访问限制。只读取规范地址和完整标题都匹配的规格表，核对制造商、货号与比例，固定格式解析尺寸、材料、比例和页面货号。不保存 HTML、账号或图片。重定向、限流或拒绝访问时停止该站并保留已完成部分。
+- 私有 kit-detail.json 用 ID、原始名称、品牌、品番、来源地址及更新时间联合绑定，Web 逐轮检查，变更后失效。六天后可复核，正向规格七天过期。制造商等冲突保留待复核标记，阻止外观推荐和厂商联网引用。核准后走原有档案更新流程，不将零售商自动当作制造商。同步文件应原子替换，勿放入 public 或 Git。未运行采集器或未同步文件时，无法使用这些补充字段及冲突提示。
+
+### 小乐逐款检查和增量任务
+
+- 在已安装开发依赖、可读取已审核图库的采集工作树设置 LEMO_PB_SERVER_URL。运行 `npm run knowledge:sync -- --audit-only` 只检查，运行 `npm run knowledge:sync` 检查、分批补采、复查。配置上述公开服务后，`npm run models:watch` 每轮目录同步后触发，轮次间隔约六小时。沿用原有采集机权限，不在 Web 请求里跑批，不写公开业务表。
+- 私有 LEMO_SYNC_DIR 下的 knowledge-coverage.csv 列出各款站内链接、登记原页、同版图库页、字段出处和可核对的外部评价。knowledge-gaps.csv 仅列规格缺失或冲突，其他缺口见全表待办。knowledge-plan.json 按档案 ID 和更新时间排队，knowledge-run.json 记录各任务状态。任务成功表示本批处理完成，检查是否补齐要看各维度缺口。目录分页不一致、缺款时禁止以部分结果覆盖旧计划。
+- 采集机先按既有图库流程同步摘要对应的清单。LEMO_KIT_OBJECTS 指定审核过的原图和缩略图目录，多个目录用系统路径分隔符。两份文件的组合摘要必须与清单一致。多图配色采用至少两张图的共同色，只作背景可能干扰的提示。语义识别使用已配置且可用的本机 qwen3-vl:2b-instruct，每批最多 100 张。设置 LEMO_CLIP_WEIGHTS 指向本地中文 CLIP 权重，LEMO_CLIP_PYTHON 指向含相关依赖的解释器，每批最多新增 2048 张。图文向量只用于检索排序。换图仅重算变动的文件，模型修订后重新编码。
+- 寿屋美国商品页每轮最多 40 款，积压可单独运行 `node --experimental-strip-types scripts/kit-detail.mjs --backfill` 单批最多 170 款。同版零售页和商品页逐字段署名，高度、货号或比例不一致时暂停推荐。其他品牌沿用审核清单及已有核验入口，没有专用采集器的缺口保留待办。新档案自动参与玩家来源匹配，采集遵守平台限制和冷却期。检索别名、社区多人印证的俗称、玩家体验和维修教程分别统计。
+- 模型服务按已有部署方式读取同一批私有索引，跨主机需原子同步 kit-detail.json、reviews.json 及 public-covers 下的 visual-zh.json、palette-v1.json、clip-zh.json 和 clip-images.json。私有报告无需分发。显式设置 LEMO_LIVE_FACTS、LEMO_LIVE_REVIEWS 或 LEMO_LIVE_VISUAL 为 yes 后，分别运行 kit-facts-live、player-web-live 或 visual-live 对应 Vitest 用例，使用真实供应商额度。
+
+### 多图语义和公开页面增量核对
+
+- 默认不向 Flash 上传图片。采集机仅在获得付费及公开商品缩略图传输授权后配置 LEMO_AI_API_KEY、LEMO_KIT_OBJECTS 和 LEMO_FLASH_LIMIT_MICRO_USD（美元百万分之一，按同一私有目录账本累计，含在途预扣）。单次试样可运行 `node --experimental-strip-types scripts/kit-flash.mjs 档案ID 档案ID`。先看图检查不同类别、配件、包装等案例，抽样合格后显式设置 LEMO_FLASH_FULL=approved 才允许无 ID 批量执行或接入 knowledge:sync。一次性授权不要写入常驻配置。
+- 对照 DeepSeek 官网价格后使用。图片任务按每百万输入 0.30 美元、输出 1.20 美元预估，关闭思考，按公开的每张图最多 1024 个输入令牌及上限预扣，返回用量后按高峰价核销；失败保留预扣。价格或模型计量变化前需重新核价。此账本只管图片，聊天另计。仅向 api.deepseek.com 发送清单及组合摘要均匹配的本地公开缩略图和通用识图提示。无底图或服务异常保留待办，锁残留时先检查进程。备份账本，勿通过重置目录规避限额。
+- 采集机和服务端原子同步私有 public-covers/flash-v2.json 及 brand-pages.json。只认当前清单的相同版本和图片标识，空标签表示已看过但不采信。表内多图语义要求至少两张有标签，具体属性另看重复票数。价格、库存、比例和材质不能从照片推断。
+- 品牌任务只从已审核的藏玩阁、Good Smile US 和 INART 规范单品链接读取，按页面及型号核对，保留页面货号、明确标注的材质或商品汇总评分。Good Smile US 存在经销商品，必须匹配页面品牌和完整外文标题。六天复查，七天失效。分批使用 `node --experimental-strip-types scripts/brand-pages.mjs --backfill`。每站每批最多 180 条，默认 40 条，网页拒绝、跳转或限流时停止该站。
+- 贴吧按公开精品列表取短摘要，B 站按公开标题和简介查找线索。每轮最多 32 个视频，跨平台导入沿用 LEMO_PUBLIC_REVIEWS 协议。只有开箱入口的记录不推断体验，评价与具体型号重新绑定。真实多轮验证需分别显式设置 LEMO_LIVE_ENRICHMENT 或 LEMO_LIVE_VISUAL 为 yes，运行对应 Vitest 用例，消耗供应商额度。
+
+## 模型玩家领域词与增量更新
+
+- 标准词和多语种表达放在 `src/lib/knowledge/appearance-words.json`，上下位与弱关联放在同目录的 `player-relations.json`。维护关系后运行 player-semantics.test.ts 检查端点和环路。应用重新构建加载词表。黑话释义由 hobby.ts 注入规划，公开称谓仍按 player-terms.ts 的多作者、无歧义条件印证，不从一条评论改写全局语义。
+- DeepSeek 按对话区分具体型号和外观偏好。外观工具按概念去重，父概念向下展开，关联特征只辅助排序。必须和排除在同轮换词时保留。名称、关联和向量相似度不能证明工艺，单图结论不能当作多图共识。
+- 采集机配置 LEMO_CLIP_WEIGHTS 与 LEMO_CLIP_PYTHON 后，knowledge:sync 随原有增量流程更新。无图库目录时仅处理标准词。也可运行 `python scripts/kit-clip.py <本地权重目录> --vocabulary`，只更新私有 public-covers/clip-zh.json。沿用相同编码器时，仅新增标准词需编码，改别名或关系不重算图片，删词从文本缓存移除。新图仍需审核目录。按原流程将词向量与匹配版本的私有索引一同发布。
+- 真实对话验收需显式启用 LEMO_LIVE_SEMANTICS=yes，配置真实提供方和公开目录，运行 tests/lib/player-semantics-live.test.ts，会产生 API 费用。普通测试默认跳过。
+
+生产 Web 通过 LEMO_KIT_FACTS_DIR 只读挂载 .model-sync/kit-facts，目录内仅分发 kit-detail.json、brand-pages.json、reviews.json。图像和向量沿用 public-covers，包含 flash-v2.json。单机采集不配置该变量，保留原有路径。先核对清单版本及文件摘要，再原子替换并在容器内验证。

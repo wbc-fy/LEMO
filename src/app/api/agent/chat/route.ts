@@ -105,7 +105,7 @@ async function resolvePageContext(
   return ctx;
 }
 
-type StoredMessage = { id: string; role: string; content: string };
+type StoredMessage = { id: string; role: string; content: string; citations?: unknown };
 
 /**
  * S1：从**服务端历史**解析 regenerate 的目标。
@@ -292,6 +292,7 @@ export async function POST(req: Request) {
       });
       rows = stored.map((r) => ({
         id: String(r.id),
+        citations: r.citations,
         role: String(r.role),
         content: String(r.content ?? ""),
       }));
@@ -302,6 +303,7 @@ export async function POST(req: Request) {
 
     let question = message;
     let supersededIds: string[] = [];
+    let prior = rows.at(-1);
     let history: { role: string; content: string }[] = [];
 
     if (isRegen) {
@@ -314,6 +316,7 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
+      prior = target.before.at(-1);
       question = target.question;
       supersededIds = target.answerIds;
       /* 只带可信问题之前的历史；问题本身由统一预算以 appendUser 注入，
@@ -447,7 +450,7 @@ export async function POST(req: Request) {
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
           const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
           if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled() && isAnswer) {
-            catalog = catalogTools(signal);
+            catalog = catalogTools(signal, prior?.role === "assistant" ? prior : undefined);
             capabilityHint += CATALOG_PROMPT;
           } else if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
             const started = Date.now();

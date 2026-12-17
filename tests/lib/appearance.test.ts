@@ -166,3 +166,91 @@ it("外观线索仅供筛选，引用再次核对的商品详情，避免缓存�
     vi.unstubAllGlobals();
   }
 });
+
+it("成品参与外观检索，图像近邻不生成虚假命中，硬过滤仍生效", async () => {
+  const { decodeVector } = await import("../../src/lib/knowledge/clip");
+  const vector = decodeVector(Buffer.alloc(512, 1).toString("base64"))!;
+  const target = {
+    ...kit("robot 图像款", ""),
+    productType: "成品",
+    views: [{ tags: [], vector }],
+  };
+  const others = Array.from({ length: 20 }, (_, i) =>
+    kit("robot " + i, "军武风"),
+  );
+  const input = { kind: "机甲" as const, traits: [["军事"]] };
+  const found = lookMatches([...others, target], undefined, input, vector);
+  expect(found.find((r) => r.kit === target)).toMatchObject({
+    imageRank: 1,
+    coverage: 0,
+    hits: [],
+  });
+  expect(
+    lookMatches([target], undefined, { ...input, productType: "拼装" }, vector),
+  ).toHaveLength(0);
+  expect(
+    lookMatches([target], undefined, { ...input, maxHeightMm: 100 }, vector),
+  ).toHaveLength(0);
+  expect(decodeVector("bad")).toBeUndefined();
+});
+
+it("外观俗称区分高矮与气质，昵称只用于召回，公开称谓要有不同作者印证", async () => {
+  const { playerTerms, consensus } = await import(
+    "../../src/lib/knowledge/player-terms"
+  );
+  expect(playerTerms("MG Zaku II")).toContain("渣古");
+  const post = {
+    status: "published",
+    isAd: false,
+    authorId: "a",
+    kitId: "1",
+    title: "玩家俗称「紫电」",
+  };
+  const second = { ...post, authorId: "b" };
+  expect(consensus([post, post, { ...second, status: "draft" }]).size).toBe(0);
+  expect(consensus([post, second]).get("1")).toEqual(["紫电"]);
+  expect(consensus([post, second, { ...post, kitId: "2" }]).size).toBe(0);
+  expect(
+    lookMatches([kit("Frame Arms Girl", "成熟气质 小巧 银发")], undefined, {
+      kind: "机娘",
+      traits: [["御姐"], ["娇小"], ["银毛"], ["萝莉"]],
+    })[0].coverage,
+  ).toBe(3);
+});
+
+it("追问直接复用历史候选时先重新制定检索计划", async () => {
+  const session = catalogTools(new AbortController().signal);
+  let i = 0;
+  const provider = plannedProvider(
+    {
+      async *complete() {
+        yield {
+          kind: "text",
+          text:
+            i++ === 0
+              ? '{"action":"compare_models","args":{"keys":["K2"]}}'
+              : '{"action":"search_models","args":{"groups":[{"any":["渣古"]}]}}',
+        };
+        yield { kind: "usage", input: 5, output: 3 };
+      },
+    },
+    session,
+  );
+  const events = [];
+  for await (const e of provider.complete(
+    {
+      messages: [
+        { role: "system", content: "小乐" },
+        { role: "assistant", content: "MG 扎古 [S2]" },
+        { role: "user", content: "预算改为2000日元" },
+      ],
+      tools: session.tools.filter((t) => t.name === "search_models"),
+    },
+    new AbortController().signal,
+  ))
+    events.push(e);
+  expect(events.filter((e) => e.kind === "usage")).toHaveLength(2);
+  expect(events.find((e) => e.kind === "tool")).toMatchObject({
+    name: "search_models",
+  });
+});

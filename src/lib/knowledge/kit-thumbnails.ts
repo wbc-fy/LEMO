@@ -1,4 +1,5 @@
 import "server-only";
+import { linkReviews } from "./web-reviews";
 import { cleanKitField } from "./public-index";
 import { localizedName, foreignTopics } from "./kit-chinese";
 import { allCovers } from "../makerCovers";
@@ -24,7 +25,7 @@ export async function addKitThumbnail(sources: CitationSource[]) {
       pick.thumbnail = listCover(cover.image);
     }
   }
-  return sources.map(localizeKitCitation);
+  return (await linkReviews(sources)).map(localizeKitCitation);
 }
 
 // 仅对已经核验的客户端副本做中文展示。历史与实时共用，审计层仍保留原文和原始标题。
@@ -45,7 +46,10 @@ export function localizeKitCitation(source: CitationSource): CitationSource {
       (t) =>
         t !== source.title &&
         !t.startsWith("中文检索别名 ") &&
-        !/[\u30a0-\u30ff]{3}|[a-zA-Z]{4,} [a-zA-Z]{4,}/.test(t),
+        (/^(规格出处|尺寸|材质|系列|页面货号|形态|内容物|原型师|适龄标注|页面标注日期|页面标价（非实时）) /.test(
+          t,
+        ) ||
+          !/[\u30a0-\u30ff]{3}|[a-zA-Z]{4,} [a-zA-Z]{4,}/.test(t)),
     );
   const topics = i < 0 ? [] : foreignTopics(parts.slice(i).join(" "));
   const excerpt = [
