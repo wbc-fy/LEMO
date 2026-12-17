@@ -530,6 +530,16 @@ export default function ThreadSection({
     );
   };
 
+  const stamp = (c: PostComment, root = false) => (
+    published === c.id ? (
+      <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
+    ) : (
+      <span className="lm-cmt__stamp" suppressHydrationWarning>
+        {timeAgo(c.time)}{c.location && " · " + c.location}
+      </span>
+    )
+  );
+
   /* 评论元信息与回复操作 */
   const metaRow = (c: PostComment, parentId: string) => (
     <div className="lm-cmt__meta">
@@ -540,24 +550,19 @@ export default function ThreadSection({
         })}>
         回复
       </button>
+      {c.id !== parentId && stamp(c)}
       {engageButtons(c)}
       <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
     </div>
   );
 
   const byline = (c: PostComment, root = false) => (
-    <div className="lm-cmt__namerow">
+    <span className="lm-cmt__namerow">
       <AuthorName c={c} />
       {root && onlyOp && c.authorId !== postAuthorId && <span className="lm-meta">原评论</span>}
       {postAuthorId && c.authorId === postAuthorId && <span className="lm-cmt__op">作者</span>}
-      {published === c.id ? (
-        <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
-      ) : (
-        <span className="lm-cmt__stamp" suppressHydrationWarning>
-          {timeAgo(c.time)}{c.location && " · " + c.location}
-        </span>
-      )}
-    </div>
+      {root && stamp(c, true)}
+    </span>
   );
 
   const sortHot = () => {
@@ -779,14 +784,14 @@ export default function ThreadSection({
                                     className="lm-cmt__replymain"
                                     {...pressProps(k.id)}
                                   >
-                                    {byline(k)}
                                     <p className="lm-cmt__replytext">
+                                      {byline(k)}
                                       {showPrefix ? (
                                         <span className="lm-cmt__replyprefix">
                                           回复 {replyName}：
                                         </span>
-                                      ) : null}
-                                      {k.text}
+                                      ) : "："}
+                                      <span>{k.text}</span>
                                     </p>
                                     {metaRow(k, f.id)}
                                     {reactionsRow(k)}
