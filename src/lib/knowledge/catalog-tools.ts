@@ -8,7 +8,7 @@ import { localizedName, foreignTopics } from "./kit-chinese";
 import { textVector } from "./clip";
 import { visualCatalog } from "./visual-index";
 import { z } from "zod";
-import { appearanceInput, lookMatches } from "./appearance";
+import { appearanceInput, lookMatches, asksExtreme } from "./appearance";
 import { schemaOf, type RegisteredTool } from "../agent/registry";
 import { catalog, helpSearch, kitSource, partList, partSource } from "./live";
 import { compact, hash, publishedParts, type Kit } from "./public-index";
@@ -363,12 +363,23 @@ export function catalogTools(
           };
         },
       );
+      // 比对时用检索短语定位官网上下文，不写进 matched 或引用。
+      for (const row of hits)
+        features.set(row.kit.id, [
+          ...row.clues,
+          ...row.hits,
+          ...(input.clues ?? []),
+        ]);
       // 避免选型时漏读多项特征同时命中的候选。只补入比对，不指定首选。
       await loadPrices();
 
       // 只用命中至少一个直接特征的同轮候选补齐比较，图像邻居本身不构成证据。
       appearanceOptions = rows.filter((r) => r.coverage > 0).map((r) => r.key);
-      strongest = rows[0]?.coverage >= 2 ? rows[0].key : undefined;
+      // 极值请求优先补查带比较范围且同时命中部件线索的厂商页，最终判断仍交给模型。
+      const comparative = asksExtreme(originalQuestion)
+        ? hits.findIndex((r) => r.comparison)
+        : -1;
+      strongest = rows[0]?.coverage >= 2 ? rows[0].key : rows[comparative]?.key;
       return {
         rows: cny
           ? rows.map((r) => ({
