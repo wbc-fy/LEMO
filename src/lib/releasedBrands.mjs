@@ -118,5 +118,6 @@ export const releasedBrands = [
   "TAITO",
   "Union Creative",
   "拼酷",
-  "Playmates"
+  "Playmates",
+  "Funko"
 ];
