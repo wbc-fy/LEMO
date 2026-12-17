@@ -1,5 +1,6 @@
 "use client";
 
+import BrandMark from "@/components/ui/BrandMark";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -34,7 +35,7 @@ export default function AboutPage() {
       <TopBar title="关于乐模" showBack backHref="/me" />
       <div className="lm-page lm-about">
         <section className="lm-panel lm-about__version">
-          <h1>LEMO <span>乐模</span></h1>
+          <h1><BrandMark size={56} /> <span>乐模</span></h1>
           <p className="lm-meta">{app ? "Android · " + app.name + " (" + app.code + ")" : "网页版或旧版客户端 · 无法读取安装版本"}</p>
           <Button loading={status === "loading"} onClick={check}>
             {status === "loading" ? "正在检查" : status === "error" ? "重新检查" : "检查更新"}
