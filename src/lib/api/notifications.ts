@@ -22,28 +22,32 @@ export function getNotificationHref(notification: AppNotification): string | und
   if (!notification.postId) return undefined;
   const id = encodeURIComponent(notification.postId);
   const anchor = notification.kind === "comment" ? "#lm-comments" : "";
+  if (notification.targetType === "kit") return `/kits/${id}${anchor}`;
   if (notification.targetType === "mod_part") return featureFlags.modPartsIndex ? `/mod-parts/${id}${anchor}` : undefined;
   if (!notification.targetType || notification.targetType === "post") return `/posts/${id}${anchor}`;
 }
 
 async function targetIndex(items: NotificationItem[]) {
   const posts = new Set<string>();
+  const kits = new Set<string>();
   const parts = new Set<string>();
   const people = new Set<string>();
   for (const item of items) {
-    if (item.postId && getNotificationHref(item)) (item.targetType === "mod_part" ? parts : posts).add(item.postId);
+    if (item.postId && getNotificationHref(item)) (item.targetType === "kit" ? kits : item.targetType === "mod_part" ? parts : posts).add(item.postId);
     if (item.kind === "follow" && item.actorId) people.add(item.actorId);
   }
   const query = (collection: string, key: string, ids: Set<string>, fields: string, condition = "") =>
     ids.size ? listRows(collection, `(${[...ids].map((id) => `${key}=${q(id)}`).join(" || ")})${condition}`, "", fields)
       : Promise.resolve([]);
-  const [postRows, partRows, userRows] = await Promise.all([
+  const [postRows, partRows, userRows, kitRows] = await Promise.all([
     query("posts", "legacyId", posts, "legacyId,title", ' && status="published"'),
     query("mod_parts", "id", parts, "id,title", ' && status="published"'),
     query("users", "id", people, "id,handle"),
+    query("kits", "id", kits, "id,name"),
   ]);
   return {
     posts: new Map(postRows.map((row) => [String(row.legacyId), String(row.title ?? "")])),
+    kits: new Map(kitRows.map((row) => [String(row.id), String(row.name ?? "")])),
     parts: new Map(partRows.map((row) => [String(row.id), String(row.title ?? "")])),
     people: new Map(userRows.map((row) => [String(row.id), String(row.handle ?? "")])),
   };
@@ -56,7 +60,7 @@ function attachTarget(item: NotificationItem, targets: Awaited<ReturnType<typeof
   }
   if (!item.postId) return item;
   const href = getNotificationHref(item);
-  const byId = item.targetType === "mod_part" ? targets.parts : targets.posts;
+  const byId = item.targetType === "kit" ? targets.kits : item.targetType === "mod_part" ? targets.parts : targets.posts;
   const title = byId.get(item.postId);
   return { ...item, target: href && title !== undefined ? { href, title } : null };
 }

@@ -17,6 +17,7 @@
 /** 评论目标类型：空串按历史帖子处理（与 1797500000 的读规则同口径）。 */
 export function commentKind(comment) {
   const raw = typeof comment?.targetType === "string" ? comment.targetType : "";
+  if (raw === "kit") return "kit";
   if (raw === "mod_part") return "mod_part";
   return raw === "" || raw === "post" ? "post" : undefined;
 }
@@ -58,6 +59,7 @@ export function analyzeSnapshot(snapshot) {
 
   const issues = [];
   const byLegacyId = postsByLegacyId(posts);
+  const kitById = new Map((snapshot?.kits ?? []).map(kit => [kit.id, kit]));
   const partById = new Map(parts.map((part) => [String(part?.id ?? ""), part]));
 
   for (const comment of comments) {
@@ -84,7 +86,7 @@ export function analyzeSnapshot(snapshot) {
       continue;
     }
 
-    const field = kind === "post" ? "postRecord" : "partRecord";
+    const field = kind === "post" ? "postRecord" : kind === "kit" ? "kitRecord" : "partRecord";
     const stored = String(comment?.[field] ?? "");
 
     let expected = "";
@@ -113,7 +115,7 @@ export function analyzeSnapshot(snapshot) {
         expected = String(candidates[0]?.id ?? "");
       }
     } else {
-      const part = partById.get(targetId);
+      const part = (kind === "kit" ? kitById : partById).get(targetId);
       if (!part) {
         issues.push({
           code: "orphan-target",
@@ -121,7 +123,7 @@ export function analyzeSnapshot(snapshot) {
           commentId: id,
           legacyId,
           targetId,
-          message: "找不到 postId 对应的改件作品（内容被删或导入残缺）",
+          message: "找不到 postId 对应的模型或改件作品（内容被删或导入残缺）",
         });
       } else {
         expected = String(part.id ?? "");
@@ -129,9 +131,8 @@ export function analyzeSnapshot(snapshot) {
     }
 
     if (expected) {
-      const otherField = kind === "post" ? "partRecord" : "postRecord";
-      const otherStored = String(comment?.[otherField] ?? "");
-      if (otherStored) {
+      for (const otherField of ["postRecord", "partRecord", "kitRecord"]) {
+        if (otherField === field || !comment?.[otherField]) continue;
         issues.push({
           code: "relation-wrong",
           severity: "error",
