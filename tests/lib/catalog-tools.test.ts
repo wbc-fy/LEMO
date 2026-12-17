@@ -598,3 +598,22 @@ it("型号称谓由当轮档案渲染，不允许历史编号越界或重复引�
     "敖丙(精制版) [S1] 偏紧，未核实型号",
   );
 });
+
+it("规划器同时给出型号和占位符时只显示一次名称", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/cnmodel00000026",
+      title: "MNP-XH03 地会星 寒龙子 敖丙",
+    },
+  ];
+  const name = "摩动核 " + rows[0].title;
+  for (const text of [name + "【款1】", "【款1】" + name]) {
+    const answer = renderKitNames(text, rows);
+    expect(answer.match(/MNP-XH03/g)).toHaveLength(1);
+    expect(answer).toContain("[S1]");
+  }
+});

@@ -91,13 +91,32 @@ export function renderKitNames(
   text: string,
   records: { marker: string; sourceId: string; title: string }[],
 ) {
-  return text.replace(/【款(\d{1,2})】(?:\s*\[S\1\])?/g, (_, n) => {
-    const kit = records.find(
-      (r) => r.marker === "S" + n && /^kits\/[a-z0-9]{15}$/.test(r.sourceId),
-    );
-    if (!kit) return "未核实型号";
-    return (localizedName(kit.title) || kit.title) + " [" + kit.marker + "]";
-  });
+  return text.replace(
+    /【款(\d{1,2})】(?:\s*\[S\1\])?/g,
+    (token, n, offset: number) => {
+      const kit = records.find(
+        (r) => r.marker === "S" + n && /^kits\/[a-z0-9]{15}$/.test(r.sourceId),
+      );
+      if (!kit) return "未核实型号";
+      const title = localizedName(kit.title) || kit.title;
+      const citation = "[" + kit.marker + "]";
+      // 偶尔生成“全名+占位符”或“占位符+厂牌+全名”。只消除相邻的同款名称。
+      const before = text.slice(0, offset).trimEnd();
+      const after = text.slice(offset + token.length).trimStart();
+      for (const name of new Set([title, kit.title])) {
+        if (!name) continue;
+        if (before.endsWith(name)) return " " + citation;
+        const pos = after.indexOf(name);
+        if (
+          pos >= 0 &&
+          pos <= 12 &&
+          /^[\p{L}\d .-]*$/u.test(after.slice(0, pos))
+        )
+          return citation + " ";
+      }
+      return title + " " + citation;
+    },
+  );
 }
 
 const plan = z.object({
