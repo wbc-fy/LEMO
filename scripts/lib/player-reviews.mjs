@@ -60,7 +60,7 @@ export function extract(url, title, body = "", now = Date.now()) {
   const raw = title + "。" + body;
   if (
     /替换|改件|配件包|改套|改装|加装|升级包/.test(title) ||
-    /推广|返利|带货|团购|恰饭|代购|商务合作|抽奖|加群|优惠券|转卖|转载|转发|听说|据说|别人说|网传|有人说|并非|并不|不存在|没有|不是|对比|横评|合集|混搭|改造|合金骨架|大班|点厂|翻模|第三方|盗版|复刻|国产版|GK\b|https?:|@\S/i.test(
+    /推广|返利|带货|团购|恰饭|代购|商务合作|抽奖|加群|优惠券|转卖|转载|转发|听说|据说|别人说|网传|有人说|并非|并不|不存在|没有|不是|对比|横评|合集|混搭|改造|合金骨架|大班|点厂|翻模|第三方|盗版|五金强袭|翻版|仿制|复刻|国产版|GK\b|https?:|@\S/i.test(
       raw,
     )
   )
@@ -108,7 +108,33 @@ export function threads(html) {
     });
 }
 export const video = (id) => "https://www.bilibili.com/video/" + id + "/";
-export function parseVideo(url, html) {
+// 只为发现候选安排顺序，不把相似标题直接当作某款的评价证据。
+export function reviewPriority(rows) {
+  const index = new Map();
+  const norm = (s) =>
+    s
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/1\/\d+|ver\.?|高达|敢达|gundam|[\s·#_-]/g, "");
+  for (const r of rows) {
+    if (r.priority === 0 || (r.experience && r.aliases)) continue;
+    for (const value of [r.name, r.productNo]) {
+      const key = norm(value || "");
+      if (key.length < 4) continue;
+      const prefix = key.slice(0, 4);
+      if (!index.has(prefix)) index.set(prefix, new Set());
+      index.get(prefix).add(key);
+    }
+  }
+  return (title) => {
+    const t = norm(title);
+    for (let i = 0; i <= t.length - 4; i++)
+      for (const key of index.get(t.slice(i, i + 4)) || [])
+        if (t.startsWith(key, i)) return true;
+    return false;
+  };
+}
+export function parseVideo(url, html, wanted = () => false) {
   const title = tidy(
     html.match(/<title[^>]*>(.*?)<\/title>/is)?.[1] || "",
   ).split("_哔哩哔哩")[0];
@@ -130,6 +156,7 @@ export function parseVideo(url, html) {
     ) {
       next.add(m[1]);
       if (
+        wanted(m[2]) ||
         extract(video(m[1]), m[2]) ||
         /组合度|松垮|断桩|评测|测评|体验|翻车|素组分享|俗称|外号|溢色|掉件/.test(
           m[2],

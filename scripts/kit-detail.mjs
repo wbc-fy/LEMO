@@ -77,7 +77,11 @@ try {
     }
     queue.push(k);
   }
-  const rank = (k) => Object.keys(gallery[k.id]?.info || {}).length;
+  const plan = await json(resolve(root, "knowledge-plan.json"));
+  const priorities = new Map((plan.rows || []).map((r) => [r.id, r.priority]));
+  const rank = (k) =>
+    (priorities.get(k.id) ?? 1) * 20 +
+    Object.keys(gallery[k.id]?.info || {}).length;
   queue.sort(
     (a, b) =>
       (next[a.id]?.time || 0) - (next[b.id]?.time || 0) || rank(a) - rank(b),
@@ -96,8 +100,15 @@ try {
         html = await read(k.sourceUrl);
       } catch (error) {
         // 不跟随跳转。本轮停止该站，保留已完成进度，失效单品延后复查，避免长期堵住后续型号。
-        if (/^访问受限 (30[12378]|404|410)$/.test(error.message) && !next[k.id]?.issue) {
-          next[k.id] = { key: signature(k), time: Date.now(), issue: "标题或链接待核" };
+        if (
+          /^访问受限 (30[12378]|404|410)$/.test(error.message) &&
+          !next[k.id]?.issue
+        ) {
+          next[k.id] = {
+            key: signature(k),
+            time: Date.now(),
+            issue: "标题或链接待核",
+          };
         }
         await publish();
         throw error;

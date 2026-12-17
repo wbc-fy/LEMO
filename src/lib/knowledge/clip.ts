@@ -93,3 +93,30 @@ export async function textVector(traits: string[][], signal: AbortSignal) {
   const bytes = Int8Array.from(mean, (x) => Math.round(x * scale));
   return decodeVector(Buffer.from(bytes).toString("base64"));
 }
+
+let pictureCache: { version: string; vectors: Map<string, Vector> } | undefined;
+// 向量只参与相似检索，不充当规格或视觉标签证据。按已审核的内容摘要读取。
+export async function pictureBank() {
+  const path = join(
+    process.env.LEMO_SYNC_DIR || ".model-sync",
+    "public-covers",
+    "clip-images.json",
+  );
+  try {
+    const info = await stat(path);
+    if (info.size > 96_000_000) return;
+    const version = [path, info.ino, info.size, info.mtimeMs].join("|");
+    if (pictureCache?.version === version) return pictureCache.vectors;
+    const data = JSON.parse(await readFile(path, "utf8"));
+    if (data.model !== revision) return;
+    const vectors = new Map<string, Vector>();
+    for (const [file, raw] of Object.entries(data.vectors)) {
+      const v = decodeVector(raw);
+      if (v) vectors.set(file, v);
+    }
+    pictureCache = { version, vectors };
+    return vectors;
+  } catch {
+    return;
+  }
+}

@@ -138,3 +138,14 @@ it("遵守禁止路径并阻断跨站请求", async () => {
   await expect(request("https://example.com")).rejects.toThrow();
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it("GP01Fb 省略 RX78 时仍与基础版分开", () => {
+  const variants = new Map([
+    [id, { ...kit, name: "MG RX-78 GP01" }],
+    ["full", { ...kit, id: "full", name: "MG RX-78 GP01Fb" }],
+  ]);
+  const links = bindReviews(variants, [
+    { ...row, title: "万代 MG GP01Fb 素组" },
+  ]);
+  expect([...links.keys()]).toEqual(["full"]);
+});

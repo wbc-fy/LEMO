@@ -1,3 +1,6 @@
+import { linkReviews } from "../../src/lib/knowledge/web-reviews";
+import { assess } from "../../src/lib/knowledge/knowledge-health";
+import { readFile } from "node:fs/promises";
 import { details, resolveSpecs } from "../../src/lib/knowledge/kit-detail";
 import { it, expect } from "vitest";
 import { mkdir, rename, writeFile } from "node:fs/promises";
@@ -43,6 +46,15 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
       totals[name] = (totals[name] || 0) + (ok ? 1 : 0);
       return ok ? "有" : "";
     };
+    const dir = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
+    const plan = resolve(dir, "knowledge-plan.json");
+    const previous = new Map<string, string>();
+    const last = await readFile(plan, "utf8").then(JSON.parse, (e) => {
+      if (e.code === "ENOENT") return {};
+      throw e;
+    });
+    for (const r of last.rows || []) previous.set(r.id, r.updated);
+    const rows = [];
     const table = [
       [
         "档案ID",
@@ -62,7 +74,23 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
         "日元参考价",
         "玩家反馈",
         "图库标签",
+        "本轮厂商页核验",
+        "图库张数",
+        "配色检查张数",
+        "多图配色",
+        "语义图数",
+        "向量图数",
+        "检索别名数",
+        "社区印证俗称数",
+        "待办",
         "站内档案",
+        "登记原页",
+        "公开档案更新时间",
+        "同版图库出处",
+        "本轮核验字段出处",
+        "玩家公开来源",
+        "页面检查时间",
+        "页面检查结果",
       ],
     ];
     let mismatch = 0;
@@ -81,6 +109,48 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
       }
       const spec = resolveSpecs(original, covers, detailRows);
       const f = spec.fields;
+      const v = assess(
+        k,
+        covers[id],
+        f,
+        "verified" in spec && !!spec.fields,
+        previous.get(id),
+      );
+      const raw = detailRows[id] as
+        | { key?: string; time?: number; issue?: string; info?: unknown }
+        | undefined;
+      const matched =
+        raw &&
+        k.detailKey &&
+        raw.key === k.detailKey &&
+        raw.time &&
+        Number.isFinite(raw.time) &&
+        raw.time <= Date.now()
+          ? raw
+          : undefined;
+      const links = k.feedback?.includes("〔评")
+        ? (
+            await linkReviews([
+              {
+                sourceId: "kits/" + id,
+                marker: "S1",
+                title: k.name,
+                section: "模型档案",
+                href: "/kits/" + id,
+                excerpt: k.feedback,
+              },
+            ])
+          )[0].reviewLinks
+        : [];
+      rows.push({ ...v, links });
+      count("原页已检查", matched);
+      count("公开评价有链接", links?.length);
+      count("多图语义", v.semantic >= 2);
+      count("多图配色检查", v.colors >= 2);
+      count("多图向量", v.vectors >= 2);
+      count("已印证俗称", v.aliases);
+      count("有检索别名", k.playerTerms?.length);
+      count("新增或变更", v.changed);
       if (f && !k.text.includes(spec.summary))
         throw Error("规格未被注入 " + id);
       count("有补充字段", f);
@@ -115,22 +185,56 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
           k.feedback?.includes("玩家观察·") || k.feedback?.includes("位作者"),
         ),
         count("图库标签", k.visual),
+        count("本轮厂商页核验", v.verified),
+        String(v.pictures),
+        String(v.colors),
+        count("多图配色线索", k.palette),
+        String(v.semantic),
+        String(v.vectors),
+        String(k.playerTerms?.length || 0),
+        String(v.aliases),
+        v.tasks.join("、"),
         "https://lemo67.com/kits/" + id,
+        sourceHost(k.sourceUrl) ? k.sourceUrl : "",
+        updated,
+        v.pictures && sourceHost(covers[id].page) ? covers[id].page : "",
+        f ? spec.summary : "",
+        links?.join(" ") || "",
+        matched?.time ? new Date(matched.time).toISOString() : "",
+        matched
+          ? matched.issue || (v.verified ? "有效" : "未采用或已过期")
+          : "",
       ]);
     }
-    const dir = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
     await mkdir(dir, { recursive: true });
-    const file = resolve(dir, "knowledge-coverage.csv");
+    expect(mismatch).toBe(0);
+    expect(kits.size).toBe(inventory.length);
+    expect(rows.length).toBeGreaterThan(0);
+    rows.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+    await writeFile(
+      plan + ".tmp",
+      JSON.stringify({ checked: new Date().toISOString(), totals, rows }),
+      { mode: 0o600 },
+    );
+    await rename(plan + ".tmp", plan);
+
     const quote = (s: string) =>
       '"' +
       s.replace(/^[\s]*[=+\-@]/, (v) => "'" + v).replaceAll('"', '""') +
       '"';
-    await writeFile(
-      file + ".tmp",
-      "\uFEFF" + table.map((row) => row.map(quote).join(",")).join("\r\n"),
-      { mode: 0o600 },
-    );
-    await rename(file + ".tmp", file);
+    for (const name of ["knowledge-coverage.csv", "knowledge-gaps.csv"]) {
+      const file = resolve(dir, name);
+      const data =
+        name === "knowledge-coverage.csv"
+          ? table
+          : table.filter((row, i) => i === 0 || row[6] !== "同版清单");
+      await writeFile(
+        file + ".tmp",
+        "\uFEFF" + data.map((row) => row.map(quote).join(",")).join("\r\n"),
+        { mode: 0o600 },
+      );
+      await rename(file + ".tmp", file);
+    }
     console.log(JSON.stringify({ ...totals, 未匹配: mismatch }));
     expect(mismatch).toBe(0);
     expect(kits.size).toBe(inventory.length);

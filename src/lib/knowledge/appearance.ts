@@ -152,10 +152,10 @@ export function lookMatches(
           view.tags.some((tag) => terms.some((t) => tag.includes(t))),
         ).length >= 2,
     ).length;
+    const vectors =
+      k.pictureVectors || views.flatMap((v) => (v.vector ? [v.vector] : []));
     const sims = query
-      ? views
-          .flatMap((v) => (v.vector ? [similarity(query, v.vector)] : []))
-          .sort((a, b) => b - a)
+      ? vectors.map((v) => similarity(query, v)).sort((a, b) => b - a)
       : [];
     const cosine = sims.length
       ? (sims[0] + (sims[1] ?? sims[0])) / 2

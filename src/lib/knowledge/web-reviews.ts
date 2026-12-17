@@ -91,9 +91,16 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
       )
         key = grade + key;
       if (key.length < 4 || /^(?:rg|mg|hg|pg)$/.test(key)) continue;
-      const ids = byKey.get(key) ?? new Set<string>();
-      ids.add(k.id);
-      byKey.set(key, ids);
+      // 允许玩家省略 GP 系列的 RX-78 前缀，但保留等级、机号、Fb 等版本后缀。
+      const short = key.replace(
+        /^(mg|rg|hguc|hg)rx78(gp0[1-4](?:fb)?)$/,
+        "$1$2",
+      );
+      for (const exact of new Set([key, short])) {
+        const ids = byKey.get(exact) ?? new Set<string>();
+        ids.add(k.id);
+        byKey.set(exact, ids);
+      }
     }
   }
   const prefixes = new Set([...byKey.keys()].map((name) => name.slice(0, 4)));

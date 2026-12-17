@@ -276,12 +276,12 @@ do {
     await mkdir(lock);
     locked=true;
     await unlink(resolve(dir,file+".request")).catch(e=>{if(e.code!=="ENOENT") throw e});
-    if(watch || options.has("--reviews")){
+    if((watch && !process.env.LEMO_PB_SERVER_URL) || (!watch && options.has("--reviews"))){
       try {
         await promisify(execFile)(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./player-reviews.mjs",import.meta.url))],{timeout:600000});
       } catch(e){console.warn("玩家评价部分不可用",e.stderr?.slice(-250));if(!watch)process.exitCode=1}
     }
-    if((watch || options.has("--details")) && process.env.LEMO_PB_SERVER_URL){
+    if(!watch && options.has("--details") && process.env.LEMO_PB_SERVER_URL){
       try{
         await promisify(execFile)(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./kit-detail.mjs",import.meta.url))],{timeout:600000});
       }catch{console.warn("公开规格补采中止，沿用有效记录");if(!watch)process.exitCode=1}
@@ -293,6 +293,12 @@ do {
     console.error(e.code==="EEXIST"?"已有采集任务或残留锁":e.name==="ClientResponseError"?"数据库连接或鉴权失败":e.message);
     if(!watch) process.exitCode=1;
   } finally {
+    if(locked && watch && process.env.LEMO_PB_SERVER_URL) {
+      try {
+        const result=await promisify(execFile)(process.execPath,[fileURLToPath(new URL("./knowledge-sync.mjs",import.meta.url))],{timeout:1500000});
+        console.log(result.stdout.slice(-650));
+      }catch(e){console.warn("逐款知识处理未全部完成，查看 knowledge-run.json",e.stderr?.slice(-280))}
+    }
     if(locked) await rmdir(lock);
   }
   if(watch) {

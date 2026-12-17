@@ -1,3 +1,4 @@
+import { palettes, withPalette } from "./kit-palette";
 import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { z } from "zod";
@@ -7,7 +8,7 @@ import { communityTerms, playerTerms } from "./player-terms";
 import { reviews, bindReviews } from "./web-reviews";
 import { details, resolveSpecs } from "./kit-detail";
 import { sameEdition } from "./kit-specs";
-import { decodeVector } from "./clip";
+import { pictureBank, decodeVector } from "./clip";
 import { coverPath } from "../publicKitCovers";
 import type { KitPreviews } from "../kitPreviews";
 import { compact, hash, refreshCatalog, type Kit } from "./public-index";
@@ -67,6 +68,7 @@ export function withSpecs(k: Kit, covers: KitPreviews, rows: Rows = {}): Kit {
     return {
       ...k,
       pendingVerification: true,
+      verificationIssue: result.issue,
       text:
         k.text + " · 待复核：" + result.issue + "，仅展示登记信息，不作推荐",
     };
@@ -152,7 +154,7 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
 
 // 每轮共享同一个公开快照；图集派生值不写回档案，撤图或改版立即失效。
 export async function visualCatalog() {
-  const [snapshot, covers, terms, rows, external, detailRows] =
+  const [snapshot, covers, terms, rows, external, detailRows, colors, vectors] =
     await Promise.all([
       refreshCatalog(),
       allCovers(),
@@ -160,6 +162,8 @@ export async function visualCatalog() {
       load(),
       reviews(),
       details(),
+      palettes(),
+      pictureBank(),
     ]);
 
   const detailed = new Map(
@@ -177,7 +181,14 @@ export async function visualCatalog() {
       ...(terms.aliases.get(id) || []),
       ...(online?.aliases || []),
     ]);
-    const entry = enrich(k, covers, rows);
+    let entry = withPalette(enrich(k, covers, rows), covers[id], colors);
+    const cover = covers[id];
+    if (vectors && cover && sameEdition(k, cover.identity)) {
+      const values = [cover.image, ...(cover.gallery || [])].flatMap(
+        (path) => vectors.get(path.slice(coverPath.length)) || [],
+      );
+      if (values.length) entry = { ...entry, pictureVectors: values };
+    }
     const feedback =
       [terms.feedback.get(id), online?.feedback].filter(Boolean).join("；") ||
       undefined;
@@ -187,6 +198,10 @@ export async function visualCatalog() {
         ? {
             ...entry,
             playerTerms: aliases,
+            learnedTerms: [
+              ...(terms.aliases.get(id) || []),
+              ...(online?.aliases || []),
+            ],
             feedback,
             search: entry.search + "|" + aliases.join("|"),
           }

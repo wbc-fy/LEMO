@@ -27,6 +27,7 @@ it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(
     const messages: ChatMessage[] = [
       { role: "system", content: "你是乐模助手小乐。" + CATALOG_PROMPT },
     ];
+    let prior: { content: string; citations: unknown } | undefined;
     for (const content of [
       "从站内机娘里推荐一款黑金配色、长发、气质偏御姐的，跟备选比一下。",
       "改成紫色长发、双马尾，其他条件可以放宽，换一款。",
@@ -35,7 +36,7 @@ it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(
       "这两款如果预算只有2000日元，怎么选？两款都要说。",
     ]) {
       const signal = AbortSignal.timeout(90000);
-      const session = catalogTools(signal);
+      const session = catalogTools(signal, prior);
       messages.push({ role: "user", content });
       let answer = "";
       for await (const e of runAgent({
@@ -64,6 +65,15 @@ it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(
       }
       if (content.startsWith("这两款")) expect(session.budgetJpy).toBe(2000);
       expect(answer).toMatch(/\[S\d+\]/);
+      prior = {
+        content: answer,
+        citations: session.citations
+          .filter((c) => answer.includes("[" + c.marker + "]"))
+          .map((c) => ({
+            ...c,
+            section: c.marker === session.pick ? "小乐推荐" : c.section,
+          })),
+      };
       messages.push({ role: "assistant", content: answer });
     }
   },

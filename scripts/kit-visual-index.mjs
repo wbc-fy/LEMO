@@ -250,14 +250,21 @@ async function sync() {
       value: hash(JSON.stringify([id, r.name, r.brand, r.productNo, r.file])),
     });
   }
-  queue.sort(
-    (a, b) => Number(b.file === b.r.file) - Number(a.file === a.r.file),
+  const plan = JSON.parse(
+    (await optional(join(root, "..", "knowledge-plan.json"))) ?? "{}",
   );
+  const rank = new Map((plan.rows || []).map((r) => [r.id, r.priority]));
+  const order = (item) =>
+    (rank.get(item.id) ?? 1) * 10 + Number(item.file !== item.r.file);
+  queue.sort((a, b) => order(a) - order(b));
   let failed = 0;
   if (JSON.stringify(old) !== JSON.stringify(rows)) await save();
   console.log("档案", Object.keys(rows).length, "待分析图片", queue.length);
   let check = Date.now();
-  for (const [i, { id, r, file }] of queue.entries()) {
+  for (const [i, { id, r, file }] of queue
+    .filter((item) => rank.get(item.id) !== 0)
+    .slice(0, process.env.LEMO_KNOWLEDGE_AUDIT === "yes" ? 100 : undefined)
+    .entries()) {
     if (watch && Date.now() - check > 60000) {
       check = Date.now();
       const next = await readFile(

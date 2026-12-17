@@ -159,6 +159,22 @@ it("补采按规范页、制造商和版本核对。过期数据、换版和错�
     time: Date.now(),
     ...parseDetail(k, html.replace("KOTOBUKIYA", "Takara Tomy")),
   };
+  const retail = {
+    ...source,
+    identity: k,
+    info: { sku: "KP472X", series: "拼装系列" },
+  };
+  const combined = resolveSpecs(checked, { [id]: retail }, { [id]: v });
+  expect(combined.summary).toMatch(
+    /USA Gundam Store.*拼装系列.*规格出处 寿屋美国商品页.*130 mm/,
+  );
+  expect(combined.fields?.size).toBe("高约 130 mm");
+  for (const other of [{ size: "高约 16cm" }, { sku: "KP472" }]) {
+    expect(
+      resolveSpecs(checked, { [id]: { ...retail, info: other } }, { [id]: v })
+        .issue,
+    ).toBe("规格待核");
+  }
   const pending = withSpecs(checked, {}, { [id]: mismatch });
   expect(pending.pendingVerification).toBe(true);
   expect(

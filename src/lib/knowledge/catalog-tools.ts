@@ -112,7 +112,15 @@ export function catalogTools(
     return key;
   }
   const citations: AuditCitation[] = [];
+  const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
+  function currentSnapshot() {
+    return (snapshot ??= visualCatalog().catch((error) => {
+      // 同轮重试允许重新读取，成功后仍锁定同一版本。
+      snapshot = undefined;
+      throw error;
+    }));
+  }
   let onlineLeft = 4;
   let budget: number | undefined;
   let cny = false;
@@ -209,7 +217,7 @@ export function catalogTools(
     appearanceInput,
     async (input) => {
       setBudget(input.budgetCny, input.budgetJpy);
-      const { kits } = await (snapshot ??= visualCatalog());
+      const { kits } = await currentSnapshot();
       const all = [...kits.values()];
       const feed =
         all.some((k) => k.brand === "寿屋" && hasOfficial(k)) &&
@@ -231,6 +239,7 @@ export function catalogTools(
             name: kit.name,
             zh: kit.zh,
             visual: kit.visual,
+            palette: kit.palette,
             specs: kit.specs,
             feedback: kit.feedback,
             productType: kit.productType,
@@ -287,7 +296,7 @@ export function catalogTools(
             (comparing ? groups.find((g) => g.maxJpy)?.maxJpy : undefined),
         );
       const countOnly = stats && !named;
-      const { kits } = await (snapshot ??= visualCatalog());
+      const { kits } = await currentSnapshot();
       const useSeries =
         !countOnly &&
         groups.some(
@@ -435,6 +444,7 @@ export function catalogTools(
               k.name,
               k.zh,
               k.visual,
+              k.palette,
               k.specs,
               k.pendingVerification && "档案待复核，禁止推荐",
               k.feedback && "玩家反馈：" + k.feedback,
@@ -546,6 +556,8 @@ export function catalogTools(
         const fact = cite(kitSource(k), "模型档案", excerpt);
         if (fact.marker) {
           const marker = fact.marker.slice(1, -1);
+          if (k.pendingVerification)
+            conflicts.set(marker, k.verificationIssue || "版本待核");
           prices.set(
             marker,
             cny ? (quotes.get(k.id)?.cents ?? null) : k.priceJpy,
@@ -594,6 +606,7 @@ export function catalogTools(
     tools,
     previous,
     pick: "",
+    conflicts,
     evidence,
     required,
     get budgetCny() {

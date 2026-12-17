@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Kit } from "./public-index";
-import { kitSpecs } from "./kit-specs";
+import { heightMm, kitSpecs } from "./kit-specs";
 import type { KitPreviews } from "../kitPreviews";
 const detail = z.object({
   key: z.string().regex(/^[a-f0-9]{64}$/),
@@ -65,7 +65,7 @@ export async function details(): Promise<Records> {
   }
 }
 
-// 同一来源只补缺，不覆盖已审核字段。制造商、比例或货号冲突的记录只供点名核对。
+// 不同来源按字段分别署名，只补缺，不覆盖已审核字段。制造商、比例或货号冲突的记录只供点名核对。
 export function resolveSpecs(k: Kit, covers: KitPreviews, rows: Records) {
   const base = kitSpecs(k, covers[k.id]);
   if (
@@ -94,8 +94,10 @@ export function resolveSpecs(k: Kit, covers: KitPreviews, rows: Records) {
   )
     return base;
   const existing = base.fields;
-  if (existing && covers[k.id].page !== k.sourceUrl) return base;
+  const height = heightMm(existing?.size);
+  const newHeight = heightMm(r.info.size);
   if (
+    (height && newHeight && height !== newHeight) ||
     (existing?.scale && r.info.scale && existing.scale !== r.info.scale) ||
     (existing?.sku && r.info.sku && existing.sku !== r.info.sku)
   )
@@ -107,10 +109,24 @@ export function resolveSpecs(k: Kit, covers: KitPreviews, rows: Records) {
       summary: undefined,
       concise: undefined,
     } as const;
-  const source = {
-    identity: k,
-    site: "寿屋美国商品页",
-    info: { ...r.info, ...existing },
+  const model = { ...k, identityHash: undefined };
+  const source = { identity: k, site: "寿屋美国商品页", info: r.info };
+  const checked = kitSpecs(model, source);
+  if (!checked.fields) return checked;
+  if (!existing) return { ...checked, verified: true };
+  const missing = Object.fromEntries(
+    Object.entries(r.info).filter(([key]) => !Object.hasOwn(existing, key)),
+  );
+  const extra = kitSpecs(model, { ...source, info: missing });
+  if (!extra.fields) return { ...base, verified: true };
+  const merged = kitSpecs(model, {
+    ...source,
+    info: { ...existing, ...extra.fields },
+  });
+  return {
+    ...merged,
+    site: base.site + "、" + extra.site,
+    summary: base.summary + " · " + extra.summary,
+    verified: true,
   };
-  return kitSpecs({ ...k, identityHash: undefined }, source);
 }

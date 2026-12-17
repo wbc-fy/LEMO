@@ -236,3 +236,11 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 - 在采集机指定 LEMO_PB_SERVER_URL 和与 Web 共享的 LEMO_SYNC_DIR，执行 node --experimental-strip-types scripts/kit-detail.mjs。models:watch 配置公开目录后自动联跑，每轮最多 40 款，单次 --backfill 最多 170 款。仅通过匿名公开目录发现登记在寿屋美国站的固定数字商品地址，优先新档案和缺字段型号。没有开放任意网址抓取。
 - 遵守 robots、请求间隔与访问限制。只读取规范地址和完整标题都匹配的规格表，核对制造商、货号与比例，固定格式解析尺寸、材料、比例和页面货号。不保存 HTML、账号或图片。重定向、限流或拒绝访问时停止该站并保留已完成部分。
 - 私有 kit-detail.json 用 ID、原始名称、品牌、品番、来源地址及更新时间联合绑定，Web 逐轮检查，变更后失效。六天后可复核，正向规格七天过期。制造商等冲突保留待复核标记，阻止外观推荐和厂商联网引用。核准后走原有档案更新流程，不将零售商自动当作制造商。同步文件应原子替换，勿放入 public 或 Git。未运行采集器或未同步文件时，无法使用这些补充字段及冲突提示。
+
+### 小乐逐款检查和增量任务
+
+- 在已安装开发依赖、可读取已审核图库的采集工作树设置 LEMO_PB_SERVER_URL。运行 `npm run knowledge:sync -- --audit-only` 只检查，运行 `npm run knowledge:sync` 检查、分批补采、复查。配置上述公开服务后，`npm run models:watch` 每轮目录同步后触发，轮次间隔约六小时。沿用原有采集机权限，不在 Web 请求里跑批，不写公开业务表。
+- 私有 LEMO_SYNC_DIR 下的 knowledge-coverage.csv 列出各款站内链接、登记原页、同版图库页、字段出处和可核对的外部评价。knowledge-gaps.csv 仅列规格缺失或冲突，其他缺口见全表待办。knowledge-plan.json 按档案 ID 和更新时间排队，knowledge-run.json 记录各任务状态。任务成功表示本批处理完成，检查是否补齐要看各维度缺口。目录分页不一致、缺款时禁止以部分结果覆盖旧计划。
+- 采集机先按既有图库流程同步摘要对应的清单。LEMO_KIT_OBJECTS 指定审核过的原图和缩略图目录，多个目录用系统路径分隔符。两份文件的组合摘要必须与清单一致。多图配色采用至少两张图的共同色，只作背景可能干扰的提示。语义识别使用已配置且可用的本机 qwen3-vl:2b-instruct，每批最多 100 张。设置 LEMO_CLIP_WEIGHTS 指向本地中文 CLIP 权重，LEMO_CLIP_PYTHON 指向含相关依赖的解释器，每批最多新增 2048 张。图文向量只用于检索排序。换图仅重算变动的文件，模型修订后重新编码。
+- 寿屋美国商品页每轮最多 40 款，积压可单独运行 `node --experimental-strip-types scripts/kit-detail.mjs --backfill` 单批最多 170 款。同版零售页和商品页逐字段署名，高度、货号或比例不一致时暂停推荐。其他品牌沿用审核清单及已有核验入口，没有专用采集器的缺口保留待办。新档案自动参与玩家来源匹配，采集遵守平台限制和冷却期。检索别名、社区多人印证的俗称、玩家体验和维修教程分别统计。
+- 模型服务按已有部署方式读取同一批私有索引，跨主机需原子同步 kit-detail.json、reviews.json 及 public-covers 下的 visual-zh.json、palette-v1.json、clip-zh.json 和 clip-images.json。私有报告无需分发。显式设置 LEMO_LIVE_FACTS、LEMO_LIVE_REVIEWS 或 LEMO_LIVE_VISUAL 为 yes 后，分别运行 kit-facts-live、player-web-live 或 visual-live 对应 Vitest 用例，使用真实供应商额度。

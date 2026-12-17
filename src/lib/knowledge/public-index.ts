@@ -12,6 +12,10 @@ export type Kit = {
   identityHash?: string;
   zh?: string;
   visual?: string;
+  paletteCount?: number;
+  palette?: string;
+  pictureVectors?: import("./clip").Vector[];
+  learnedTerms?: string[];
   views?: { tags: string[]; vector?: import("./clip").Vector }[];
   playerTerms?: string[];
   feedback?: string;
@@ -20,6 +24,7 @@ export type Kit = {
   jan?: string;
   detailKey?: string;
   pendingVerification?: boolean;
+  verificationIssue?: string;
   id: string;
   updated: string;
   name: string;
@@ -178,7 +183,7 @@ export class PublicIndex {
   }
   private async sync(): Promise<Snapshot> {
     const previous = this.current?.kits;
-    const signal = AbortSignal.timeout(4500);
+    const signal = AbortSignal.timeout(previous ? 4500 : 10000);
     const rows = await pages(
       this.base,
       "kits",

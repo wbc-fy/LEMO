@@ -12,6 +12,7 @@ import {
   threads,
   video,
   parseVideo,
+  reviewPriority,
   extract,
 } from "./lib/player-reviews.mjs";
 const root = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
@@ -47,6 +48,14 @@ try {
       .map((r) => [r.url, r]),
   );
   const checked = old.checked || {};
+  const plan = await readFile(
+    resolve(root, "knowledge-plan.json"),
+    "utf8",
+  ).then(JSON.parse, (e) => {
+    if (e.code === "ENOENT") return {};
+    throw e;
+  });
+  const wanted = reviewPriority(plan.rows || []);
   const queue = new Set(
     [...seeds, ...(old.queue || [])].filter((id) => /^BV\w{10}$/.test(id)),
   );
@@ -95,7 +104,7 @@ try {
           row,
           next,
           priority: featured,
-        } = parseVideo(url, await read(url));
+        } = parseVideo(url, await read(url), wanted);
         if (row) rows.set(url, row);
         else rows.delete(url);
         for (const n of [...featured, ...next])
