@@ -1,5 +1,10 @@
+import { exclusionsFor, queryGroups } from "./player-semantics";
+import { hairTraits } from "./appearance";
 import "server-only";
+import { brandName, sameBrand } from "./hobby";
+import { offers, type Offer } from "./hobby-prices";
 import { localizedName, foreignTopics } from "./kit-chinese";
+import { textVector } from "./clip";
 import { visualCatalog } from "./visual-index";
 import { z } from "zod";
 import { appearanceInput, lookMatches } from "./appearance";
@@ -20,6 +25,12 @@ const word = z.string().trim().min(1).max(64);
 const terms = z.array(word).max(24);
 const yen = z.number().int().positive();
 const search = z.strictObject({
+  budgetCny: z
+    .number()
+    .positive()
+    .max(1e7)
+    .optional()
+    .describe("人民币预算（元），与日元二选一"),
   budgetJpy: yen
     .optional()
     .describe(
@@ -71,10 +82,33 @@ const compare = z.strictObject({
 const parts = z.strictObject({ any: terms });
 const help = z.strictObject({ query: word });
 type Source = { title: string; href: string; sourceId: string };
-export function catalogTools(signal: AbortSignal) {
+// 旧引用仅用于消歧。只记用户上一条回答里真正展示过的档案 ID，重新用本轮公开快照核对。
+export function catalogTools(
+  signal: AbortSignal,
+  prior?: { content: string; citations?: unknown },
+) {
+  const previous = new Map<string, string>();
+  if (prior && Array.isArray(prior.citations)) {
+    for (const c of prior.citations.slice(0, MAX_CITATIONS)) {
+      if (
+        typeof c?.sourceId !== "string" ||
+        !/^kits\/[a-z0-9]{15}$/.test(c.sourceId) ||
+        typeof c.marker !== "string" ||
+        !/^S[1-9]\d?$/.test(c.marker) ||
+        !prior.content.includes("[" + c.marker + "]")
+      )
+        continue;
+      previous.set("前款" + c.marker.slice(1), c.sourceId.slice(5));
+      if (c.section === "小乐推荐")
+        previous.set("上轮首选", c.sourceId.slice(5));
+    }
+  }
   const candidates = new Map<string, Kit>();
   const features = new Map<string, string[]>();
   let strongest: string | undefined;
+  // 同轮换词仍保留约束；下一轮由新会话重新解析。
+  const excluded = new Set<string>(),
+    mandatory = new Set<string>();
   function candidateKey(k: Kit) {
     const key =
       [...candidates].find(([, v]) => v.id === k.id)?.[0] ??
@@ -83,12 +117,50 @@ export function catalogTools(signal: AbortSignal) {
     return key;
   }
   const citations: AuditCitation[] = [];
+  let question = "",
+    originalQuestion = "";
+  const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
+  function currentSnapshot() {
+    return (snapshot ??= visualCatalog().catch((error) => {
+      // 同轮重试允许重新读取，成功后仍锁定同一版本。
+      snapshot = undefined;
+      throw error;
+    }));
+  }
   let onlineLeft = 4;
   let budget: number | undefined;
+  let cny = false;
+  const quotes = new Map<string, Offer>();
+  function setBudget(yuan?: number, jpy?: number) {
+    if (budget !== undefined) return;
+    cny = yuan !== undefined;
+    budget = cny ? Math.round(yuan! * 100) : jpy;
+  }
+  async function loadPrices() {
+    if (!cny) return;
+    const ids = [...candidates.values()]
+      .map((k) => k.id)
+      .filter((id) => !quotes.has(id));
+    for (const [id, offer] of await offers(ids.slice(-40), signal))
+      quotes.set(id, offer);
+  }
+  function money(price: number) {
+    return cny ? (price / 100).toFixed(2) + " 元" : price + " 日元";
+  }
   // 每个用户指定的型号单独保留候选。重搜不清掉上一组，不能让通用四款上限挤掉指定款。
   const targets = new Map<string, string[]>();
   const exactTargets = new Set<string>();
+  const evidence = new Map<
+    string,
+    {
+      matched: string[];
+      consensus: number;
+      imageRank?: number;
+      imageEvidence?: string;
+      nameMatches: string[];
+    }
+  >();
   const prices = new Map<string, number | null>();
   const required = new Set<string>();
   function budgetNote(price: number | null) {
@@ -96,9 +168,9 @@ export function catalogTools(signal: AbortSignal) {
     if (price === null) return "参考价未知，无法确认符合预算";
     const delta = price - budget;
     return delta > 0
-      ? "超预算 " + delta + " 日元"
+      ? "超预算 " + money(delta)
       : delta < 0
-        ? "预算内，余 " + -delta + " 日元"
+        ? "预算内，余 " + money(-delta)
         : "正好符合预算";
   }
 
@@ -157,38 +229,78 @@ export function catalogTools(signal: AbortSignal) {
     "外观选款。按机娘体型、脸型、发型、表情，机甲配色、比例、尺寸、军事或科幻造型等筛选。返回需核对的候选。",
     appearanceInput,
     async (input) => {
-      budget ??= input.budgetJpy;
-      const { kits } = await (snapshot ??= visualCatalog());
+      setBudget(input.budgetCny, input.budgetJpy);
+      const { kits } = await currentSnapshot();
       const all = [...kits.values()];
       const feed =
         all.some((k) => k.brand === "寿屋" && hasOfficial(k)) &&
-        (!input.brand || /寿屋|壽屋|kotobukiya/i.test(input.brand))
+        (!input.brand || sameBrand(input.brand, "寿屋"))
           ? await seriesIndex()
           : undefined;
-      const hits = lookMatches(all, feed, input);
-      const rows = hits.map(({ kit, hits, preview, coverage }) => {
-        features.set(kit.id, hits);
-        return {
-          key: candidateKey(kit),
-          name: kit.name,
-          zh: kit.zh,
-          visual: kit.visual,
-          brand: kit.brand,
-          scale: kit.scale,
-          grade: kit.grade,
-          matched: hits,
-          coverage,
-          official: hasOfficial(kit),
-          preview,
-          priceJpy: kit.priceJpy,
-        };
-      });
+      input.traits = hairTraits(question, input.traits);
+      for (const t of exclusionsFor(originalQuestion, input.exclude ?? []))
+        excluded.add(t);
+      for (const t of input.must ?? []) mandatory.add(t);
+      input.must = [...mandatory];
+      input.exclude = [...excluded];
+      const vector = await textVector(
+        queryGroups([
+          ...input.traits,
+          ...(input.must ?? []).map((t) => [t]),
+        ]).map((g) => [g.key]),
+        signal,
+      );
+      const hits = lookMatches(all, feed, input, vector).filter(
+        (r) =>
+          !input.traits.length || r.coverage || r.related.length || r.imageRank,
+      );
+      const rows = hits.map(
+        ({ kit, hits, preview, coverage, related, imageRank, consensus }) => {
+          features.set(kit.id, hits);
+          evidence.set("kits/" + kit.id, {
+            matched: hits,
+            imageEvidence: kit.visual,
+            nameMatches: hits.filter((t) =>
+              (kit.name + " " + (kit.zh ?? "")).toLowerCase().includes(t),
+            ),
+            consensus,
+            imageRank,
+          });
+          return {
+            key: candidateKey(kit),
+            name: kit.name,
+            zh: kit.zh,
+            visual: kit.visual,
+            palette: kit.palette,
+            specs: kit.specs,
+            feedback: kit.feedback,
+            productType: kit.productType,
+            imageRank,
+            consensus,
+            brand: kit.brand,
+            scale: kit.scale,
+            grade: kit.grade,
+            matched: hits,
+            related: related.length ? related : undefined,
+            coverage,
+            official: hasOfficial(kit),
+            preview,
+            priceJpy: kit.priceJpy,
+          };
+        },
+      );
       // 避免选型时漏读多项特征同时命中的候选。只补入比对，不指定首选。
+      await loadPrices();
       strongest = rows[0]?.coverage >= 2 ? rows[0].key : undefined;
       return {
-        rows,
+        rows: cny
+          ? rows.map((r) => ({
+              ...r,
+              quote: quotes.get(candidates.get(r.key)!.id)?.note,
+            }))
+          : rows,
         next: rows.length
-          ? "用 compare_models 核对最匹配的候选。matched 仅作检索线索，不能直接引用。"
+          ? "用 compare_models 核对最匹配的候选。matched 仅作检索线索；related 只是关联联想，不计入匹配，不能当作商品事实。"
           : "当前条件无结果，保留硬条件换同义词或说明缺口",
       };
     },
@@ -197,7 +309,44 @@ export function catalogTools(signal: AbortSignal) {
     "search_models",
     "查点名型号或普通选购。按外观找款（包括限制等级或比例）用 search_appearance。每组条件取交集，各组同时搜索，空组查全部。返回无偏好排序的候选 K 号，不可直接引用，须再调 compare_models。",
     search,
-    async ({ groups, stats, budgetJpy }) => {
+    async ({ groups, stats, budgetJpy, budgetCny }) => {
+      if (budgetCny !== undefined) {
+        if (stats && !groups.some((g) => g.target))
+          return { error: "当前不支持全站人民币价格统计，请按具体候选核价" };
+        budgetJpy = undefined;
+        groups = groups.map((g) => ({ ...g, maxJpy: undefined }));
+      }
+      const { kits } = await currentSnapshot();
+      // 只纠正被翻译或截短的完整对比型号，不推断用户偏好，也不替模糊检索挑款。
+      if (
+        !stats &&
+        groups.length >= 2 &&
+        question &&
+        !groups.some((g) => g.exclude?.length)
+      ) {
+        const literal = [...kits.values()].filter(
+          (k) =>
+            compact(k.name).length >= 10 && question.includes(compact(k.name)),
+        );
+        const full = literal.filter(
+          (k) =>
+            !literal.some(
+              (other) =>
+                other !== k && compact(other.name).includes(compact(k.name)),
+            ),
+        );
+        if (full.length === groups.length) {
+          full.sort(
+            (a, b) =>
+              question.indexOf(compact(a.name)) -
+              question.indexOf(compact(b.name)),
+          );
+          groups = full.map((k, i) => ({
+            target: k.name,
+            maxJpy: groups[i].maxJpy,
+          }));
+        }
+      }
       const named = groups.some((g) => g.target) || targets.size > 0;
       const comparing =
         named ||
@@ -205,11 +354,12 @@ export function catalogTools(signal: AbortSignal) {
           groups.length > 1 &&
           (budgetJpy !== undefined || groups.every((g) => g.maxJpy)));
       if (!stats || named)
-        budget ??=
+        setBudget(
+          budgetCny,
           budgetJpy ??
-          (comparing ? groups.find((g) => g.maxJpy)?.maxJpy : undefined);
+            (comparing ? groups.find((g) => g.maxJpy)?.maxJpy : undefined),
+        );
       const countOnly = stats && !named;
-      const { kits } = await (snapshot ??= visualCatalog());
       const useSeries =
         !countOnly &&
         groups.some(
@@ -217,7 +367,7 @@ export function catalogTools(signal: AbortSignal) {
             g.any?.length &&
             !g.grade &&
             (!g.brand ||
-              g.brand === "寿屋" ||
+              sameBrand(g.brand, "寿屋") ||
               compact(g.brand) === "kotobukiya"),
         );
       const series =
@@ -238,7 +388,7 @@ export function catalogTools(signal: AbortSignal) {
                 foreignTopics(desc).join("|"),
             );
         }
-      return groups.map((g) => {
+      const results = groups.map((g) => {
         const target =
           g.target ||
           (comparing && !named
@@ -246,7 +396,10 @@ export function catalogTools(signal: AbortSignal) {
             : undefined);
         const keywords = [
           ...new Set(
-            [...(g.any ?? []), g.target ?? ""].map(compact).filter(Boolean),
+            [...(g.any ?? []), g.target ?? ""]
+              .map(brandName)
+              .map(compact)
+              .filter(Boolean),
           ),
         ];
         const matches = (k: Kit, t: string) =>
@@ -254,62 +407,74 @@ export function catalogTools(signal: AbortSignal) {
           ((t.length >= 4 || /^[\p{Script=Han}]{2,}$/u.test(t)) &&
             !!keywordsById.get(k.id)?.includes(t));
         // 先在整份快照核对点名身份，不能让分页、推断出的等级或别名覆盖精确结果。
+        const versionName = (v: string) =>
+          compact(v)
+            .replace(/(?:ver\.?|版)(?=\d+\.\d+)/g, "")
+            .replace(/普通版$/, "")
+            .replace(/高达(?=\d+\.\d+|$)/, "");
         const identity = compact(target ?? "");
-        const exact = identity
-          ? all.filter((k) => {
-              const names = [k.name, localizedName(k.name)].filter(Boolean);
-              if (
-                compact(k.productNo) === identity ||
-                names.some(
-                  (n) =>
-                    compact(n) === identity ||
-                    compact(k.brand + n) === identity,
+        const priorId = previous.get(target ?? "");
+        const exact = priorId
+          ? all.filter((k) => k.id === priorId)
+          : identity
+            ? all.filter((k) => {
+                const names = [k.name, localizedName(k.name)].filter(Boolean);
+                if (
+                  compact(k.productNo) === identity ||
+                  names.some(
+                    (n) =>
+                      compact(n) === identity ||
+                      compact(k.brand + n) === identity ||
+                      (!!versionName(identity) &&
+                        [versionName(n), versionName(k.brand + n)].includes(
+                          versionName(identity),
+                        )),
+                  )
                 )
-              )
-                return true;
-              // 用户常省略比例；只去掉与档案一致的比例，保留等级、代号和全部版本信息。
-              if (
-                !k.scale ||
-                !/^1\/\d+$/.test(k.scale) ||
-                (g.scale && compact(g.scale) !== compact(k.scale))
-              )
-                return false;
-              return names.some((n) => {
-                const short = n.replace(/\b1\/\d+\b/g, (s) =>
-                  s === k.scale ? "" : s,
-                );
-                return (
-                  compact(short) === identity ||
-                  compact(k.brand + short) === identity
-                );
-              });
-            })
-          : [];
+                  return true;
+                // 用户常省略比例；只去掉与档案一致的比例，保留等级、代号和全部版本信息。
+                if (
+                  !k.scale ||
+                  !/^1\/\d+$/.test(k.scale) ||
+                  (g.scale && compact(g.scale) !== compact(k.scale))
+                )
+                  return false;
+                return names.some((n) => {
+                  const short = n.replace(/\b1\/\d+\b/g, (s) =>
+                    s === k.scale ? "" : s,
+                  );
+                  return (
+                    compact(short) === identity ||
+                    compact(k.brand + short) === identity
+                  );
+                });
+              })
+            : [];
         const ceiling = comparing
           ? undefined
           : (g.maxJpy ?? (countOnly ? budgetJpy : undefined));
-        const hits = exact.length
-          ? exact
-          : all.filter(
-              (k) =>
-                (!g.brand ||
-                  compact(k.brand) === compact(g.brand) ||
-                  k.search.includes(compact(g.brand))) &&
-                (!g.grade ||
-                  compact(k.grade) === compact(g.grade) ||
-                  (target &&
-                    compact(k.name.split(/\s/)[0]) === compact(g.grade))) &&
-                (!g.scale ||
-                  k.scale === g.scale ||
-                  compact(k.grade) === compact(g.scale)) &&
-                (!g.productType || g.productType === k.productType) &&
-                (comparing ||
-                  !(g.maxJpy ?? (countOnly ? budgetJpy : undefined)) ||
-                  (k.priceJpy !== null &&
-                    k.priceJpy <= (g.maxJpy ?? budgetJpy!))) &&
-                (!keywords.length || keywords.some((t) => matches(k, t))) &&
-                !g.exclude?.some((t) => k.search.includes(compact(t))),
-            );
+        const hits =
+          priorId || exact.length
+            ? exact
+            : all.filter(
+                (k) =>
+                  (countOnly || target || !k.pendingVerification) &&
+                  (!g.brand || sameBrand(k.brand, g.brand)) &&
+                  (!g.grade ||
+                    compact(k.grade) === compact(g.grade) ||
+                    (target &&
+                      compact(k.name.split(/\s/)[0]) === compact(g.grade))) &&
+                  (!g.scale ||
+                    k.scale === g.scale ||
+                    compact(k.grade) === compact(g.scale)) &&
+                  (!g.productType || g.productType === k.productType) &&
+                  (comparing ||
+                    !(g.maxJpy ?? (countOnly ? budgetJpy : undefined)) ||
+                    (k.priceJpy !== null &&
+                      k.priceJpy <= (g.maxJpy ?? budgetJpy!))) &&
+                  (!keywords.length || keywords.some((t) => matches(k, t))) &&
+                  !g.exclude?.some((t) => k.search.includes(compact(t))),
+              );
         // 多个查询词共同命中时优先召回，不根据偏好或价格计算推荐分。
         const termsById = new Map(
           hits.map((k) => [k.id, keywords.filter((t) => matches(k, t))]),
@@ -342,6 +507,10 @@ export function catalogTools(signal: AbortSignal) {
               k.name,
               k.zh,
               k.visual,
+              k.palette,
+              k.specs,
+              k.pendingVerification && "档案待复核，禁止推荐",
+              k.feedback && "玩家反馈：" + k.feedback,
               k.brand,
               k.grade,
               k.scale,
@@ -386,6 +555,15 @@ export function catalogTools(signal: AbortSignal) {
             : undefined,
         };
       });
+      await loadPrices();
+      if (cny)
+        for (const group of results)
+          group.rows = group.rows.map((row) => {
+            const k = candidates.get(row.split(" ")[0]);
+            const offer = k && quotes.get(k.id);
+            return offer ? row + " " + offer.note : row + " 人民币报价未知";
+          });
+      return results;
     },
   );
   register(
@@ -428,6 +606,10 @@ export function catalogTools(signal: AbortSignal) {
           const excerpt =
             k.text +
             (k.priceJpy ? " · 参考价 " + k.priceJpy + " 日元" : "") +
+            (quotes.has(k.id) ? " · " + quotes.get(k.id)!.note : "") +
+            (k.feedback
+              ? " · 同款公开资料（体验仅代表个人）" + k.feedback
+              : "") +
             (extra ? " · " + extra : "");
           return { k, excerpt, extra };
         }),
@@ -437,7 +619,12 @@ export function catalogTools(signal: AbortSignal) {
         const fact = cite(kitSource(k), "模型档案", excerpt);
         if (fact.marker) {
           const marker = fact.marker.slice(1, -1);
-          prices.set(marker, k.priceJpy);
+          if (k.pendingVerification)
+            conflicts.set(marker, k.verificationIssue || "版本待核");
+          prices.set(
+            marker,
+            cny ? (quotes.get(k.id)?.cents ?? null) : k.priceJpy,
+          );
           if (i < pinned.size) required.add(marker);
         }
         return { ...fact, online: !!extra };
@@ -480,10 +667,21 @@ export function catalogTools(signal: AbortSignal) {
   );
   return {
     tools,
+    previous,
     pick: "",
+    conflicts,
+    setQuestion(value: string) {
+      originalQuestion = value;
+      question = compact(value);
+    },
+    evidence,
+    excluded,
     required,
+    get budgetCny() {
+      return cny && budget !== undefined ? budget / 100 : undefined;
+    },
     get budgetJpy() {
-      return budget;
+      return cny ? undefined : budget;
     },
     get missing() {
       return [...targets]
@@ -495,7 +693,7 @@ export function catalogTools(signal: AbortSignal) {
       return (
         [
           (localizedName(c.title) || c.title) + " [" + c.marker + "]",
-          price ? "参考价 " + price + " 日元" : "参考价未知",
+          price ? "参考价 " + money(price) : "参考价未知",
           price ? budgetNote(price) : "",
         ]
           .filter(Boolean)
@@ -506,6 +704,14 @@ export function catalogTools(signal: AbortSignal) {
       return budgetNote(prices.get(marker) ?? null);
     },
     eligible(marker: string) {
+      if (
+        citations.some(
+          (c) =>
+            c.marker === marker &&
+            c.excerpt.includes("仅展示登记信息，不作推荐"),
+        )
+      )
+        return false;
       const price = prices.get(marker);
       return budget === undefined || (price != null && price <= budget);
     },

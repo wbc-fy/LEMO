@@ -259,7 +259,10 @@ services:
     volumes:
       - ./docs/help:/app/docs/help:ro
       - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
+      # 只挂载可分发事实，避免暴露整个采集目录。
+      - ./.model-sync/kit-facts:/app/.model-sync/kit-facts:ro
     environment:
+      LEMO_KIT_FACTS_DIR: /app/.model-sync/kit-facts
       LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
       LEMO_VAPID_PUBLIC_KEY: ${LEMO_VAPID_PUBLIC_KEY:-}
       LEMO_VAPID_PRIVATE_KEY: ${LEMO_VAPID_PRIVATE_KEY:-}

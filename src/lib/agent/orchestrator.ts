@@ -82,7 +82,9 @@ export async function* runAgent(opts: {
     }
     let text = "";
     const pending: { id: string; name: string; args: string }[] = [];
-    const roundSignal = calls === 0 ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
+    // 档案比对需要生成多项引用，沿用请求总时限，避免已输出正文仍被计算工具的 15 秒上限截断。
+    const catalogRound = results.some(r => r.name === "compare_models" || r.name === "search_models");
+    const roundSignal = calls === 0 || catalogRound ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
     let streamFailed = false;
     let roundUsage = false;
     let roundCompleted = false;
