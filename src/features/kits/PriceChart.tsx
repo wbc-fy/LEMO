@@ -31,7 +31,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
 
   return <div className="lm-price-chart">
     <div className="lm-price-toolbar">
-      <h3>最低价走势</h3>
+      <h3>参考价走势</h3>
       <div role="group" aria-label="走势周期">
         {[7, 30, 90].map(n => <button key={n} aria-pressed={days === n}
           onClick={() => { setDays(n); setCursor(undefined); }}>{n}日</button>)}
@@ -39,7 +39,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
     </div>
     <aside className="lm-price-statement" aria-label="乐模消费倡议">
       <strong>本站反对价格炒作，倡导理性消费。</strong>
-      <p>历史价格仅供参考。价格短期内快速上涨时，不建议追高买入。请结合实际需求和预算，在价格符合预期时购买。</p>
+      <p>价格短期内快速上涨时，不建议追高买入。请结合实际需求和预算，在价格符合预期时购买。</p>
     </aside>
     <div className="lm-prices-tabs" role="group" aria-label="报价平台">
       {(["all", ...platforms] as const).map(m =>
@@ -54,14 +54,14 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
       </div>
       <div className="lm-price-row">
         <span>{dateLabel(current.hour)} · {markets[current.source]}</span>
-        <span>{current.hour === today ? "今日最低" : "历史报价"}</span>
+        <span>{current.hour === today ? "今日样本最低" : "历史报价"}</span>
       </div>
       <div className="lm-price-row">
         <span>前日 {current.previous ? money(current.previous) : "—"}</span>
         <span>最高 {money(high)}</span><span>最低 {money(low)}</span>
       </div>
       <div className="lm-price-plot" data-trend={latest?.move?.trend}
-        role="slider" tabIndex={0} aria-label="查看每日最低价"
+        role="slider" tabIndex={0} aria-label="查看每日参考价"
         aria-valuemin={0} aria-valuemax={points.length - 1}
         aria-valuenow={active ? cursor : points.length - 1}
         aria-valuetext={dateLabel(current.hour) + " " + markets[current.source] + " " + money(current.price) + "元"}
@@ -90,7 +90,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         <span>{points.length === 1 ? "仅一天报价" : "滑动查看"}</span>
         <span>{dateLabel(today).slice(5)}</span>
       </div>
-      <p>涨跌按前一日最低价计算。综合价取当天有报价的平台最低值，缺报日断线。</p>
+      <p>综合价取当日已收录报价的最低值，不代表全网最低价。涨跌与前一日相比，缺报日断线。</p>
     </>}
   </div>;
 }

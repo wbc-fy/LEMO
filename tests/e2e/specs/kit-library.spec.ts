@@ -86,7 +86,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(buy.getByRole("link",{name:/拼多多/})).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
   await expect(buy.getByRole("link",{name:/淘宝/})).toHaveAttribute("href",/^https:\/\/s\.taobao\.com\/search\?q=.+/);
   await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
-  await expect(page.getByRole("heading",{name:"各平台最低价"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"平台参考价"})).toBeVisible();
   await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
   await expect(page.getByRole("complementary", {name:"乐模消费倡议"})).toBeVisible();
   await page.locator("#kit-prices summary").click();
@@ -179,7 +179,10 @@ for (const width of [375, 1280]) {
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
     await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
-    await expect(panel.getByRole("heading",{name:"最低价走势"})).toBeVisible();
+    await expect(panel.getByRole("heading",{name:"参考价走势"})).toBeVisible();
+    await expect(panel.getByText("仅供参考", {exact:true})).toBeVisible();
+    await expect(panel).toContainText("数据来自拼多多、淘宝、京东的部分商品报价");
+    await expect(panel).toContainText("不代表全网最低价");
     const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
     await expect(statement).toBeVisible();
     await expect(statement).toContainText("本站反对价格炒作，倡导理性消费。");
