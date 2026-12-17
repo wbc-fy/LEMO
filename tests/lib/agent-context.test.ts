@@ -88,7 +88,7 @@ it("直接闲聊与检索总结共用角色口吻，编号和分段保留到正�
   const provider = plannedProvider({
     async *complete(request) {
       expect(request.messages[0].content).toContain(XIAOLE_VOICE);
-      expect(request.messages[0].content).not.toContain("简短中文回答");
+      expect(request.messages[0].content).toContain("reply 不限于短答");
       yield { kind: "text", text: JSON.stringify({ action: "chat", reply }) };
     },
   }, session);
