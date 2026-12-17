@@ -55,6 +55,8 @@ const waves = [
   ["1800010100_finished.js", "成品", 23],
   ["1800010400_assembled.js", "拼装", 37],
   ["1800010500_finished.js", "成品", 13],
+  ["1800010700_assembled.js", "拼装", 89],
+  ["1800010800_finished.js", "成品", 11],
 ] as const;
 const batches = waves.map(([file, type, count]) => ({file, type, count, rows: facts(file)}));
 const added = batches.flatMap(batch => batch.rows);

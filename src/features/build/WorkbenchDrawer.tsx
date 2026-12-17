@@ -154,7 +154,7 @@ function RunnersPanel({
                 ) : (
                   <span className="lm-meta">—</span>
                 )}
-                <span className="lm-meta">水口×{p.gates?.length ?? 0}</span>
+                <span className="lm-meta">{p.gates?.length ? `水口×${p.gates.length}` : "水口未标注"}</span>
               </button>
             );
           })}
@@ -257,6 +257,7 @@ function StepsPanel({
 /** 工具面板：两个视图开关（水口标记 / 爆炸视图）均带 aria-pressed 供读屏；
  *  「回到起点」= 跳第 0 步（不清进度），「重置进度」为破坏性操作（主文件弹确认）。 */
 function ToolsPanel({
+  hasGates,
   showGates,
   toggleGates,
   explode,
@@ -264,6 +265,7 @@ function ToolsPanel({
   onBackToStart,
   onResetProgress,
 }: {
+  hasGates: boolean;
   showGates: boolean;
   toggleGates: () => void;
   explode: boolean;
@@ -281,9 +283,11 @@ function ToolsPanel({
   const painted = Object.keys(colorById).length;
   return (
     <div className="lm-col" style={{ gap: 8 }}>
-      <button type="button" className={styles.rowItem} onClick={toggleGates} aria-pressed={showGates}>
-        <span>●</span> 水口标记 <span className="lm-meta">{showGates ? "开" : "关"}</span>
-      </button>
+      {hasGates ? (
+        <button type="button" className={styles.rowItem} onClick={toggleGates} aria-pressed={showGates}>
+          <span>●</span> 水口标记 <span className="lm-meta">{showGates ? "开" : "关"}</span>
+        </button>
+      ) : <p className="lm-muted">本版本暂未标注水口位置。</p>}
       <button type="button" className={styles.rowItem} onClick={toggleExplode} aria-pressed={explode}>
         <span style={{ display: "inline-flex", verticalAlign: "-3px" }}>
           <IconBurst size={15} strokeWidth={1.8} />
@@ -401,6 +405,7 @@ const MemoStructurePanel = memo(StructurePanel);
 
 /* ---------- 抽屉主体 ---------- */
 interface WorkbenchDrawerProps {
+  hasGates: boolean;
   modelName: string;
   runners: Runner[];
   /** 有效步骤序列（M5-B：byPart 下为重排序列；linear 下 === 全局 steps） */
@@ -424,6 +429,7 @@ interface WorkbenchDrawerProps {
 }
 
 export default function WorkbenchDrawer({
+  hasGates,
   modelName,
   runners,
   steps,
@@ -567,6 +573,7 @@ export default function WorkbenchDrawer({
         ) : null}
         {drawerTab === "tools" ? (
           <ToolsPanel
+            hasGates={hasGates}
             showGates={showGates}
             toggleGates={toggleGates}
             explode={explode}
