@@ -1,8 +1,10 @@
+import { plannedProvider } from "@/lib/knowledge/catalog-planner";
+import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
 import { describe, expect, it } from "vitest";
 
 import { buildContextMessages } from "@/lib/agent/context";
 import { KAOMOJI_LIST } from "@/lib/agent/kaomoji";
-import { SYSTEM_PROMPT } from "@/lib/agent/prompts";
+import { SYSTEM_PROMPT, XIAOLE_VOICE } from "@/lib/agent/prompts";
 import { createReplyStyler } from "@/lib/agent/style";
 
 describe("小乐上下文", () => {
@@ -49,8 +51,13 @@ describe("小乐上下文", () => {
 });
 
 describe("颜文字单一真相源", () => {
-  it("提示词列出了 kaomoji.ts 里的全部颜文字", () => {
-    for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).toContain(face);
+  it("聊天风格由原则引导，不嵌入用户问答脚本", () => {
+    expect(XIAOLE_VOICE).toContain("女性模友");
+    expect(XIAOLE_VOICE).not.toMatch(/玩家说“|玩家问“|小乐答|用户说，/);
+  });
+
+  it("提示词不再展示整排可模仿的颜文字", () => {
+    for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).not.toContain(face);
   });
 
   it("清单里的每个颜文字都能穿过服务端清洗，不被当成 emoji 吃掉", () => {
@@ -70,8 +77,32 @@ describe("提示词诚实化", () => {
     expect(SYSTEM_PROMPT).toContain("不能替用户保存计划");
   });
 
-  it("仍然要求每轮收口一个颜文字并禁用 emoji", () => {
-    expect(SYSTEM_PROMPT).toContain("最后一句的句尾必须有且只有一个颜文字");
+  it("颜文字可选，教程支持编号，保留 emoji 限制", () => {
+    expect(SYSTEM_PROMPT).toContain("也可以不用");
+    expect(SYSTEM_PROMPT).toContain("允许分段、编号和列表");
     expect(SYSTEM_PROMPT).toContain("全文不能出现任何 emoji");
   });
+});
+
+it("直接闲聊与检索总结共用角色口吻，编号和分段保留到正文", async () => {
+  const signal = new AbortController().signal;
+  const session = catalogTools(signal);
+  const reply = "先分两步。\n\n1. 看位置\n2. 试摆";
+  expect(SYSTEM_PROMPT).toContain(XIAOLE_VOICE);
+  expect(CATALOG_PROMPT).not.toContain("180字以内");
+  const provider = plannedProvider({
+    async *complete(request) {
+      expect(request.messages[0].content).toContain(XIAOLE_VOICE);
+      expect(request.messages[0].content).toContain("reply 不限于短答");
+      yield { kind: "text", text: JSON.stringify({ action: "chat", reply }) };
+    },
+  }, session);
+  let body = "";
+  for await (const event of provider.complete({
+    messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: "摆柜怎么安排？" }],
+    tools: session.tools,
+  }, signal)) {
+    if (event.kind === "text") body += event.text;
+  }
+  expect(body).toBe(reply);
 });

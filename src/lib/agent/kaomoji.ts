@@ -1,19 +1,41 @@
-/**
- * 小乐颜文字单一真相源（2026-12-04 收口）。
- *
- * 以前提示词（prompts.ts）和服务端兜底清洗（style.ts）各写死同样三个：
- * 改一处忘另一处就静默漂移——要么提示词答应的颜文字被清洗掉，
- * 要么兜底补出来的颜文字不在提示词示例里，模型下一轮照着历史学样。
- * 现在只在这里定义，两边都从这里取。
- */
+/** 模型按当下语气选用。默认留白，近期已用过的同类表情可换款。 */
+const moods: Record<string, readonly string[]> = {
+  忍笑: ["(๑´ლ`๑)", "(≧艸≦*)", "(つ≧▽≦)"],
+  得意: ["( •̀ ω •́ ✧)", "(๑•̀ㅂ•́و✧)", "(￣︶￣*)"],
+  惊喜: ["(ﾉ◕ヮ◕✧)", "(✧ω✧)", "(๑˃̵ᴗ˂̵)"],
+  偷瞄: ["(｡•̀ᴗ-✧)", "(￢ω￢)", "(〃▽〃)"],
+  震惊: ["(⊙_⊙;)", "(꒪꒫꒪)", "(°ロ° !)"],
+  无奈: ["(；￣Д￣)", "(눈_눈)", "(；一一)"],
+  心疼: ["(っ˘̩╭╮˘̩っ)", "(´；ω；`)", "(｡•́︿•̀｡)"],
+  期待: ["(๑✧◡✧๑)", "(੭ˊᵕˋ)", "(✪ω✪)"],
+  开心: ["(๑ˊᗜˋ๑)", "(ﾉ´ヮ´)", "(｡･ω･｡)"],
+};
 
-/** 允许出现的颜文字全量（提示词示例 + 服务端识别白名单） */
-export const KAOMOJI_LIST = ["(＾▽＾)", "(*^▽^*)", "(・ω・)"] as const;
+export const KAOMOJI_LIST = Object.values(moods).flat();
+// 直答仅提供可选情绪，不向模型展示一长串可模仿的符号。
+export const MOOD_NAMES = Object.keys(moods).join("、");
 
-/** 缺省颜文字；模型整轮没按约定收口时补这一个 */
-export const DEFAULT_KAOMOJI = KAOMOJI_LIST[0];
+export function moodFace(mood: unknown) {
+  if (typeof mood !== "string" || !Object.hasOwn(moods, mood)) return "";
+  const faces = moods[mood];
+  return faces[Math.floor(Math.random() * faces.length)];
+}
 
-/** 括号内部的表情体，供 style.ts 查表（输入形如「＾▽＾」，不含两侧括号） */
+export function variedFace(face: string, recent: readonly string[]) {
+  if (!face || !recent.length) return face;
+  // 让表情之间至少留两轮纯文字。用户发的表情不参与计算。
+  if (recent.slice(0, 2).some((line) => {
+    const body = line.match(/\(([^()\r\n]{1,24})\)$/u)?.[1];
+    return body && KAOMOJI_FACES.has(body);
+  })) return "";
+  const normalized = face.replace(/^（/, "(").replace(/）$/, ")");
+  const group = Object.values(moods).find((faces) => faces.includes(normalized));
+  if (!group) return face;
+  if (!recent.some((line) => line.endsWith(normalized))) return face;
+  return group.find((candidate) => candidate !== normalized) ?? face;
+}
+
 export const KAOMOJI_FACES: ReadonlySet<string> = new Set(
-  KAOMOJI_LIST.map((face) => face.slice(1, -1)),
+  // 历史对话里的简单款仍可识别去重，不再把它们作为新回复的默认示范。
+  [...KAOMOJI_LIST, "(＾▽＾)", "(*^▽^*)", "(・ω・)"].map((face) => face.slice(1, -1)),
 );
