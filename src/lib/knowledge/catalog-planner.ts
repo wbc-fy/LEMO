@@ -1,6 +1,7 @@
 import {
   checkedVisualReply,
   conceptHints,
+  startsNewSelection,
   unverifiedFinish,
 } from "./player-semantics";
 import "server-only";
@@ -52,18 +53,7 @@ export function plannedProvider(
         for (let i = conversation.length - 1; i >= 0; i--) {
           const m = conversation[i];
           if (m.role !== "user") continue;
-          const explicit =
-            /(?:清空|重置|取消|去掉|不用|不考虑).{0,20}(?:全部|所有|之前的|上面的)(?:条件|要求|偏好|限制)|(?:前面|之前|上面)的?(?:要求|条件|限制)全部取消|换个需求|换个话题/.test(
-              m.content,
-            );
-          const fresh =
-            /^(?:现在|这次|那我|我)?(?:改看|换个题材|换个品类|重新选款)/.test(
-              m.content.trim(),
-            ) &&
-            !/保留|沿用|不变|还是要|仍然|依然|除了|其余|照旧|同样|刚才那|这两款|预算还是/.test(
-              m.content,
-            );
-          if (!explicit && !fresh) continue;
+          if (!startsNewSelection(m.content)) continue;
           if (
             i === conversation.length - 1 &&
             !/这两款|刚才那|上轮首选|这款|这盒/.test(m.content)
@@ -315,18 +305,22 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
         const selected = session.citations.find((c) => c.marker === marker);
         const unknown = selected
           ? unverifiedFinish(session.excluded, selected.excerpt)
-          : [];
+          : unverifiedFinish(session.excluded, "").filter((term) => {
+              const kits = session.citations.filter((c) =>
+                c.sourceId.startsWith("kits/"),
+              );
+              return (
+                kits.length > 0 &&
+                kits.every(
+                  (c) => unverifiedFinish([term], c.excerpt).length > 0,
+                )
+              );
+            });
         if (unknown.length) {
           session.pick = "";
           const rows = session.citations
             .filter((c) => c.sourceId.startsWith("kits/"))
             .sort((a, b) => Number(b === selected) - Number(a === selected))
-            .slice(
-              0,
-              /两款|两盒|两台|两只|2款/.test(conversation.at(-1)?.content ?? "")
-                ? 2
-                : session.citations.length,
-            )
             .map(
               (c) =>
                 session.comparisonFact(c) +
@@ -337,7 +331,7 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
               kind: "text",
               text: [
                 ...rows,
-                "还不能确认首选已排除" +
+                "当前证据不足以确认符合排除要求，待核工艺为" +
                   unknown.join("、") +
                   "。图片配色不能证明表面工艺，请先核实同版说明。",
               ].join("\n"),

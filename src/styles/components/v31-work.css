@@ -575,7 +575,7 @@
   .lm-work .lm-work__summary { grid-area: 2 / 2; margin: 0; }
   .lm-work .lm-work__entries { grid-area: 3 / 2; margin: 0; }
   .lm-work .lm-work__extras { grid-area: 4 / 2; margin: 0; }
-  .lm-work > .lm-cmt { grid-area: 5 / 1 / 6 / -1; }
+  .lm-work > :is(.lm-cmt, .lm-thread-wrap) { grid-area: 5 / 1 / 6 / -1; }
   .lm-work:not(:has(.lm-work__gallery)) {
     display: flex;
     flex-direction: column;

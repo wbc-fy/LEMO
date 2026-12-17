@@ -22,8 +22,10 @@ describe("analyzeSnapshot", () => {
   it("干净快照不报问题", () => {
     const snapshot: CoreSnapshot = {
       posts: [{ id: "p1", legacyId: "L1", repliesCount: 1 }],
+      kits: [{ id: "k1" }],
       parts: [{ id: "m1", commentCount: 1, likeCount: 1, favoriteCount: 0 }],
       comments: [
+        { id: "c3", legacyId: "x3", postId: "k1", targetType: "kit", kitRecord: "k1" },
         { id: "c1", legacyId: "x1", postId: "L1", targetType: "post", postRecord: "p1", partRecord: "" },
         { id: "c2", legacyId: "x2", postId: "m1", targetType: "mod_part", postRecord: "", partRecord: "m1" },
       ],

@@ -152,6 +152,12 @@ it("换款时按引用独立检查单图和多图，不篡改多款比较", () =
   expect(checkedVisualReply("甲[S1]金色只出现在单图线索。", v)).toContain(
     "多图一致：白色、金色",
   );
+  expect(
+    checkedVisualReply("甲[S1]白色、金色、盾牌三项都有多图支持。", v),
+  ).toContain("单图线索：盾牌");
+  expect(
+    checkedVisualReply("甲[S1]白色、盾牌都有多图印证 [S1]。", v),
+  ).toContain("单图线索：盾牌");
   const mixed = "[S1]和[S2]的盾牌均多图一致";
   expect(checkedVisualReply(mixed, v)).toBe(mixed);
 });
@@ -182,4 +188,14 @@ it("首轮损坏的计划只重试一次并累计两次用量，坏计划不执�
     events.push(e);
   expect(events.filter((e) => e.kind === "usage")).toHaveLength(2);
   expect(events.filter((e) => e.kind === "tool")).toHaveLength(1);
+});
+
+it("清空工艺限制时拒绝规划器自行加回的旧排除项，允许新需求明确排除", () => {
+  const q =
+    "清空上面的颜色、工艺等全部限制，换个需求。帮我选两款军武风、厚甲、独眼的机甲，给出首选。";
+  expect(exclusionsFor(q, ["电镀", "plating", "涂装"])).toEqual([]);
+  expect(
+    exclusionsFor(q + "不要电镀，避开红色。", ["电镀", "涂装", "红色"]),
+  ).toEqual(["电镀", "红色"]);
+  expect(exclusionsFor("改看机甲，其他条件不变", ["电镀"])).toEqual(["电镀"]);
 });

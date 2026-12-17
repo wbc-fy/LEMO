@@ -13,11 +13,13 @@ vi.mock("../../src/lib/pocketbase", () => ({
 
 it("从真实评论分辨改件和旧帖子，缺失的评论和私信没有现场链接", async () => {
   backend.getList.mockResolvedValueOnce({ items: [
+    { legacyId: "kit-comment", postId: "kit-id", targetType: "kit" },
     { legacyId: "mod-comment", postId: "part-id", targetType: "mod_part" },
     { legacyId: "post-comment", postId: "post-id", targetType: "" },
   ] });
   const base = { reporterId: "reporter", status: "pending", reason: "ad" } as const;
   const records: ReportRecord[] = [
+    { ...base, id: "kit", targetKind: "comment", targetId: "kit-comment", postId: "kit-id" },
     { ...base, id: "mod", targetKind: "comment", targetId: "mod-comment", postId: "part-id" },
     { ...base, id: "post", targetKind: "comment", targetId: "post-comment", postId: "post-id" },
     { ...base, id: "missing", targetKind: "comment", targetId: "missing-comment", postId: "part-id" },
@@ -25,7 +27,7 @@ it("从真实评论分辨改件和旧帖子，缺失的评论和私信没有现�
   ];
 
   expect((await withReportContextLinks(records)).map((record) => record.contextHref)).toEqual([
-    "/mod-parts/part-id#lm-comments", "/posts/post-id", undefined, undefined,
+    "/kits/kit-id#lm-comments", "/mod-parts/part-id#lm-comments", "/posts/post-id", undefined, undefined,
   ]);
   expect(backend.getList).toHaveBeenCalledTimes(1);
 });

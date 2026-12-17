@@ -124,6 +124,10 @@ export default function CabinetHeader10({
       {settings&&<Settings c={c} close={()=>edit(false)}/>}
       {viewer&&<Lightbox open images={photos.map(m=>c.state.art[m.id]?.banner||coverSource(m)!)} index={index} alt={current.modelName} onIndexChange={i=>{if(photos[i])setSelected(photos[i].id)}} onClose={()=>watch(false)}/>}
       {sharing && (
+        // 入柜提示也使用 Radix 浮层。焦点在分享抽屉内时，Esc 应始终能关闭它。
+        <div style={{ display: "contents" }} onKeyDown={event => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) setSharing(false);
+        }}>
         <Sheet open title="分享展柜" onClose={() => setSharing(false)}>
           <div className={s.shareList}>
             {preview&&<button type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
@@ -145,6 +149,7 @@ export default function CabinetHeader10({
             {add && <p className={s.hint}>访客预览包含本机的公开故事和构图。链接仅展示已同步内容。入手价、私人备注和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
+        </div>
       )}
       <section
         className={s.hero}

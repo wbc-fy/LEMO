@@ -91,6 +91,23 @@ export function unverifiedFinish(excluded: Iterable<string>, text: string) {
   );
 }
 
+export function startsNewSelection(question: string) {
+  if (/(?:不要|别|不必)(?:清空|重置|换个需求)/.test(question)) return false;
+  const explicit =
+    /(?:清空|重置|取消|去掉|不用|不考虑).{0,20}(?:全部|所有|之前的|上面的)(?:条件|要求|偏好|限制)|(?:前面|之前|上面)的?(?:要求|条件|限制)全部取消|换个需求|换个话题/.test(
+      question,
+    );
+  const fresh =
+    /^(?:现在|这次|那我|我)?(?:改看|换个题材|换个品类|重新选款)/.test(
+      question.trim(),
+    ) &&
+    !/保留|沿用|不变|还是要|仍然|依然|除了|其余|照旧|同样|刚才那|这两款|预算还是/.test(
+      question,
+    );
+
+  return explicit || fresh;
+}
+
 // “别把甲当成乙”要求核对依据，不代表排除甲、乙。其他分句明确排除的词仍保留。
 export function exclusionsFor(question: string, planned: string[]) {
   const caution =
@@ -99,6 +116,25 @@ export function exclusionsFor(question: string, planned: string[]) {
     conceptHints(question.match(caution)?.join("，") ?? ""),
   );
   const rest = conceptHints(question.replace(caution, ""));
+  // 重置后只允许新问题中明确否定的概念。模型可能把“取消工艺限制”误填成排除所有工艺。
+  if (startsNewSelection(question)) {
+    const negatives = question
+      .replace(caution, "")
+      .split(/[，。！？；,!?;\n]/)
+      .filter(
+        (part) =>
+          /(?:不要|不想|不喜欢|不考虑|不接受|不能有|不能带|拒绝|排除|避开|别来|别选|别带|讨厌|无)/.test(
+            part,
+          ) && !/(?:不要|不用|取消|移除|不再)排除/.test(part),
+      )
+      .join("，");
+    const terms = new Set(conceptHints(negatives));
+    planned = planned.filter(
+      (t) =>
+        terms.has(keyOf(t)) ||
+        negatives.toLowerCase().includes(t.toLowerCase()),
+    );
+  }
   const keep = new Set(
     planned.filter((t) => !compared.has(keyOf(t)) || rest.includes(keyOf(t))),
   );
@@ -119,7 +155,7 @@ export function checkedVisualReply(
 ) {
   return reply.replace(/[^。！？；\n]+/g, (clause) => {
     const ids = [...clause.matchAll(/\[(S\d+)\]/g)];
-    if (ids.length !== 1) return clause;
+    if (new Set(ids.map((m) => m[1])).size !== 1) return clause;
     const record = records.get(ids[0][1]);
     if (!record || /并非|不是|未见|不能|没有|缺乏/.test(clause)) return clause;
     const split = record.visual.split("单图线索：");
@@ -133,7 +169,10 @@ export function checkedVisualReply(
       /(?:只|仅|只有|仅有|只是|仅是|只在|只出现在|只见于|仅见于|仅在|仅为|只来自)(?:于|有|为)?单图/.test(
         clause,
       );
-    const many = /多图一致/.test(clause);
+    const many =
+      /多图(?:一致|支持|印证|确认|可见|都有|均有|都能)|(?:多张|多幅)(?:图|照片)(?:均|都|中)/.test(
+        clause,
+      );
     if (
       only === many ||
       (many && clause.includes("单图")) ||
@@ -145,7 +184,10 @@ export function checkedVisualReply(
     );
     if (
       !tokens.length ||
-      (only ? single : multi).some((t) => t && clause.includes(t))
+      (!/(?:都|均|全)(?:有|是|获|在|由)?多图|多图(?:都|均|一致)[有含为]|(?:多张|多幅)图(?:都|均)/.test(
+        clause,
+      ) &&
+        (only ? single : multi).some((t) => t && clause.includes(t)))
     )
       return clause;
     return record.title + " " + ids[0][0] + "，图库标签为" + record.visual;

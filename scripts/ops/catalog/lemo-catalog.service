@@ -1,0 +1,15 @@
+[Unit]
+Description=LEMO incremental model catalog
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lemo
+ExecStart=/usr/bin/flock -n /run/lemo-catalog.lock /usr/bin/python3 scripts/ops/catalog/publish.py
+TimeoutStartSec=25min
+Nice=10
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes

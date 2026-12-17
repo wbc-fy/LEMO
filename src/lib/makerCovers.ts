@@ -1,3 +1,4 @@
+import { liveReader } from "./liveCovers";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { KitPreviews } from "./kitPreviews";
@@ -17,7 +18,9 @@ export function makerCovers() {
     });
 }
 
+const live = liveReader(resolve(process.env.LEMO_SYNC_DIR || ".model-sync","public-covers"));
+
 export async function allCovers(): Promise<KitPreviews> {
-  const [base, extra] = await Promise.all([publicCovers(), makerCovers()]);
-  return { ...extra, ...base };
+  const [base, extra, incremental] = await Promise.all([publicCovers(), makerCovers(), live()]);
+  return { ...incremental, ...extra, ...base };
 }

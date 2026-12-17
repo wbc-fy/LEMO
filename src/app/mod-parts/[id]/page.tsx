@@ -29,7 +29,7 @@ import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import Part3DEntry from "@/features/modparts/Part3DEntry";
-import PartComments from "@/features/modparts/PartComments";
+import ThreadSection from "@/features/feed/ThreadSection";
 import ShareWorkButton from "@/features/modparts/ShareWorkButton";
 import FavoritePartButton from "@/features/modparts/FavoritePartButton";
 import LikePartButton from "@/features/modparts/LikePartButton";
@@ -176,7 +176,9 @@ export default async function ModPartDetailPage({ params }: Props) {
           <section id="lm-comments" className="lm-cmt" aria-label="评论">
             <p className="lm-meta">这是本地演示作品，暂不开放评论。</p>
           </section>
-        ) : <PartComments key={part.id} partId={part.id} initialCount={part.commentCount} />}
+        ) : part.status === "published" && (
+          <ThreadSection key={part.id} target="mod_part" postId={part.id} postAuthorId={part.authorId} />
+        )}
       </article>
 
       {/* ⑦ 固定互动栏：♡ 赞 / ☆ 收藏 / 💬 评论 + 设计师店铺主按钮（概念图 05 底栏） */}

@@ -302,7 +302,7 @@ onRecordCreateRequest((e) => {
     const submittedKind = rec.getString("targetType");
     const kind = submittedKind || "post";
     const targetId = rec.getString("postId");
-    if (kind !== "post" && kind !== "mod_part") throw new BadRequestError("评论目标类型无效");
+    if (kind !== "post" && kind !== "mod_part" && kind !== "kit") throw new BadRequestError("评论目标类型无效");
     let target;
     try {
       if (kind === "post") {
@@ -310,16 +310,18 @@ onRecordCreateRequest((e) => {
         if (posts.length !== 1) throw new Error("帖子编号不可解析");
         target = posts[0];
       } else {
-        target = e.app.findRecordById("mod_parts", targetId);
+        target = e.app.findRecordById(kind === "kit" ? "kits" : "mod_parts", targetId);
       }
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (target.getString("status") !== "published" && target.getString("authorId") !== e.auth.id && !admin && !superuser) {
+    if (kind !== "kit" && target.getString("status") !== "published" &&
+        (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
+    rec.set("kitRecord", kind === "kit" ? target.id : "");
     rec.set("partRecord", kind === "mod_part" ? target.id : "");
     rec.set("authorId", actor.id);
     rec.set("authorName", actor.getString("name") || actor.getString("handle") || "乐模用户");
@@ -327,7 +329,7 @@ onRecordCreateRequest((e) => {
     rec.set("authorAvatar", actor.publicExport().avatarStyle || null);
     if (!rec.getString("legacyId")) rec.set("legacyId", $security.randomString(24));
     const parentId = rec.getString("parentId");
-    const targetFilter = kind === "post" ? "(targetType='' || targetType='post')" : "targetType='mod_part'";
+    const targetFilter = kind === "post" ? "(targetType='' || targetType='post')" : "targetType='" + kind + "'";
     if (parentId) {
       let parent;
       try {
@@ -454,7 +456,7 @@ onRecordUpdateRequest((e) => {
     if (!e.auth || e.auth.collection().name !== "users") throw new BadRequestError("请登录后编辑评论");
     const rec = e.record;
     const original = rec.original();
-    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
+    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "kitRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
       if (rec.getString(field) !== original.getString(field)) throw new BadRequestError("评论归属和作者信息不可修改");
     }
     if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
@@ -462,14 +464,15 @@ onRecordUpdateRequest((e) => {
     const kind = original.getString("targetType") || "post";
     let target;
     try {
-      if (kind !== "post" && kind !== "mod_part") throw new Error("未知评论类型");
+      if (kind !== "post" && kind !== "mod_part" && kind !== "kit") throw new Error("未知评论类型");
       target = kind === "post"
         ? e.app.findRecordById("posts", original.getString("postRecord"))
+        : kind === "kit" ? e.app.findRecordById("kits", original.getString("kitRecord"))
         : e.app.findRecordById("mod_parts", original.getString("partRecord"));
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (target.getString("status") !== "published" &&
+    if (kind !== "kit" && target.getString("status") !== "published" &&
         target.getString("authorId") !== e.auth.id && !e.auth.getBool("isAdmin")) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
