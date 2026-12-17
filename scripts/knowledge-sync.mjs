@@ -73,6 +73,10 @@ try {
   console.log("新增或变更", rows.filter((x) => x.changed).length);
   if (!process.argv.includes("--audit-only")) {
     const jobs = [
+      task("品牌原页", [
+        "--experimental-strip-types",
+        "scripts/brand-pages.mjs",
+      ]),
       task("玩家体验与俗称", [
         "--experimental-strip-types",
         "scripts/player-reviews.mjs",
@@ -114,6 +118,17 @@ try {
         })(),
       );
       if (
+        process.env.LEMO_FLASH_FULL === "approved" &&
+        process.env.LEMO_FLASH_LIMIT_MICRO_USD
+      ) {
+        jobs.push(
+          task(
+            "视觉语义",
+            ["--experimental-strip-types", "scripts/kit-flash.mjs"],
+            1200000,
+          ),
+        );
+      } else if (
         rows.some(
           (r) =>
             r.tasks.includes("补充视觉语义") ||

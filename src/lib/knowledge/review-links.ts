@@ -22,6 +22,11 @@ export function reviewPlatform(url: string) {
 export const observations = [
   "桩位紧（大力金刚指）",
   "组合顺畅",
+  "组合略紧",
+  "手感偏软（未说明部位）",
+  "身体松散",
+  "作者提及问题（未说明细节）",
+  "开箱或评测线索",
   "组合变差",
   "零件易掉",
   "关节松",

@@ -1,3 +1,4 @@
+import { hairTraits } from "./appearance";
 import "server-only";
 import { brandName, sameBrand } from "./hobby";
 import { offers, type Offer } from "./hobby-prices";
@@ -225,6 +226,7 @@ export function catalogTools(
         (!input.brand || sameBrand(input.brand, "寿屋"))
           ? await seriesIndex()
           : undefined;
+      input.traits = hairTraits(question, input.traits);
       const vector = await textVector(input.traits, signal);
       const hits = lookMatches(all, feed, input, vector);
       const rows = hits.map(

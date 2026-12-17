@@ -47,6 +47,9 @@ function norm(name: string) {
   return name
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/rg\s*gp01宇宙型/g, "rggp01fb")
+    .replace(/全装备独角兽/g, "全装甲独角兽")
+    .replace(/shining gundam/g, "闪光高达")
     .replace(
       /1\/(?:60|100|144|48|12|72)\b|#\d+|ver\.?|高达|敢达|gundam|ガンダム|[\s·\-_/【】]/g,
       "",
@@ -55,7 +58,11 @@ function norm(name: string) {
 function summary(row: Review) {
   const platform = reviewPlatform(row.url);
   return (
-    (row.labels.includes("J4断桩修复教程") ? "教程线索·" : "玩家观察·") +
+    (row.labels.includes("开箱或评测线索")
+      ? "评测线索·"
+      : row.labels.includes("J4断桩修复教程")
+        ? "教程线索·"
+        : "玩家观察·") +
     platform +
     (platform === "贴吧"
       ? "公开摘要"
@@ -96,7 +103,15 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
         /^(mg|rg|hguc|hg)rx78(gp0[1-4](?:fb)?)$/,
         "$1$2",
       );
-      for (const exact of new Set([key, short])) {
+      // 只接受包含级别及完整角色名的标准款简称，保留彩透版等版本后缀。
+      const series =
+        k.brand === "摩动核"
+          ? key.replace(
+              /^bvxh\d+(迅勇级)\p{Script=Han}{2}宫\p{Script=Han}{2}星君(\p{Script=Han}{2,4})$/u,
+              "$1$2",
+            )
+          : key;
+      for (const exact of new Set([key, short, series])) {
         const ids = byKey.get(exact) ?? new Set<string>();
         ids.add(k.id);
         byKey.set(exact, ids);
@@ -136,6 +151,13 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
       k = kits.get(id)!;
     const scale = row.title.match(/1\/\d{1,4}\b/)?.[0];
     if (scale && k.scale !== scale) continue;
+    if (k.brand === "摩动核" && !text.includes("摩动核")) continue;
+    if (
+      /高高|星动|万模汇|唯美|大班|长龙|长龍|方大竞|再版|放大版|魔改|扩展包|q版/.test(
+        text,
+      )
+    )
+      continue;
     if (
       /限定|透明|电镀|豪华|全弹|特别版|改色|重涂|异色|特装|初音|未启动|清透|会场版|高达基地|金属色|clearcolor|limited/.test(
         text,
@@ -188,7 +210,7 @@ export async function linkReviews(sources: CitationSource[]) {
       return s;
     const links: string[] = [];
     const excerpt = s.excerpt.replace(
-      /(?:教程线索·|玩家观察·)(?:贴吧公开摘要|B站视频标题或简介|知乎公开摘要|小红书公开摘要|微博公开摘要|78动漫公开摘要)（[^〔]{1,128}）〔评[a-f0-9]{12}〕/g,
+      /(?:教程线索·|玩家观察·|评测线索·)(?:贴吧公开摘要|B站视频标题或简介|知乎公开摘要|小红书公开摘要|微博公开摘要|78动漫公开摘要)（[^〔]{1,128}）〔评[a-f0-9]{12}〕/g,
       (value) => {
         const item = items.find(
           (r) =>

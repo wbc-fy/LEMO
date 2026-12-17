@@ -56,6 +56,15 @@ it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(
         session.citations.map((c) => c.title),
       );
       expect(session.citations.length).toBeGreaterThan(0);
+      if (content.startsWith("改成紫色")) {
+        expect(
+          session.citations.some(
+            (c) =>
+              answer.includes("[" + c.marker + "]") &&
+              /紫发|紫色头发|紫色长发|purple hair/i.test(c.excerpt),
+          ),
+        ).toBe(true);
+      }
       if (content.startsWith("这两款") || content.startsWith("MG ")) {
         expect(session.citations.map((c) => c.title).join(" ")).toMatch(
           /MS-06F-2/,

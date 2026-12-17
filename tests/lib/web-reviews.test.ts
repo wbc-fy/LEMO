@@ -149,3 +149,26 @@ it("GP01Fb 省略 RX78 时仍与基础版分开", () => {
   ]);
   expect([...links.keys()]).toEqual(["full"]);
 });
+
+it("分开收录开箱和可核实的体验，拒绝翻模、异版及歧义", async () => {
+  const x = {
+    ...kit,
+    brand: "摩动核",
+    grade: "other",
+    name: "BV-XH01 迅勇级 玉衡宫 廉贞星君 项羽",
+  };
+  const entry = extract(url, "摩动核 迅勇级项羽", "组合度略紧！")!;
+  expect(bindReviews(new Map([[id, x]]), [entry]).get(id)?.feedback).toContain(
+    "组合略紧",
+  );
+  expect(
+    bindReviews(new Map([[id, x]]), [
+      { ...entry, title: "摩动核 迅勇级项羽 透明版" },
+    ]).size,
+  ).toBe(0);
+  expect(extract(url, "高高 MGSD巴巴托斯", "组合度略紧")).toBeUndefined();
+  const opened = extract(url, title + " 开箱素组")!;
+  const result = bindReviews(kits, [opened]).get(id);
+  expect(result?.feedback).toContain("评测线索");
+  expect(result?.feedback).not.toContain("玩家观察");
+});

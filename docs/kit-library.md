@@ -246,3 +246,11 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 - 采集机先按既有图库流程同步摘要对应的清单。LEMO_KIT_OBJECTS 指定审核过的原图和缩略图目录，多个目录用系统路径分隔符。两份文件的组合摘要必须与清单一致。多图配色采用至少两张图的共同色，只作背景可能干扰的提示。语义识别使用已配置且可用的本机 qwen3-vl:2b-instruct，每批最多 100 张。设置 LEMO_CLIP_WEIGHTS 指向本地中文 CLIP 权重，LEMO_CLIP_PYTHON 指向含相关依赖的解释器，每批最多新增 2048 张。图文向量只用于检索排序。换图仅重算变动的文件，模型修订后重新编码。
 - 寿屋美国商品页每轮最多 40 款，积压可单独运行 `node --experimental-strip-types scripts/kit-detail.mjs --backfill` 单批最多 170 款。同版零售页和商品页逐字段署名，高度、货号或比例不一致时暂停推荐。其他品牌沿用审核清单及已有核验入口，没有专用采集器的缺口保留待办。新档案自动参与玩家来源匹配，采集遵守平台限制和冷却期。检索别名、社区多人印证的俗称、玩家体验和维修教程分别统计。
 - 模型服务按已有部署方式读取同一批私有索引，跨主机需原子同步 kit-detail.json、reviews.json 及 public-covers 下的 visual-zh.json、palette-v1.json、clip-zh.json 和 clip-images.json。私有报告无需分发。显式设置 LEMO_LIVE_FACTS、LEMO_LIVE_REVIEWS 或 LEMO_LIVE_VISUAL 为 yes 后，分别运行 kit-facts-live、player-web-live 或 visual-live 对应 Vitest 用例，使用真实供应商额度。
+
+### 多图语义和公开页面增量核对
+
+- 默认不向 Flash 上传图片。采集机仅在获得付费及公开商品缩略图传输授权后配置 LEMO_AI_API_KEY、LEMO_KIT_OBJECTS 和 LEMO_FLASH_LIMIT_MICRO_USD（美元百万分之一，按同一私有目录账本累计，含在途预扣）。单次试样可运行 `node --experimental-strip-types scripts/kit-flash.mjs 档案ID 档案ID`。先看图检查不同类别、配件、包装等案例，抽样合格后显式设置 LEMO_FLASH_FULL=approved 才允许无 ID 批量执行或接入 knowledge:sync。一次性授权不要写入常驻配置。
+- 对照 DeepSeek 官网价格后使用。图片任务按每百万输入 0.30 美元、输出 1.20 美元预估，关闭思考，按公开的每张图最多 1024 个输入令牌及上限预扣，返回用量后按高峰价核销；失败保留预扣。价格或模型计量变化前需重新核价。此账本只管图片，聊天另计。仅向 api.deepseek.com 发送清单及组合摘要均匹配的本地公开缩略图和通用识图提示。无底图或服务异常保留待办，锁残留时先检查进程。备份账本，勿通过重置目录规避限额。
+- 采集机和服务端原子同步私有 public-covers/flash-v2.json 及 brand-pages.json。只认当前清单的相同版本和图片标识，空标签表示已看过但不采信。表内多图语义要求至少两张有标签，具体属性另看重复票数。价格、库存、比例和材质不能从照片推断。
+- 品牌任务只从已审核的藏玩阁、Good Smile US 和 INART 规范单品链接读取，按页面及型号核对，保留页面货号、明确标注的材质或商品汇总评分。Good Smile US 存在经销商品，必须匹配页面品牌和完整外文标题。六天复查，七天失效。分批使用 `node --experimental-strip-types scripts/brand-pages.mjs --backfill`。每站每批最多 180 条，默认 40 条，网页拒绝、跳转或限流时停止该站。
+- 贴吧按公开精品列表取短摘要，B 站按公开标题和简介查找线索。每轮最多 32 个视频，跨平台导入沿用 LEMO_PUBLIC_REVIEWS 协议。只有开箱入口的记录不推断体验，评价与具体型号重新绑定。真实多轮验证需分别显式设置 LEMO_LIVE_ENRICHMENT 或 LEMO_LIVE_VISUAL 为 yes，运行对应 Vitest 用例，消耗供应商额度。

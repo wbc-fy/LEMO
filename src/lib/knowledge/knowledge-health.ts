@@ -31,7 +31,8 @@ export function assess(
     if (!fields?.contents) tasks.push("核对内容物");
     if (pictures < 2) tasks.push("补充审核图片");
     if ((k.paletteCount || 0) < pictures) tasks.push("提取图片配色");
-    if (semantic < pictures) tasks.push("补充视觉语义");
+    if (Math.max(k.flashChecked || 0, semantic) < pictures)
+      tasks.push("补充视觉语义");
     if (vectors < pictures) tasks.push("补充图文向量");
     if (!experience) tasks.push("寻找同版玩家体验");
     if (!aliases) tasks.push("查证玩家俗称");
@@ -54,6 +55,8 @@ export function assess(
     verified,
     pictures,
     semantic,
+    flashChecked: k.flashChecked || 0,
+    pageNote: k.pageNote,
     vectors,
     colors: k.paletteCount || 0,
     experience,

@@ -19,6 +19,15 @@ const root = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
 const file = resolve(root, "reviews.json");
 const day = 86400000;
 const seeds = [
+  "BV1a5d2BRECP",
+  "BV1QDa26iEZC",
+  "BV1sR3c6yEX9",
+  "BV1AvonBuEUy",
+  "BV1QH3oz9EPs",
+  "BV1Rc3XzQESW",
+  "BV1SH4y1h71V",
+  "BV1m44y1Y7hf",
+  "BV1co4y1i7Vt",
   "BV11C4y1D76Y",
   "BV1xG4y1c733",
   "BV1eGCUY3EHg",
@@ -73,7 +82,18 @@ try {
   }
   await Promise.all([
     run("tieba.baidu.com", async (read) => {
-      for (const name of ["模型", "高达模型", "机娘"]) {
+      for (const name of [
+        "模型",
+        "高达模型",
+        "机娘",
+        "高达",
+        "手办",
+        "变形金刚",
+        "兵人",
+        "军模",
+        "拼装模型",
+        "模玩",
+      ]) {
         const list = await read(
           "https://tieba.baidu.com/f/good?cid=6&ie=utf-8&kw=" +
             encodeURIComponent(name),
@@ -94,10 +114,16 @@ try {
         ...pending
           .filter((id) => checked[id] && rows.has(video(id)))
           .slice(0, 6),
+        ...pending
+          .filter((id) => !checked[id] && priority.has(id))
+          .slice(0, 18),
+        ...pending
+          .filter((id) => !checked[id] && !priority.has(id))
+          .slice(0, 6),
         ...pending.filter((id) => !checked[id]),
         ...pending.filter((id) => checked[id]),
       ];
-      for (const id of [...new Set(work)].slice(0, 16)) {
+      for (const id of [...new Set(work)].slice(0, 32)) {
         const url = video(id);
         checked[id] = now;
         const {

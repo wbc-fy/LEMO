@@ -1,3 +1,4 @@
+import { extraIndex, flashEntry, withBrandPage } from "./kit-enrichment";
 import { palettes, withPalette } from "./kit-palette";
 import "server-only";
 import { readFile, stat } from "node:fs/promises";
@@ -154,17 +155,29 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
 
 // 每轮共享同一个公开快照；图集派生值不写回档案，撤图或改版立即失效。
 export async function visualCatalog() {
-  const [snapshot, covers, terms, rows, external, detailRows, colors, vectors] =
-    await Promise.all([
-      refreshCatalog(),
-      allCovers(),
-      communityTerms(),
-      load(),
-      reviews(),
-      details(),
-      palettes(),
-      pictureBank(),
-    ]);
+  const [
+    snapshot,
+    covers,
+    terms,
+    rows,
+    external,
+    detailRows,
+    colors,
+    vectors,
+    flash,
+    brandPages,
+  ] = await Promise.all([
+    refreshCatalog(),
+    allCovers(),
+    communityTerms(),
+    load(),
+    reviews(),
+    details(),
+    palettes(),
+    pictureBank(),
+    extraIndex("public-covers/flash-v2.json"),
+    extraIndex("brand-pages.json"),
+  ]);
 
   const detailed = new Map(
     [...snapshot.kits].map(([id, k]) => [id, withSpecs(k, covers, detailRows)]),
@@ -181,8 +194,15 @@ export async function visualCatalog() {
       ...(terms.aliases.get(id) || []),
       ...(online?.aliases || []),
     ]);
-    let entry = withPalette(enrich(k, covers, rows), covers[id], colors);
     const cover = covers[id];
+    const found = cover && flashEntry(k, cover, flash);
+    const enriched = enrich(k, covers, found ? { [id]: found } : rows);
+    let entry = withPalette(
+      withBrandPage(enriched, cover, brandPages),
+      cover,
+      colors,
+    );
+    if (found) entry = { ...entry, flashChecked: found.checked };
     if (vectors && cover && sameEdition(k, cover.identity)) {
       const values = [cover.image, ...(cover.gallery || [])].flatMap(
         (path) => vectors.get(path.slice(coverPath.length)) || [],

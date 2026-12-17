@@ -91,6 +91,8 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
         "玩家公开来源",
         "页面检查时间",
         "页面检查结果",
+        "Flash已检查图数",
+        "品牌页核对内容",
       ],
     ];
     let mismatch = 0;
@@ -145,6 +147,9 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
       rows.push({ ...v, links });
       count("原页已检查", matched);
       count("公开评价有链接", links?.length);
+      count("有品牌原页补充", k.pageNote);
+      count("有商品页汇总评分", k.pageNote?.includes("汇总评分"));
+      count("多图有一致词", k.visual?.includes("多图一致"));
       count("多图语义", v.semantic >= 2);
       count("多图配色检查", v.colors >= 2);
       count("多图向量", v.vectors >= 2);
@@ -204,6 +209,8 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
         matched
           ? matched.issue || (v.verified ? "有效" : "未采用或已过期")
           : "",
+        String(v.flashChecked),
+        k.pageNote || "",
       ]);
     }
     await mkdir(dir, { recursive: true });

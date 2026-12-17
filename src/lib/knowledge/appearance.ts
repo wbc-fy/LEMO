@@ -172,7 +172,15 @@ export function lookMatches(
     r.coverage +
     Math.min(0.5, r.consensus * 0.2) +
     (9 - (rank.get(r) ?? 9)) / 8;
-  matches.sort((a, b) => score(b) - score(a));
+  // 指定发色时，先保留确有该发色和其他条件共同命中的候选，背景色和图像近邻不能替代发色证据。
+  const hair = groups.find((g) =>
+    g.some((t) => /^[紫红蓝黑白粉银金棕绿]发$/.test(t)),
+  );
+  const specific = (r: (typeof matches)[number]) =>
+    hair && r.coverage >= 2 && hair.some((t) => r.hits.includes(norm(t)))
+      ? 1
+      : 0;
+  matches.sort((a, b) => specific(b) - specific(a) || score(b) - score(a));
   return [
     ...new Set([
       ...matches.slice(0, 12),
@@ -219,4 +227,46 @@ export function focusedExcerpt(desc: string, terms: string[], limit: number) {
     )
     .join(" ")
     .slice(0, limit);
+}
+
+// 发色、发长和整体配色分别取证。只纠正原话明确指向头发而规划器拆成整体颜色的条件。
+export function hairTraits(question: string, traits: string[][]) {
+  const m = question.match(/([紫红蓝黑白粉银金棕绿])色?(长|短|头)?发/);
+  if (
+    !m ||
+    /不要|排除|除了|不喜欢|不想|不选|别来|拒绝|不要再/.test(question) ||
+    question.match(/[紫红蓝黑白粉银金棕绿]色?(?:长|短|头)?发/g)?.length !== 1
+  )
+    return traits;
+  const hair = m[1] + "发";
+  const terms = new Set(featureWords(hair));
+  const colors = new Set(featureWords(m[1] + "色"));
+  const alsoColor = question.replace(m[0], "").includes(m[1]);
+  const rest = traits.filter(
+    (g) =>
+      !g.some(
+        (t) =>
+          terms.has(t.toLowerCase()) ||
+          t === m[0] ||
+          (!alsoColor && (colors.has(t.toLowerCase()) || t === m[1])),
+      ),
+  );
+  const length = m[2] && m[2] !== "头" ? m[2] + "发" : "";
+  if (
+    length &&
+    !rest.some((g) =>
+      g.some((t) => featureWords(length).includes(t.toLowerCase())),
+    )
+  )
+    rest.push([length]);
+  const current = [[hair], ...rest];
+  if (/其他条件(?:可以)?放宽|其余不限/.test(question)) {
+    const direct = current.filter((g) =>
+      g.some((t) =>
+        featureWords(t).some((w) => question.includes(w.toLowerCase())),
+      ),
+    );
+    return direct.length > 1 ? direct : current;
+  }
+  return current;
 }

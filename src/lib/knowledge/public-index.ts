@@ -12,6 +12,8 @@ export type Kit = {
   identityHash?: string;
   zh?: string;
   visual?: string;
+  pageNote?: string;
+  flashChecked?: number;
   paletteCount?: number;
   palette?: string;
   pictureVectors?: import("./clip").Vector[];

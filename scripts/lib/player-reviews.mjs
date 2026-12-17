@@ -14,6 +14,11 @@ const tidy = (s) =>
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 /** @type {Array<[string,RegExp]>} */
 const rules = [
+  ["组合略紧", /^(?:整体)?组合度(?:略紧|偏紧|有点紧)$/],
+  ["手感偏软（未说明部位）", /^可惜有点软\s+(?:万代|寿屋)/],
+  ["身体松散", /^(?:就是)?身体有点松散$/],
+  ["作者提及问题（未说明细节）", /^问题挺多的$/],
+  ["造型好评", /^(?:外观太帅了|挺帅的|很帅)$/],
   ["桩位紧（大力金刚指）", /^(?:需要|得用|使出|用上了)大力金刚指$/],
   ["关节松", /^(?:关节|腰部|腿部)(?:软脚虾|软趴趴|软绵绵)$/],
   ["零件易掉", /^(?:一碰就掉件|掉件地狱|一掰就掉件)$/],
@@ -57,6 +62,13 @@ export function extract(url, title, body = "", now = Date.now()) {
     body.length > 1000
   )
     return;
+  // 明确出现替代厂牌时，不能把翻模或改套的体验算到原型商品。
+  if (
+    /高高|星动|长龍|长龙|万模汇|唯美|方大竞|再版|放大版|魔改|扩展包|Q版/i.test(
+      title,
+    )
+  )
+    return;
   const raw = title + "。" + body;
   if (
     /替换|改件|配件包|改套|改装|加装|升级包/.test(title) ||
@@ -78,6 +90,13 @@ export function extract(url, title, body = "", now = Date.now()) {
     : title.match(
         /(?:外号|俗称|又叫|绰号)[：: ]*[「“【]?([\p{Script=Han}a-zA-Z0-9]{2,8})(?=[」”】\s，。！,]|$)/u,
       )?.[1];
+  if (
+    !facts.length &&
+    !alias &&
+    /开箱素组|素组测评|拼装测评|拼装评测/.test(title) &&
+    !/[?？]/.test(title)
+  )
+    facts.push("开箱或评测线索");
   if (!facts.length && !alias) return;
   // 无正文、用户名、账号或视频内容。只保留短标题用于档案新增后重新绑定。
   return {
