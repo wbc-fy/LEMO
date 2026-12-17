@@ -58,3 +58,13 @@ it("国产机甲按厂商识别中日英系列名，同名不跨厂商",()=>{
   expect(kitLines({brand:"万象聚变",name:"TMS 流星"})).toEqual(["TMS"]);
   expect(kitLines({brand:"和模线",name:"流星"})).toEqual(["其他系列"]);
 });
+
+it("按厂商区分龙纹镖局、铁啸和同名联名款，识别高达机体编号",()=>{
+  expect(kitLines({brand:"小T",name:"DP-H02 岚羿"})).toEqual(["龙纹镖局"]);
+  expect(kitLines({brand:"小T",name:"C.A.T-04 阵"})).toEqual(["铁啸"]);
+  expect(kitLines({brand:"ZZA Model",name:"GZSS-OX01 Regus"})).toEqual(["GZSS"]);
+  expect(kitLines({brand:"铭匠传",name:"雪鬼 清盛"})).toEqual(["清盛"]);
+  expect(kitLines({brand:"Sunday Hobby",name:"逍遥子 两仪"})).toEqual(["逍遥子"]);
+  expect(kitLines({brand:"万代",name:"HGUC TX-ff104 Alyzeus"})).toEqual(["高达"]);
+  expect(kitLines({brand:"小T",name:"逍遥子"})).toEqual(["其他系列"]);
+});
