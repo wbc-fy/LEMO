@@ -1,11 +1,11 @@
 // 扩库优先级只影响新候选，不改变已发布商品、图源权限或审核标准。
 const domestic = new Set([
-  "壹理创玩","伊达斯科技","万象聚变","NUMBER 57",
+  "铭匠传","小T","ZZA Model","Sunday Hobby","SOSKILL","壹理创玩","伊达斯科技","万象聚变","NUMBER 57",
   "核金重构","和模线","酋长大陆","摩动核","模寿","无限维度","无限新星","藏道模型","藏玩阁",
   "将魂姬","御模道","橘猫工业","蜗之壳","暗源 JOYTOY","大火鸟制造","大漫匠","布鲁可","Daban","机甲之城","铁创模型","核诚治造","机核工业",
   "SNAA","CCS Toys","Nuke Matrix","52TOYS","冰感工作室","中动玩具","异次元重工","吞时工作室",
 ]);
-const machineLines = new Set(["伊达斯科技","万象聚变","NUMBER 57","摩动核","模寿","无限维度","无限新星","藏道模型","酋长大陆","SNAA","机甲之城","机核工业","铁创模型"]);
+const machineLines = new Set(["小T","ZZA Model","铭匠传","Sunday Hobby","伊达斯科技","万象聚变","NUMBER 57","摩动核","模寿","无限维度","无限新星","藏道模型","酋长大陆","SNAA","机甲之城","机核工业","铁创模型"]);
 const later = /Q版公仔|搪胶公仔|美少女手办|黏土人|粘土人|ねんどろいど|Q版手办|Nendoroid|Funko|Youtooz|POP UP PARADE|Q Posket|Look Up|Vinyl Figure|blind ?box|ブラインドボックス|随机款|Figure Box|用\s*合金フレーム|alloy frame (?:model )?kit for|pre assembled alloy frame|盲盒|plush|ぬいぐるみ|驾驶员套装|pilot set|pilot figure|tactical set|accessories|单独驾驶员|手办底座|水贴|水転写|武器包|改件包|配件包|换装包|支架|デカール|オプションパーツ|option (?:parts|set|pack)|(?:weapon|accessory|booster|expansion|effect|upgrade|armor|armour) (?:pack|set|kit)|parts (?:set|only)|body only|head only|display (?:base|stand)|decal|conversion kit|charger|keychain/i;
 const girls = /机娘|機娘|メガミデバイス|女神装置|Megami Device|Frame Arms Girl|フレームアームズ・ガール|\b30\s*(?:MS\b|Minutes? Sisters?)|30ミニッツシスターズ|Arcanadea|アルカナディア|阿尔卡纳蒂亚|ATK Girl|A\.T\.K\. GIRL|装甲少女|武装神姫|机甲少女|机械少女|機械少女|(?:mecha|armored|armoured|cyborg|robot) girl|Cyber Forest|雷霆特遣队|铁锈蔷薇|萝莎计划|十二大战|十二大戦|Twelves? War Zodiac|Thunderbolt Squad|Lilly MK3|Rusty Rose|赛博森林|サイバーフォレスト|ファンタジーガール|Ultimate Weapon Girl|Bird Binary|末日机甲|无尽黑夜|武机姬|Raider of Shadow|Fantasy Girl|Rosado/i;
 const machines = /机甲|機甲|机器人|機器人|人型兵器|机动战士|機動戦士|高达|敢达|钢弹|ガンダム|ガンプラ|Gundam|Gunpla|Mobile Suit|Zaku|ザク|(?:\b30MM\b|30 Minutes? Missions?)|Frame Arms|フレームアームズ|Hexa Gear|ヘキサギア|Zoids|ゾイド|变形金刚|變形金剛|Transformers|トランスフォーマー|变形机甲|変形ロボ|核心晶者|解限机|星甲魂将|Tekkaman|Gun Buster|Black Getter|光能使者|超限斗神|绛天战甲|应龙号|先祖效应|超动骑兵|锋狼|机动警察|Patlabor|鉄人28号|铁人28号|超合金魂|超时空要塞|Macross|マクロス|装甲核心|Armored Core|アーマード・コア|魔神Z|Mazinger|盖塔机器人|Getter Robo|Voltron|ROBO DOU|ROBO道|MODEROID|Dreadnought|Battlesuit|泰坦机甲|铁魁|Tiekui|(?:EVA|エヴァ)(?:\s*初号機|初号机|[\s-]*(?:unit|0[0-9]))|\b(?:mecha|mech|robot|gokin)\b|ROBOT魂|Metal Build/i;
