@@ -10,6 +10,10 @@ export function kitUrl(id: string) {
   return id ? "/mod-parts?kit=" + encodeURIComponent(id) : "/mod-parts";
 }
 
+export function certifiedDesignersUrl(discovery: string) {
+  return discovery + (discovery.includes("?") ? "&" : "?") + "channel=certified";
+}
+
 // 只认柜主主动选择的资料库 ID，删除的藏品不再参与匹配。
 export function activeKitIds(links: Map<string, string>, models: { id: string }[]) {
   return new Set(models.flatMap(({ id }) => links.has(id) ? [links.get(id)!] : []));

@@ -40,6 +40,7 @@ interface Props {
   onChange: (ids: string[]) => void;
   owned: Set<string>;
   label: string;
+  toolbar?: boolean;
   multiple?: boolean;
   allowLines?: boolean;
   selected?: Kit;
@@ -59,7 +60,10 @@ export default function KitSelector(props: Props) {
         {!value.length || multiple ? <IconChevronRight size={16} /> : null}
       </button>
       {!!value.length && !multiple && (
-        <button type="button" className="lm-icon-btn" aria-label="清除机体" onClick={() => onChange([])}><IconClose size={16} /></button>
+        <button type="button" className={props.toolbar ? "lm-discovery__clear-kit" : "lm-icon-btn"} aria-label="清除机体" onClick={() => onChange([])}>
+          {props.toolbar && <span className="lm-ellipsis-1">{name}</span>}
+          <IconClose size={16} />
+        </button>
       )}
       <Sheet className="lm-kit-sheet" title={multiple ? "选择适配机体" : "选择机体"} open={open} onClose={() => setOpen(false)}>
         {open && <Picker {...props} close={() => setOpen(false)} />}

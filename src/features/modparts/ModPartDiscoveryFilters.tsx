@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { savesSearches } from "@/lib/searchPrivacy";
-import { IconSliders } from "@/components/ui/Icons";
+import Link from "next/link";
+import { certifiedDesignersUrl } from "@/lib/kitMarket";
+import { Seal } from "./DesignerBadges";
 import SearchInput from "@/components/ui/SearchInput";
 import ModPartDiscoveryFilterSheet from "@/features/modparts/ModPartDiscoveryFilterSheet";
 import ModPartSearchHistory from "@/features/modparts/ModPartSearchHistory";
@@ -21,6 +23,7 @@ import type { ModPartSort } from "@/lib/api";
 export default function ModPartDiscoveryFilters({
   searchOpen,
   selector,
+  discovery,
   keyword,
   onKeyword,
   kind,
@@ -31,7 +34,8 @@ export default function ModPartDiscoveryFilters({
   onCategories,
 }: {
   searchOpen: boolean;
-  selector?: React.ReactNode;
+  selector: React.ReactNode;
+  discovery: string;
   keyword: string;
   onKeyword: (value: string) => void;
   kind: DiscoveryKind;
@@ -128,18 +132,22 @@ export default function ModPartDiscoveryFilters({
       <div className="lm-discovery__sortrow">
         {showWorksFilters ? <>
           <ModPartDiscoverySort sort={sort} onSort={onSort} />
-          {selector}
           <button type="button" className="lm-discovery__filter-open"
             aria-haspopup="dialog" aria-expanded={sheetOpen}
             aria-label={selected.length ? "筛选，" + selected.join("、") : "筛选"}
             onClick={() => { setHistoryOpen(false); setSheetOpen(true); }}>
-            <IconSliders size={18} /><span>筛选</span>
+            筛选
             {selected.length > 0 && <span className="lm-discovery__filter-count">{selected.length}</span>}
           </button>
         </> : <>
           <strong className="lm-meta">设计师</strong>
           <button type="button" className="lm-discovery__return" onClick={() => onKind("all")}>返回作品</button>
         </>}
+        <Link className="lm-discovery__certified" prefetch={false}
+          href={certifiedDesignersUrl(discovery)}>
+          <Seal size={17} />认证设计师
+        </Link>
+        {showWorksFilters && selector}
       </div>
       <ModPartDiscoveryFilterSheet
         open={sheetOpen}

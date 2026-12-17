@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { certifiedDesignersUrl } from "@/lib/kitMarket";
 import AvatarLink from "@/components/ui/AvatarLink";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import SearchInput from "@/components/ui/SearchInput";
@@ -12,7 +13,7 @@ import { pb } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 import { honors, Insignia, Seal } from "./DesignerBadges";
 import ModPartCard from "./ModPartCard";
-import PartChannels from "./PartChannels";
+import { IconChevronLeft } from "@/components/ui/Icons";
 import styles from "./Honors.module.css";
 
 type Designer = { id: string; name: string; handle: string; avatar: string; codes: string };
@@ -55,9 +56,12 @@ export default function CertifiedDesigners({ discovery }: { discovery: string })
     return () => { live = false; clearTimeout(timer); };
   }, [q, page, retry]);
   return <>
-    <ExploreHeader partsHref="/mod-parts?channel=certified" open={searching} toggle={() => { search(""); setSearching(!searching); }} />
+    <ExploreHeader partsHref={certifiedDesignersUrl(discovery)} open={searching} toggle={() => { search(""); setSearching(!searching); }} />
     <div className="lm-page lm-page--discovery">
-      <PartChannels certified discovery={discovery} />
+      <div className={styles.titleBar}>
+        <Link href={discovery} replace aria-label="返回改件"><IconChevronLeft size={20} /></Link>
+        <h1><Seal size={20} />认证设计师</h1>
+      </div>
       <div className={styles.content}>
         {searching && <SearchInput value={q} onChange={search} placeholder="搜索设计师、改件" ariaLabel="搜索设计师、改件" />}
         {failed ? <ErrorBox title="认证分区加载失败" desc="请稍后重试" onRetry={() => refresh(i=>i+1)} /> :

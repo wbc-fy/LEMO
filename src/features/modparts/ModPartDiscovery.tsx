@@ -19,7 +19,6 @@
  *   完整的设计师索引页仍属指南 04
  */
 import { useMemo, useState } from "react";
-import PartChannels from "./PartChannels";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import MarketParts, { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
@@ -93,11 +92,11 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
     <div className="lm-page lm-page--discovery">
     <div className="lm-discovery">
       <div className="lm-discovery__head">
-        <PartChannels discovery={kitUrl(target)} />
         <ModPartDiscoveryFilters
           searchOpen={searching || !!keyword}
-          selector={!target && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
-            onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
+          discovery={kitUrl(target)}
+          selector={<KitSelector toolbar allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
+            onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />}
           keyword={keyword}
           onKeyword={value => { setSearching(true); setKeyword(value); }}
           kind={kind}
@@ -108,9 +107,6 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
           onCategories={setCategories}
         />
       </div>
-
-      {target && !isDesigners && (<KitSelector allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
-          onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />)}
 
       {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
       {error ? (

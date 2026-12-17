@@ -97,27 +97,31 @@ async function selectSort(
 }
 
 test.describe("改件发现页 · 排序（Batch 02A）", () => {
-  test("发现首屏保留排序工具，下拉展开分区，继续浏览只收起分区", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test("筛选紧跟热门，右侧进入认证专区，机体入口在最右", async ({ page }) => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    const nav = page.getByRole("navigation", { name: "改件分区" });
-    const tools = page.locator(".lm-discovery__sortrow");
-    await expect(nav).toHaveCSS("height", "0px");
-    await expect(tools).toBeInViewport();
-    await page.mouse.move(180, 260);
-    await page.mouse.wheel(0, -100);
-    await expect(nav).toHaveCSS("height", "48px");
-    for (const name of ["认证", "发现"]) {
-      await expect(nav.getByRole("link", { name, exact: true })).toHaveCSS("font-weight", "400");
+    const bar = page.locator(".lm-discovery__sortrow");
+    const link = bar.getByRole("link", { name: "认证设计师", exact: true });
+    const filter = bar.getByRole("button", { name: "筛选", exact: true });
+    await expect(filter.locator("svg")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "改件分区" })).toHaveCount(0);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const controls = [bar.getByRole("button", { name: "热门" }), filter, link, bar.locator(".lm-kit-open")];
+      let right = 0;
+      for (const control of controls) {
+        await expect(control).toBeInViewport();
+        const rect = (await control.boundingBox())!;
+        expect(rect.x).toBeGreaterThanOrEqual(right);
+        right = rect.x + rect.width;
+        expect(right).toBeLessThanOrEqual(width);
+      }
+      await expect(bar).toHaveCSS("height", "44px");
     }
-    await expect(tools).toBeInViewport();
-    await page.mouse.wheel(0, 300);
-    await expect(nav).toHaveCSS("height", "0px");
-    await expect(tools).toBeInViewport();
-    await page.mouse.wheel(0, -80);
-    await expect(nav).toHaveCSS("height", "48px");
-    await expect(tools).toBeInViewport();
+    await link.click();
+    await expect(page.getByRole("heading", {name: "认证设计师", exact: true})).toBeVisible();
+    await page.getByRole("link", {name: "返回改件"}).click();
+    await expect(link).toBeVisible();
   });
 
   test("三个排序只发白名单表达式，DOM 顺序 = 响应顺序，选中态语义正确", async ({ page }) => {
@@ -136,12 +140,8 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
       const sort = document.querySelector(".lm-discovery__sort")!.getBoundingClientRect();
       const filter = document.querySelector(".lm-discovery__filter-open")!.getBoundingClientRect();
       const grid = document.querySelector(".lm-discovery__grid")!.getBoundingClientRect();
-      const channels = document.querySelector('nav[aria-label="改件分区"]')!.getBoundingClientRect();
-      return { sortH: sort.height, channelGap: sort.top - channels.bottom, channelH: channels.height, offset: filter.top - sort.top, gap: grid.top - sort.bottom };
+      return { sortH: sort.height, offset: filter.top - sort.top, gap: grid.top - sort.bottom };
     });
-    expect(geometry.channelH).toBe(0);
-    expect(geometry.channelGap).toBeGreaterThanOrEqual(0);
-    expect(geometry.channelGap).toBeLessThanOrEqual(4);
     expect(geometry.offset).toBe(0);
     expect(geometry.gap).toBeLessThanOrEqual(8);
     // 触控：排序栏的实体高度不压缩 44px 口径

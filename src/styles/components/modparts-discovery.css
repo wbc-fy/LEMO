@@ -4,34 +4,13 @@
   display: flex;
   flex-direction: column;
 }
-.lm-page--discovery > nav, .lm-discovery__head {
+.lm-discovery__head {
   position: sticky;
   top: var(--lemo-header-h);
   z-index: 25;
   margin-bottom: var(--lemo-space-2);
   background: var(--lemo-bg-page);
 }
-.lm-discovery__head > nav, .lm-page--discovery > nav {
-  margin-inline: calc(-1 * var(--lemo-page-gutter));
-  background: var(--lemo-surface);
-}
-@media (min-width: 960px) {
-  .lm-discovery__head > nav, .lm-page--discovery > nav { margin-inline: 0; }
-}
-.lm-discovery__channels {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 180ms ease;
-}
-.lm-discovery__channels[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-.lm-discovery__channels > div { min-height: 0; overflow: hidden; }
-.lm-discovery__channels[data-open="false"] > div { visibility: hidden; transition: visibility 0s 180ms; }
-@media (prefers-reduced-motion: reduce) {
-  .lm-discovery__channels { transition: none; }
-}
-html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
 .lm-discovery > :is(.lm-discovery__grid, .lm-kit-trigger) {
   margin-bottom: var(--lemo-space-2);
 }
@@ -192,7 +171,6 @@ html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
    紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
    不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
 .lm-discovery__sort {
-  margin-right: auto;
   gap: var(--lemo-space-2);
   display: flex;
   align-items: center;
@@ -215,14 +193,12 @@ html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
   font-weight: 700;
 }
 
-/* 分区下方独立工具行。大字号或极窄屏允许换行，保留按钮高度。 */
+/* 排序、筛选靠左，认证入口与机体选择靠右。 */
 .lm-discovery__sortrow {
-  display: flex;
-  flex-wrap: wrap;
-  row-gap: 0;
+  display: grid;
+  grid-template-columns: auto auto minmax(max-content, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  column-gap: var(--lemo-space-4);
+  white-space: nowrap;
 }
 /* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
 .lm-discovery__return, .lm-discovery__filter-open {
@@ -243,6 +219,9 @@ html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
   font-weight: 600;
 }
 .lm-discovery__filter-count {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--lemo-space-1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -589,13 +568,9 @@ html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
   .lm-discovery > .lm-kit-trigger { max-width: 50%; }
 }
 
-.lm-discovery__sortrow .lm-kit-trigger {
-  margin: 0; background: transparent; padding: 0; flex: none;
-}
-.lm-discovery__sortrow .lm-kit-open { padding: 0; gap: var(--lemo-space-1); }
 .lm-discovery__sortrow .lm-kit-open span,
 .lm-discovery__sortrow .lm-kit-open svg:last-child { display: none; }
-.lm-discovery__filter-open { position: relative; padding: 0; }
+.lm-discovery__filter-open { position: relative; padding: 0; justify-content: center; min-width: var(--lemo-touch-min); }
 .lm-discovery__filter-open:has(.lm-discovery__filter-count) { color: var(--lemo-primary); }
 .lm-discovery > .lm-kit-trigger { margin-block: 0; }
 .lm-part-sheet {
@@ -612,27 +587,57 @@ html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
 }
 .lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lm-page.lm-page--discovery:has(> nav, .lm-discovery__head) { padding-top: 0; }
-.lm-discovery__sortrow .lm-kit-open strong { font-weight: 400; color: var(--lemo-text-secondary); }
-.lm-discovery__sortrow :is(.lm-kit-open, .lm-discovery__filter-open) > svg { width: 16px; height: 16px; }
-@media (max-width: 389px) {
+.lm-page.lm-page--discovery { padding-top: 0; }
+.lm-discovery__sortrow .lm-kit-trigger { display: contents; }
+.lm-discovery__sortrow .lm-kit-open {
+  padding: 0;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-discovery__sortrow .lm-kit-open strong { font-weight: 400; }
+.lm-discovery__sortrow .lm-kit-open svg { width: 16px; height: 16px; }
+.lm-discovery__sortrow .lm-kit-open:has(+ .lm-discovery__clear-kit) { color: var(--lemo-primary); }
+.lm-discovery__clear-kit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  border: none;
+  background: none;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
+.lm-discovery__clear-kit svg { flex: none; }
+.lm-discovery__certified {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  min-height: var(--lemo-touch-min);
+  gap: var(--lemo-space-1);
+  margin-inline: var(--lemo-space-2) var(--lemo-space-4);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-discovery__certified svg { color: var(--lemo-designer-gold); }
+.lm-discovery__certified:active { opacity: .65; }
+@media (max-width: 439px) {
   .lm-discovery__sort { gap: 0; }
-  .lm-discovery__sortrow { column-gap: var(--lemo-space-3); }
+  .lm-discovery__certified { margin-inline: 0 var(--lemo-space-3); }
+}
+@media (max-width: 389px) {
+  .lm-discovery__sortrow .lm-kit-open svg { display: none; }
 }
 @media (max-width: 359px) {
-  .lm-discovery__sortrow .lm-kit-open strong, .lm-discovery__filter-open > span:first-of-type {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .lm-discovery__sortrow { column-gap: 0; }
-  .lm-discovery__filter-open, .lm-discovery__sortrow .lm-kit-open {
-    min-width: var(--lemo-touch-min);
-    justify-content: center;
-  }
-  .lm-discovery__filter-count { position: absolute; top: 0; right: 0; background: var(--lemo-bg); }
+  .lm-discovery__sortrow { margin-right: calc(-1 * var(--lemo-space-2)); }
+  .lm-discovery__sortrow .lm-discovery__sort-item, .lm-discovery__filter-open { min-width: var(--lemo-space-10); }
+  .lm-discovery__certified { font-size: var(--lemo-fs-meta); margin-right: var(--lemo-space-2); }
+  .lm-discovery__sortrow .lm-kit-open { font-size: var(--lemo-fs-meta); }
 }
 
 .lm-part-demo {
