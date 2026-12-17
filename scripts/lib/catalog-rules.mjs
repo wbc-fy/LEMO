@@ -45,22 +45,37 @@ export function compatible(a,b) {
   return key(a.name)===key(b.name)||[...words(a)].some(w=>words(b).has(w));
 }
 
+// 渠道经常把 IP 名移到标题末尾。保留数字和版本词，仅忽略通用商品后缀。
+function orderedTerms(name) {
+  const terms=name.normalize("NFKC").toLowerCase().match(/[a-z0-9]+/g)??[];
+  const parts=terms.filter(t=>!["model","kit","plastic","figure","action"].includes(t));
+  return parts.length>=3 && parts.join("").length>=12 ? parts.sort().join(" ") : "";
+}
 export function identities(kits) {
+  const catalogTerms=new Set();
   const ids=new Set(),names=new Set(),pages=new Set(),codes=new Set(),titles=new Map();
   function add(kit) {
     ids.add(kit.id);
     for(const url of [kit.sourceUrl,kit.manualUrl]) if(url) pages.add(url.split("?")[0]);
     for(const name of [kit.name,kit.englishName]) if(name) names.add(key(name));
-    if(gtin(kit.jan)) codes.add(gtin(kit.jan));
+    // 旧批次的条码也可能只存于别名或官网路径，不能只查 jan。
+    for(const field of [kit.jan,kit.aliases,kit.sourceUrl?.split("/").pop()]) {
+      for(const value of String(field??"").match(/(?<!\d)\d{12,13}(?!\d)/g)??[]) {
+        if(gtin(value)) codes.add(gtin(value));
+      }
+    }
     if(!titles.has(kit.brand)) titles.set(kit.brand,[]);
     for(const v of [kit.name,kit.aliases,kit.englishName,kit.sourceUrl?.split("/").pop()]) {
-      if(v) titles.get(kit.brand).push(key(v));
+      if(!v)continue;
+      titles.get(kit.brand).push(key(v));
+      const terms=orderedTerms(v);
+      if(terms)catalogTerms.add(kit.brand+":"+terms);
     }
   }
   for(const kit of kits) add(kit);
   return {add,has(r) {
     const name=key(r.name);
-    return ids.has(rowId(r))||pages.has(r.page)||names.has(name)||codes.has(r.code)||
+    return catalogTerms.has(r.brand+":"+orderedTerms(r.name))||ids.has(rowId(r))||pages.has(r.page)||names.has(name)||codes.has(r.code)||
       (name.length>=8&&titles.get(r.brand)?.some(t=>t.includes(name)||(t.length>=8&&name.includes(t))));
   }};
 }
