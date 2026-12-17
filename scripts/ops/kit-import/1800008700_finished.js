@@ -1,0 +1,55 @@
+// 发布后单独执行的型号事实导入。既有型号保留，不更新用户数据。
+migrate((app) => {
+  const kits = app.findCollectionByNameOrId("kits");
+  const products = [
+    {"id":"auto3e7611fe121","name":"漫威 蜘蛛侠 第16期 红坦克 金标版 1/10","brand":"McFarlane Toys","grade":"other","productType":"成品","aliases":"Marvel Collection PVC Statue 1/10 The Juggernaut (Spider-Man #16) Gold Label 17 cm","scale":"1/10","sourceUrl":"https://gundam-store.dk/products/marvel-collection-pvc-statue-1-10-the-juggernaut-spider-man-16-gold-label-17-cm"},
+    {"id":"autod974fd5550f","name":"figma 714 枪神 Vash the Stampede STAMPEDE版","brand":"Good Smile","grade":"other","productType":"成品","aliases":"Trigun Stargaze Figma Action Figure Vash the Stampede: STAMPEDE Ver.","sourceUrl":"https://gundam-store.dk/products/trigun-stargaze-figma-action-figure-vash-the-stampede-stampede-ver-17-cm"},
+    {"id":"autoe3843df74a9","name":"黏土人 2498 葬送的芙莉莲 辛美尔","brand":"Good Smile","grade":"other","productType":"成品","aliases":"Frieren: Beyond Journey's End Nendoroid Action Figure Himmel 10 cm","sourceUrl":"https://gundam-store.dk/products/frieren-beyond-journeys-end-nendoroid-action-figure-himmel-10-cm-1"},
+    {"id":"auto65dbb154064","name":"Grandista 海贼王 罗罗诺亚·索隆 III","brand":"万代","grade":"other","productType":"成品","aliases":"One Piece Grandista PVC Figure Roronoa Zoro III 22 cm","sourceUrl":"https://gundam-store.dk/products/one-piece-grandista-pvc-figure-roronoa-zoro-iii-22-cm"},
+    {"id":"auto29e7c314741","name":"Grandista 刃牙 范马勇次郎 II B版","brand":"万代","grade":"other","productType":"成品","aliases":"Baki Grandista PVC Figure Hanma Yujiro Version B 27 cm","sourceUrl":"https://gundam-store.dk/products/baki-grandista-pvc-figure-hanma-yujiro-version-b-27-cm"},
+    {"id":"auto87f2877c1bf","name":"Grandista 龙珠Z 孙悟饭","brand":"万代","grade":"other","productType":"成品","aliases":"Dragon Ball Z Grandista PVC Figure Son Gohan 29 cm","sourceUrl":"https://gundam-store.dk/products/dragon-ball-z-grandista-pvc-figure-son-gohan-29-cm"},
+    {"id":"autoff225b16423","name":"Memorable Saga 火影忍者 疾风传 宇智波斑","brand":"万代","grade":"other","productType":"成品","aliases":"Naruto Shippuden Memorable Saga PVC Figure Madara Uchiha 13 cm","sourceUrl":"https://gundam-store.dk/products/naruto-shippuden-memorable-saga-pvc-figure-madara-uchiha-13-cm"},
+    {"id":"autod12caba8088","name":"Blood of Saiyans 龙珠Z 超级赛亚人巴达克","brand":"万代","grade":"other","productType":"成品","aliases":"Dragon Ball Z Blood of Saiyans PVC Figure Super Saiyan Bardock 20 cm","sourceUrl":"https://gundam-store.dk/products/dragon-ball-z-blood-of-saiyans-pvc-figure-super-saiyan-bardock-20-cm"},
+    {"id":"auto0c3801b7780","name":"Marvel Legends X战警 艾玛·弗罗斯特 钻石形态","brand":"孩之宝","grade":"other","productType":"成品","aliases":"The Uncanny X-Men Marvel Legends Action Figure Emma Frost (Diamond Form) 15 cm","sourceUrl":"https://gundam-store.dk/products/the-uncanny-x-men-marvel-legends-action-figure-emma-frost-diamond-form-15-cm-1"},
+    {"id":"auto3b17aa5bbd9","name":"Marvel Legends 绝境钢铁侠与满大人 双人套装","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Marvel Legends Action Figure 2-Pack Iron Man (Extremis) & Marvel's Mandarin 15 cm","sourceUrl":"https://gundam-store.dk/products/marvel-legends-action-figure-2-pack-iron-man-extremis-marvels-mandarin-15-cm-1"},
+    {"id":"auto3205d35e361","name":"Marvel Legends 恶灵骑士 强尼·布雷泽与摩托车","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Ghost Rider Marvel Legends Action Figure  Johnny Blaze with Motorcycle 15 cm","sourceUrl":"https://gundam-store.dk/products/ghost-rider-marvel-legends-action-figure-johnny-blaze-with-motorcycle-15-cm"},
+    {"id":"auto5326dc7648a","name":"Marvel Legends 惊奇X战警 镭射眼与金刚狼 双人套装","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Astonishing X-Men Marvel Legends Action Figure 2-Pack Cyclops & Wolverine 15 cm","sourceUrl":"https://gundam-store.dk/products/astonishing-x-men-marvel-legends-action-figure-2-pack-cyclops-wolverine-15-cm"},
+    {"id":"autoe27b8cfe6b8","name":"Marvel Legends Maximum 共生体蜘蛛侠","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Marvel Legends Maximum Series Action Figure Symbiote Spider-Man 15 cm","sourceUrl":"https://gundam-store.dk/products/marvel-legends-maximum-series-action-figure-symbiote-spider-man-15-cm"},
+    {"id":"autoe6e28257a9b","name":"Marvel Legends Maximum Carnage 屠杀","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Maximum Carnage Marvel Legends Action Figure Carnage 15 cm","sourceUrl":"https://gundam-store.dk/products/maximum-carnage-marvel-legends-action-figure-carnage-15-cm"},
+    {"id":"auto75d53c6924d","name":"Marvel Legends 复仇者联盟5 神奇先生与 H.E.R.B.I.E.","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure 2-Pack Mister Fantastic & Marvel's H.E.R.B.I.E. 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-2-pack-mister-fantastic-marvels-h-e-r-b-i-e-15-cm"},
+    {"id":"auto1a5cfcba036","name":"Marvel Legends 复仇者联盟5 隐形女与霹雳火","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure 2-Pack Marvel's Invisible Woman & Human Torch 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-2-pack-marvels-invisible-woman-human-torch-15-cm"},
+    {"id":"autoc79158d6f12","name":"Marvel Legends 复仇者联盟5 石头人","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure Marvel's The Thing 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-marvels-the-thing-15-cm"},
+    {"id":"auto5fd8a7abd48","name":"Marvel Legends 复仇者联盟5 夜行者","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure Nightcrawler 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-nightcrawler-15-cm"},
+    {"id":"auto4fdedebbc8c","name":"Marvel Legends 复仇者联盟5 野兽","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure Marvel's Beast 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-marvels-beast-15-cm"},
+    {"id":"autoab934f9873c","name":"Marvel Legends 复仇者联盟5 毁灭领主","brand":"孩之宝","grade":"other","productType":"成品","aliases":"Avengers: Doomsday Marvel Legends Action Figure Lord Doom 15 cm","sourceUrl":"https://gundam-store.dk/products/avengers-doomsday-marvel-legends-action-figure-lord-doom-15-cm"},
+    {"id":"auto27d071d6124","name":"TENITOL TALL 芙莉莲 古典礼服版","brand":"FuRyu","grade":"other","productType":"成品","aliases":"Frieren: Beyond Journey's End Tenitol Tall PVC Figure Frieren Classical dress Ver. 28 cm","sourceUrl":"https://gundam-store.dk/products/frieren-beyond-journeys-end-tenitol-tall-pvc-figure-frieren-classical-dress-ver-28-cm"},
+    {"id":"auto05d9094bb25","name":"TENITOL TALL 菲伦 古典礼服版","brand":"FuRyu","grade":"other","productType":"成品","aliases":"Frieren: Beyond Journey's End Tenitol Tall PVC Figure Fern Classical dress Ver. 30 cm","sourceUrl":"https://gundam-store.dk/products/frieren-beyond-journeys-end-tenitol-tall-pvc-figure-fern-classical-dress-ver-30-cm"},
+    {"id":"autoe4390b82a4c","name":"TENITOL mini 星塔旅人 Tyrant","brand":"FuRyu","grade":"other","productType":"成品","aliases":"Stella Sora Tenitol PVC Figure Tyrant [mini] 11 cm","sourceUrl":"https://gundam-store.dk/products/stella-sora-tenitol-pvc-figure-tyrant-mini-11-cm"},
+    {"id":"auto584d8183454","name":"figma 678 蔚蓝档案 陆八魔爱露","brand":"Max Factory","grade":"other","productType":"成品","aliases":"Blue Archive Figma Action Figure Aru Rikuhachima","sourceUrl":"https://gundam-store.dk/products/blue-archive-figma-action-figure-aru-rikuhachima-15-cm"},
+    {"id":"auto111733b281f","name":"Look Up 银魂 坂田银时","brand":"MegaHouse","grade":"other","productType":"成品","aliases":"Gintama Look Up PVC Statue Gintoki Sakata 11 cm","sourceUrl":"https://gundam-store.dk/products/gintama-look-up-pvc-statue-gintoki-sakata-11-cm"},
+    {"id":"auto185dc3c97cc","name":"Look Up 银魂 土方十四郎","brand":"MegaHouse","grade":"other","productType":"成品","aliases":"Gintama Look Up PVC Statue Toshiro Hijikata 11 cm","sourceUrl":"https://gundam-store.dk/products/gintama-look-up-pvc-statue-toshiro-hijikata-11-cm"},
+    {"id":"auto503eb0be753","name":"Grandista 刃牙 烈海王","brand":"万代","grade":"other","productType":"成品","aliases":"BAKI - Retsu Kaio - Figure Grandista 22cm","sourceUrl":"https://gundam-store.dk/products/baki-retsu-kaio-figure-grandista-22cm"},
+    {"id":"auto0ee48348162","name":"Grandista 龙珠 布尔玛","brand":"万代","grade":"other","productType":"成品","aliases":"Dragon Ball Grandista PVC Figure Bulma 25 cm","sourceUrl":"https://gundam-store.dk/products/dragon-ball-grandista-pvc-figure-bulma-25-cm"},
+    {"id":"auto582d8982a7f","name":"TENITOL 初音未来 UWA 猫咪包版","brand":"FuRyu","grade":"other","productType":"成品","aliases":"HATSUNE MIKU - UWA Fluffy cute Smile bag Cat - Statue Tenitol 19cm","sourceUrl":"https://gundam-store.dk/products/hatsune-miku-uwa-fluffy-cute-smile-bag-cat-statue-tenitol-19cm"},
+    {"id":"auto4daa65d41ac","name":"黏土娃 生化危机4 里昂·S·肯尼迪","brand":"Good Smile","grade":"other","productType":"成品","aliases":"RESIDENT EVIL 4 - Leon S. Kennedy - Figure Nendoroid Doll 14cm","sourceUrl":"https://gundam-store.dk/products/resident-evil-4-leon-s-kennedy-figure-nendoroid-doll-14cm"},
+    {"id":"auto5e8fe702604","name":"Grandista 刃牙 范马勇次郎 II A版 金色","brand":"万代","grade":"other","productType":"成品","aliases":"BAKI - Yujiro Hanma \"Version A\" - Figure Grandista 27cm","sourceUrl":"https://gundam-store.dk/products/baki-yujiro-hanma-version-a-figure-grandista-27cm"},
+    {"id":"autod940e890dfe","name":"Luminasta 咒术回战 死灭回游 高羽史彦","brand":"SEGA","grade":"other","productType":"成品","aliases":"Jujutsu Kaisen Culling Game Luminasta PVC Figure Fumihiko Takaba 17 cm","sourceUrl":"https://gundam-store.dk/products/jujutsu-kaisen-culling-game-luminasta-pvc-figure-fumihiko-takaba-17-cm"},
+    {"id":"auto1d037ebc2ad","name":"POP UP PARADE SP hololive 白银诺艾尔","brand":"Good Smile","grade":"other","productType":"成品","aliases":"HOLOLIVE PRODUCTION - Shirogane Noel - Pop Up Parade SP 17cm","sourceUrl":"https://gundam-store.dk/products/hololive-production-shirogane-noel-pop-up-parade-sp-17cm-1"}
+  ];
+
+  // 只新增，已有型号及其关联优先。保留快照 ID，让既有型号链接继续有效。
+  let added = 0;
+  for (const data of products) {
+    const matches = app.findRecordsByFilter("kits",
+      "id={:id} || name={:name} || sourceUrl={:source} || manualUrl={:source} || (brand={:brand} && productNo!='' && productNo={:code})",
+      "", 1, 0, { id:data.id, name:data.name, source:data.sourceUrl, brand:data.brand, code:data.productNo || "" });
+    if (matches.length) continue;
+    const row = new Record(kits);
+    for (const key of Object.keys(data)) row.set(key, data[key]);
+    app.save(row);
+    added++;
+  }
+  console.log("[migrate 1800008700] 新增型号 " + added + "，跳过 " + (products.length - added));
+}, () => {
+  // 可能已有展柜、改件或笔记引用，回退时不删除商品。
+});
