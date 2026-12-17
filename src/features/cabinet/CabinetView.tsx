@@ -20,6 +20,8 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useState } from "react";
+import { useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
+import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
@@ -67,7 +69,8 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
 }
 
 export default function CabinetView({ mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
-  const data = useCabinetData({ mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
+  const journal=useJournal(owner.id,mode==="own");
+  const data = useCabinetData({ archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
   const [studio, setStudio] = useState("");
@@ -79,7 +82,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
   const [pins, setPins] = useState(() => initialStage.map(m => m.id));
   useEffect(() => {
     // 仅文件副本模拟保存。线上不自动公开此前只存在浏览器里的选择。
-    if (own && location.protocol === "file:") setPins(storageGet<string[]>(preferenceKey, []));
+    if (own && (location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock")) setPins(storageGet<string[]>(preferenceKey, []));
   }, [own, preferenceKey]);
   const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
 
@@ -126,9 +129,10 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
   }, [mode, openAddNew]);
 
   return (
-    <div className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,data,owner,own}}><div className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
+        treasures={<Treasures models={exhibits}/>}
         toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
           <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
         ) : null}
@@ -159,6 +163,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
 
       {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       <div style={{ display: data.section === "physical" ? "block" : "none" }}>
+        {own && data.filters.statuses.includes("stash") && <NextBuild/>}
         <PhysicalSection
           featured={own ? ids : []}
           onAddPhoto={mode === "own" ? data.onEditModel : undefined}
@@ -170,6 +175,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         <LoadMore kind="models" data={data} />
       </div>
       <div style={{ display: data.section === "virtual" ? "block" : "none" }}>
+        {own && data.section==="virtual" && <LibrarySection virtual/>}
         <VirtualSection
           virtual={data.virtual}
           gridClass={data.gridClass}
@@ -180,6 +186,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
         <LoadMore kind="virtual" data={data} />
       </div>
       <div style={{ display: data.section === "sets" ? "block" : "none" }}>
+        {own && data.section==="sets" && <LibrarySection/>}
         <SetsSection
           mode={mode}
           sets={data.sets}
@@ -219,6 +226,7 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
             ownerId={owner.id}
             author={owner.name}
             onAdded={data.onAdded}
+            protectedBoxes={data.editingModel?journal.state.boxes[data.editingModel.id]?.length:0}
             editModel={data.editingModel}
             onUpdated={data.onUpdated}
           />
@@ -235,6 +243,6 @@ export default function CabinetView({ mode, owner, initialStage = [], initialMod
             onSaved={data.onSetSaved}
           />
       ) : null}
-    </div>
+    </div></JournalContext.Provider>
   );
 }

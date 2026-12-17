@@ -188,8 +188,15 @@
   border-bottom: 1px solid var(--lemo-border);
 }
 .tabs {
-  gap: clamp(16px, 3vw, 50px);
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  padding-inline: 3%;
+  gap: 0;
+  justify-items: stretch;
 }
+.tabs button {justify-content:center;}
+.tabs button[aria-selected="true"]::after {max-width:4em;margin:auto;}
 .tabs button {
   display: flex;
   align-items: baseline;

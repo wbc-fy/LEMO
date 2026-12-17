@@ -20,6 +20,7 @@
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import {ArchiveEntry} from "./Journal";
 import StageAction from "./StageAction";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
@@ -255,6 +256,7 @@ export default function ModelDetailSheet({
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
           )}
+          <ArchiveEntry key={model.id} model={model}/>
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <>
