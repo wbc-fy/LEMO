@@ -51,6 +51,10 @@ test("帖子讨论：根评论、楼中楼、按目标暂存草稿和两端点�
   await expect(root.locator(".lm-cmt__reply")).toHaveCount(2);
   await root.getByRole("button", { name: "展开 1 条回复" }).click();
 
+  await thread.locator(".lm-cmt__prompttext").click();
+  await send("肩甲边缘的旧化很自然，尤其是转角和刻线附近。请问渗线之前有先喷一层光油吗？");
+  const nextFloor = thread.locator(".lm-cmt__item").filter({ hasText: "肩甲边缘" });
+  await expect(nextFloor).toHaveCSS("border-top-style", "solid");
   await expect(thread.locator('[data-fresh="true"]')).toHaveCount(0);
   for (const width of [320, 390, 959, 960, 1366]) {
     await page.setViewportSize({ width, height: 740 });
@@ -65,6 +69,15 @@ test("帖子讨论：根评论、楼中楼、按目标暂存草稿和两端点�
     if (width === 390 || width === 1366 || width === 320) {
       await page.screenshot({ path: test.info().outputPath("discussion-" + width + ".png") });
     }
+    // 短回复最多占两行（含操作行），保留触摸范围，并与下一楼明确分开。
+    const metrics = await child.evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      hit: el.querySelector(".lm-cmt__replybtn")!.getBoundingClientRect().height,
+      group: getComputedStyle(el.parentElement!).backgroundColor,
+    }));
+    expect(metrics.height).toBeLessThan(80);
+    expect(metrics.hit).toBeGreaterThanOrEqual(44);
+    expect(metrics.group).not.toBe("rgba(0, 0, 0, 0)");
     await expect(child.getByLabel("点赞", { exact: true })).toBeVisible();
     await child.getByLabel("表情回应").click({ trial: true });
     expect(await child.locator(".lm-cmt__meta").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
