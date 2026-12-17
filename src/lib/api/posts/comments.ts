@@ -2,6 +2,7 @@ import type { CoverStyle, PostComment } from "../../types";
 import {
   currentOwnerId,
   demoLocal,
+  isIntentionalMock,
   listRows,
   mockReturn,
   overlayAuthors,
@@ -78,11 +79,7 @@ export async function subscribeComments(
    权限隔离、写入要整帖 PATCH（并发覆盖）。独立集合每条评论一行，按 postId 查、
    按 authorId 隔离改删（服务端规则 authorId=@request.auth.id）。 */
 
-/**
- * 取某帖全部评论（独立集合，按创建时间升序）。离线/本地演示回落内嵌 mock 评论
- * （旧演示内容仍可见，批次8 门控）。帖子保留原来的错误回落，改件评论将错误交给界面重试。
- * 坏行由 parseRows 丢弃，不整页崩。
- */
+/** 每页按创建顺序读取，区分服务失败和成功的空列表。 */
 export type CommentsPage = {
   items: PostComment[];
   page: number;
@@ -91,7 +88,7 @@ export type CommentsPage = {
   totalPages: number;
 };
 
-/** R-10：改件评论服务端分页；帖子评论仍走 200 封顶的列表（不是无界全量）。 */
+/** R-10：帖子和改件评论均有界分页，帖子保留原先的首批 200 条。 */
 export async function getCommentsPage(
   postId: string,
   target: CommentTarget = "mod_part",
@@ -99,9 +96,13 @@ export async function getCommentsPage(
   perPage = 30,
 ): Promise<CommentsPage> {
   const remote = await remoteBoot();
+  if (!remote && target === "post" && isIntentionalMock()) {
+    const items = findPostById(postId)?.comments ?? [];
+    return mockReturn({ items, page: 1, perPage, totalItems: items.length, totalPages: 1 });
+  }
   if (!remote) throw new Error("暂时无法连接评论服务");
   const safePage = Math.max(1, Math.floor(page));
-  const safePerPage = Math.min(50, Math.max(1, Math.floor(perPage)));
+  const safePerPage = Math.min(target === "post" ? 200 : 50, Math.max(1, Math.floor(perPage)));
   const filter = targetFilter(postId, target);
   const res = await pb().collection("comments").getList<Row>(safePage, safePerPage, {
     filter,

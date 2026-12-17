@@ -80,3 +80,13 @@ describe("R-10 改件评论分页", () => {
     expect(backend.getFullList).not.toHaveBeenCalled();
   });
 });
+
+it("帖子评论按创建顺序继续加载，保留旧帖并限制单页数量", async () => {
+  backend.getList.mockResolvedValueOnce({ items: [], page: 2, perPage: 200, totalItems: 214, totalPages: 2 });
+  const res = await getCommentsPage("post1", "post", 2, 500);
+  expect(backend.getList).toHaveBeenCalledWith(2, 200, expect.objectContaining({
+    filter: `postId="post1" && (targetType='' || targetType='post')`,
+    sort: "created,id",
+  }));
+  expect(res.totalItems).toBe(214);
+});
