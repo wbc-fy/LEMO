@@ -89,11 +89,17 @@ def stage(root, rows):
         official = re.fullmatch(
             r"https://(?:www\.nukematrix\.com/(?:products/(?:cyber-forest|senlindexiatian|chufeng)|limited)/\d+"
             r"|cn\.moshowtoys\.com/yjzproduct/[a-f0-9]{8}|www\.mdhtoy\.com/(?:MNP|MNQ|MNQQ|MNM|MNZ)/\d+"
-            r"|www\.cangtoys\.com/products/\w+)\.html", page)
+            r"|www\.cangtoys\.com/products/\w+|www\.sina\.cn/news/detail/\d{16})\.html", page)
         require((official or re.fullmatch(r"https://[a-z0-9.-]+/products/[-\w]+", page)) and
                 row["evidence"] == "page" and row["proof"] and row["info"]["series"] and
                 kit["productType"] in ("拼装", "成品") and kit["grade"] == "other" and
                 (2 if official else 4) <= len(kit["name"]) <= 100 and uid not in covers, "invalid kit")
+        if page.startswith("https://www.sina.cn/"):
+            accounts = json.loads((ROOT/"src/lib/weiboAccounts.json").read_bytes())
+            brand, author = accounts[row["uid"]]
+            require(kit["brand"] == brand and row["site"] == "微博 · "+author and all(
+                re.fullmatch(r"https://wx[1-4]\.sinaimg\.cn/large/[a-zA-Z0-9]+\.jpg", photo["url"])
+                for photo in row["photos"]), "invalid social source")
         photos = row["photos"]
         require(2 <= len(photos) <= 3, "gallery size")
         folder = root/"output"/digest(page.encode())
@@ -200,6 +206,25 @@ def record(pending, rows):
     pending.replace(pending.with_suffix(".json"))
 
 
+def daily(receipts):
+    # 只计已提交且仍在正式库中的型号，按北京时间统计，重复回执按 ID 合并。
+    start = (int(time.time())+28800)//86400*86400-28800
+    known = {r["id"]:r["sourceUrl"] for r in snapshot()}
+    confirmed = {}
+    for path in receipts.glob("*.json"):
+        if not start <= path.stat().st_mtime < start+86400:
+            continue
+        for row in json.loads(path.read_bytes()):
+            kit = row["kit"]
+            if known.get(kit["id"]) == kit["sourceUrl"]:
+                confirmed[kit["id"]] = kit["brand"]
+    brands = {}
+    for brand in confirmed.values():
+        brands[brand] = brands.get(brand, 0)+1
+    atomic(WORK/"daily.json", encode(dict(date=time.strftime("%Y-%m-%d", time.gmtime(start+28800)),
+                                        inserted=len(confirmed), brands=brands)))
+
+
 def main():
     os.umask(0o077)
     require(shutil.disk_usage(ROOT).free > 2*1024**3, "disk pressure")
@@ -217,6 +242,7 @@ def main():
         root = Path(folder)
         rows = scan(root)
         if not rows:
+            daily(receipts)
             return
         checks, covers = stage(root, rows)
         push(root/"upload", checks)
@@ -225,6 +251,7 @@ def main():
         expose(covers, checks)
         batch = commit(root, [r["kit"] for r in rows])
         record(pending, rows)
+        daily(receipts)
         print(json.dumps(dict(batch=batch, inserted=len(rows), objects=len(checks), at=int(time.time()))))
 
 

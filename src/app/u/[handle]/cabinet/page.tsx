@@ -11,7 +11,20 @@
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+import { apiConfig } from "@/lib/config";
+import { pb } from "@/lib/pocketbase";
+import type { Journal } from "@/features/cabinet/Journal";
+import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+async function showcase(owner: string) {
+  if (apiConfig.backend === "mock") return;
+  const result = await pb().send<{owner:string;view:Partial<Journal>|null}>("/api/lemo/cabinet/showcase", {
+    method: "GET", query: { owner }, cache: "no-store", requestKey: null,
+  }).catch(() => null);
+  return result?.owner === owner ? result.view ?? undefined : undefined;
+}
 
 interface Props {
   params: Promise<{ handle: string }>;
@@ -22,13 +35,17 @@ export default async function PublicCabinetPage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [modelsPage, virtualPage, setsPage, notes, stage] = await Promise.all([
+  const [modelsPage, virtualPage, setsPage, notes, stage, journal] = await Promise.all([
     getOwnedModelsPage(user.id, 1, 24),
     getVirtualCollectiblesPage(user.id, 1, 12),
     getCollectionSetsPage(user.handle, 1, 12),
     getPostsByAuthor(user.id),
     getCabinetStage(user.id),
+    showcase(user.id),
   ]);
+  const loaded = new Set([...modelsPage.items,...virtualPage.items].map(m=>m.id));
+  const ids = [...(journal?.favorites??[]),...(journal?.albums??[]).flatMap(a=>a.ids)];
+  const references = await getShowcaseReferences(user.id, ids.filter(id=>!loaded.has(id)));
   /* 获赞合计：概念图头部有这一项，用帖子获赞聚合（与公开主页同一口径） */
   const likes = notes.reduce((sum, note) => sum + (note.likes ?? 0), 0);
 
@@ -38,6 +55,8 @@ export default async function PublicCabinetPage({ params }: Props) {
       <div className="lm-page">
         <CabinetView
           mode="public"
+          publicJournal={journal}
+          references={references}
           initialStage={stage}
           owner={user}
           initialModels={modelsPage.items}

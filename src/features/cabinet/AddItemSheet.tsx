@@ -434,7 +434,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
                 />
                 {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
               </div>
-              {journal?.own&&<label className="lm-field__label">自定义标签（本机展柜）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
+              {journal?.own&&journal.ready&&<label className="lm-field__label">自定义标签（访客可见）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
               {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>

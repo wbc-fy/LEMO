@@ -18,7 +18,8 @@ describe("改件产品线关联", () => {
     const mecha = readFileSync("backend/pb_migrations/1800010900_catalog_lines.js", "utf8");
     const popular = readFileSync("backend/pb_migrations/1800011200_catalog_lines.js", "utf8");
     const nuke = readFileSync("backend/pb_migrations/1800011600_catalog_lines.js", "utf8");
-    const allowed = [migration,lines,more,latest,domestic,mecha,popular,nuke].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
+    const social = readFileSync("backend/pb_migrations/1800011700_catalog_lines.js", "utf8");
+    const allowed = [migration,lines,more,latest,domestic,mecha,popular,nuke,social].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
     expect(allowed.sort()).toEqual([...fitOptions].sort());
     expect(new Set(fitOptions).size).toBe(fitOptions.length);
   });

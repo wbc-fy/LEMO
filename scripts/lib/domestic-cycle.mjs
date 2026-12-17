@@ -117,6 +117,7 @@ export function inspect(row,html) {
 }
 
 export async function domesticCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits}) {
+  const started=batch.length,checked=summary.checked;
   db.exec("CREATE TABLE IF NOT EXISTS domestic(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER)");
   const upsert=db.prepare("INSERT INTO domestic VALUES(?,?,?,?,?) ON CONFLICT(page) DO UPDATE SET "+
     "next=CASE WHEN row=excluded.row THEN next ELSE 0 END,seen=excluded.seen,row=excluded.row");
@@ -149,7 +150,7 @@ export async function domesticCycle({db,get,now,hour,records,hashes,saveFor,summ
     .map(v=>JSON.parse(v.row)).sort((a,b)=>Number(!!hotTopic(b))-Number(!!hotTopic(a)));
   const update=db.prepare("UPDATE domestic SET reason=?,next=? WHERE page=?");
   for(const r of queue){
-    if(batch.length>=8||summary.checked>=10||Date.now()-now>145000)break;
+    if(batch.length>=8||summary.checked-checked>=10||Date.now()-now>145000)break;
     if(paused.has(r.k))continue;
     if(duplicate(r,records)||kits.has(r)){update.run("已收录",now+24*hour,r.page);continue;}
     if(!domesticSources[r.k]||domesticSource(r.page)!==domesticSources[r.k])throw Error("非官网地址");
@@ -175,6 +176,6 @@ export async function domesticCycle({db,get,now,hour,records,hashes,saveFor,summ
     }
   }
   db.prepare("DELETE FROM domestic WHERE seen<?").run(now-90*24*hour);
-  summary.domestic={ready:batch.length,checked:summary.checked,
+  summary.domestic={ready:batch.length-started,checked:summary.checked-checked,
     queue:db.prepare("SELECT reason,count(*) AS n FROM domestic GROUP BY reason ORDER BY n DESC LIMIT 12").all()};
 }
