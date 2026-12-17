@@ -244,6 +244,11 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   await expect(expand).toBeVisible();
   await detail.getByRole("tab", { name: /查看第 2 张图/ }).click();
+  const original = detail.getByRole("button", { name: "查看第 2 张原图" });
+  await expect(original).toHaveText("原图");
+  await expect(original.locator("svg")).toHaveCount(0);
+  await expect(original).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(detail.getByText("点图看原图")).toHaveCount(0);
   const pull = async (y: number, delta: number) => {
     await page.mouse.move(150, y);
     await page.mouse.down();
