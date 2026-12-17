@@ -1,8 +1,16 @@
 import {expect,it,vi,afterEach} from "vitest";
 import {focusQueue,modelFocus} from "../scripts/lib/model-focus.mjs";
+import {shortlist} from "../scripts/lib/catalog-prepare.mjs";
 import {manufacturer} from "../src/lib/catalogRegistry.mjs";
 
 afterEach(()=>vi.unstubAllEnvs());
+
+it("冰感英文厂商前缀不会误伤商品，标题本身的过滤保持生效",()=>{
+  const brand=manufacturer("sexyice2019");
+  expect(brand).toBe("冰感工作室");
+  const row={brand,name:"SexyIce2019 Vermin: Smasher",page:"https://toydojo.com/products/vermin",photos:[[],[]],info:{}};
+  expect(shortlist([row,{...row,name:"SexyIce2019 Sexy Maid"}],new Set())).toEqual([[row]]);
+});
 
 it("国内厂商英文目录与日文目录合并，同一品牌的非机甲产品不靠厂商名放行",()=>{
   for(const [vendor,brand] of [
@@ -28,12 +36,24 @@ it("拼装与成品都按产品线识别，机娘优先于包含在名称里的�
   ])expect(modelFocus({brand,name})?.category).toBe("机甲");
 });
 
-it("四个名额优先三个国内，厂商轮转，缺少某类时补齐，暂缓项可以恢复",()=>{
+it("大厂与国内交替，厂商轮转，缺少某类时补齐，暂缓项可以恢复",()=>{
   vi.stubEnv("LEMO_MODEL_SCOPE","mecha");
   const group=(brand:string,...names:string[])=>names.map(name=>({brand,name}));
   const rows=[group("万代","高达1","高达2"),group("模寿","机甲1","机娘1"),group("和模线","孤影"),group("Funko","POP!")];
-  expect(focusQueue(rows).map(r=>r.name)).toEqual(["机娘1","孤影","机甲1","高达1","高达2"]);
+  expect(focusQueue(rows).map(r=>r.name)).toEqual(["高达1","机娘1","高达2","孤影","机甲1"]);
   expect(focusQueue([])).toEqual([]);
   vi.stubEnv("LEMO_MODEL_SCOPE","all");
   expect(focusQueue(rows)).toHaveLength(6);
+});
+
+it("玖莲、冰感和大厂可动人偶不再依赖机甲字样",()=>{
+  for(const name of ["玖莲","玖蓮","Hemoxian 1/10 Reverberation Of Medta Jiangshi Jiulian Model Kit"])
+    expect(modelFocus({brand:"和模线",name})?.category).toBe("机娘");
+  for(const name of ["蟲系列 螳螂","VERMIN B006","可動人偶 新系列"])
+    expect(modelFocus({brand:"冰感工作室",name})?.category).toBe("可动人偶");
+  for(const brand of ["Max Factory","Good Smile","FREEing","Tomytec"])
+    expect(modelFocus({brand,name:"figma Link"})?.category).toBe("可动人偶");
+  expect(modelFocus({brand:"Max Factory",name:"figma Option Parts"})).toBeNull();
+  expect(modelFocus({brand:"寿屋",name:"YGGDRASIS SKOLL"})?.category).toBe("机娘");
+  expect(modelFocus({brand:"万代",name:"S.H.Figuarts 孙悟空"})).not.toBeNull();
 });

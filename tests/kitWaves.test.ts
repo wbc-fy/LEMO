@@ -49,11 +49,17 @@ const waves = [
   ["1800009500_finished.js", "成品", 59],
   ["1800009600_assembled.js", "拼装", 45],
   ["1800009700_finished.js", "成品", 27],
+  ["1800009800_jiulian.js", "拼装", 1],
+  ["1800009900_vermin.js", "成品", 1],
 ] as const;
 const batches = waves.map(([file, type, count]) => ({file, type, count, rows: facts(file)}));
 const added = batches.flatMap(batch => batch.rows);
 
-it.each(batches)("$file 只导入指定数量的$type", ({ rows, count, type }) => {
+it.each(batches)("$file 只导入指定数量的$type", ({ rows, count, type, file }) => {
+  // 从玖莲批次起，不允许新增正式型号只落在兜底分类里。
+  if (Number(file.slice(0,10)) >= 1800009800) {
+    for (const kit of rows) expect(kitLines(collectedSchema.parse({kit}).kit),kit.name).not.toContain("其他系列");
+  }
   expect(rows).toHaveLength(count);
   expect(rows.every(row => row.productType === type)).toBe(true);
 });
