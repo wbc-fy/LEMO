@@ -119,5 +119,9 @@ export const releasedBrands = [
   "Union Creative",
   "拼酷",
   "Playmates",
-  "Funko"
+  "Funko",
+  "机甲之城",
+  "铁创模型",
+  "核诚治造",
+  "机核工业"
 ];
