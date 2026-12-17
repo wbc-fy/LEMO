@@ -22,7 +22,7 @@
 .lm-news a:hover { color: var(--lemo-primary); }
 .lm-news__list {
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   padding-inline: var(--lemo-space-3);
 }
 .lm-news article {

@@ -139,7 +139,7 @@ input.range {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 5px;
+  border-radius: var(--lemo-radius-content-card);
 }
 .tiles button[aria-pressed="true"] img {
   outline: 2px solid var(--lemo-primary);

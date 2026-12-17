@@ -3,7 +3,7 @@
   min-width: 0;
   overflow: hidden;
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
 }
 .card:hover :global(.lm-note__title) { color: var(--lemo-primary); }
 .card :global(.lm-meta) { font-size: var(--lemo-fs-meta); flex: none; }

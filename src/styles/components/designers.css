@@ -104,7 +104,7 @@
 }
 .lm-designers__work {
   display: block;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 

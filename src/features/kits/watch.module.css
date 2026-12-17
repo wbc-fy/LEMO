@@ -68,7 +68,7 @@
 .wish, .empty {
   margin-top: var(--lemo-space-3);
   padding: var(--lemo-space-3);
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
   overflow-wrap: anywhere;
 }

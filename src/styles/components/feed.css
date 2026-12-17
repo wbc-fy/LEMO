@@ -34,10 +34,11 @@
 }
 
 /* ---------- 笔记卡（流单元） ---------- */
+.lm-note > .lm-note__cover { border-radius: var(--lemo-radius-content-card); }
 .lm-note {
   display: block;
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
   transition: transform 0.15s ease;
 }
@@ -173,7 +174,7 @@
   display: flex; flex-direction: column; justify-content: center;
   gap: var(--lemo-space-2); padding: var(--lemo-space-4);
   aspect-ratio: 4/5; background: var(--lemo-surface-soft);
-  border-radius: var(--lemo-radius-md); overflow: hidden;
+  border-radius: var(--lemo-radius-content-card); overflow: hidden;
 }
 .lm-note-paper small { font-size: var(--lemo-fs-meta); color: var(--lemo-text-secondary); }
 .lm-note-paper strong {

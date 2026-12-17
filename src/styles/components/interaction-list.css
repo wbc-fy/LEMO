@@ -45,7 +45,7 @@
   gap: var(--lemo-space-1);
   aspect-ratio: 4 / 5;
   padding: var(--lemo-space-3);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
   text-align: center;
   font-size: var(--lemo-fs-aux);

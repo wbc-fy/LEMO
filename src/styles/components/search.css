@@ -38,7 +38,7 @@
   padding: var(--lemo-space-3);
   background: var(--lemo-surface);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-content-card);
   overflow-wrap: anywhere;
   color: var(--lemo-text);
   font-size: var(--lemo-fs-body);
@@ -242,7 +242,7 @@
 }
 .lm-search-page__strip-item {
   display: block;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 

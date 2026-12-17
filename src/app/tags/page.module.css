@@ -11,7 +11,7 @@
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lemo-space-4) var(--lemo-space-2); }
 .grid a { min-width: 0; }
 .grid a:active { opacity: .7; }
-.thumb { position: relative; aspect-ratio: 1; background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-sm); overflow: hidden; }
+.thumb { position: relative; aspect-ratio: 1; background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-content-card); overflow: hidden; }
 .thumb > span { position: absolute; inset: var(--lemo-space-3); display: grid; align-items: center; overflow: hidden; overflow-wrap: anywhere; font-weight: 650; font-size: var(--lemo-fs-h2); }
 .caption { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lemo-space-1); padding-top: var(--lemo-space-2); }
 .caption strong { font-size: var(--lemo-fs-body); font-weight: 600; overflow-wrap: anywhere; }

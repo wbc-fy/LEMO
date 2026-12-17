@@ -73,7 +73,7 @@ a.lm-avatar::before {
 .lm-card {
   background: var(--lemo-surface);
   border: none;
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 .lm-card--pad {

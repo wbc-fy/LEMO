@@ -34,7 +34,7 @@
   gap: var(--lemo-space-2);
   padding: var(--lemo-space-2) var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
   overflow-wrap: anywhere;
 }

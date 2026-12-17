@@ -530,7 +530,7 @@
 .lm-part-fit__item {
   padding: var(--lemo-space-3) var(--lemo-space-3) 0;
   background: var(--lemo-surface-soft);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-part-fit__model {
   display: grid;

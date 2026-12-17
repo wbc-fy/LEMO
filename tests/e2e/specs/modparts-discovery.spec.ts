@@ -107,7 +107,7 @@ test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
       expect(m!.cardLeft).toBeCloseTo(Math.max(0, (vp.width - (vp.width < 960 ? 720 : 928)) / 2) + 16, 0);
       expect(m!.coverRatio, `${vp.name}px 封面宽高比`).toBeCloseTo(vp.cover, 2);
       expect(m!.coverRadius, `${vp.name}px 封面贴合卡片`).toBe("0px");
-      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("12px");
+      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("3px");
       expect(m!.cards).toBe(PER_PAGE);
     });
   }
@@ -267,7 +267,7 @@ test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
       expect(sb.width / sb.height, `${vp.name}px 骨架封面比`).toBeCloseTo(vp.cover, 2);
       const skelRadius = await skelCover.evaluate((el) => getComputedStyle(el).borderRadius);
       expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("0px");
-      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "12px");
+      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "3px");
 
       // 放行：骨架 → 正式卡。只量这一段的发现页内布局位移（骨架与正式卡同比例则应≈0）
       await page.evaluate(() => {

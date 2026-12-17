@@ -261,7 +261,7 @@
 .lm-discovery .lm-discovery__grid > * {
   min-width: 0;
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 

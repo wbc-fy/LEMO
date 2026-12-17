@@ -30,7 +30,7 @@
   }
   .lm-note .lm-cover {
     aspect-ratio: 16 / 9;
-    border-radius: 8px;
+    border-radius: var(--lemo-radius-content-card);
   }
   .lm-note__body {
     padding: 8px 2px 0;
