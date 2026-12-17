@@ -3,23 +3,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
+import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconGlobe } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import type { OwnedModel, User } from "@/lib/types";
-import { IconSliders } from "@/components/ui/Icons";
 import { storageGet, storageSet } from "@/lib/utils";
-import { useToast } from "@/components/ui/Toast";
 import { coverSource, exhibition } from "./featured";
-import FeaturedPicker from "./FeaturedPicker";
 import s from "./gallery.module.css";
 
 interface Props {
   owner: User;
   models: OwnedModel[];
   ids: string[];
-  onPins: (ids: string[]) => void;
   preferenceKey: string;
   totalBoxes: number;
   virtualCount: number;
@@ -38,7 +35,6 @@ export default function CabinetHeader10({
   owner,
   models,
   ids,
-  onPins,
   preferenceKey: key,
   totalBoxes,
   virtualCount,
@@ -52,6 +48,7 @@ export default function CabinetHeader10({
   add,
   onStudio,
 }: Props) {
+  const { show: notify } = useToast();
   const [sharing, setSharing] = useState(false);
   const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -64,26 +61,11 @@ export default function CabinetHeader10({
   const [selected, setSelected] = useState("");
   const [failed, setFailed] = useState<string[]>([]);
   const [start, setStart] = useState<{ x: number; y: number }>();
-  const [picking, setPicking] = useState(false);
   const [whole, setWhole] = useState<string[]>([]);
-  const { show: notify } = useToast();
   useEffect(() => {
     setWhole(key ? storageGet<string[]>(key + ".whole", []) : []);
   }, [key]);
   const photos = exhibition(models, ids, failed);
-  function save(ids: string[]) {
-    onPins(ids);
-    setSelected("");
-    setPicking(false);
-    requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-    notify(
-      storageSet(key, ids)
-        ? ids.length
-          ? "镇柜作品已保存在本机"
-          : "已恢复自动展示"
-        : "浏览器存储不可用，仅本次生效",
-    );
-  }
   const index = Math.max(
     0,
     photos.findIndex((m) => m.id === selected),
@@ -140,7 +122,7 @@ export default function CabinetHeader10({
                 <IconGallery size={19} />海报工坊
               </button>
             )}
-            {add && <p className={s.hint}>布展顺序仅保存在本机，公开链接按默认顺序展示。</p>}
+            {add && <p className={s.hint}>展台顺序仅保存在本机，公开链接按默认顺序展示。</p>}
           </div>
         </Sheet>
       )}
@@ -194,11 +176,6 @@ export default function CabinetHeader10({
             </span>
           </div>
           {!mobileBar && <div className={s.actions} role="group" aria-label="展柜操作">{share}{follow}</div>}
-          {add && current && (
-            <button type="button" className={s.arrange} onClick={() => setPicking(true)}>
-              <IconSliders size={15} />布展
-            </button>
-          )}
         </div>
         {show && (
           <div className={s.content}>
@@ -259,9 +236,6 @@ export default function CabinetHeader10({
       {toolbar}
       {!mobileBar && addButton}
       </div>
-      {picking && show && add && (
-        <FeaturedPicker models={models} initial={ids} onSave={save} onClose={() => setPicking(false)} />
-      )}
     </>
   );
 }

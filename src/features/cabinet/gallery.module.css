@@ -166,7 +166,7 @@
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  .bar .share:hover, .bar .arrange:hover, .tools button:hover,
+  .bar .share:hover, .tools button:hover,
   .actions .share:hover, .enter:hover { opacity: .78; }
 }
 .hero :is(button, a):is(:active, [data-touching]) {
@@ -599,87 +599,11 @@
   }
 }
 
-.arrange,
-.instructions button {
-  color: var(--lemo-text);
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  min-height: 44px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 5px;
-}
-.instructions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.instructions button {
-  color: var(--lemo-primary);
-}
-.instructions button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 .hint {
   color: var(--lemo-text-secondary);
   font-size: 13px;
   line-height: 1.6;
   margin: 0 0 16px;
-}
-.choices {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 10px;
-}
-.choices button {
-  position: relative;
-  border: none;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-  padding: 0;
-}
-.choices img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  display: block;
-  border-radius: 12px;
-  background: #eee;
-}
-.choices button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.choices button[aria-pressed="true"] img {
-  outline: 3px solid var(--lemo-primary);
-  outline-offset: -3px;
-}
-.choices b {
-  position: absolute;
-  left: 6px;
-  top: 6px;
-  background: var(--lemo-primary);
-  color: #fff;
-  border-radius: 6px;
-  padding: 3px 7px;
-  font-size: 12px;
-}
-.choices span {
-  display: block;
-  font-weight: 600;
-  font-size: 13px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  margin-top: 7px;
 }
 .ambient {
   position: absolute;
@@ -753,7 +677,7 @@
   cursor: pointer;
 }
 /* 展柜入口只用图标和文字，留白用于触控，不绘制按钮底板。 */
-.actions .share, .enter, .bar .arrange, .actions :global(.lm-btn) {
+.actions .share, .enter, .actions :global(.lm-btn) {
   min-height: var(--lemo-touch-min);
   padding-inline: var(--lemo-space-2);
   font-size: 13px;
@@ -764,13 +688,16 @@
   background: transparent;
   color: inherit;
 }
-.actions .enter, .dock .enter { color: var(--lemo-primary); }
+.actions .enter, .actions .share, .dock .enter { color: var(--lemo-text); }
+@media (max-width: 959px) {
+  .actions { transform: translateY(var(--lemo-space-1)); }
+}
 .caption .enter { margin: var(--lemo-space-2) 0 0; padding: 0; }
-.bar .arrange, .bar .share, .caption .enter {
+.bar .share, .caption .enter {
   color: white;
   text-shadow: 0 1px 5px rgb(0 0 0 / 65%);
 }
-.bar :is(.arrange, .share) svg { filter: drop-shadow(0 1px 3px rgb(0 0 0 / 60%)); }
+.bar .share svg { filter: drop-shadow(0 1px 3px rgb(0 0 0 / 60%)); }
 .shareList :is(button, a) { width: 100%; min-height: 52px; }
 .shareList :is(button, a):hover { color: var(--lemo-primary); }
 .content { display: flex; align-items: flex-end; gap: var(--lemo-space-2); }

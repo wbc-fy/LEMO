@@ -49,7 +49,7 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
       const pager = await hero.getByRole("group", { name: "作品浏览" }).boundingBox();
       expect((await hero.boundingBox())?.height).toBeCloseTo(334, 0);
       expect(add!.y + add!.height).toBeLessThanOrEqual((await hero.boundingBox())!.y);
-      for (const name of ["分享", "入柜", "布展"]) {
+      for (const name of ["分享", "入柜"]) {
         const action = page.getByRole("button", { name, exact: true });
         await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         await expect(action).toHaveCSS("border-top-width", "0px");
@@ -117,9 +117,9 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.getByRole("button", { name: "导出海报" }).click();
   expect((await pending).suggestedFilename()).toBe("LEMO-藏品.png");
   await page.getByRole("button", { name: /返回展柜/ }).click();
-  await page.getByRole("button", { name: "布展", exact: true }).click();
-  await page.getByRole("button", { name: "选择 巡检机" }).click();
-  await page.getByRole("button", { name: "保存布展" }).click();
+  await expect(page.getByRole("button", { name: "布展", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "藏品 巡检机", exact: true }).click();
+  await page.getByRole("button", { name: "放上展台" }).click();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(1);
   await page.getByRole("button", { name: "全图", exact: true }).click();

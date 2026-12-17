@@ -27,7 +27,7 @@ import { CABINET_ADD_EVENT } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import { storageGet } from "@/lib/utils";
-import { featuredIds } from "./featured";
+import { featuredIds, featuredKey } from "./featured";
 import styles from "./gallery.module.css";
 import { CabinetStage } from "./Showcase";
 import CabinetHeader10 from "./CabinetHeader10";
@@ -74,7 +74,7 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   const exhibits = mode === "public" ? initialModels : data.models;
   const own = mode === "own";
   // 轮播和卡片共用柜主手动指定的顺序，自动轮播和公开页不标星。
-  const preferenceKey = mode === "own" ? "lemo.cabinet.featured.v1." + owner.id : "";
+  const preferenceKey = mode === "own" ? featuredKey(owner.id) : "";
   const [pins, setPins] = useState<string[]>([]);
   useEffect(() => {
     setPins(preferenceKey ? storageGet<string[]>(preferenceKey, []) : []);
@@ -126,12 +126,11 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
   return (
     <div className={styles.gallery}>
       <CabinetHeader10
-        key={owner.id + (exhibits[0]?.id ?? "")}
+        key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         toolbar={data.section === "physical" && data.totalBoxes > 0 ? (
           <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits} />
         ) : null}
         ids={ids}
-        onPins={setPins}
         preferenceKey={preferenceKey}
         owner={owner} models={exhibits}
         totalBoxes={data.totalBoxes} virtualCount={data.virtualTotal} setsCount={data.setsTotal}
@@ -199,6 +198,12 @@ export default function CabinetView({ mode, owner, initialModels, initialVirtual
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={own}
+        featured={ids}
+        onFeatured={next => {
+          setPins(next);
+          data.setDetailModel(null);
+          requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        }}
         onKitUpdated={data.onKitUpdated}
         onEdit={mode === "own" ? data.onEditModel : undefined}
         onDelete={(m) => void data.onDeleted(m)}
