@@ -197,29 +197,33 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
 
 /* ---------- 指南 02 全局搜索（/search） ---------- */
 
-/**
- * 笔记搜索的文本口径（指南 02：匹配名称、作者、帖子文本；标签按 JSON 元素匹配）��
- * 与首页频道关键词（title/authorName）区分：搜索页要多命中摘要与标签，
- * 但不动 postFeedFilters，避免改变首页既有筛选语义（有单测锁着）。
- */
-export function buildSearchPostFilter(keyword: string): string {
-  const kw = keyword.trim();
-  if (!kw) return "";
-  const like = q(kw);
-  const likes = ["title", "excerpt", "authorName"].map((field) => `${field}~${like}`);
-  likes.push(`tags~${q(`"${kw}"`)}`);
-  return `(${likes.join(" || ")})`;
+// 限制 PB 过滤表达式的展开规模，长句仍按原文搜索。
+function noteTerms(keyword: string) {
+  const phrase = keyword.trim();
+  if (!phrase) return [];
+  const terms = [...new Set(phrase.split(/\s+/))];
+  return terms.length <= 6 ? terms : [phrase];
 }
 
-/** 客户端等价匹配（离线/演示回落，单测覆盖）：标题 / 摘要 / 作者名 / 标签。 */
+/** 每个词都须命中，可跨标题、摘要、作者和完整标签。保留含空格的完整标签。 */
+export function buildSearchPostFilter(keyword: string): string {
+  const terms = noteTerms(keyword);
+  const tagFilter = (term: string) => "tags~" + q(JSON.stringify(term));
+  const filter = terms.map(term => {
+    const like = q(term);
+    const likes = ["title", "excerpt", "authorName"].map(field => field + "~" + like);
+    return "(" + [...likes, tagFilter(term)].join(" || ") + ")";
+  }).join(" && ");
+  return terms.length > 1 ? "((" + filter + ") || " + tagFilter(keyword.trim()) + ")" : filter;
+}
+
 export function matchSearchPost(post: Post, keyword: string): boolean {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return false;
-  return (
-    (post.title ?? "").toLowerCase().includes(kw) ||
-    (post.excerpt ?? "").toLowerCase().includes(kw) ||
-    (post.authorName ?? "").toLowerCase().includes(kw) ||
-    (post.tags ?? []).some((tag) => tag.toLowerCase().includes(kw))
+  const phrase = keyword.trim().toLowerCase();
+  if (!phrase || post.isAd) return false;
+  const fields = [post.title, post.excerpt, post.authorName].map(value => (value ?? "").toLowerCase());
+  const tags = (post.tags ?? []).map(tag => tag.toLowerCase());
+  return tags.includes(phrase) || noteTerms(phrase).every(term =>
+    fields.some(value => value.includes(term)) || tags.includes(term)
   );
 }
 

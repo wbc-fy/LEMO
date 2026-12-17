@@ -4,6 +4,9 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  rankSearchKits,
+  rankSearchNotes,
+  rankSearchDesigners,
   filterSearchDesigners,
   filterSearchModels,
   parseSearchHistory,
@@ -115,5 +118,26 @@ describe("笔记搜索口径", () => {
     expect(matchSearchPost(post({}), "素组")).toBe(true);
     expect(matchSearchPost(post({}), "不存在")).toBe(false);
     expect(matchSearchPost(post({}), "  ")).toBe(false);
+  });
+  it("多词可跨标题和标签，保留完整标签，不命中广告", () => {
+    expect(buildSearchPostFilter("LM-01 打磨")).toContain(' && (title~"打磨"');
+    expect(matchSearchPost(post({}), "lm-01 打磨")).toBe(true);
+    expect(matchSearchPost(post({}), "lm-01 缺词")).toBe(false);
+    expect(matchSearchPost(post({ tags: ["A B"] }), "A B")).toBe(true);
+    expect(matchSearchPost(post({ isAd: true }), "素组")).toBe(false);
+  });
+
+  it("模型型号精确匹配优先，保留别名等远程结果", () => {
+    const kits = [{ id: "a", name: "其他" }, { id: "b", name: "机甲", machineCode: "LM-01" }];
+    expect(rankSearchKits(kits, "lm-01")).toEqual([kits[1], kits[0]]);
+  });
+
+  it("标题精确、前缀、标签、摘要依次排列，保留同分顺序及远程额外命中", () => {
+    const items = [post({ title: "其他", tags: [], excerpt: "打磨" }), post({}), post({ title: "打磨技巧" }),
+      post({ title: "打磨" }), post({ id: "p2" }), post({ title: "其他", tags: [] })];
+    expect(rankSearchNotes(items, "打磨")).toEqual([items[3], items[2], items[1], items[4], items[0], items[5]]);
+    expect(filterSearchModels([model({})], "机甲 ＬＭ-０１")).toHaveLength(1);
+    const exact = designer({ handle: "su" });
+    expect(rankSearchDesigners([designer({}), exact], "SU")[0]).toBe(exact);
   });
 });
