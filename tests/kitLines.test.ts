@@ -50,3 +50,11 @@ it("区分同角色不同产品线，保留寿屋成品分类",()=>{
   expect(kitLines({brand:"寿屋",name:"GHOST MECH COFFINS COMMANDER"})).toEqual(["死亡搁浅"]);
   expect(kitLines({brand:"寿屋",name:"PUNI☆MOFU TU",sourceUrl:"https://kotobukiya-us.com/products/190526071698"})).toEqual(["女神装置","比例手办"]);
 });
+
+it("国产机甲按厂商识别中日英系列名，同名不跨厂商",()=>{
+  expect(kitLines({brand:"伊达斯科技",name:"EDDAS Technology Nomes"})).toEqual(["诺姆"]);
+  expect(kitLines({brand:"壹理创玩",name:"Fruity Robo Turbo Grape"})).toEqual(["果宝特攻"]);
+  expect(kitLines({brand:"NUMBER 57",name:"マンハンター 神荼"})).toEqual(["狩人小队"]);
+  expect(kitLines({brand:"万象聚变",name:"TMS 流星"})).toEqual(["TMS"]);
+  expect(kitLines({brand:"和模线",name:"流星"})).toEqual(["其他系列"]);
+});
