@@ -25,8 +25,8 @@ import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/co
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { hasTraits } from "@/lib/searchTerms";
-import { kitGroups } from "@/lib/kitMatching";
+import { kitTitle, kitIntroduction } from "@/lib/kitText";
+import { needsKitIndex } from "@/lib/kitMatching";
 import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
@@ -61,11 +61,11 @@ export function Card({ kit, owned, quote, priority = false, showRelease = true }
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
-        {(priority || near) && <img src={image} alt={kit.name} decoding="async" fetchPriority={priority ? "high" : "auto"}
+        {(priority || near) && <img src={image} alt={kitTitle(kit.name)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
-        <strong>{kit.name}</strong>
+        <strong>{kitTitle(kit.name)}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {quote && <b>{quote}</b>}
@@ -177,7 +177,7 @@ export function Library({ request }: { request?: string }) {
       const {kits,local}=await cache.current.task;
       if (!active) return;
       setLines(lineCounts(kits));
-      if (!local && hasTraits(kitGroups(query.keyword))) {
+      if (!local && needsKitIndex(query.keyword)) {
         const result = await searchIndexedKits(query, first);
         if (result) {
           for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
@@ -325,8 +325,7 @@ export function KitDetail({ id }: { id: string }) {
               {facts.length > 0 && <a href="#kit-spec">产品参数 <IconChevronRight size={14} /></a>}
             </div>
           </div>
-          <h1>{kit.name}</h1>
-          {kit.englishName && <p>{kit.englishName}</p>}
+          <h1>{kitTitle(kit.name)}</h1>
           {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
           {sku && !kit.name.includes(sku) && <small>品番　{sku}</small>}
           {(info?.size || info?.material || info?.contents) && <dl className="lm-kit-highlights">
@@ -336,7 +335,7 @@ export function KitDetail({ id }: { id: string }) {
           </dl>}
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
-        {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}
+        <p className="lm-product-intro">{kitIntroduction(kit, lines, info)}</p>
         <WishButton kit={kit} />
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :

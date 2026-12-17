@@ -1,6 +1,6 @@
 import { kitLines } from "../../kitLines";
-import { hasTraits, pbGroups } from "../../searchTerms";
-import { fields, kitGroups, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
+import { pbGroups } from "../../searchTerms";
+import { fields, kitGroups, needsKitIndex, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
 export { KIT_PAGE_SIZE, kitTerms, matchesKit, type KitQuery } from "../../kitMatching";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
@@ -41,7 +41,7 @@ export async function searchKits(query: KitQuery, page: number) {
     orderKits(rows, query);
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
-  if (query.catalog && hasTraits(kitGroups(query.keyword))) {
+  if (query.catalog && needsKitIndex(query.keyword)) {
     const result = await searchIndexedKits(query, page);
     if (result) return result;
   }
