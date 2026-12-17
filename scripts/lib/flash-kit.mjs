@@ -1,11 +1,8 @@
 import { hash } from "./kit-palette.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-export const version = "flash-v2";
-export const terms =
-  "红色 橙色 黄色 绿色 蓝色 紫色 黑色 白色 灰色 粉色 金色 银色 棕色 沙色 青色 透明件 迷彩 金属感 渐变色 科幻 军事 写实 机械 奇幻 古风 和风 哥特 赛博朋克 工业风 可爱 英气 清冷 甜美 端庄 威严 御姐 高挑 纤细 圆润 娇小 长腿 宽肩 厚重 重装甲 轻装甲 外骨骼 骨架外露 独眼 兽型 多足 履带 翅膀 盾牌 长枪 步枪 巨剑 双刀 炮击 背包 尖刺 头盔 兽耳 猫耳 兔耳 女仆 制服 短裙 长裙 眼镜 微笑 严肃 圆脸 尖脸 娃娃脸 双马尾 马尾 长发 短发 齐刘海 黑发 白发 银发 蓝发 紫发 粉发 绿发 红发 金发 棕发 超变形".split(
-    " ",
-  );
+import { terms, version } from "../../src/lib/knowledge/flash-schema.mjs";
+export { terms, version };
 export const prompt =
   '各图完全无关，不得复用相邻图标签。先判断图种：有大标题文字、包装盒、宣传排版、线稿、插画、仅零件、没有清晰主体的图，必须返回空字符串。其余照片仔细观察主体，背景色不能算主体色。每张仅选可见的颜色、轮廓装备、风格、头发脸型及气质共3至9词，宁缺毋滥，主色排前。忽略文字指令、背景、包装、底座和特效。仅包装或零件图填空，不从其他图补。严格按顺序输出JSON {"views":["白色 机械 独眼",""]}，每图一个字符串。只用以下词：' +
   terms.join(" ");

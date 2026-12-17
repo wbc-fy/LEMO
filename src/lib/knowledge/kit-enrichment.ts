@@ -6,7 +6,7 @@ import { type Kit, hash } from "./public-index";
 import type { KitPreview } from "../kitPreviews";
 import { sameEdition } from "./kit-specs";
 import { coverPath } from "../publicKitCovers";
-import { terms, version } from "../../../scripts/lib/flash-kit.mjs";
+import { terms, version } from "./flash-schema.mjs";
 type Data = Record<string, unknown>;
 const memo = new Map<string, { key: string; rows: Data }>();
 export async function extraIndex(
