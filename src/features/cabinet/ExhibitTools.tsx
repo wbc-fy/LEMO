@@ -155,7 +155,7 @@ export function Settings({ c, close }: { c: Ctx; close: () => void }) {
                 );
               })}
             </div>
-            <small>名称、介绍和独立构图在本机保存。可在分享中预览并导出。</small>
+            <small>名称、介绍和展台构图对访客公开。可在分享中预览并导出。</small>
           </>
         )}
       </div>

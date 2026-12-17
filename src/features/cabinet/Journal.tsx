@@ -1,4 +1,5 @@
 "use client";
+import {useCloudJournal} from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
 import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
@@ -41,6 +42,8 @@ export type Frame = { x: number; y: number; zoom: number };
 export type Art = { banner?: string; mobile: Frame; wide: Frame };
 export type Album = { id: string; title: string; intro: string; ids: string[]; published: boolean };
 export type Journal = {
+  whole?: string[];
+  ownedKits?: string[];
   tags: Record<string, string[]>;
   name?: string;
   intro?: string;
@@ -66,8 +69,8 @@ const blank = (): Journal => ({
   following: ["万代 / RG 高达", "摩动核 / 星甲魂将传"],
   virtual: [],
 });
-function store(id: string, value?: Journal) {
-  return new Promise<Journal | undefined>((resolve, reject) => {
+function store<T = Journal>(id: string, value?: T) {
+  return new Promise<T | undefined>((resolve, reject) => {
     const req = indexedDB.open("lemo.cabinet.journal", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("entries");
     req.onerror = () => reject(req.error);
@@ -87,7 +90,9 @@ function store(id: string, value?: Journal) {
     };
   });
 }
-export function useJournal(id: string, own: boolean, preview = false) {
+export function useJournal(id: string, own: boolean, preview = false, publicJournal?: Partial<Journal>) {
+  const mock=apiConfig.backend==="mock";
+  const cloud=useCloudJournal(!mock&&own?id:"",store,blank);
   const [snap, set] = useState<{ key: string; state: Journal }>();
   const ref = useRef(blank());
   const { show } = useToast();
@@ -100,7 +105,7 @@ export function useJournal(id: string, own: boolean, preview = false) {
         set({ key, state });
       }
     };
-    if (!preview && !own && apiConfig.backend !== "mock") accept(blank());
+    if (apiConfig.backend !== "mock") return;
     else
       store(id)
         .then((value) => {
@@ -151,9 +156,12 @@ export function useJournal(id: string, own: boolean, preview = false) {
     set({ key, state: next });
     void store(id, next).catch(() => show("浏览器未保存附加档案，请检查剩余空间", "error"));
   }
-  return { state: ready ? snap.state : blank(), save, ready };
+  if(!mock&&own)return cloud;
+  if(!mock)return {...cloud,state:{...blank(),following:[],...publicJournal},ready:true,status:"synced" as const};
+  return { ...cloud,state: ready ? snap.state : blank(), save, ready,status:"local" as const };
 }
 export type Ctx = ReturnType<typeof useJournal> & {
+  references?: (OwnedModel | import("@/lib/types").VirtualCollectible)[];
   updateStage: (ids: string[]) => Promise<void>;
   stage: string[];
   owner: User;
@@ -396,9 +404,9 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
           {favorite ? "✓ " : ""}设为镇柜之宝
         </button>
         <button aria-pressed={story.public} onClick={() => edit({ ...story, public: !story.public })}>
-          {story.public ? "✓ " : ""}访客预览中显示故事与配图
+          {story.public ? "✓ " : ""}向访客公开故事与配图
         </button>
-        <small>本机预览，最多三件。故事与配图默认私密。</small>
+        <small>最多三件。故事与配图默认私密。</small>
       </div>
     </Sheet>
   );
@@ -768,7 +776,7 @@ function Archive({
             />
             <Photo value={log.image} onChange={(image) => write({ ...log, image })} />
             <button aria-pressed={log.public} onClick={() => write({ ...log, public: !log.public })}>
-              {log.public ? "✓ " : ""}访客预览中显示这条日志和配图
+              {log.public ? "✓ " : ""}向访客公开这条日志和配图
             </button>
             {box.logs.includes(log) && (
               <button
@@ -815,7 +823,7 @@ function Archive({
                 <IconChevronRight size={16} />
               </button>
             ))}
-            <small>分盒资料与配图保存在本机。旧记录的入手价只记在第一盒。</small>
+            <small>分盒资料和盒照仅自己可见。旧记录的入手价只记在第一盒。</small>
           </>
         ) : (
           <>

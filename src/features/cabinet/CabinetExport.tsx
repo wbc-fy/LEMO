@@ -154,7 +154,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
     for (const m of items) {
       const detail = node("details", "", grid);
       const summary = node("summary", "", detail);
-      const url = (hero && c.state.art[m.id]?.banner) || m.cover.url;
+      const url = (hero && c.stage.includes(m.id) && c.state.art[m.id]?.banner) || m.cover.url;
       await photo(summary, url);
       summary.append(m.modelName);
       if (c.state.tags[m.id]?.length) node("small", c.state.tags[m.id].map((t) => "#" + t).join(" "), detail);
@@ -251,7 +251,7 @@ export function ShareExtras({ c, current, photos }: { c: Ctx; current?: OwnedMod
           by={cabinetName(c)}
           single
           label="保存当前作品海报"
-          cards={[{ name: current.modelName, src: c.state.art[current.id]?.banner || coverSource(current) }]}
+          cards={[{ name: current.modelName, src: (c.stage.includes(current.id) && c.state.art[current.id]?.banner) || coverSource(current) }]}
         />
       )}
       <button
