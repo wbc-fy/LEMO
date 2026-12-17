@@ -118,6 +118,10 @@ SNAA|SNAA Model
 机甲之城|Mechanicore|Mechanicore（機甲の城）|機甲の城 Mechanicore
 机核工业|Mecha Core Industry|Mecha Core Industry 機核工業
 核诚治造|Earnestcore Craft|核誠治造（Earnestcore Craft）
+ZZA Model
+Sunday Hobby
+小T|XiaoT
+铭匠传|銘匠伝
 铁创模型|鉄創模型
 吞时工作室|Tunshi Studio
 Hobby Sakura

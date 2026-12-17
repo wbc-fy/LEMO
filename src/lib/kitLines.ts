@@ -13,6 +13,11 @@ for (const [line, ids] of Object.entries(kotobukiya)) {
 const gunplaNumbers = new Set(["2898622","2845058","2815193","2825364","2836582","2815163","2845053","2780468","2805079","2836519","2794161","2794159","2815148","2773842","2773840","2794142","2783959","2805106","2773826","2773833","2783936","2762140","2773818","2784363","2801712","2773793","2773792","2762148","2762135","2762133","2753047"]);
 
 const lines: Record<string,Record<string,RegExp>> = {
+  "小T":{"龙纹镖局":/龙纹镖局|龍紋鏢局|DP-H0[12]/i,"铁啸":/铁啸|鉄嘯|Iron Roars|C\.A\.T-0[24]/i},
+  "ZZA Model":{"斗战":/斗战|斗戦/,"GZSS":/GZSS-OX/i,"蓝焰":/蓝焰|CH-01|Blue Flame/i},
+  "铭匠传":{"蓝鲸":/蓝鲸|REA-03D/i,"清盛":/清盛/,"逍遥子":/逍遥子/,"天狗判官":/天狗判官/},
+  "Sunday Hobby":{"始皇帝":/始皇帝|秦始皇/,"逍遥子":/逍遥子/},
+  "SOSKILL":{"流云仙子":/流云仙子|Crane Fairy/i},
   "壹理创玩":{"果宝特攻":/果宝特攻|果寶特攻|Fruity Robo|フルーティーロボ/i,"洛洛历险记":/洛洛历险记|霹雳火|霹靂火|RW-01E/i,"宇宙星神":/宇宙星神|Cosmic Star God/i},
   "伊达斯科技":{"诺姆":/诺姆|Nomes|ノーム/i,"萨拉曼德":/萨拉曼德|Salamander|サラマンダー/i,"144 ULTRA":/144\s*(?:ULTRA|ウルトラ)|希露德/i,"阿斯加德":/阿斯加德|Asgard|アスガルド/i,"瓦尔基里":/瓦尔基里|Valkyrie|ワルキューレ/i},
   "万象聚变":{"TMS":/流星|Meteor|TMS/i,"天启":/天启|天啓|Apocalypse|アポカリプス/i},
@@ -107,7 +112,7 @@ export function kitLines(kit:Product):string[] {
     if (/宝可梦|ポケモン|POK.MON/i.test(text)) return ["宝可梦"];
     if (/假面骑士|仮面ライダー/.test(text)) return ["假面骑士"];
     if (/Figure-rise/i.test(text)) return ["Figure-rise"];
-    if (/高达|敢达|钢弹|ガンダム|GUNDAM|GUNPLA|BLACK KNIGHT SQUAD Cal-re|密涅瓦号 LHM-BB01|HG 1\/144 Sigrun|MG 1\/100 老虎|105短剑|HGUC|HGAC|ジーライン・ライトアーマー|G-Fighter|Desultor|Build Strike|FAZZ|(?:OO|00)(?: XN)? Raiser|PMX-003|MURASAME KAI|BOLINOAK-SAMMAHN|Turn X|G-Armor|Mobile GINN|银弹镇压者|Fawn Farsia|短剑L|死亡军团 JDG|RGMGM|曼罗迪|Schwalbe|试作型老虎|卡碧尼|赫尔姆维格|Hashmal|盖雷尔|希古深度武装型|桃桃卡普尔|钢坦克|旗帜式|京宝梵|须佐之男 GNX|沙扎比|村雨改|G-Cannon|M1异端|百炼 阿米达|RE\/100|TMF\/A-|\b(?:STH|YMS|EB|ZGMF|GNX|MSJ|RB)-\d|GQuuuuuuX|ZAKU|扎古|ザク|吉姆|里克大魔|托鲁基斯|Tallgeese|Gelgoog|Zeong|Z['’]Gok|Beguir|Ghirarga|Dilanza|Zowort|Jegan|Geara Doga|Kabakali|Heindree|格雷兹|迪米教练机|里歇尔|钢加农|吉翁|格里姆格德|杰斯塔|巴扎姆|拜亚兰|独角兽版|\b(?:RGM|RGZ|AMX|MSN|MSM|RMS|RX|MS|NRX)-\d/i.test(text) ||
+    if (/高达|敢达|钢弹|ガンダム|GUNDAM|GUNPLA|BLACK KNIGHT SQUAD Cal-re|密涅瓦号 LHM-BB01|HG 1\/144 Sigrun|MG 1\/100 老虎|105短剑|HGUC|HGAC|ジーライン・ライトアーマー|G-Fighter|Desultor|Build Strike|FAZZ|(?:OO|00)(?: XN)? Raiser|PMX-003|MURASAME KAI|BOLINOAK-SAMMAHN|Turn X|G-Armor|Mobile GINN|银弹镇压者|Fawn Farsia|短剑L|死亡军团 JDG|RGMGM|曼罗迪|Schwalbe|试作型老虎|卡碧尼|赫尔姆维格|Hashmal|Me02R-M01|TX-ff104|盖雷尔|希古深度武装型|桃桃卡普尔|钢坦克|旗帜式|京宝梵|须佐之男 GNX|沙扎比|村雨改|G-Cannon|M1异端|百炼 阿米达|RE\/100|TMF\/A-|\b(?:STH|YMS|EB|ZGMF|GNX|MSJ|RB)-\d|GQuuuuuuX|ZAKU|扎古|ザク|吉姆|里克大魔|托鲁基斯|Tallgeese|Gelgoog|Zeong|Z['’]Gok|Beguir|Ghirarga|Dilanza|Zowort|Jegan|Geara Doga|Kabakali|Heindree|格雷兹|迪米教练机|里歇尔|钢加农|吉翁|格里姆格德|杰斯塔|巴扎姆|拜亚兰|独角兽版|\b(?:RGM|RGZ|AMX|MSN|MSM|RMS|RX|MS|NRX)-\d/i.test(text) ||
         gunplaNumbers.has(kit.productNo ?? "")) return ["高达"];
   }
   if (kit.brand==="寿屋") {
