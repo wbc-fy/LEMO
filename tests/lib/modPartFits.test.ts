@@ -14,7 +14,8 @@ describe("改件产品线关联", () => {
     const lines = readFileSync("backend/pb_migrations/1799980000_catalog_lines.js", "utf8");
     const more = readFileSync("backend/pb_migrations/1799990000_catalog_lines.js", "utf8");
     const latest = readFileSync("backend/pb_migrations/1800000000_catalog_lines.js", "utf8");
-    const allowed = [migration,lines,more,latest].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
+    const domestic = readFileSync("backend/pb_migrations/1800010600_catalog_lines.js", "utf8");
+    const allowed = [migration,lines,more,latest,domestic].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
     expect(allowed.sort()).toEqual([...fitOptions].sort());
     expect(new Set(fitOptions).size).toBe(fitOptions.length);
   });

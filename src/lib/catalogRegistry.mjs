@@ -59,6 +59,10 @@ export const sources = {
 const groups = `万代|Bandai|Bandai Hobby|Bandai Spirits|BANDAI SPIRITS: Hobby|BANDAI SPIRITS: Ichibansho|BANDAI SPIRITS: Tamashii Nations|BANDAI SPIRITS: Banpresto|BANDAI: Shokugan|Tamashii Nations|Banpresto
 寿屋|Kotobukiya|KOTOBUKIYA US ONLINE
 大漫匠|AniMester
+壹理创玩|壹理創玩|Yilichuangwan
+伊达斯科技|イーダス科学 EDDAS Technology|EDDAS Technology
+万象聚变|万象聚変|Wanxiangjubian
+NUMBER 57
 和模线|和模線（Hemoxian）|和模線|Hemoxian
 摩动核|摩動核|Motor Nuclear|摩動核 Motor Nuclear
 酋长大陆|酋長大陸|Sheik Mainland

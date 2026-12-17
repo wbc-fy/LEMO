@@ -13,6 +13,11 @@ for (const [line, ids] of Object.entries(kotobukiya)) {
 const gunplaNumbers = new Set(["2898622","2845058","2815193","2825364","2836582","2815163","2845053","2780468","2805079","2836519","2794161","2794159","2815148","2773842","2773840","2794142","2783959","2805106","2773826","2773833","2783936","2762140","2773818","2784363","2801712","2773793","2773792","2762148","2762135","2762133","2753047"]);
 
 const lines: Record<string,Record<string,RegExp>> = {
+  "壹理创玩":{"果宝特攻":/果宝特攻|果寶特攻|Fruity Robo|フルーティーロボ/i,"洛洛历险记":/洛洛历险记|霹雳火|霹靂火|RW-01E/i,"宇宙星神":/宇宙星神|Cosmic Star God/i},
+  "伊达斯科技":{"诺姆":/诺姆|Nomes|ノーム/i,"萨拉曼德":/萨拉曼德|Salamander|サラマンダー/i,"144 ULTRA":/144\s*(?:ULTRA|ウルトラ)|希露德/i,"阿斯加德":/阿斯加德|Asgard|アスガルド/i,"瓦尔基里":/瓦尔基里|Valkyrie|ワルキューレ/i},
+  "万象聚变":{"TMS":/流星|Meteor|TMS/i,"天启":/天启|天啓|Apocalypse|アポカリプス/i},
+  "NUMBER 57":{"傀甲小队":/傀甲小队|Armored Puppet|アーマードパペット/i,"狩人小队":/狩人小队|Man ?Hunter|マンハンター/i},
+  "大火鸟制造":{"未来先锋":/未来先锋|ND-01\b/i,"虫机姬":/虫机姬|虫機姫/i},
   "万代":{
     "Holiday Memories":/Holiday Memories/i,"圣斗士星矢":/圣斗士星矢/,"圣战士":/圣战士 Sirbine/i,
     "The Amazing Heroes":/The Amazing Heroes/i,"Art Vignette":/Art Vignette/i,"THEORAMA SOUL":/THEORAMA SOUL/i,
@@ -62,16 +67,16 @@ const lines: Record<string,Record<string,RegExp>> = {
   INART:{"1/6 收藏人偶":/1\/6 收藏人偶|1\/6 Collectible Figure/i,"INART Action":/INART Action/i},
   "Good Smile":{"figma":/\bfigma\b/i,"THE合体":/THE\s*合体|THE GATTAI/i,"HELLO! GOOD SMILE":/HELLO! GOOD SMILE/i,"G.S. Collection":/G\.S\. Collection/i,"PLAMATEA":/PLAMATEA/i,"MODEROID":/MODEROID/i,"黏土人":/黏土人(?! Doll)|Nendoroid(?! Doll)/i,"黏土人 Doll":/黏土人 Doll|Nendoroid Doll/i,"POP UP PARADE":/POP UP PARADE/i},
   "核金重构":{"圆桌骑士":/圆桌骑士/,"核心晶者":/核心晶者/,"雷霆特遣队":/雷霆特遣队/,"王者荣耀":/王者荣耀/,"尼尔":/尼尔/,"超限斗神":/超限斗神/},
-  "和模线":{"无限夺体":/无限夺体|無限奪体/i,"十二神将":/十二神将|十二神將/i,"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
+  "和模线":{"猫狗特攻队":/猫狗特攻队|Meow! Woof! Secret Service/i,"极速猎手":/极速猎手|Speed Hunter|スピード ハンター/i,"无限夺体":/无限夺体|無限奪体/i,"十二神将":/十二神将|十二神將/i,"梅德塔残响":/梅德塔残响|梅德塔殘響|Medta|玖[莲蓮]|Jiu[ -]?Lian/i,"诸神之熵":/NZS-05-3|诸神之熵|神々のエントロピー/i,"超限零点":/超限零点|Over Zero/i,"永劫无间":/永劫无间|Naraka/i,"胜利女神":/胜利女神/,"铁锈蔷薇":/铁锈蔷薇/,"萝莎计划":/萝莎计划|星花/,"蝙蝠侠":/蝙蝠侠/},
   "摩动核":{"星烁级":/星烁级|SP-XH/i,"迅勇级":/迅勇[级級]|BV-XH/i,"赤热五星":/MNP-CR|赤热五星/i,"星甲魂将传":/星甲魂将传|MN[PQ]-(?:BV-)?XH/i,"MNP 拼装":/MNP-(?:BV-)?XH/i,"MNQ 合金":/MNQ-XH/i},
   "酋长大陆":{"超动骑兵":/超动骑兵|维吉兰特|斯塔格/,"锋狼":/锋狼|Fenrir-[AS]/i,"异人":/异人/,"三分钟计划":/三分钟计划|巫术师|3\s*min project/i},
   "藏玩阁":{"变创纪":/帝威|剑羿|罡雷|天啸|破刃|巨犀|异虫小队|变创纪/,"界神之战":/女娲|巴风特|炎帝|须佐之男|奥丁|伏羲|阿努比斯|界神之战/,"机娘":/赛玛瑙|莫菈|^珑(?: |$)/},
   "无限维度":{"复仇女神":/复仇女神/,"核心晶者":/核心晶者/},
-  "将魂姬":{"七宗罪":/七宗罪|Seven Deadly Sins/i,"影系列":/影系列|RS-\d/,"解限机":/解限机/,"MG 系列":/MG-\d/,"极次元":/极次元/},
+  "将魂姬":{"西游战机":/西游战机|西遊戦機/i,"七宗罪":/七宗罪|Seven Deadly Sins/i,"影系列":/影系列|RS-\d/,"解限机":/解限机/,"MG 系列":/MG-\d/,"极次元":/极次元/},
   "模寿":{"机械奔马":/机械奔马|玄龙驰墨/i,"匠心级":/匠心级/i,"先祖效应":/先祖效应|MCT-(E|AP)\d/,"先锋级":/先锋级/,"至臻级":/至臻级|Ultimate Class/i,"至臻X级":/至臻X级/,"卓越级":/卓越级|Excellent Class/i,"精英级":/精英级/},
   "藏道模型":{"巡界使":/巡界使/,"皇家骑士团":/皇家骑士团/,"御魂使":/御魂使/,"四圣兽":/四圣兽/,"白银骑士团":/白银骑士团|CD-SK-/i,"三国":/三国/,"影域众":/影域众/,"和平装备":/和平装备/},
   "御模道":{"永恒白昼":/永恒白昼|永遠の白昼|Eternal Daylight/i,"无尽黑夜":/无尽黑夜/,"四圣兽":/四圣兽/,"复仇者联盟":/复仇者联盟/},
-  "橘猫工业":{"宇宙骑士":/宇宙骑士|宇宙の騎士|Tekkaman/i,"多用途人形机器人":/多用途人形机器人|Multipurpose Humanoid Robot/i,"QOSMOS":/QOSMOS/i,"SUPER ROBOT HEROES":/SUPER ROBOT HEROES/i,"CODE BEAST":/CODE BEAST/i,"光能使者":/光能使者/},
+  "橘猫工业":{"全金属狂潮":/全金属狂潮|Full Metal Panic|フルメタル・パニック/i,"宇宙骑士":/宇宙骑士|宇宙の騎士|Tekkaman/i,"多用途人形机器人":/多用途人形机器人|Multipurpose Humanoid Robot/i,"QOSMOS":/QOSMOS/i,"SUPER ROBOT HEROES":/SUPER ROBOT HEROES/i,"CODE BEAST":/CODE BEAST/i,"光能使者":/光能使者/},
   "蜗之壳":{"RPG":/RPG-/i,"G.N.PROJECT":/G\.N\.PROJECT/i,"SHELLWORKS":/SHELLWORKS/i,"胜利女神":/胜利女神|NIKKE/i,"米塔":/米塔|MiSide/i},
   "无限新星":{"复仇女神":/复仇女神|Nemesis/i,"RMD":/RMD/i,"UMD":/UMD/,"PMD":/PMD/},
 };
