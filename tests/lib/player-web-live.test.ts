@@ -371,6 +371,7 @@ it.skipIf(process.env.LEMO_LIVE_CONTINUITY !== "yes")(
         JSON.stringify({
           content,
           answer,
+          reranked: session.reranked,
           refs: linked.map((c) => ({
             marker: c.marker,
             title: c.title,
@@ -400,6 +401,8 @@ it.skipIf(process.env.LEMO_LIVE_CONTINUITY !== "yes")(
       } else if (ids.length)
         expect.soft(actual).toEqual(ids.map((id) => "kits/" + id));
       else if (!pair.length) {
+        if (process.env.LEMO_REQUIRE_RERANK === "yes")
+          expect.soft(session.reranked).toBe(true);
         pair = actual;
         expect.soft(pair).toHaveLength(2);
       } else expect.soft(actual).toEqual(pair);

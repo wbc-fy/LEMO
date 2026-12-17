@@ -1,3 +1,4 @@
+import { rerank } from "./rerank";
 import { conceptHints, exclusionsFor, queryGroups } from "./player-semantics";
 import { hairTraits } from "./appearance";
 import "server-only";
@@ -145,6 +146,8 @@ export function catalogTools(
   }
   const candidates = new Map<string, Kit>();
   const features = new Map<string, string[]>();
+  let rankAttempted = false,
+    rankApplied = false;
   let strongest: string | undefined;
   let appearanceOptions: string[] = [];
   // 同轮换词仍保留约束；下一轮由新会话重新解析。
@@ -305,10 +308,26 @@ export function catalogTools(
         ]).map((g) => [g.key]),
         signal,
       );
-      const hits = lookMatches(all, feed, input, vector).filter(
+      let hits = lookMatches(all, feed, input, vector).filter(
         (r) =>
           !input.traits.length || r.coverage || r.related.length || r.imageRank,
       );
+      // 只精排本轮首次可比较的外观结果。点名、追问 ID 和预算逻辑保持独立。
+      if (!rankAttempted && originalQuestion && hits.length > 1) {
+        rankAttempted = true;
+        const query =
+          preferenceHistory && originalQuestion.length < 20
+            ? [
+                originalQuestion,
+                ...input.traits.map((g) => g[0]),
+                ...mandatory,
+                ...[...excluded].map((t) => "不要" + t),
+              ].join("，")
+            : originalQuestion;
+        const ranked = await rerank(hits, query, signal);
+        rankApplied = ranked !== hits;
+        hits = ranked;
+      }
       const rows = hits.map(
         ({ kit, hits, preview, coverage, related, imageRank, consensus }) => {
           features.set(kit.id, hits);
@@ -745,6 +764,9 @@ export function catalogTools(
   return {
     tools,
     previous,
+    get reranked() {
+      return rankApplied;
+    },
     pick: "",
     conflicts,
     setQuestion(value: string, history = "") {
