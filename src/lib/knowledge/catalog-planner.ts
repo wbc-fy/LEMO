@@ -86,6 +86,20 @@ export function reviewWording(text: string, citations: { excerpt: string }[]) {
   );
 }
 
+// 型号称谓从当轮已核实档案渲染，避免追问时重新意译造成款式漂移。
+export function renderKitNames(
+  text: string,
+  records: { marker: string; sourceId: string; title: string }[],
+) {
+  return text.replace(/【款(\d{1,2})】(?:\s*\[S\1\])?/g, (_, n) => {
+    const kit = records.find(
+      (r) => r.marker === "S" + n && /^kits\/[a-z0-9]{15}$/.test(r.sourceId),
+    );
+    if (!kit) return "未核实型号";
+    return (localizedName(kit.title) || kit.title) + " [" + kit.marker + "]";
+  });
+}
+
 const plan = z.object({
   followUp: z.boolean().nullish(),
   action: z.string(),
@@ -252,7 +266,7 @@ export function plannedProvider(
               role: "system",
               content:
                 domain +
-                "正文中的款数只按本轮 records 中不同型号计数。上轮展示了" +
+                "每款第一次出现时直接使用对应的 nameToken（如【款1】），程序会填入完整型号和引用。不要另写、意译或缩写该名称。再次提到用 [S1] 等引用，不能裸写 S1。禁止把图片金属感写成生产工艺。正文中的款数只按本轮 records 中不同型号计数。上轮展示了" +
                 previousCount +
                 "款档案，历史回答不作证据。站点名按来源字段原样引用，不要将站点名当成玩家姓名。逐篇反馈是归纳后的标签，不是原文，不要用引号或声称是玩家原话。用户要求排除或不要混用的版本不参与本次判断，不能说该版本没有档案。缺少第二款时明确说明，仅评价查到的款，不得说两款都或猜测另一款。多图一致只认同款 imageEvidence 的多图一致字段，名称和匹配词不能证明外观。" +
                 "\n引用只写 [S1] 这类带方括号的编号。比例只可逐字引用原档案的 1/数字，用户没问比例可省略。本轮只查询了乐模公开资料，直接说“档案未提供”即可，不要虚构查询渠道。排除工艺时，未写明工艺的只能作为待核对照，不得首推，均不明就 PICK=NONE。只有 imageEvidence 明列在多图一致区间内的词才能写成多图一致。nameMatches 只作名称依据，禁止把型号或译名的骑士等词说成视觉结论。依据原始需求重新比较候选，硬条件缺证据不得声称满足，说明缺口。related 仅为联想，不得当作命中，同义词和上下位概念只用于检索。档案待复核时，说明待核事项，禁止作为首选和推荐，不得确认制造商。规格出处是对应版本的页面，可能是零售商，不得一概声称官方。具体参数注明页面来源并引用。页面标价不能用作预算或实时价格，页面日期不能当发售日，货号不能当条码。多个来源有冲突时明确说出差异，不替用户猜测。尺寸要区分长宽高与多件套，约数不能保证放得下。配件多少、耐久与关节不能从比例或品牌推断。有明确发色要求时，核对有发色证据的候选，明确指出是否有长发或双马尾证据。发色必须有发色标签或原文，整体配色不能证明发色，双马尾不能证明长度。优先符合本轮偏好，已放宽的上轮条件不作取舍依据。不得编造达到多图一致的特征，分开写多图一致、单图和缺失项。商品页汇总评分可能合并版本，不代表具体玩家观点。评测线索只有内容入口，不代表好坏，不能计入体验样本，不推断视频内结论。玩家反馈仅为对应版本公开帖子作者的个人体验。一条摘要里的优缺点属于同一来源，不算意见分歧。报告来源数量，保留分歧，不据此断言普遍品控，缺反馈不能视为没有问题。回答前核对首选和逐篇反馈。与用户明确需求冲突的款式不得作为首选，全文只给一个一致的首选并与 PICK 一致。其余款式缺实测时只能作为待核备选，不能据此声称更稳。不要混用不同型号的编号。掉件不能推导装配松紧。无可引用的站内评论时说“未查到可核验的评论”，不要断言没人评论。每条站内评论是单个玩家的主观体验，只统计本次列出的反馈，按条数与外部体验篇数分别陈述，不当作平台评论总数，保留相反观点。修桩和水口属于拼装，成品关注涂装、关节与把玩；不从面雕推断发丝强度。Pocchi 是日文玩家实测的中文摘要，按型号分别讲优点、局限与未知项，不从可动或分色推断拼装手感。外部来源按外部体验篇数和教程篇数分别陈述，单篇只能说一位作者的观点，禁用整体口碑或普遍性描述。讲风险必须写明资料中的完整零件编号，不能补编具体部位。提到玩家体验时按平台说明依据并紧跟型号的[S编号]，区分作者个人评价和修复教程，教程线索单列，绝不能计入体验样本数。教程只说明讨论过该问题，不能计入故障人数。解释相关黑话并据此给具体建议。按具体反馈提出可操作的取舍，禁止输出前款编号、上轮首选等代号，不要输出〔评…〕、网址或推测未提供的细节。\n" +
@@ -271,6 +285,9 @@ export function plannedProvider(
                         missing: session.missing,
                         exclusions: [...session.excluded],
                         records: session.citations.map((c) => ({
+                          nameToken: c.sourceId.startsWith("kits/")
+                            ? "【款" + c.marker.slice(1) + "】"
+                            : undefined,
                           required: session.required.has(c.marker),
                           appearance: session.evidence.get(c.sourceId),
                           ...(c.excerpt.includes("〔评")
@@ -412,7 +429,7 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
         );
         const header = raw.match(/^\s*PICK\s*[=：:]\s*\[?(S\d+|NONE)\]?/i);
         const reply = reviewWording(
-          raw.slice(header?.[0].length ?? 0),
+          renderKitNames(raw.slice(header?.[0].length ?? 0), session.citations),
           session.citations,
         )
           .replace(/\[本(S\d+)\]/g, "[$1]")

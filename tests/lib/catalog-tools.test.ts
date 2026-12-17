@@ -586,3 +586,15 @@ it("区分来源站点、摘要与直接引语", async () => {
     "作者原话是“零件易掉”",
   );
 });
+
+it("型号称谓由当轮档案渲染，不允许历史编号越界或重复引用", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    { marker: "S1", sourceId: "kits/cnmodel00000028", title: "敖丙（精制版）" },
+  ];
+  expect(renderKitNames("【款1】 [S1] 偏紧，【款2】", rows)).toBe(
+    "敖丙(精制版) [S1] 偏紧，未核实型号",
+  );
+});
