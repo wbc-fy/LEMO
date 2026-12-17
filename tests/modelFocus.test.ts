@@ -1,5 +1,5 @@
 import {expect,it,vi,afterEach} from "vitest";
-import {focusQueue,modelFocus} from "../scripts/lib/model-focus.mjs";
+import {focusQueue,hotTopic,modelFocus} from "../scripts/lib/model-focus.mjs";
 import {shortlist} from "../scripts/lib/catalog-prepare.mjs";
 import {manufacturer} from "../src/lib/catalogRegistry.mjs";
 
@@ -40,7 +40,8 @@ it("大厂与国内交替，厂商轮转，缺少某类时补齐，暂缓项可�
   vi.stubEnv("LEMO_MODEL_SCOPE","mecha");
   const group=(brand:string,...names:string[])=>names.map(name=>({brand,name}));
   const rows=[group("万代","高达1","高达2"),group("模寿","机甲1","机娘1"),group("和模线","孤影"),group("Funko","POP!")];
-  expect(focusQueue(rows).map(r=>r.name)).toEqual(["高达1","机娘1","高达2","孤影","机甲1"]);
+  expect(focusQueue(rows,"2027-03-18").map(r=>r.name)).toEqual(["高达1","机娘1","高达2","孤影","机甲1"]);
+  expect(focusQueue(rows,"2026-12-17")[0].name).toBe("孤影");
   expect(focusQueue([])).toEqual([]);
   vi.stubEnv("LEMO_MODEL_SCOPE","all");
   expect(focusQueue(rows)).toHaveLength(6);
@@ -56,4 +57,26 @@ it("玖莲、冰感和大厂可动人偶不再依赖机甲字样",()=>{
   expect(modelFocus({brand:"Max Factory",name:"figma Option Parts"})).toBeNull();
   expect(modelFocus({brand:"寿屋",name:"YGGDRASIS SKOLL"})?.category).toBe("机娘");
   expect(modelFocus({brand:"万代",name:"S.H.Figuarts 孙悟空"})).not.toBeNull();
+});
+
+it("热门型号优先且国内与大厂轮转，保留普通候选，过期后恢复原顺序",()=>{
+  const rider={brand:"万代",name:"S.H. Figuarts Kamen Rider Geats IX"};
+  const girl={brand:"核金重构",name:"紫微星·白"};
+  const normal={brand:"万代",name:"RG Gundam"};
+  const groups=[[normal,rider],[girl]];
+  const today="2026-12-17";
+  expect(focusQueue(groups,today)).toEqual([rider,girl,normal]);
+  expect(focusQueue(groups,"2027-03-18")).toEqual([normal,girl,rider]);
+  expect(hotTopic(rider,today)).toMatchObject({topic:"极狐"});
+  expect(hotTopic({...rider,name:"SHF 假面骑士极狐 配件包"},today)).toBeUndefined();
+  expect(hotTopic({...rider,name:"DX Kamen Rider Geats Driver"},today)).toBeUndefined();
+  expect(hotTopic({brand:"寿屋",name:"机甲少女 极狐"},today)).toBeUndefined();
+  expect(hotTopic({brand:"将魂姬",name:"UBP-A04S 黑豹"},today)?.topic).toBe("解限机");
+  expect(hotTopic({brand:"万代",name:"真骨雕 假面骑士亚极陀"},today)?.topic).toBe("真骨彫製法");
+});
+it("只对确认发行归属的紫微星页面校正目录厂商",()=>{
+  const page="https://77figure.com/products/animester-polestars-white-model-kit";
+  expect(manufacturer("Animester",page)).toBe("核金重构");
+  expect(manufacturer("Animester",page+"-other")).toBe("大漫匠");
+  expect(manufacturer("Bandai",page)).toBe("万代");
 });
