@@ -49,6 +49,12 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
       const pager = await hero.getByRole("group", { name: "作品浏览" }).boundingBox();
       expect((await hero.boundingBox())?.height).toBeCloseTo(334, 0);
       expect(add!.y + add!.height).toBeLessThanOrEqual((await hero.boundingBox())!.y);
+      for (const name of ["分享", "入柜", "布展"]) {
+        const action = page.getByRole("button", { name, exact: true });
+        await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(action).toHaveCSS("border-top-width", "0px");
+        await expect(action).toHaveCSS("border-radius", "0px");
+      }
       expect(pager!.width).toBeGreaterThan(88);
       const first = await page
         .getByRole("article")

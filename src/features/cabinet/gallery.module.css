@@ -114,10 +114,7 @@
 .fit[aria-pressed="true"] {
   cursor: zoom-out;
 }
-.bar :global(.lm-btn) {
-  background: #ffffff24;
-  padding: 0 16px;
-}
+
 .content {
   margin-top: 44px;
   width: 100%;
@@ -169,13 +166,8 @@
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  .bar .share:hover,
-  .tools button:hover {
-    background: #ffffff1a;
-  }
-}
-.tools button:is(:active, [data-touching]) {
-  background: #ffffff30;
+  .bar .share:hover, .bar .arrange:hover, .tools button:hover,
+  .actions .share:hover, .enter:hover { opacity: .78; }
 }
 .hero :is(button, a):is(:active, [data-touching]) {
   opacity: 0.74;
@@ -760,24 +752,25 @@
   padding: 0;
   cursor: pointer;
 }
-.actions .share, .enter, .caption .enter, .bar .arrange {
-  padding-inline: var(--lemo-space-3);
+/* 展柜入口只用图标和文字，留白用于触控，不绘制按钮底板。 */
+.actions .share, .enter, .bar .arrange, .actions :global(.lm-btn) {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
   font-size: 13px;
   font-weight: 600;
-  border-radius: var(--lemo-radius-pill);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
 }
-.enter, .caption .enter {
+.actions .enter, .dock .enter { color: var(--lemo-primary); }
+.caption .enter { margin: var(--lemo-space-2) 0 0; padding: 0; }
+.bar .arrange, .bar .share, .caption .enter {
   color: white;
-  background: var(--lemo-primary);
+  text-shadow: 0 1px 5px rgb(0 0 0 / 65%);
 }
-.caption .enter { margin-top: var(--lemo-space-2); }
-.bar .arrange, .bar .share {
-  background: rgb(0 0 0 / 36%);
-  border: 1px solid rgb(255 255 255 / 28%);
-  color: white;
-  width: auto;
-  backdrop-filter: blur(12px);
-}
+.bar :is(.arrange, .share) svg { filter: drop-shadow(0 1px 3px rgb(0 0 0 / 60%)); }
 .shareList :is(button, a) { width: 100%; min-height: 52px; }
 .shareList :is(button, a):hover { color: var(--lemo-primary); }
 .content { display: flex; align-items: flex-end; gap: var(--lemo-space-2); }
