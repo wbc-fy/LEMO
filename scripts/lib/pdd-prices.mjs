@@ -16,7 +16,10 @@ export function pdd(env, request = fetch, pause = ms => sleep(ms)) {
   }
   const common = env.PDD_CUSTOM_PARAMETERS ? {custom_parameters:env.PDD_CUSTOM_PARAMETERS} : {};
 
+  // 平台按账号限制时，当前客户端不再自动探测。经平台确认后由操作员重启。
+  let restriction;
   async function call(method, fields) {
+    if (restriction) throw restriction;
     const params = {type:"pdd.ddk." + method, client_id:id, data_type:"JSON",
       timestamp:String(Math.floor(Date.now()/1000)), ...common, ...fields};
     const body = new URLSearchParams({...params, sign:sign(params, secret)});
@@ -35,6 +38,10 @@ export function pdd(env, request = fetch, pause = ms => sleep(ms)) {
     if (data?.error_response) {
       const err = data.error_response;
       const code = String(err.sub_code || err.error_code);
+      if (code === "40009") {
+        restriction = Object.assign(new Error("拼多多账号受限 40009，已停止采价"), {code:"40009"});
+        throw restriction;
+      }
       throw new Error(code === "60001" ? "待授权备案" :
         "拼多多接口错误 " + (/^\d{1,8}$/.test(code) ? code : "未知"));
     }
@@ -78,7 +85,7 @@ export function pdd(env, request = fetch, pause = ms => sleep(ms)) {
           const result = await call("goods.detail", fields);
           details = result?.goods_detail_response?.goods_details;
         } catch (e) {
-          if (e.message === "待授权备案") throw e;
+          if (e.code === "40009" || e.message === "待授权备案") throw e;
           rows.push({reason:e.message});
           continue;
         }

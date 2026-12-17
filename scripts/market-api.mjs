@@ -26,6 +26,10 @@ async function main() {
         const count = rows.filter(r=>live ? r.confirmed : r.cents).length;
         console.log(live?"已核实报价":"试采候选",count);
         for (const reason of new Set(rows.map(r=>r.reason).filter(Boolean))) console.log(reason);
+        if (rows.some(row=>row.restricted)) {
+          process.exitCode=2;
+          return;
+        }
         if (!watch && !count) process.exitCode=2;
       }
     } catch (e) {

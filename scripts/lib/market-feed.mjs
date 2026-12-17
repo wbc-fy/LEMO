@@ -27,7 +27,7 @@ export async function sample(providers, targets, approved) {
         let items;
         try { items = await provider.collect(target); }
         catch (e) {
-          if (e.message === "待授权备案") throw e;
+          if (e.code === "40009" || e.message === "待授权备案") throw e;
           rows.push({platform,kit,reason:"商品查询失败"});
           continue;
         }
@@ -45,7 +45,11 @@ export async function sample(providers, targets, approved) {
         }
       }
     } catch (e) {
-      rows.push({platform,reason:e.message==="待授权备案" ? e.message : "渠道不可用"});
+      if (platform==="pinduoduo" && e.code==="40009") {
+        rows.push({platform,reason:"拼多多账号受限 40009，已停止采价",restricted:true});
+      } else {
+        rows.push({platform,reason:e.message==="待授权备案" ? e.message : "渠道不可用"});
+      }
     }
   }
   return rows;
