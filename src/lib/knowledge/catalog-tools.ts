@@ -696,10 +696,17 @@ export function catalogTools(
     },
     comparisonFact(c: AuditCitation) {
       const price = prices.get(c.marker);
+      const page = c.excerpt.match(
+        /页面标价（非实时）\s*[0-9,.]+\s*日元(?:（含税）)?/,
+      )?.[0];
       return (
         [
           (localizedName(c.title) || c.title) + " [" + c.marker + "]",
-          price ? "参考价 " + money(price) : "参考价未知",
+          price
+            ? "参考价 " + money(price)
+            : page
+              ? page + "，可用于预算的报价未知"
+              : "参考价未知",
           price ? budgetNote(price) : "",
         ]
           .filter(Boolean)

@@ -471,3 +471,18 @@ it("用户只要两款时不让第四款污染指代，明确点名的型号不�
   });
   expect(other.session.citations).toHaveLength(3);
 });
+
+it("页面标价展示但不冒充预算报价", () => {
+  const { session } = setup();
+  expect(
+    session.comparisonFact({
+      marker: "S1",
+      title: "测试",
+      sourceId: "kits/abc",
+      section: "模型档案",
+      href: "/kits/abc",
+      indexVersion: "a",
+      excerpt: "页面标价（非实时） 2,420 日元（含税） · 其他",
+    }),
+  ).toContain("2,420 日元（含税），可用于预算的报价未知");
+});
