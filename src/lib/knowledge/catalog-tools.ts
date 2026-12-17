@@ -586,10 +586,16 @@ export function catalogTools(
         !targets.size && strongest && !args.keys.includes(strongest)
           ? [strongest]
           : [];
+      // 两款选购限定本轮可引用的候选，避免补充项让下一轮指代变成四选二。点名型号始终保留。
+      const pairRequested =
+        /(?:两|二|2)(?:款|盒|只|台|个型号)/.test(originalQuestion) &&
+        !/(?:至少|不止|超过|多于|三四|一两|两三|[0-9]2)(?:两|2)?(?:款|盒|只|台|个型号)/.test(
+          originalQuestion,
+        );
       const chosen = [
         ...new Set([...pinned, ...supplement, ...(focused ? [] : args.keys)]),
       ]
-        .slice(0, Math.max(4, pinned.size))
+        .slice(0, Math.max(pairRequested ? 2 : 4, pinned.size))
         .map((key) => candidates.get(key));
       if (!chosen.every((k): k is Kit => !!k))
         return { error: "仅能使用本轮搜索返回的 K 号" };
@@ -625,7 +631,7 @@ export function catalogTools(
             marker,
             cny ? (quotes.get(k.id)?.cents ?? null) : k.priceJpy,
           );
-          if (i < pinned.size) required.add(marker);
+          if (i < pinned.size || pairRequested) required.add(marker);
         }
         return { ...fact, online: !!extra };
       });

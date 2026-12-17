@@ -133,7 +133,10 @@ export function checkedVisualReply(
       /(?:只|仅|只有|仅有|只是|仅是|只在|只出现在|只见于|仅见于|仅在|仅为|只来自)(?:于|有|为)?单图/.test(
         clause,
       );
-    const many = /多图一致/.test(clause);
+    const many =
+      /多图(?:一致|支持|印证|确认|可见|都有|均有|都能)|(?:多张|多幅)(?:图|照片)(?:均|都|中)/.test(
+        clause,
+      );
     if (
       only === many ||
       (many && clause.includes("单图")) ||
@@ -145,7 +148,10 @@ export function checkedVisualReply(
     );
     if (
       !tokens.length ||
-      (only ? single : multi).some((t) => t && clause.includes(t))
+      (!/(?:都|均|全)(?:有|是|获|在|由)?多图|多图(?:都|均|一致)[有含为]|(?:多张|多幅)图(?:都|均)/.test(
+        clause,
+      ) &&
+        (only ? single : multi).some((t) => t && clause.includes(t)))
     )
       return clause;
     return record.title + " " + ids[0][0] + "，图库标签为" + record.visual;

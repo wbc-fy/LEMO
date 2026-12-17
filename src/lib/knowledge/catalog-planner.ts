@@ -321,12 +321,6 @@ imageRank 是图片与中文需求近似排名，越小越接近，可补充未�
           const rows = session.citations
             .filter((c) => c.sourceId.startsWith("kits/"))
             .sort((a, b) => Number(b === selected) - Number(a === selected))
-            .slice(
-              0,
-              /两款|两盒|两台|两只|2款/.test(conversation.at(-1)?.content ?? "")
-                ? 2
-                : session.citations.length,
-            )
             .map(
               (c) =>
                 session.comparisonFact(c) +
