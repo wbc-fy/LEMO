@@ -29,7 +29,7 @@
 
 .lm-search-page__kits {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
 }
 .lm-search-page__kits a {
   display: grid;
@@ -238,7 +238,7 @@
 .lm-search-page__strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--lemo-card-gap);
 }
 .lm-search-page__strip-item {
   display: block;

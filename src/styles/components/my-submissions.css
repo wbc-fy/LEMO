@@ -31,7 +31,7 @@
 
 .lm-own-parts__list {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   padding: 0;
   margin: 0;
   list-style: none;

@@ -143,7 +143,7 @@ button.lm-stat::before {
   grid-template-columns: repeat(2, 1fr);
   /* 所有行等高：单行内容差（如带进度条的卡）不再让各行高矮不一 */
   grid-auto-rows: 1fr;
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-card-gap);
 }
 /* 卡片等宽：压掉网格项默认 min-width:auto——省略号文本（lm-ellipsis-* 的 nowrap）
    会把 min-content 撑大，1fr 列被内容挤得不均分（实测 210/171） */
@@ -168,7 +168,7 @@ button.lm-stat::before {
 .lm-grid-cabinet {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-card-gap);
 }
 @media (min-width: 768px) {
   .lm-grid-cabinet {
@@ -187,7 +187,6 @@ button.lm-stat::before {
 /* 紧凑陈列：小图 3 列（移动端） */
 .lm-grid-cabinet--compact {
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--lemo-space-2);
 }
 @media (min-width: 768px) {
   .lm-grid-cabinet--gallery {

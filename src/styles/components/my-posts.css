@@ -1,6 +1,6 @@
 .lm-my-posts {
   display: grid;
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-card-gap);
   max-width: 760px;
   margin-inline: auto;
 }

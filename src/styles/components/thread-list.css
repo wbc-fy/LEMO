@@ -91,3 +91,5 @@
     color: var(--lemo-primary);
   }
 }
+
+.lm-col.lm-content-list { gap: var(--lemo-card-gap); }

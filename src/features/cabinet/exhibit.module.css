@@ -125,7 +125,7 @@ input.range {
 .tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 10px;
+  gap: var(--lemo-card-gap);
 }
 .tiles button {
   display: flex;

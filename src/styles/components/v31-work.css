@@ -517,7 +517,7 @@
 }
 .lm-part-fit {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   padding-top: var(--lemo-space-3);
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;

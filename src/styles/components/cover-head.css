@@ -252,7 +252,7 @@
 .lm-profile-shelf > div {
   display: flex;
   margin-left: auto;
-  gap: var(--lemo-space-1);
+  gap: var(--lemo-card-gap);
 }
 .lm-profile-shelf .lm-cover {
   flex: none;

@@ -17,11 +17,14 @@ for (const width of [390, 1280]) {
       const item = page.locator(selector).first();
       await expect(item).toBeVisible();
       const desktopNote = path === "/" && width >= 960;
-      await expect(item).toHaveCSS("border-radius", desktopNote ? "0px" : "3px");
+      await expect(item).toHaveCSS("border-radius", "6px");
+      const grid = path === "/" ? page.locator(".lm-waterfall").filter({ has: page.locator(selector) }).first() : item.locator("..");
+      await expect(grid).toHaveCSS("column-gap", "6px");
+      await expect(grid).toHaveCSS("row-gap", "8px");
       const cover = item.locator(media).first();
       await expect(cover).toBeVisible();
       const radius = await cover.evaluate(el => getComputedStyle(el).borderRadius);
-      expect(desktopNote ? ["3px"] : ["0px", "3px"]).toContain(radius);
+      expect(desktopNote ? ["6px"] : ["0px", "6px"]).toContain(radius);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: test.info().outputPath((path.slice(1) || "feed") + "-" + width + ".png") });
     }

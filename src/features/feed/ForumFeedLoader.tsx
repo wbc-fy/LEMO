@@ -175,7 +175,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
 
   const hasMore = Boolean(data.paged) && items.length < data.totalItems;
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
+    <div className="lm-col lm-content-list">
       {items.map((post) => (
         <PostItem key={post.id} post={post} />
       ))}

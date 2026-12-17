@@ -40,11 +40,14 @@
   --lemo-space-10: 40px;
 
   /* ---------- 圆角体系（小红书式轻量圆角） ---------- */
+  --lemo-card-column-gap: 6px;
+  --lemo-card-row-gap: 8px;
+  --lemo-card-gap: var(--lemo-card-row-gap) var(--lemo-card-column-gap);
   --lemo-radius-xs: 4px;    /* 紧凑标签 */
   --lemo-radius-sm: 8px;
   --lemo-radius-md: 12px;   /* 输入框 */
   --lemo-radius-card: 12px; /* 普通面板 */
-  --lemo-radius-content-card: 3px; /* 内容卡片、独立封面及对应骨架 */
+  --lemo-radius-content-card: 6px; /* 内容卡片、独立封面及对应骨架 */
   --lemo-radius-lg: 20px;   /* 大模块 */
   --lemo-radius-sheet: 24px;/* 弹层 / 底部抽屉 */
   --lemo-radius-pill: 999px;/* 标签胶囊 */

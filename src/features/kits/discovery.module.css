@@ -21,7 +21,7 @@
 }
 .track {
   align-items: stretch;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: thin;

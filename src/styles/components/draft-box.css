@@ -27,7 +27,7 @@
 .lm-draft-box .lm-empty__text,
 .lm-draft-box__error p,
 .lm-draft-box__confirm p { font-size: var(--lemo-fs-aux); }
-.lm-draft-box__list { display: grid; gap: var(--lemo-space-2); margin: 0; padding: 0; list-style: none; }
+.lm-draft-box__list { display: grid; gap: var(--lemo-card-gap); margin: 0; padding: 0; list-style: none; }
 .lm-draft-box__row {
   display: grid;
   min-width: 0;

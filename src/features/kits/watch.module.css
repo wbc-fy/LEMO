@@ -72,6 +72,7 @@
   background: var(--lemo-surface);
   overflow-wrap: anywhere;
 }
+.wish + .wish { margin-top: var(--lemo-card-row-gap); }
 .wish :global(.lm-library-card) { padding: 0; }
 .wish .actions { padding-top: var(--lemo-space-2); margin-top: var(--lemo-space-2); border-top: 1px solid var(--lemo-border); }
 .wish .actions span { flex: 1; min-width: 72px; }

@@ -232,7 +232,7 @@
 .wall {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 28px 18px;
+  gap: var(--lemo-card-gap);
 }
 .tile {
   min-width: 0;
@@ -505,7 +505,6 @@
 @media (max-width: 959px) {
   .wall {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px 12px;
   }
 }
 @media (max-width: 680px) {
@@ -586,7 +585,6 @@
   }
   .wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--lemo-space-4) var(--lemo-space-3);
   }
   .frame,
   .openTile {
@@ -646,7 +644,6 @@
 
 .wall[data-layout="compact"] {
   grid-template-columns: repeat(6, minmax(0,1fr));
-  gap: 14px 10px;
 }
 .wall[data-layout="compact"] :is(.meta, .info) { display: none; }
 .wall[data-layout="compact"] .title {
@@ -663,14 +660,13 @@
   grid-template-columns: minmax(0, 1fr);
   max-width: 640px;
   margin-inline: auto;
-  row-gap: 20px;
 }
 .wall[data-layout="single"] .title { font-size: 17px; }
 @media (max-width: 900px) {
   .wall[data-layout="compact"] { grid-template-columns: repeat(4, minmax(0,1fr)); }
 }
 @media (max-width: 680px) {
-  .wall[data-layout="compact"] { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+  .wall[data-layout="compact"] { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 
 /* 展台铭牌与分区工具 */
