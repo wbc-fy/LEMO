@@ -24,6 +24,7 @@ function picture(k) {
   );
 }
 function initCatalog() {
+  cabinet.goals ??= {};
   cabinet.plans ??= {};
   const buckets = new Map();
   kits.forEach((k, i) => {
@@ -56,11 +57,11 @@ function syncGuides() {
   atlas.splice(2, atlas.length - 2, ...selected);
 }
 function guidePhoto(a) {
-  const chosen = a.slots.find((id) => owned(id));
+  const chosen = targetSlots(a).find((id) => owned(id));
   const k = byKit.get(chosen || a.cover);
   return (
     '<div class="guidePhoto"><img loading="lazy" src="' +
-    picture(k) +
+    picture(chosen ? k : byKit.get(targetSlots(a)[0])||k) +
     '" alt=""><div><small>' +
     esc(a.brand) +
     "</small><b>" +
@@ -413,6 +414,10 @@ function addKit(virtual) {
     );
     return;
   }
+  insertKit(k,virtual);
+  commit(virtual ? "已加入虚拟收藏，图鉴进度不变" : "已加入实体收藏", index);
+}
+function insertKit(k,virtual){
   const id = Math.max(...cabinet.items.map((m) => m.id)) + 1;
   const m = {
     id,
@@ -438,7 +443,6 @@ function addKit(virtual) {
       syncGuides();
     }
   }
-  commit(virtual ? "已加入虚拟收藏，图鉴进度不变" : "已加入实体收藏", index);
 }
 async function saveBrowse(msg) {
   library();
@@ -450,7 +454,7 @@ async function saveBrowse(msg) {
   }
 }
 function guestCatalog(doc, copy) {
-  delete copy.plans;
+  delete copy.plans; delete copy.goals;
   const visible = new Set([...atlas.slice(2).flatMap((a) => a.slots), ...copy.items.map((m) => m.kitId)]);
   doc.querySelector("#catalog").textContent = JSON.stringify(
     JSON.parse($("#catalog").textContent).filter((k) => visible.has(k.id)),

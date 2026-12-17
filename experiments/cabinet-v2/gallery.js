@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value, row = "museum22-polish") {
+async function store(mode, value, row = "cabinet23") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -259,7 +259,7 @@ function render() {
       : guest
         ? button("leave", "返回我的展柜", "back")
         : button("preview", "预览", "eye") + button("share", "分享", "share") + button("add", "入柜", "add"));
-  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.2　·　精修副本";
+  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　个人收藏馆 2.3　·　体验副本";
   hero();
   drawTreasures();
   library();
@@ -378,7 +378,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".museum22-polish.browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".cabinet23.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -387,7 +387,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".museum22-polish.browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".cabinet23.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -716,7 +716,10 @@ function add() {
   draft = null;
   panel(
     "新藏品",
-    (kits.length ? button("catalog", "从模型资料库选择", "books", 'class="line"') : "") +
+    (kits.length
+      ? button("bulkAdd", '<span class="grow">批量入柜</span>' + icon("right"), "grid", 'class="line"') +
+        button("catalog", "从模型资料库选择", "books", 'class="line"')
+      : "") +
       '<label>名称<input id="name" maxlength="30" placeholder="藏品名称"></label><label>品牌与比例<input id="meta" maxlength="30" placeholder="如 万代 · 1/100"></label>' +
       '<label>收藏状态<select id="status">' +
       statuses.map((s) => "<option>" + s + "</option>").join("") +
@@ -833,6 +836,7 @@ function resetList() {
   library();
 }
 const actions = {
+  ...batchActions,
   ...museumActions,
   ...albumActions,
   ...kitActions,
@@ -1012,6 +1016,7 @@ const actions = {
     };
     filters = [];
     guest = true;
+    if (showOnly === "wish") showOnly = "all";
     closeDialog();
     index = 0;
     if (tab !== 2) {
@@ -1125,6 +1130,7 @@ window.addEventListener("resize", () => {
     try {
       cabinet =
         (await store("readonly")) ||
+        (await store("readonly", undefined, "museum22-polish")) ||
         (await store("readonly", undefined, "museum22")) ||
         (await store("readonly", undefined, "catalog-preview")) ||
         (await store("readonly", undefined, "albums-preview")) ||

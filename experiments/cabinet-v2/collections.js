@@ -43,14 +43,17 @@ function owned(slot) {
   return cabinet.items.find((m) => !m.virtual && (m.catalog === slot || (m.id === slot && slot < 12)));
 }
 function albumStats(a) {
-  const count = a.slots.filter((slot) => owned(slot)).length;
-  const total = a.slots.length;
+  const scope = targetSlots(a);
+  const count = scope.filter((slot) => owned(slot)).length;
+  const total = scope.length;
   return { count, total, pct: Math.round((count / total) * 100) };
 }
 function progress(a) {
   const { count, total, pct } = albumStats(a);
   return (
-    '<div class="progressText"><span>已拥有 <strong>' +
+    '<div class="progressText"><span>' +
+    (hasGoal(a) ? "目标内" : "已拥有") +
+    " <strong>" +
     count +
     "</strong> / " +
     total +
@@ -167,24 +170,32 @@ function drawSeries() {
   const switcher = [
     ["all", "全部", total],
     ["got", "已拥有", count],
-    ["lack", "未拥有", total - count],
+    ["lack", a.key ? "缺少" : "未拥有", total - count],
+    ...(a.key && !guest ? [["wish", "心愿", targetSlots(a).filter((id) => cabinet.plans[id]).length]] : []),
   ]
     .map(([v, n, num], i) =>
       button("showSlots", n + " " + num, "", 'data-id="' + i + '" aria-pressed="' + (showOnly === v) + '"'),
     )
     .join("");
   let html =
-    '<div class="collectionHeading"><h2>' +
+    '<div class="collectionHeading">' +
+    (a.key && !guest
+      ? button("editGoal", hasGoal(a) ? "调整目标" : "收藏目标", "sliders", 'class="editGoal"')
+      : "") +
+    "<h2>" +
     esc(a.name) +
     "</h2><p>" +
-    esc(a.description) +
+    esc(hasGoal(a) ? a.brand + " · 自选 " + total + " / 全系列 " + a.slots.length + " 款" : a.description) +
     "</p>" +
     progress(a) +
     '<div class="row switch">' +
     switcher +
-    "</div></div>";
+    "</div>" +
+    seriesTools(a, count, total) +
+    "</div>";
   let shown = 0;
-  a.slots.forEach((slot, i) => {
+  orderedSlots(a).forEach((slot, i) => {
+    if (showOnly === "wish" && !cabinet.plans[slot]) return;
     const m = owned(slot),
       ref = record(slot);
     if ((showOnly === "got" && !m) || (showOnly === "lack" && m) || !matches(ref, [])) return;
@@ -199,7 +210,7 @@ function drawSeries() {
         '" alt=""></div><b class="cut">' +
         esc(ref.name) +
         "</b><small>" +
-        pad(i + 1) +
+        (real && releaseSort ? byKit.get(slot).date || "日期待补" : pad(i + 1)) +
         " · " +
         status +
         "</small>",
@@ -217,7 +228,11 @@ function drawSeries() {
     (shown
       ? ""
       : '<p class="empty">' +
-        (count === total && showOnly === "lack" ? "已集齐全系列" : "没有匹配的藏品") +
+        (count === total && showOnly === "lack"
+          ? hasGoal(a)
+            ? "已完成自选目标"
+            : "已集齐全系列"
+          : "没有匹配的藏品") +
         "</p>");
 }
 function missing(slot) {
@@ -338,9 +353,9 @@ function addToAlbum() {
 async function albumPoster() {
   const a = atlas[series],
     custom = sets[group];
-  const name = a ? a.name : custom[0];
+  const name = a ? a.name + (hasGoal(a) ? " · 自选目标" : "") : custom[0];
   const entries = a
-    ? a.slots
+    ? targetSlots(a)
         .map((id) => ({ model: owned(id) || record(id), missing: !owned(id) }))
         .sort((x, y) => Number(x.missing) - Number(y.missing))
     : custom[1].map((id) => ({ model: item(id) }));
@@ -410,6 +425,7 @@ function assignSlot(model) {
 const albumActions = {
   series: (id) => {
     series = id;
+    releaseSort = 0;
     group = -1;
     showOnly = "all";
     searching = false;
@@ -418,7 +434,7 @@ const albumActions = {
     jumpToShelf();
   },
   showSlots: (id) => {
-    showOnly = ["all", "got", "lack"][id];
+    showOnly = ["all", "got", "lack", "wish"][id];
     drawSeries();
   },
   missing,

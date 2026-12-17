@@ -1,0 +1,218 @@
+dialog.batchDialog {
+  width: min(900px, 100%);
+  height: min(90dvh, 960px);
+  overflow: hidden;
+}
+.batchDialog .pad {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 64px);
+  padding-bottom: 0;
+}
+.batchIntro,
+.batchCount,
+.seriesTools,
+#batchFoot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.batchIntro {
+  margin-bottom: 10px;
+  font-size: 14px;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.batchIntro span,
+.batchCount span {
+  font-size: 12px;
+  color: var(--muted);
+}
+#batchQuery {
+  flex: 1;
+  min-width: 0;
+}
+.batchDialog #facets {
+  margin-top: 0;
+}
+.batchCount span {
+  margin-right: auto;
+}
+.batchCount button,
+.seriesTools button {
+  font-size: 13px;
+  font-weight: 500;
+}
+#batchGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  gap: 18px 14px;
+  padding: 3px 1px 16px;
+  overscroll-behavior: contain;
+}
+#batchGrid button[data-id] {
+  display: block;
+  text-align: left;
+  min-height: auto;
+}
+#batchGrid button:disabled {
+  opacity: 0.55;
+}
+#batchGrid button:not(:disabled):hover {
+  opacity: 1;
+}
+#batchGrid button div {
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #f2f3f5;
+}
+#batchGrid img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+#batchGrid b,
+#batchGrid small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#batchGrid b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  height: 2.8em;
+  font-size: 14px;
+  margin: 7px 0 2px;
+}
+#batchGrid small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+#batchGrid i {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #a4a4a7;
+  background: #ffffffed;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  color: transparent;
+}
+#batchGrid i svg {
+  width: 16px;
+  height: 16px;
+}
+#batchGrid button:disabled i {
+  display: none;
+}
+#batchGrid [aria-pressed="true"] i {
+  background: var(--red);
+  border-color: var(--red);
+  color: white;
+}
+#batchGrid [aria-pressed="true"] div {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+.batchMore {
+  grid-column: 1/-1;
+  text-align: center;
+}
+#batchFoot {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+}
+#batchFoot button {
+  color: var(--red);
+  font-size: 15px;
+}
+.editGoal {
+  float: right;
+  font-size: 13px;
+  min-height: 34px;
+  margin-left: 10px;
+}
+.seriesTools {
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+  gap: 24px;
+}
+.seriesTools button:first-child {
+  margin-right: auto;
+  color: var(--muted);
+}
+.seriesTools strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--red);
+}
+.seriesTools svg,
+.editGoal svg {
+  width: 17px;
+}
+@media (max-width: 959px) {
+  dialog.batchDialog {
+    height: 94dvh;
+    max-height: 94dvh;
+  }
+  .batchDialog .pad {
+    height: calc(100% - 58px);
+  }
+  .batchIntro {
+    display: grid;
+  }
+  #batchGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 10px;
+  }
+  #batchGrid b {
+    font-size: 13px;
+  }
+  .seriesTools {
+    gap: 14px;
+  }
+  .seriesTools button {
+    gap: 4px;
+  }
+  .collectionHeading .switch:has([data-id="3"]) {
+    gap: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 365px), (max-height: 550px) {
+  .seriesTools button svg,
+  .batchIntro {
+    display: none;
+  }
+}
+@media (max-height: 550px) {
+  .batchDialog .pad {
+    overflow: auto;
+  }
+  #batchGrid {
+    min-height: 240px;
+  }
+  #batchFoot {
+    position: sticky;
+    bottom: 0;
+    background: white;
+  }
+}
