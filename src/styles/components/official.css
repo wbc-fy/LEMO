@@ -179,7 +179,7 @@
 .lm-official__thumb {
   flex: none;
   width: 56px;
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 .lm-official__notice-badge {

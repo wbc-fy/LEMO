@@ -126,7 +126,7 @@ export default async function PostPage({ params }: Props) {
               {/* 关联预拼装型号（LEMO 专有入口） */}
               {linkedModel ? (
                 <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
-                  <div style={{ width: 56, flex: "none", borderRadius: 10, overflow: "hidden" }}>
+                  <div style={{ width: 56, flex: "none", borderRadius: "var(--lemo-radius-content-card)", overflow: "hidden" }}>
                     <Cover cover={linkedModel.cover} ratio="1-1" artSize={24} />
                   </div>
                   <div className="lm-col" style={{ gap: 2, minWidth: 0, flex: 1 }}>

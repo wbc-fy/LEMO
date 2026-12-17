@@ -31,7 +31,7 @@
 .lm-interaction-list__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--lemo-space-3);
+  gap: var(--lemo-card-gap);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -45,7 +45,7 @@
   gap: var(--lemo-space-1);
   aspect-ratio: 4 / 5;
   padding: var(--lemo-space-3);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
   text-align: center;
   font-size: var(--lemo-fs-aux);

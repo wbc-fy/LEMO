@@ -97,7 +97,7 @@
 .head img {
   width: 64px;
   height: 64px;
-  border-radius: 5px;
+  border-radius: var(--lemo-radius-content-card);
   object-fit: cover;
 }
 .pair,
@@ -162,7 +162,7 @@
   object-fit: contain;
   display: block;
   background: #f6f6f8;
-  border-radius: 5px;
+  border-radius: var(--lemo-radius-content-card);
 }
 .treasures {
   border-bottom: 1px solid var(--lemo-border);
@@ -242,7 +242,7 @@
   position: relative;
   overflow: hidden;
   background: #f4f5f7;
-  border-radius: 5px;
+  border-radius: var(--lemo-radius-content-card);
   display: grid;
   place-items: center;
 }
@@ -312,6 +312,8 @@
     flex-wrap: wrap;
   }
 }
+
+.body .products { gap: var(--lemo-card-gap); }
 
 .body :is(input:not([type=range]):not([type=file]),textarea):not(:global(.lm-input)) {
   appearance:none;width:100%;min-width:0;padding:10px 0;border:0;border-bottom:1px solid var(--lemo-border);border-radius:0;font:inherit;font-size:15px;background:none;color:inherit

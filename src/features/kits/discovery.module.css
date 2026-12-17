@@ -21,7 +21,7 @@
 }
 .track {
   align-items: stretch;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
@@ -31,11 +31,11 @@
   min-width: 0;
   padding: var(--lemo-space-2);
   gap: var(--lemo-space-3);
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-bg);
   scroll-snap-align: start;
 }
-.item > :global(.lm-cover) { flex: 0 0 72px; border-radius: var(--lemo-radius-md); }
+.item > :global(.lm-cover) { flex: 0 0 72px; border-radius: var(--lemo-radius-content-card); }
 .item > span { min-width: 0; }
 .item small { color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
 .item strong { font-size: var(--lemo-fs-aux); line-height: 1.45; margin-block: var(--lemo-space-1); }

@@ -223,7 +223,7 @@
   align-items: center;
   gap: var(--lemo-space-3);
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   padding: var(--lemo-space-3);
   color: var(--lemo-text);
   font-size: var(--lemo-fs-body);
@@ -247,17 +247,17 @@
 }
 .lm-profile-feature .lm-cover {
   flex: 0 0 clamp(88px, 28vw, 144px);
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-profile-shelf > div {
   display: flex;
   margin-left: auto;
-  gap: var(--lemo-space-1);
+  gap: var(--lemo-card-gap);
 }
 .lm-profile-shelf .lm-cover {
   flex: none;
   width: clamp(34px, 11vw, 56px);
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-profile-page__more:not(:empty) {
   display: flex;

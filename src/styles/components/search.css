@@ -29,7 +29,7 @@
 
 .lm-search-page__kits {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
 }
 .lm-search-page__kits a {
   display: grid;
@@ -38,7 +38,7 @@
   padding: var(--lemo-space-3);
   background: var(--lemo-surface);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-content-card);
   overflow-wrap: anywhere;
   color: var(--lemo-text);
   font-size: var(--lemo-fs-body);
@@ -238,11 +238,11 @@
 .lm-search-page__strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--lemo-card-gap);
 }
 .lm-search-page__strip-item {
   display: block;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 

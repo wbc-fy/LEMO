@@ -36,12 +36,12 @@ interface VpSpec {
 }
 
 const VIEWPORTS: VpSpec[] = [
-  { name: "360", width: 360, height: 780, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
-  { name: "390", width: 390, height: 844, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
-  { name: "430", width: 430, height: 932, cols: 2, cover: 4 / 5, colGap: 8, rowGap: 12 },
-  { name: "768", width: 768, height: 1024, cols: 3, cover: 4 / 5, colGap: 8, rowGap: 12 },
-  { name: "1280", width: 1280, height: 900, cols: 4, cover: 4 / 5, colGap: 16, rowGap: 16 },
-  { name: "1440", width: 1440, height: 900, cols: 4, cover: 4 / 5, colGap: 16, rowGap: 16 },
+  { name: "360", width: 360, height: 780, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "390", width: 390, height: 844, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "430", width: 430, height: 932, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "768", width: 768, height: 1024, cols: 3, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "1280", width: 1280, height: 900, cols: 4, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "1440", width: 1440, height: 900, cols: 4, cover: 4 / 5, colGap: 6, rowGap: 8 },
 ];
 
 const EVIDENCE_DIR = join(process.env.E2E_REPO_ROOT || process.cwd(), "e2e-artifacts", "modparts-evidence");
@@ -107,7 +107,7 @@ test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
       expect(m!.cardLeft).toBeCloseTo(Math.max(0, (vp.width - (vp.width < 960 ? 720 : 928)) / 2) + 16, 0);
       expect(m!.coverRatio, `${vp.name}px 封面宽高比`).toBeCloseTo(vp.cover, 2);
       expect(m!.coverRadius, `${vp.name}px 封面贴合卡片`).toBe("0px");
-      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("12px");
+      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("6px");
       expect(m!.cards).toBe(PER_PAGE);
     });
   }
@@ -267,7 +267,7 @@ test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
       expect(sb.width / sb.height, `${vp.name}px 骨架封面比`).toBeCloseTo(vp.cover, 2);
       const skelRadius = await skelCover.evaluate((el) => getComputedStyle(el).borderRadius);
       expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("0px");
-      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "12px");
+      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "6px");
 
       // 放行：骨架 → 正式卡。只量这一段的发现页内布局位移（骨架与正式卡同比例则应≈0）
       await page.evaluate(() => {
@@ -505,6 +505,19 @@ test("综合页在作品之后混排三个平台的商品，支持翻页和机�
   await expect(jd).not.toContainText("¥");
   await expect(jd.locator("img")).toHaveAttribute("src", /^https:\/\/img30\.360buyimg\.com\//);
   await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
+  // 混排用微行跨度留白，按同一列相邻商品的实际边界验证间距。
+  await expect(listings.first()).toHaveCSS("border-radius", "6px");
+  await expect.poll(() => listings.evaluateAll(items => {
+    const bottoms = new Map<number, number>();
+    const gaps: number[] = [];
+    for (const item of items) {
+      const { left, top, bottom } = item.getBoundingClientRect();
+      const previous = bottoms.get(left);
+      if (previous !== undefined) gaps.push(Math.round(top - previous));
+      bottoms.set(left, bottom);
+    }
+    return [...new Set(gaps)];
+  })).toEqual([8]);
   const photos = await listings.locator(".lm-market-photo").evaluateAll(nodes =>
     nodes.map(node => node.clientWidth / node.clientHeight)
   );
