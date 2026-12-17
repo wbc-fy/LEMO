@@ -24,7 +24,7 @@ function merge(app, hour, kit, prices) {
 function importFeed(app, dir, now) {
   const today = Math.floor((now + 8) / 24) * 24 - 8;
   for (const hour of now === today ? [today - 24, today] : [today]) {
-    for (const channel of ["all","jd","taobao","pinduoduo"]) {
+    for (const channel of ["all","api","jd","taobao","pinduoduo"]) {
       const file=dir+"/"+channel+"-"+hour+".json";
       let raw;
       try { raw=toString($os.readFile(file)); } catch { continue; }
@@ -34,7 +34,7 @@ function importFeed(app, dir, now) {
         const quotes=new Map();
         for (const row of data.offers) {
           if (!row || !/^[a-z0-9]{15}$/.test(row.kit) || !["taobao","jd","pinduoduo"].includes(row.platform) ||
-              (channel!=="all" && channel!==row.platform) ||
+              (channel!=="all" && channel!=="api" && channel!==row.platform) ||
               !Number.isSafeInteger(row.cents) || row.cents<=0 || row.cents>99999999) continue;
           const prices=quotes.get(row.kit)||{};
           prices[row.platform]=Math.min(prices[row.platform]||row.cents,row.cents);

@@ -1,5 +1,23 @@
 # 模型库国内报价
 
+## 联盟 API 小时采集（默认关闭）
+
+使用 Node 22，在项目根目录运行独立进程。首批沿用 scripts/lib/kit-market.mjs 的五个版本。仅访问拼多多网关，不启动浏览器，不需要万邦。先确认平台允许采集、保存及展示的范围和期限，再按授权设置数据保留策略。试采文件也包含商品信息，需按期限清理。
+
+1. 通过采集进程私有环境注入 PDD_CLIENT_ID、PDD_CLIENT_SECRET、PDD_PID。使用审核通过的网站推广位。需要自定义备案参数时，另传 PDD_CUSTOM_PARAMETERS（平台规定的 JSON 字符串），查询和备案保持一致。禁止放入客户端、仓库或日志。
+2. 在私有终端执行 `npm run prices:api -- --authorize`。先查绑定，未绑定时生成 channel_type=10 链接供账号本人确认。请勿转发链接。再次执行核对状态。此流程不依赖网站 OAuth 回调。
+3. `npm run prices:api` 单次试采，输出 .model-sync/prices/trial-小时.json。缺少凭据时不联网，未备案时不查商品。按价格升序取首屏 50 条，逐款筛选去重后最多核对 5 条详情，串行请求间隔至少一秒。搜索和详情的商品标识、标题、店铺、最低拼团价（分）都须一致。只反映抽样渠道，不含个性化券、运费或跨店优惠。无有效结果退出 2，配置或文件异常退出 1。
+4. 核对实物版本、单规格整盒现货和价格口径。商品级价格不能证明具体 SKU 和库存，详情缺失库存字段时需人工确认。拒绝混售、预订、尾款及配件。不确定的商品留在试采报告。将核实的条目写入 .model-sync/prices/approved.json 数组。按报告原样复制 kit、platform、item（goods_sign）、shop（店铺编号字符串）、title，增加 singleStock 为 true、floor 为可接受最低分值、expires 为复核截止时间。下例仅示意格式，需替换后使用。
+
+```json
+[{"kit":"bandai002316367","platform":"pinduoduo","item":"示例标识","shop":"123","title":"示例完整标题","singleStock":true,"floor":10000,"expires":"2026-01-01T00:00:00+08:00"}]
+```
+
+5. 安装新版 _kitprices.js 并重启 PocketBase，沿用下文只读挂载。获得发布许可后运行 `npm run prices:api -- --publish --watch`。单实例运行，启动采一次，之后每小时整点采，同小时已有报告则跳过。去掉 --watch 可手动补采，去掉 --publish 仅试采。每轮重读清单，过期、变更、价格跌破下限时暂停该商品。每小时保存 live-小时.json，只有已核实报价进入独立的 api-日零点小时.json。文件名小时均为 Unix 小时。每个北京时间自然日最多 300 个模型与渠道组合。无报价不新建日快照，不抹掉当天已出现的低价。跨小时未完成的整轮作废。
+6. 回退时停止进程，移走 api-*.json，恢复钩子并重启。已导入的日低价不自动撤回，纠错需核对其他来源后修正 kit_prices。
+
+扩展京东和淘宝时，在 scripts/market-api.mjs 的 providers 注册 jd、taobao。各自实现异步 ready() 返回可用状态，collect(target) 返回候选数组，每项含 item、shop、title 字符串和正整数 cents，失败返回带 reason 的记录。适配器必须自行核对规格、货态和价格条件，错误信息不得含凭据。公共流程按平台隔离故障，按模型和平台保留每日最低价，现有走势图按可用渠道取低。
+
 ## 乐模采价扩展
 
 见[安装和操作说明](../extensions/lemo-prices/README.md)。Chrome / Edge 桌面版 Manifest V3，无需编译。使用浏览器扩展管理页加载 extensions/lemo-prices，更新后重载扩展和原商品页。浏览器只取当前页面可见标价，不猜测分、元单位，不使用第三方采集服务。设计借鉴了 PriceMonitor 的规格区分、xuanpin-mvp 的金额核对与 price-comparator-tracker 的去重思路，独立实现，不含上述项目代码或模拟回退。
