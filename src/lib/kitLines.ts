@@ -66,7 +66,7 @@ const lines: Record<string,Record<string,RegExp>> = {
   "Medicom Toy":{"MAFEX":/MAFEX/i},
   "Orange Rouge":{"黏土娃":/Nendoroid Doll/i,"黏土人":/Nendoroid(?! Doll)/i},
   "SNAA":{"YR 系列":/YR-\d/i,"圆桌骑士":/圆桌骑士|Round Table Knight/i},
-  "Nuke Matrix":{"Cyber Forest":/赛博森林|Cyber Forest/i},
+  "Nuke Matrix":{"Cyber Forest":/赛博森林|Cyber Forest/i,"森林的夏天":/森林的夏天/,"雏蜂":/雏蜂/,"限定产品":/限定产品/},
   "冰感工作室":{"虫系列":/虫系列|蟲系列|VERMIN/i},
   "Hot Toys":{"VGM":/Videogame Masterpiece|\bVGM\b/i,"MMS":/MM#|\bMMS\b|Movie Masterpiece/i,"TMS":/TM#|\bTMS\b|Television Masterpiece/i},
   threezero:{"MDLX":/\bMDLX\b/i,"DLX":/\bDLX\b/i,"FigZero":/FigZero/i,"ROBO-DOU":/ROBO-DOU/i,"Premium":/\bPremium\b/i},
