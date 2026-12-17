@@ -214,6 +214,7 @@ Hot Wheels
 ThreeA
 Mighty Jaxx
 Storm Arena
+冰感工作室|SexyIce2019|SexyIce|Sexy Ice 2019 Studio
 Nuke Matrix|Nuke Matrix（ヌークマトリックス）`.split("\n").map(line=>line.split("|"));
 export const brands = groups.map(row=>row[0]);
 export const normalize = value => value.normalize("NFKC").toLowerCase().replace(/[\s.・_-]+/gu,"");

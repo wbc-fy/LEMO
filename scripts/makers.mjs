@@ -71,7 +71,7 @@ async function scan(key){
   const retry=args.includes("--retry-review");
   const done=new Set([...state.products.map(r=>r.kit.sourceUrl),...(retry?[]:state.review.map(r=>r.page))]);
   // 无标题的目录只能查详情后分流。单独记录，避免反复消耗首页额度。
-  const deferred=new Set(state.deferred||[]);
+  const deferred=new Set(key==="ice"?[]:state.deferred||[]);
   if(process.env.LEMO_MODEL_SCOPE!=="all"&&!retry)for(const page of deferred)done.add(page);
   const errors=[], initial=state.products.length;
   let count=0;

@@ -1377,4 +1377,6 @@ export const reviewedEditions = {
   auto3c0c102c04b: ["藏道模型","https://77figure.com/products/cangdao-model-cd-tg03-tianchen","CD-TG03 天辰","成品","other","1/100"],
   autoe437b77a2d1: ["摩动核","https://77figure.com/products/motor-nuclear-mnp-xh14-mo-liqing-model-kit","MNP-XH14 天剑星 魔神四将 魔礼青","拼装","other",""],
   auto7474c63eebb: ["藏道模型","https://77figure.com/products/cangdao-model-1-100-guardian-sentinels-general-of-the-dragons-chant-model-kit","巡界使 将军 龙吟","拼装","other","1/100"],
+  autod946e39c37e: ["和模线","https://www.gunplastyle.com/products/hemoxian-1-10-reverberation-of-medta-jiangshi-jiulian-model-kit","梅德塔残响 玖莲","拼装","other","1/10"],
+  auto9b15ef82ff4: ["冰感工作室","https://toydojo.com/products/sexyice2019-vermin-unkval-assault-type-1-smasher-anaconda-strike-ver","虫系列 盎克瓦尔人 突击1型 粉碎者 狂蟒突击队型","成品","other","1/12"],
 };
