@@ -1,5 +1,5 @@
 import type { Kit } from "./types";
-import kotobukiya from "./kotobukiyaLines.json";
+import kotobukiya from "./kotobukiyaLines.json" with { type: "json" };
 
 type Product = Pick<Kit,"brand"|"name"|"sourceUrl"|"productNo"|"aliases"|"productType"|"grade">;
 
