@@ -1,3 +1,4 @@
+import {inScope} from "./lib/model-focus.mjs";
 import {mkdir,readFile,writeFile,rename,rmdir} from "node:fs/promises";
 import {resolve} from "node:path";
 import {createHash} from "node:crypto";
@@ -69,6 +70,9 @@ async function scan(key){
   });
   const retry=args.includes("--retry-review");
   const done=new Set([...state.products.map(r=>r.kit.sourceUrl),...(retry?[]:state.review.map(r=>r.page))]);
+  // 无标题的目录只能查详情后分流。单独记录，避免反复消耗首页额度。
+  const deferred=new Set(state.deferred||[]);
+  if(process.env.LEMO_MODEL_SCOPE!=="all"&&!retry)for(const page of deferred)done.add(page);
   const errors=[], initial=state.products.length;
   let count=0;
   const pages=[1];
@@ -91,12 +95,22 @@ async function scan(key){
     for(let i=0;i<Math.max(0,...batches.map(a=>a.length));i++) for(const list of batches) if(list[i]) queue.push(list[i]);
     for(const card of queue){
       if(done.has(card.page)) continue;
+      if(card.title&&!inScope({brand:m.brand,name:card.title})){
+        done.add(card.page);
+        continue;
+      }
       if(count>=limit) break;
       if(blocked.has(new URL(card.page).hostname)) break;
       count++;
       state.review=state.review.filter(r=>r.page!==card.page);
       try{
         const row=await detail(key,card,download);
+        if(!inScope({...row.kit,info:row.info})){
+          deferred.add(card.page);
+          done.add(card.page);
+          continue;
+        }
+        deferred.delete(card.page);
         const {kit}=product(row.kit);
         const match=duplicate(kit,state.products.map(x=>x.kit));
         if(match) throw Error("同名或同品番 "+match.id);
@@ -104,7 +118,7 @@ async function scan(key){
         state.products.push({kit,site:row.site,info:row.info,photos,checkedAt:new Date().toISOString()});
         console.log(key,kit.id,photos.length,kit.name);
       }catch(e){
-        const issue={page:card.page,reason:e.name==="ZodError"?"记录校验失败":e.message.slice(0,125)};
+        const issue={page:card.page,name:card.title,reason:e.name==="ZodError"?"记录校验失败":e.message.slice(0,125)};
         if(/HTTP|fetch|timeout|来源已暂停|aborted/i.test(issue.reason)){errors.push(issue);continue}
         state.review.push(issue);
       }
@@ -113,6 +127,7 @@ async function scan(key){
     }
     if(page>1&&!errors.length&&queue.every(c=>done.has(c.page))) state.next=more?Math.min(999,page+1):2;
   }
+  state.deferred=[...deferred];
   state.updated=new Date().toISOString();
   state.errors=errors;
   await save(key+".json",state);

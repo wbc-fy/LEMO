@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {sources,catalogSource} from "../../src/lib/catalogRegistry.mjs";
+import {modelFocus} from "./model-focus.mjs";
 import {validPhoto} from "./catalog-index.mjs";
 
 export const sha=data=>createHash("sha256").update(data).digest("hex");
@@ -8,7 +9,8 @@ export function shortlist(rows,exclude){
   const brands=new Map();
   for(const row of rows){
     if(row.issue||exclude.has(row.brand)||!catalogSource(row.page)||row.photos.length<2) continue;
-    if(/blind box|surprise|random|trading|plush|bag|case of|display|bonus only|parts|clothes|head only|body only|kit only|swimsuit|maid|bunny|bikini|lingerie|bath|sexy|ビキニ|水着|バニー|下着|裸|美少女|素体|R18|nsfw|pistol|rifle|gun set|weapon|armor set|upgrade|special order|face maker|effect set|accessor/i.test(row.name))continue;
+    if(/blind box|surprise|random|trading|plush|bag|case of|display|bonus only|parts|clothes|head only|body only|kit only|swimsuit|maid|bunny|bikini|lingerie|bath|sexy|ビキニ|水着|バニー|下着|裸|素体|R18|nsfw|pistol|rifle|gun set|weapon|armor set|upgrade|special order|face maker|effect set|accessor/i.test(row.name))continue;
+    if(/美少女/.test(row.name)&&modelFocus(row)?.category!=="机娘")continue;
     const score=Number(!!row.info.size)*6+Number(!!row.info.scale)*4+Number(!!row.info.material)*3+
       Number(row.k==="good")*6+Number(row.photos.length>=4)*2+Number(row.name.length<=60)*4+Number(/^[\x20-\x7e]+$/.test(row.name))*2;
     if(!brands.has(row.brand))brands.set(row.brand,[]);

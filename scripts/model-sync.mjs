@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, rename, rmdir, stat, unlink } from "node:fs
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { inScope } from "./lib/model-focus.mjs";
 import { makerDigest } from "../src/lib/makerRelease.ts";
 import { makers, catalogs as makerCatalogs } from "./lib/makers.mjs";
 import { createHash } from "node:crypto";
@@ -61,8 +62,9 @@ async function run(depth) {
     catch (e) { errors.push({brand:current,url,reason:e.name==="ClientResponseError" ? "数据库写入失败" : e.message.slice(0,110)}); }
   }
   const cursors={...state.cursors};
-  async function accept(row,approved=false) {
+  async function accept(row,approved=false,series="") {
     const {kit} = row;
+    if(!approved&&!inScope({...kit,info:{series}}))return;
     const existing=duplicate(kit,known);
     if(existing) {
       if(approved && (existing.id!==kit.id || existing.brand!==kit.brand || existing.name!==kit.name || (existing.productNo||"")!==(kit.productNo||""))) throw Error("已收录记录与清单冲突 "+kit.id);
@@ -140,6 +142,7 @@ async function run(depth) {
           sources++;
           for(const card of cards){
             const {sourceUrl,name}=card;
+            if(!inScope({...card,brand:current,info:{series:feed.title}}))continue;
             if(known.some(k=>k.sourceUrl===sourceUrl || k.manualUrl===sourceUrl)) continue;
             await attempt(sourceUrl,async()=>{
               let row;
@@ -163,7 +166,7 @@ async function run(depth) {
                 review.push({brand:current,url:sourceUrl,name,reason:e.name==="ZodError"?"商品字段或图源待核":e.message});
                 return;
               }
-              await accept(row);
+              await accept(row,false,feed.title);
             });
           }
           if(page>1 && failures===errors.length) cursors[feed.url]=page<9999 && html.includes("?page="+(page+1)+'"')?page+1:2;
@@ -200,8 +203,9 @@ async function run(depth) {
       await attempt(catalog,async()=>{
         const links=companyLinks(await download(catalog),brand);
         sources++;
-        for (const [url,name] of [...links].slice(0,10)) {
-          if(secondary.has(url) || known.some(k=>k.sourceUrl===url)) continue;
+        const selected=[...links].filter(([url,name])=>inScope({brand,name}) &&
+          !secondary.has(url) && !known.some(k=>k.sourceUrl===url));
+        for (const [url,name] of selected.slice(0,10)) {
           await sleep(600);
           await attempt(url,async()=>{
             const html=await download(url);
@@ -237,9 +241,9 @@ async function run(depth) {
       .catch(e=>{if(e.code!=="ENOENT") row.errors.push({url:makerCatalogs(key,1)[0],reason:"厂商报告损坏"});});
     row.missing=row.missing.filter(p=>!approvedIds.has(p.id));
     if(!stats) continue;
-    const pending=stats.products.filter(p=>!duplicate(p.kit,known));
+    const pending=stats.products.filter(p=>inScope({...p.kit,info:p.info})&&!duplicate(p.kit,known));
     row.review.push(...pending.map(p=>({name:p.kit.name,url:p.kit.sourceUrl,reason:p.photos.length+" 张高清图，待核验"})),
-      ...stats.review.map(r=>({url:r.page,reason:r.reason})));
+      ...stats.review.filter(r=>!r.name||inScope({brand:m.brand,name:r.name})).map(r=>({url:r.page,reason:r.reason})));
     row.errors.push(...(stats.errors||[]).map(r=>({url:r.page||r.url,reason:r.reason})));
   }
   const catalog=await readFile(resolve(dir,"makers","catalog.json"),"utf8").then(JSON.parse)
@@ -247,9 +251,9 @@ async function run(depth) {
   for(const row of manufacturers){
     row.missing=row.missing.filter(p=>!approvedIds.has(p.id));
     if(!catalog) continue;
-    for(const p of catalog.products.filter(p=>p.kit.brand===row.brand&&!duplicate(p.kit,known)))
+    for(const p of catalog.products.filter(p=>p.kit.brand===row.brand&&inScope({...p.kit,info:p.info})&&!duplicate(p.kit,known)))
       row.review.push({name:p.kit.name,url:p.kit.sourceUrl,reason:p.photos.length+" 张高清图，待核验"});
-    for(const r of catalog.review.filter(r=>r.brand===row.brand)) row.review.push(r);
+    for(const r of catalog.review.filter(r=>r.brand===row.brand&&inScope(r))) row.review.push(r);
     for(const r of catalog.errors.filter(r=>r.brand===row.brand)) row.errors.push(r);
   }
   result.review=manufacturers.reduce((n,row)=>n+row.review.length,0);
