@@ -293,3 +293,150 @@ it.skipIf(process.env.LEMO_LIVE_COMMENT_CHECK !== "yes")(
   },
   400000,
 );
+it.skipIf(process.env.LEMO_LIVE_CONTINUITY !== "yes")(
+  "同一档案连续追问、复合外观和新增实测",
+  async () => {
+    const messages: ChatMessage[] = [
+      { role: "system", content: SYSTEM_PROMPT + "\n" + CATALOG_PROMPT },
+    ];
+    let prior: { content: string; citations: unknown } | undefined;
+
+    let pair: string[] = [];
+    for (const [content, ids, trait] of [
+      [
+        "摩动核 MNP-XH03 地会星 寒龙子 敖丙普通版有站内玩家说拼装很紧吗？要不要修桩？",
+        ["cnmodel00000026"],
+        /修桩|松紧|装配/,
+      ],
+      [
+        "能确定是膝盖紧还是腰部紧吗？不要混用威武色版。",
+        ["cnmodel00000026"],
+        /膝|腰/,
+      ],
+      [
+        "再查摩动核 MNP-XH03E 地会星 寒龙子 敖丙精制版，有人说组合度紧吗？给出处。",
+        ["cnmodel00000028"],
+        /紧/,
+      ],
+      ["能确认是膝关节太紧吗？", ["cnmodel00000028"], /膝|关节/],
+      [
+        "回到摩动核 MNP-XH03 地会星 寒龙子 敖丙普通版，能把刚才的反馈算给它吗？",
+        ["cnmodel00000026"],
+        /普通版|同版|版本/,
+      ],
+      [
+        "换个需求，从站内找两款金色、重装、骑士风格的机甲，比较外观，说明哪款更像。",
+        [],
+        /金色|金属/,
+      ],
+      [
+        "只看这两款，哪款能确认是金色电镀？不要把图片金属感当工艺。",
+        [],
+        /电镀/,
+      ],
+      [
+        "换个需求，万代 HG 1/144 基拉祖鲁 AMS-129 有玩家实测吗？说说缺点。",
+        ["auto05859d629d6"],
+        /掉|脱落/,
+      ],
+      ["能确定是哪个零件会掉吗？", ["auto05859d629d6"], /掉|脱落/],
+    ] as const) {
+      const signal = AbortSignal.timeout(90000);
+      const session = catalogTools(signal, prior);
+      messages.push({ role: "user", content });
+      let answer = "";
+      for await (const e of runAgent({
+        messages,
+        signal,
+        provider: plannedProvider(deepseekProvider, session),
+        publicTools: session.tools,
+      })) {
+        if (e.type === "text_delta") answer += e.text;
+        if (e.type === "tool_result")
+          console.log(e.name, JSON.stringify(e.result).slice(0, 100));
+        if (e.type === "usage") console.log(e.input, e.output);
+      }
+      console.log(
+        content,
+        answer,
+        session.citations.map((c) => c.title),
+      );
+      expect(answer).toBeTruthy();
+      const used = session.citations.filter((c) =>
+        answer.includes("[" + c.marker + "]"),
+      );
+      const linked = await linkReviews(used);
+      console.log(
+        "DEPTH",
+        JSON.stringify({
+          content,
+          answer,
+          reranked: session.reranked,
+          refs: linked.map((c) => ({
+            marker: c.marker,
+            title: c.title,
+            href: c.href,
+            links: c.reviewLinks,
+          })),
+        }),
+      );
+      expect.soft(answer).toMatch(trait);
+      expect.soft(used.length).toBeGreaterThanOrEqual(ids.length || 2);
+
+      expect.soft(answer).not.toMatch(/原话是[“「"]|[【［\[]\s*款\s*\d/);
+      const actual = linked.map((c) => c.sourceId).sort();
+      if (content.startsWith("回到摩动核")) {
+        // 可以引用两款说明区别，精制版的来源不得挂到普通版。
+        expect
+          .soft(answer)
+          .toMatch(/不能|不可|不应|不算|不适用|不行|没法|无法|不可以|不通用/);
+        expect.soft(actual).toContain("kits/cnmodel00000026");
+        expect
+          .soft(
+            actual.every((id) =>
+              ["kits/cnmodel00000026", "kits/cnmodel00000028"].includes(id),
+            ),
+          )
+          .toBe(true);
+      } else if (ids.length)
+        expect.soft(actual).toEqual(ids.map((id) => "kits/" + id));
+      else if (!pair.length) {
+        if (process.env.LEMO_REQUIRE_RERANK === "yes")
+          expect.soft(session.reranked).toBe(true);
+        pair = actual;
+        expect.soft(pair).toHaveLength(2);
+      } else expect.soft(actual).toEqual(pair);
+      if (actual.includes("kits/cnmodel00000028"))
+        expect
+          .soft(
+            linked.find((c) => c.sourceId === "kits/cnmodel00000028")
+              ?.reviewLinks,
+          )
+          .toContain("https://www.bilibili.com/video/BV1o3411f7DZ/");
+      if (ids.some((id) => id === "cnmodel00000026"))
+        expect
+          .soft(
+            linked.find((c) => c.sourceId === "kits/cnmodel00000026")
+              ?.reviewLinks ?? [],
+          )
+          .not.toContain("https://www.bilibili.com/video/BV1o3411f7DZ/");
+      if (ids.some((id) => id === "auto05859d629d6"))
+        expect
+          .soft(
+            linked[0]?.reviewLinks?.some((l) =>
+              l.startsWith("https://gunplapocchi.com/"),
+            ),
+          )
+          .toBe(true);
+      prior = {
+        content: answer,
+        citations: session.citations.map((c) => ({
+          ...c,
+          section: c.marker === session.pick ? "小乐推荐" : c.section,
+        })),
+      };
+      messages.push({ role: "assistant", content: answer });
+    }
+  },
+  400000,
+);

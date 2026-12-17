@@ -254,3 +254,19 @@ it("追问直接复用历史候选时先重新制定检索计划", async () => {
     name: "search_models",
   });
 });
+
+it("常见颜色不挤掉只命中稀有风格的候选，也不能放宽硬性限制", () => {
+  const gold = Array.from({ length: 22 }, (_, i) =>
+    kit("机甲" + i, "金色 重装甲"),
+  );
+  const rare = kit("机甲稀有", "骑士");
+  const q = { kind: "其他" as const, traits: [["金色"], ["重装甲"], ["骑士"]] };
+  const list = [...gold, rare];
+  expect(lookMatches(list, undefined, q).map((r) => r.kit)).toContain(rare);
+  expect(
+    lookMatches(list, undefined, { ...q, must: ["金色"] }).map((r) => r.kit),
+  ).not.toContain(rare);
+  expect(
+    lookMatches(list, undefined, { ...q, exclude: ["骑士"] }).map((r) => r.kit),
+  ).not.toContain(rare);
+});

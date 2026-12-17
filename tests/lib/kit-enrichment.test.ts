@@ -209,6 +209,24 @@ it("增量图库按摘要和来源验证，串款或损坏时阻止重写索引"
       writeFileSync(path, data);
       return path;
     };
+
+    for (const [page, brand, site] of [
+      ["https://www.mdhtoy.com/MNP/123.html", "摩动核", "摩动核官网"],
+      [
+        "https://www.sina.cn/news/detail/1234567890123456.html",
+        "和模线",
+        "微博 · 和模线",
+      ],
+    ]) {
+      const original = { ...item };
+      Object.assign(item, { page, brand, site });
+      save();
+      expect(liveGallery(dir)[id]).toEqual(item);
+      item.brand = "其他品牌";
+      save();
+      expect(() => liveGallery(dir)).toThrow();
+      Object.assign(item, original);
+    }
     const path = save();
     expect(liveGallery(dir)[id]).toEqual(item);
     writeFileSync(path, "{}");
