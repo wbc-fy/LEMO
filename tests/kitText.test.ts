@@ -1,3 +1,4 @@
+import { kitReference } from "../src/lib/kitReferences";
 import { expect, it } from "vitest";
 import { hasKitTranslation, kitIntroduction, kitTitle } from "../src/lib/kitText";
 import titles from "../src/lib/kitNames.json";
@@ -27,4 +28,27 @@ it("拼装模型介绍保留比例和造型信息，不重复解释拼装", () =
   const intro = kitIntroduction({ id: "k", name: "MG 1/100 自由高达", grade: "MG", productType: "拼装", scale: "1/100" });
   expect(intro).toContain("大型翼展");
   expect(intro.match(/1\/100/g)).toHaveLength(1);
+});
+
+it("厂商单品资料只用于对应厂商和版本", () => {
+  const kit = { id: "k", name: "MG 自由高达 Ver.2.0", brand: "万代" };
+  const source = kitReference(kit, []);
+  expect(source?.specific).toBe(true);
+  expect(source?.text).toContain("全弹发射");
+  expect(source?.url).toContain("4549660048831000");
+  expect(kitReference({ ...kit, brand: "其他厂商" }, [])).toBeUndefined();
+  expect(kitReference({ ...kit, name: kit.name + " 透明蓝" }, [])).toBeUndefined();
+  expect(kitReference({ ...kit, intro: "编者简介" }, [])).toBeUndefined();
+});
+
+it("区分单品、系列和无参考资料，不把普通版配件写到其他款", () => {
+  const kit = { id: "k", name: "黏土人 2925 初音未来 深海少女版", brand: "Good Smile" };
+  expect(kitReference(kit, [])?.text).toContain("珊瑚椅");
+  const other = { ...kit, name: "黏土人 测试角色" };
+  const note = kitReference(other, []);
+  expect(note?.specific).toBeFalsy();
+  expect(kitIntroduction(other, "", undefined, note?.text)).toContain("测试角色");
+  expect(note?.text).not.toContain("珊瑚椅");
+  expect(kitReference({ ...kit, name: "黏土人 Basic 测试角色" }, [])).toBeUndefined();
+  expect(kitReference({ ...kit, name: "HG 其他机体", brand: "万代", productType: "拼装", grade: "HG" }, [])).toBeUndefined();
 });

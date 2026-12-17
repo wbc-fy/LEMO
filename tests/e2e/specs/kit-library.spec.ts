@@ -12,6 +12,8 @@ test("条码定位商品，区分同机体其他版本，入柜后刷新保留",
   await page.locator(".lm-library-open").click();
   await expect(page.getByRole("link",{name:"图源 · BANDAI SPIRITS ↗"})).toBeVisible();
   await expect(page.getByRole("heading", { name: "MG 自由高达 Ver.2.0" })).toBeVisible();
+  await expect(page.locator(".lm-product-intro")).toContainText("全弹发射");
+  await expect(page.getByRole("link", { name: "单品介绍来源 ↗" })).toHaveAttribute("href", /prd_id=4549660048831000$/);
   await expect(page.locator(".lm-library-grid .lm-library-card")).toHaveCount(2);
   await page.getByRole("button", { name: "加入展柜" }).click();
   await expect(page.locator("#item-name")).toHaveValue("MG 自由高达 Ver.2.0");

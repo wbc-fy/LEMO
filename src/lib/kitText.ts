@@ -12,7 +12,7 @@ export function hasKitTranslation(keyword: string) {
 
 type Details = { series?: string; size?: string; material?: string; contents?: string; scale?: string };
 
-export function kitIntroduction(kit: Kit, line = "", info?: Details) {
+export function kitIntroduction(kit: Kit, line = "", info?: Details, background?: string) {
   if (kit.intro && /[一-龥]/.test(kit.intro)) return kit.intro.trim();
 
   const title = names.get(kit.name)?.split(" · ")[0] ?? kit.name;
@@ -25,6 +25,10 @@ export function kitIntroduction(kit: Kit, line = "", info?: Details) {
   const subject = title.replace(/\b1[/:]\d+\b/, "").replace(/  +/g, " ").trim() || title;
   const maker = kit.brand ? kit.brand + "推出的" : "";
   const sentences = [`「${subject}」是${maker}${spec ? spec + " " : ""}${kind}。`];
+  if (background) {
+    const prefix = [kit.brand, scale, spec].filter(Boolean).join(" ");
+    return `「${subject}」是${prefix ? prefix + " " : ""}${kind}。${background}`;
+  }
   if (scale && series && !title.includes(series)) sentences.push(`这款模型属于「${series}」系列，比例为 ${scale}。`);
   else if (scale) sentences.push(`模型采用 ${scale} 比例。`);
   else if (series && !title.includes(series)) sentences.push(`这款模型属于「${series}」系列。`);
