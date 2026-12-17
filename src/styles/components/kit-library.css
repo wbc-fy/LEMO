@@ -461,3 +461,5 @@
 .lm-quote-review { margin-bottom: var(--lemo-space-4); overflow-wrap: anywhere; }
 .lm-quote-review p { margin-block: var(--lemo-space-2); font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
 .lm-quote-review > div { display: flex; gap: var(--lemo-space-2); flex-wrap: wrap; }
+
+.lm-product-discuss { grid-column: 1 / -1; }

@@ -1,25 +1,5 @@
-/**
- * ============================================================
- * 乐模 LEMO —— 帖子详情页（2026-11-30 两套语言）
- *
- * 用户令：帖子内部 UI 照着小红书做，**但只作用于移动端**；桌面保持原样。
- *
- * 移动 <960（小红书语言）：
- *   白底通栏单列 —— 图片轮播（底部圆点）→ 标题 → 正文 → 可点 #话题 →
- *   「猜你想搜」胶囊 → 板块/时间/浏览行 → `共 N 条评论`（只看楼主 / N 赞）→
- *   评论行（作者角标、楼中楼灰块）→ 吸底「说点什么…」栏。
- *
- * 桌面 ≥960（原有 B站/贴吧语言，CSS 还原，DOM 不变）：
- *   灰底页面 + 720 阅读列 + 白色圆角面板；主楼 = 左头像 + 右内容；
- *   评论/赞 tab 条吸顶；评论区楼间发丝线；赞列表行分隔；底栏仍为
- *   圆角输入胶囊 + 评论/收藏/赞计数。圆点与「猜你想搜」在桌面隐藏。
- *
- * 实现纪律：断点复用全站唯一语言开关 960（不新增断点）；移动端元素
- *   仍守 44px 触控下限（圆点按钮 36×44、评论操作伪元素扩热区）。
- * ���意：.lm-gallery 与改件效果图共用，桌面缩略条/提示只在 ≥960 恢复，
- *   移动端收起仅作用于 .lm-gallery--post。
- * ============================================================
- */
+/* 帖子详情：手机通栏，桌面居中阅读。楼层、讨论动作和输入区保持一致。
+   模型、改件与帖子复用讨论区，嵌入时不占用原有操作栏。 */
 
 /* ============================================================
    移动端基础（小红书语言）
@@ -258,11 +238,6 @@
   flex-direction: column;
 }
 
-/* 移动端作者已在顶栏，主楼不再放头像 */
-.lm-note-view__avatar {
-  display: none;
-}
-
 .lm-note-view__main {
   display: flex;
   flex-direction: column;
@@ -288,8 +263,8 @@
 
 .lm-note-view__title {
   margin: 0;
-  padding: 10px var(--lemo-space-4) 0;
-  font-size: 20px;
+  padding: var(--lemo-space-4) var(--lemo-space-4) 0;
+  font-size: var(--lemo-fs-h1);
   font-weight: 700;
   line-height: 1.4;
   color: var(--lemo-text);
@@ -570,8 +545,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   margin-right: -8px;
   padding: 0;
   border: none;
@@ -628,13 +603,16 @@
   display: flex;
   align-items: center;
   gap: var(--lemo-space-1);
-  height: 38px;
-  padding: 0 4px 0 14px;
-  border-radius: var(--lemo-radius-sm);
+  height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-4);
+  border-radius: var(--lemo-radius-pill);
   background: var(--lemo-bg);
 }
 
 .lm-cmt__prompttext {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -745,30 +723,37 @@
   margin-left: auto;
 }
 
-/* ---------- 行内互动簇（移动端）：❤ 点赞 + ☺ 表情 + ⋯ ---------- */
+/* 评论互动动作 */
 
 .lm-cmt__engage {
   position: relative;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 0;
   flex: none;
 }
 
-.lm-cmt__like {
-  position: relative;
+.lm-cmt__like,
+.lm-cmt__emoji-btn,
+.lm-discussion .lm-cmt__meta > .lm-cmt__replybtn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-height: 28px;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
   color: var(--lemo-text-secondary);
-  font-size: 12px;
+  font-size: var(--lemo-fs-aux);
   cursor: pointer;
 }
+.lm-discussion .lm-cmt__meta > .lm-cmt__replybtn {
+  justify-content: flex-start;
+}
+.lm-discussion .lm-cmt__meta > .lm-cmt__replybtn::before { content: none; }
 
 .lm-cmt__like[aria-pressed="true"] {
   color: var(--lemo-primary);
@@ -781,36 +766,15 @@
   cursor: default;
 }
 
-/* 视觉 28 / 18，热区补到 44 */
-.lm-cmt__like::before,
-.lm-cmt__emoji-btn::before {
-  content: "";
-  position: absolute;
-  inset: -8px -8px;
-}
-
-.lm-cmt__emoji-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--lemo-text-secondary);
-  cursor: pointer;
-}
-
 .lm-cmt__picker {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 8px);
+  bottom: 100%;
+  margin-right: calc(-1 * var(--lemo-touch-min));
   z-index: 7;
   display: flex;
-  gap: 2px;
-  padding: 6px 8px;
+  gap: var(--lemo-space-1);
+  padding: var(--lemo-space-1);
   background: var(--lemo-surface);
   border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-pill);
@@ -818,8 +782,9 @@
 }
 
 .lm-cmt__picker button {
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -843,8 +808,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 26px;
-  padding: 0 9px;
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-surface);
@@ -890,19 +855,6 @@
   gap: 2px;
 }
 
-.lm-cmt__replyname {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.lm-cmt__replyname .lm-cmt__author {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--lemo-text-secondary);
-}
-
 .lm-cmt__replytext {
   margin: 0;
   font-size: 15px;
@@ -912,27 +864,23 @@
 }
 
 /* 桌面端「名字：内容」行内写法在移动端隐藏（名字已单独成行） */
-.lm-cmt__replyinline {
-  display: none;
-}
-
 .lm-cmt__replyprefix {
-  color: var(--lemo-text);
-}
-
-.lm-cmt__replymeta .lm-cmt__engage {
-  gap: 10px;
-}
-
-.lm-cmt__replytext b {
+  color: var(--lemo-link);
   font-weight: 500;
-  color: var(--lemo-text-secondary);
 }
 
-/* 「展开 / 收起 N 条回复」按钮 */
+.lm-cmt__more-toggle::before {
+  content: "";
+  width: var(--lemo-space-6);
+  height: 1px;
+  background: var(--lemo-border);
+}
 .lm-cmt__more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
   align-self: flex-start;
-  min-height: 40px;
+  min-height: var(--lemo-touch-min);
   padding: 0;
   border: none;
   background: none;
@@ -1007,7 +955,7 @@
 .lm-qreply__row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--lemo-space-2);
 }
 
 .lm-qreply__collapsed {
@@ -1016,8 +964,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 14px;
+  height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
   border: none;
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-bg);
@@ -1037,11 +985,13 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--lemo-space-1);
 }
 
 .lm-qreply__cluster button {
   display: inline-flex;
+  justify-content: center;
+  min-width: var(--lemo-touch-min);
   align-items: center;
   gap: 4px;
   min-height: var(--lemo-touch-min);
@@ -1106,15 +1056,15 @@
 .lm-qreply__tools {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--lemo-space-1);
 }
 
 .lm-qreply__tool {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -1125,10 +1075,10 @@
 
 .lm-qreply__send {
   flex: none;
-  margin-left: auto;
-  min-width: 78px;
-  height: 38px;
-  padding: 0 18px;
+  margin-left: var(--lemo-space-1);
+  min-width: 68px;
+  height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-3);
   border: none;
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-primary);
@@ -1139,8 +1089,8 @@
 }
 
 .lm-qreply__send:disabled {
-  background: #ffd0d8;
-  color: #fff;
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-muted);
   cursor: default;
 }
 
@@ -1157,8 +1107,8 @@
 
 .lm-qreply__emojis button {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -1189,24 +1139,6 @@
   cursor: pointer;
 }
 
-.lm-qreply__target button::before {
-  content: "";
-  position: absolute;
-  inset: -14px -8px;
-}
-
-/* 移动端隐藏旧底栏；桌面端在 ≥960 段恢复 */
-.lm-qreply__foot {
-  display: none;
-  align-items: center;
-  gap: var(--lemo-space-3);
-}
-
-.lm-qreply__foot .lm-meta {
-  flex: 1;
-  text-align: right;
-}
-
 .lm-qreply__cancel {
   min-height: var(--lemo-touch-min);
   padding: 0;
@@ -1218,16 +1150,99 @@
 }
 
 .lm-qreply__login {
-  flex: 1;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  text-decoration: none;
+}
+
+/* 固定作者栏下方开始讨论，跳转时标题与筛选始终可见。 */
+.lm-discussion {
+  scroll-margin-top: var(--lemo-posthead-h);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-discussion .lm-cmt__item + .lm-cmt__item { border-top: 1px solid var(--lemo-border); }
+.lm-discussion .lm-cmt__item { padding-block: var(--lemo-space-3); }
+.lm-discussion .lm-cmt__main { gap: var(--lemo-space-1); }
+.lm-discussion .lm-cmt__namerow { flex-wrap: nowrap; }
+.lm-discussion .lm-cmt__author,
+.lm-cmt__stamp,
+.lm-qreply__target > span,
+.lm-qreply__quote {
   min-width: 0;
-  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-discussion .lm-cmt__author {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+}
+.lm-cmt__stamp {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
   color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-cmt__sent { color: var(--lemo-primary); }
+.lm-discussion .lm-cmt__op {
+  padding-inline: var(--lemo-space-2);
+  background: var(--lemo-primary-soft);
+  border: 0;
+  border-radius: var(--lemo-radius-pill);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-discussion :is(.lm-cmt__text, .lm-cmt__replytext) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.lm-discussion .lm-cmt__meta {
+  flex-wrap: nowrap;
+  gap: 0;
+  margin-right: calc(-1 * var(--lemo-space-2));
+}
+.lm-cmt__more-action { flex: none; }
+.lm-discussion .lm-cmt__more-action button { color: var(--lemo-text-secondary); }
+.lm-discussion .lm-reaction-count,
+.lm-qreply .lm-reaction-count { inline-size: auto; }
+.lm-discussion .lm-reaction-count:empty,
+.lm-qreply .lm-reaction-count:empty { display: none; }
+.lm-cmt__replies {
+  gap: var(--lemo-space-2);
+  padding-left: var(--lemo-space-2);
+  border-left: 1px solid var(--lemo-border);
+}
+.lm-cmt__replytext { font-size: var(--lemo-fs-body); }
+.lm-discussion [data-fresh="true"] {
+  background: var(--lemo-primary-soft);
+  border-radius: var(--lemo-radius-md);
+}
+.lm-discussion [data-fresh] { transition: background-color 200ms ease; }
+.lm-qreply--open {
+  max-height: calc(100dvh - var(--lemo-keyboard-inset, 0px) - var(--lemo-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lm-qreply__tools .lm-meta { margin-left: auto; font-variant-numeric: tabular-nums; }
+.lm-qreply__cancel { min-width: var(--lemo-touch-min); }
+.lm-qreply__target button { flex: none; min-height: var(--lemo-touch-min); }
+.lm-qreply__quote { display: block; color: var(--lemo-text-secondary); }
+.lm-qreply__tool[aria-expanded="true"] { background: var(--lemo-primary-soft); color: var(--lemo-primary); }
+.lm-qreply__collapsed > svg { flex: none; }
+.lm-discussion .lm-cmt__tool { align-self: center; }
+
+/* 仅讨论进入视口或正在输入时避让，不改动桌宠偏好与停靠点。 */
+body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mascot-recall) {
+  visibility: hidden;
 }
 
 /* ---------- 移动端：图片圆角 + 更紧的限高 ----------
    普通 4:3 / 4:5 照片仍按宽度铺满；只有超长截图会被 70vh 限高（contain 不裁切），
    避免一张长图占满整屏。桌面沿用 Cover 自己的 80vh/75vh 与 contain。 */
 @media (max-width: 959px) {
+  .lm-note-view__badges:has(> .lm-note-view__board:only-child) { display: none; }
   /* 小红书详情页图片是通栏直角（顶格贴住作者栏），不套卡片圆角 */
   .lm-gallery--post .lm-photo-frame .lm-cover,
   .lm-gallery--post .lm-photo-frame .lm-cover > img {
@@ -1281,20 +1296,14 @@
     border-radius: var(--lemo-radius-card);
   }
 
-  /* 主楼 = 左头像 + 右内容（旧楼层结构） */
+  /* 帖子作者已在顶部常驻，正文沿阅读列与讨论区对齐。 */
   .lm-note-view {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    column-gap: var(--lemo-space-3);
-    padding: var(--lemo-space-3) 0;
+    padding: var(--lemo-space-6) 0;
   }
 
-  .lm-note-view__avatar {
-    display: block;
-  }
 
   .lm-note-view__main {
-    gap: var(--lemo-space-2);
+    gap: var(--lemo-space-3);
   }
 
   .lm-note-view__main > .lm-gallery {
@@ -1333,7 +1342,8 @@
   .lm-note-view__tag {
     display: inline-flex;
     align-items: center;
-    padding: 2px var(--lemo-space-2);
+    min-height: var(--lemo-touch-min);
+    padding: 0 var(--lemo-space-3);
     border-radius: var(--lemo-radius-pill);
     background: var(--lemo-surface-soft);
     color: var(--lemo-text-secondary);
@@ -1376,7 +1386,7 @@
     display: block;
   }
 
-  /* 旧「评论 N / 赞 N」tab 条：吸顶于作者顶栏之下 */
+  /* 讨论导航吸顶于作者栏之下 */
   .lm-posttabs {
     position: sticky;
     top: var(--lemo-posthead-h);
@@ -1387,110 +1397,24 @@
     gap: var(--lemo-space-3);
     padding: var(--lemo-space-2) 0;
     background: var(--lemo-surface);
-    border-top: 1px solid var(--lemo-border);
+    border-bottom: 1px solid var(--lemo-border);
   }
 
   .lm-cmt {
     padding: 0;
   }
 
-  /* 桌面用 tab 条，XHS 标题行与顶部评论卡隐藏 */
-  .lm-cmt__head,
-  .lm-cmt__prompt,
-  .lm-cmt__loc,
-  .lm-cmt__more-action {
-    display: none;
-  }
-
-  .lm-cmt__head.lm-cmt__head--part {
-    display: flex;
-  }
-
-  /* 评论互动（点赞/表情/⋯）是移动端语言：桌面保持原 删除/举报 直铺 */
-  .lm-cmt__engage,
-  .lm-cmt__reactions,
-  .lm-qreply__tools,
-  .lm-qreply__emojis {
-    display: none;
-  }
-
-  .lm-cmt__actions {
-    display: inline-flex;
-  }
-
-  /* 楼层：头像左 + 内容右，楼间发丝线 */
-  .lm-cmt__item {
-    gap: var(--lemo-space-3);
-    padding: var(--lemo-space-3) 0;
-    border-top: 1px solid var(--lemo-border);
-  }
-
-  .lm-cmt__main {
-    gap: var(--lemo-space-2);
-  }
-
-  .lm-cmt__namerow {
-    gap: var(--lemo-space-2);
-    flex-wrap: wrap;
-  }
-
-  .lm-cmt__author {
-    font-size: 13px;
-    font-weight: 600;
+  .lm-discussion .lm-cmt__prompt { padding-block: var(--lemo-space-4); }
+  .lm-discussion .lm-cmt__head { display: none; }
+  .lm-posttabs .lm-chip[aria-pressed="true"] {
     color: var(--lemo-text);
+    font-weight: 700;
   }
-
-  .lm-cmt__text {
-    font-size: 14px;
-    line-height: 1.6;
-  }
-
-  /* 桌面楼中楼回到旧「灰块 + 名字：内容」行内排版（移动端是缩进头像行） */
-  .lm-cmt__replies {
-    gap: var(--lemo-space-2);
-    margin-top: 2px;
-    padding: var(--lemo-space-2) var(--lemo-space-3);
-    border-radius: var(--lemo-radius-sm);
-    background: var(--lemo-bg);
-  }
-
-  .lm-cmt__reply {
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .lm-cmt__reply > .lm-avatar {
-    display: none;
-  }
-
-  .lm-cmt__replymain {
-    display: block;
-  }
-
-  .lm-cmt__replyname {
-    display: none;
-  }
-
-  .lm-cmt__replytext {
-    font-size: 13px;
-    line-height: 1.55;
-  }
-
-  .lm-cmt__replyinline {
-    display: inline;
-  }
-
-  .lm-cmt__replyprefix {
-    display: none;
-  }
-
-  @media (hover: hover) {
-    .lm-cmt__meta > button:hover,
-    .lm-cmt__replymeta > button:hover,
-    .lm-cmt__actions button:hover {
-      color: var(--lemo-primary);
-    }
-  }
+  .lm-posttabs > :first-child { margin-right: auto; }
+  .lm-discussion .lm-cmt__item { padding-block: var(--lemo-space-4); }
+  .lm-discussion .lm-cmt__author:hover,
+  .lm-discussion .lm-cmt__replybtn:hover,
+  .lm-cmt__more-toggle:hover { color: var(--lemo-primary); }
 
   .lm-likers__row {
     padding: var(--lemo-space-3) 0;
@@ -1506,7 +1430,7 @@
     font-size: 13px;
   }
 
-  /* 旧底栏：圆角输入胶囊 + 计数簇（12px 小字） */
+  /* 桌面输入区与阅读列对齐 */
   .lm-qreply {
     left: 50%;
     right: auto;
@@ -1533,43 +1457,11 @@
     background: var(--lemo-surface);
   }
 
-  .lm-qreply__foot {
-    display: flex;
-  }
-
-  .lm-qreply__send {
-    height: auto;
-    min-height: var(--lemo-touch-min);
-    padding: 0 16px;
-  }
-
-  .lm-qreply__collapsed {
-    height: auto;
-    min-height: var(--lemo-touch-min);
-    padding: 10px 14px;
-    border-radius: 18px;
-    font-size: 14px;
-  }
-
-  /* 旧版输入胶囊没有笔形图标 */
-  .lm-qreply__collapsed > svg {
-    display: none;
-  }
-
-  .lm-qreply__cluster {
-    gap: var(--lemo-space-3);
-  }
-
-  .lm-qreply__cluster button {
-    gap: var(--lemo-space-1);
-    padding: 2px 4px;
-    color: var(--lemo-text-muted);
-    font-size: 12px;
-  }
+  .lm-qreply__cluster { gap: var(--lemo-space-3); }
 
   /* 旧顶栏：作者名 600、关注 = 灰描边 chip、底边发丝线；⋮ 恢复、分享面板关闭 */
   .lm-posthead {
-    padding: 0 var(--lemo-space-2);
+    padding-inline: max(var(--lemo-space-2), calc((100% - var(--lemo-thread-w)) / 2 + var(--lemo-page-gutter)));
     border-bottom: 1px solid var(--lemo-border);
   }
 
@@ -1673,3 +1565,16 @@
 .lm-note-art .lm-cover {
   border-radius: var(--lemo-radius-md);
 }
+
+.lm-thread-wrap[data-embedded] {
+  width: 100%;
+  max-width: var(--lemo-thread-w);
+  margin-inline: auto;
+  min-width: 0;
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-card);
+}
+.lm-thread-wrap[data-embedded] .lm-discussion { border-top: 0; }
+.lm-thread-wrap[data-embedded] .lm-cmt { scroll-margin-top: calc(2 * var(--lemo-posthead-h)); }
+.lm-thread-wrap[data-embedded] .lm-posttabs { flex-wrap: wrap; }
+body:has(.lm-thread-wrap[data-embedded] .lm-qreply--open) :is(.lm-v31-work-actions, .lm-bottomnav) { visibility: hidden; }
