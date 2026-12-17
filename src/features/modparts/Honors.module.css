@@ -5,8 +5,7 @@
 }
 .channels {
   justify-content: center;
-  gap: var(--lemo-space-6);
-  font-size: var(--lemo-fs-h2);
+  gap: var(--lemo-space-8);
   white-space: nowrap;
   box-shadow: inset 0 -1px var(--lemo-border);
 }
@@ -20,13 +19,25 @@
   color: var(--lemo-text-secondary);
   position: relative;
 }
-.channels :is(a, button)[aria-current] { color: var(--lemo-text); font-weight: 700; }
+.channels :is(a, button) {
+  min-width: calc(var(--lemo-touch-min) + var(--lemo-space-3));
+  min-height: calc(var(--lemo-touch-min) + var(--lemo-space-1));
+  padding-bottom: var(--lemo-space-1);
+  font-size: var(--lemo-fs-h2);
+  line-height: 1.25;
+  font-weight: 500;
+}
+.channels :is(a, button)[aria-current] {
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-channel);
+  font-weight: 700;
+}
 .channels :is(a, button)[aria-current]::after {
   content: "";
   position: absolute;
   bottom: var(--lemo-space-1);
-  width: 22px;
-  height: 3px;
+  width: var(--lemo-space-6);
+  height: var(--lemo-space-1);
   background: var(--lemo-primary);
   border-radius: var(--lemo-radius-pill);
 }
