@@ -1,5 +1,5 @@
 import { linkReviews } from "../../src/lib/knowledge/web-reviews";
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import {
   catalogTools,
   CATALOG_PROMPT,
@@ -73,6 +73,222 @@ it.skipIf(process.env.LEMO_LIVE_REVIEWS !== "yes")(
         })),
       };
       messages.push({ role: "assistant", content: answer });
+    }
+  },
+  400000,
+);
+
+it.skipIf(process.env.LEMO_LIVE_PLAYER_DEPTH !== "yes")(
+  "公开同版实测、追问、切换型号与视觉证据",
+  async () => {
+    const messages: ChatMessage[] = [
+      { role: "system", content: SYSTEM_PROMPT + "\n" + CATALOG_PROMPT },
+    ];
+    let prior: { content: string; citations: unknown } | undefined;
+
+    for (const [content, ids, trait] of [
+      [
+        "比较万代 RG 自由高达和 RG 正义高达 ZGMF-X09A，按玩家实测说各自优缺点，哪款更适合无支架站尸？",
+        ["bandai002143383", "autod8e6aee7baf"],
+        /站立|自立|背包|站稳/,
+      ],
+      [
+        "刚才这两款能确定是关节肉松导致的吗？有几篇实测，别把没提到当成没问题。",
+        ["autod8e6aee7baf"],
+        /关节|肉松/,
+      ],
+      [
+        "换一款，万代 RG 1/144 00 Raiser 玩家实测哪些部件容易掉？",
+        ["autod3f9193099b"],
+        /背包|侧翼/,
+      ],
+      [
+        "换个需求，找两款军武风重甲独眼机甲，按多图一致和单图线索分别比较，给出首选。",
+        [],
+        /多图/,
+      ],
+    ] as const) {
+      const signal = AbortSignal.timeout(90000);
+      const session = catalogTools(signal, prior);
+      messages.push({ role: "user", content });
+      let answer = "";
+      for await (const e of runAgent({
+        messages,
+        signal,
+        provider: plannedProvider(deepseekProvider, session),
+        publicTools: session.tools,
+      })) {
+        if (e.type === "text_delta") answer += e.text;
+        if (e.type === "tool_result")
+          console.log(e.name, JSON.stringify(e.result).slice(0, 100));
+        if (e.type === "usage") console.log(e.input, e.output);
+      }
+      console.log(
+        content,
+        answer,
+        session.citations.map((c) => c.title),
+      );
+      expect(answer).toBeTruthy();
+      const used = session.citations.filter((c) =>
+        answer.includes("[" + c.marker + "]"),
+      );
+      const linked = await linkReviews(used);
+      console.log(
+        "DEPTH",
+        JSON.stringify({
+          content,
+          answer,
+          refs: linked.map((c) => ({
+            marker: c.marker,
+            title: c.title,
+            href: c.href,
+            links: c.reviewLinks,
+          })),
+        }),
+      );
+      expect.soft(answer).toMatch(trait);
+      expect.soft(used.length).toBeGreaterThanOrEqual(ids.length || 2);
+      for (const id of ids)
+        expect
+          .soft(
+            linked
+              .find((c) => c.sourceId === "kits/" + id)
+              ?.reviewLinks?.some((url) =>
+                url.startsWith("https://gunplapocchi.com/"),
+              ),
+          )
+          .toBe(true);
+      prior = {
+        content: answer,
+        citations: session.citations.map((c) => ({
+          ...c,
+          section: c.marker === session.pick ? "小乐推荐" : c.section,
+        })),
+      };
+      messages.push({ role: "assistant", content: answer });
+    }
+  },
+  400000,
+);
+
+it.skipIf(process.env.LEMO_LIVE_COMMENT_CHECK !== "yes")(
+  "真实供应商，国产模型、机娘与成品评论追问",
+  async () => {
+    // 无线上体验时也能独立验证引用闭环。隔离数据只在此用例内拦截评论读取，不写站内记录。
+    const isolated = process.env.LEMO_FIXTURE_COMMENTS === "yes";
+    const source = globalThis.fetch;
+    if (isolated) {
+      const fixture = [
+        ["cnmodel00000026", "我这盒卡榫偏紧，需要修桩，分色不错。"],
+        ["auto68d537859e6", "我这盒面雕很精致，换脸很费劲。"],
+        ["auto367261f6b8e", "涂装细致，关节很稳固，把玩容易蹭漆。"],
+      ].map(([postId, text], i) => ({
+        id: "comment0000000" + i,
+        postId,
+        text,
+        legacyId: "cmt_fixture" + i,
+        authorId: "test" + i,
+        parentId: "",
+        targetType: "kit",
+        updated: "1",
+      }));
+      vi.stubGlobal("fetch", (url: RequestInfo | URL, options?: RequestInit) =>
+        String(url).startsWith(
+          process.env.LEMO_PB_SERVER_URL + "/api/collections/comments/records?",
+        )
+          ? Promise.resolve(Response.json({ items: fixture }))
+          : source(url, options),
+      );
+    }
+    try {
+      const messages: ChatMessage[] = [
+        { role: "system", content: SYSTEM_PROMPT + "\n" + CATALOG_PROMPT },
+      ];
+      let prior: { content: string; citations: unknown } | undefined;
+
+      for (const [content, id, trait] of [
+        [
+          "摩动核 MNP-XH03 地会星 寒龙子 敖丙普通版的站内评论怎么说，拼装手感如何？",
+          "cnmodel00000026",
+          /修桩|偏紧|略紧/,
+        ],
+        [
+          "那这盒能确定是膝盖紧吗？别把别的版本混进来。",
+          "cnmodel00000026",
+          /膝盖|部位/,
+        ],
+        [
+          "换个需求，寿屋 FRAME ARMS GIRL GOURAI 2 机娘的面雕和换脸体验呢？只看站内评论。",
+          "auto68d537859e6",
+          /面雕|换脸/,
+        ],
+        [
+          "换成暗源 JOYTOY 战星辰 Z-8 Cub 突击机甲这款成品，站内评论怎么说涂装和把玩？",
+          "auto367261f6b8e",
+          /涂装|掉漆|蹭漆/,
+        ],
+      ] as const) {
+        const signal = AbortSignal.timeout(90000);
+        const session = catalogTools(signal, prior);
+        messages.push({ role: "user", content });
+        let answer = "";
+        for await (const e of runAgent({
+          messages,
+          signal,
+          provider: plannedProvider(deepseekProvider, session),
+          publicTools: session.tools,
+        })) {
+          if (e.type === "text_delta") answer += e.text;
+          if (e.type === "tool_result")
+            console.log(e.name, JSON.stringify(e.result).slice(0, 100));
+          if (e.type === "usage") console.log(e.input, e.output);
+        }
+        console.log(
+          content,
+          answer,
+          session.citations.map((c) => c.title),
+        );
+        expect(answer).toBeTruthy();
+        const used = session.citations.filter((c) =>
+          answer.includes("[" + c.marker + "]"),
+        );
+        const linked = await linkReviews(used);
+        console.log(
+          isolated ? "CONTROL" : "PUBLIC",
+          JSON.stringify({
+            content,
+            answer,
+            refs: linked.map((c) => ({
+              marker: c.marker,
+              title: c.title,
+              href: c.href,
+              links: c.reviewLinks,
+            })),
+          }),
+        );
+        const target = linked.find((c) => c.sourceId === "kits/" + id);
+        expect.soft(target).toBeDefined();
+        if (isolated) {
+          expect.soft(answer).toMatch(trait);
+          expect
+            .soft(
+              target?.reviewLinks?.some((l) =>
+                l.startsWith("/kits/" + id + "#comment-"),
+              ),
+            )
+            .toBe(true);
+        }
+        prior = {
+          content: answer,
+          citations: session.citations.map((c) => ({
+            ...c,
+            section: c.marker === session.pick ? "小乐推荐" : c.section,
+          })),
+        };
+        messages.push({ role: "assistant", content: answer });
+      }
+    } finally {
+      if (isolated) vi.unstubAllGlobals();
     }
   },
   400000,

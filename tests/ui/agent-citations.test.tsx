@@ -119,3 +119,18 @@ it("小乐首页只展示选型和拼装话题，旧计算卡不再显示", () =
   expect(screen.getByRole("link",{name:/查看这款模型/}).getAttribute("href")).toBe(kit.href);
   expect(screen.queryByText("比例换算")).toBeNull();
 });
+
+it("站内评论跳转到原讨论楼层，跨款链接和外域地址不能冒充站内原文", () => {
+  const href = "/kits/cnmodel00000026";
+  const original = href + "#comment-cmt_abc";
+  render(h(AgentCitations, {
+    baseId: "m1", open: true, activeMarker: null, onToggle: vi.fn(),
+    citations: [citation({ href, sourceId: href.slice(1), reviewLinks: [
+      original, "/kits/cnmodel00000027#comment-cmt_other", "//example.com/#comment-cmt_fake"
+    ] })],
+  }));
+  const links = screen.getAllByRole("link", { name: /查看站内评论/ });
+  expect(links).toHaveLength(1);
+  expect(links[0].getAttribute("href")).toBe(original);
+  expect(links[0].getAttribute("target")).toBeNull();
+});

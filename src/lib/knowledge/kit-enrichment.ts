@@ -57,7 +57,18 @@ export function flashEntry(k: Kit, cover: KitPreview, rows: Data) {
     )
       continue;
     checked++;
-    if (entry.tags.length) views[f] = { zh: "", tags: entry.tags };
+    const tags = new Set<string>(entry.tags);
+    for (const pair of [
+      ["轻装甲", "重装甲"],
+      ["短发", "长发"],
+      ["娇小", "高挑"],
+    ]) {
+      if (pair.every((t) => tags.has(t))) for (const t of pair) tags.delete(t);
+    }
+    if (tags.has("头盔"))
+      for (const tag of tags)
+        if (tag.endsWith("发") || tag === "齐刘海") tags.delete(tag);
+    if (tags.size) views[f] = { zh: "", tags: [...tags] };
   }
   if (!checked) return;
   return {
