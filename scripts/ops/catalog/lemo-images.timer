@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily LEMO image housekeeping
+
+[Timer]
+OnCalendar=*-*-* 04:35:00 Asia/Shanghai
+RandomizedDelaySec=300
+Persistent=false
+
+[Install]
+WantedBy=timers.target

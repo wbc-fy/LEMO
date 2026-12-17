@@ -10,7 +10,6 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
-import type { KitSupplement } from "@/lib/kitPreviews";
 import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
@@ -269,7 +268,7 @@ export function Library({ request }: { request?: string }) {
   </>;
 }
 
-export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupplement }) {
+export function KitDetail({ id }: { id: string }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -289,8 +288,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
     return () => { active = false; };
   }, [id]);
-  const cover = useKitCover(kit);
-  const preview = cover && { ...cover, ...supplement };
+  const preview = useKitCover(kit);
   const info = preview?.info;
   if (!kit) return <main className="lm-page lm-library">
     {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}
