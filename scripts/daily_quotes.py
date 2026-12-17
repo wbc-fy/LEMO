@@ -119,7 +119,9 @@ def judge(model, offer):
         grades = set(re.findall("MGEX|MGSD|PGU|MG|HG|RG|PG", re.sub("PGUNLEASHED", "PGU", title)))
         if grades != {model["grade"]}:
             return "等级混售或错款"
-        if any(s in offer["title"] and s != model["scale"] for s in ("1/60", "1/100", "1/144")):
+        raw = unicodedata.normalize("NFKC", offer["title"])
+        scales = re.findall(r"1\s*[/∶:]\s*(60|100|144)(?!\d)", raw)
+        if any("1/" + size != model["scale"] for size in scales):
             return "比例不符"
     if "figma" in model:
         numbers = set(re.findall(r"(?<!\d)(\d{3})(?!\d)", title))

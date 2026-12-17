@@ -34,6 +34,13 @@ class DailyTest(unittest.TestCase):
         for title in ["万代 MGEX 自由", "万代 MG HG 自由", "万代 MG 自由1/144", "万代 MG 强袭自由"]:
             self.assertIsInstance(dq.judge(mg, dict(self.offer, title=title)), str)
 
+    def test_scale_notation(self):
+        hg = dict(self.model, grade="HG", scale="1/144", require=["万代", "地狱死神"])
+        for size in ["1:100", "1∶100", "１：６０", "1 / 100", "1/144 1:100"]:
+            offer = dict(self.offer, title="万代 HG 地狱死神 " + size)
+            self.assertEqual(dq.judge(hg, offer), "比例不符")
+        self.assertEqual(dq.judge(hg, dict(self.offer, title="万代 HG 1：144 地狱死神")), 41401)
+
     def test_minimum_and_daily_deduplication(self):
         offers = [self.offer, dict(self.offer, price="525"), dict(self.offer, platform="jd", price="500")]
         with patch.object(dq, "search", return_value=offers) as call:
