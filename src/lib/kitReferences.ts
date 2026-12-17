@@ -1,10 +1,12 @@
+import notes from "./kitProductNotes.json" with { type: "json" };
 import type { Kit } from "./types";
 import { kitTitle } from "./kitText";
 
-// 2026-12-18 按厂商商品页核对。商品细节限定厂商与完整原名，不能沿用到限定色或后续版本。
+// 2026-12-18 参照厂商及零售商商品页整理。商品细节限定厂商与完整原名，不能沿用到限定色或后续版本。
 type Note = { text: string; url: string };
 const bandai = (code: string) => "https://www.bandaispirits.co.jp/products/search/detail.php?grp_id=5325&prd_id=" + code;
 const products = new Map<string, Note>([
+  ...Object.entries(notes),
   ["核金重构/红莲 Padma", {
     url: "https://www.bilibili.com/opus/1155745136397778946",
     text: "红莲是一款 1/9 包胶可动模型，战术头盔带有磁控灯效。她既能手持红莲之刃近战，也能搭配弓射破甲弹摆出远程攻击的姿势。",
@@ -149,4 +151,3 @@ export function kitReference(kit: Kit, lines: string[]): (Note & { label: string
     if (line) return { ...kotobukiya[line], label: "系列介绍来源" };
   }
 }
-

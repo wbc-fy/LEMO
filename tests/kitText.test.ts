@@ -1,3 +1,4 @@
+import notes from "../src/lib/kitProductNotes.json";
 import { kitReference } from "../src/lib/kitReferences";
 import { expect, it } from "vitest";
 import { hasKitTranslation, kitIntroduction, kitTitle } from "../src/lib/kitText";
@@ -47,8 +48,27 @@ it("区分单品、系列和无参考资料，不把普通版配件写到其他�
   const other = { ...kit, name: "黏土人 测试角色" };
   const note = kitReference(other, []);
   expect(note?.specific).toBeFalsy();
-  expect(kitIntroduction(other, "", undefined, note?.text)).toContain("测试角色");
+  expect(kitIntroduction(other)).toContain("测试角色");
   expect(note?.text).not.toContain("珊瑚椅");
   expect(kitReference({ ...kit, name: "黏土人 Basic 测试角色" }, [])).toBeUndefined();
   expect(kitReference({ ...kit, name: "HG 其他机体", brand: "万代", productType: "拼装", grade: "HG" }, [])).toBeUndefined();
+});
+
+it("逐款介绍可按完整商品名读取，正文唯一并附来源", () => {
+  const entries = Object.entries(notes);
+  expect(new Set(entries.map(([, note]) => note.text.trim())).size).toBe(entries.length);
+  for (const [key, note] of entries) {
+    const split = key.indexOf("/");
+    const kit = { id: key, brand: key.slice(0, split), name: key.slice(split + 1) };
+    expect(kitReference(kit, [])).toMatchObject({ ...note, specific: true });
+    expect(note.text).toMatch(/[一-龥]/);
+    expect(new URL(note.url).protocol).toBe("https:");
+  }
+});
+
+it("杰洛的坐骑仅在 DX 版介绍里出现", () => {
+  const read = (name: string) => kitReference({ id: name, brand: "Medicos Entertainment", name }, [])?.text;
+  expect(read("黏土人 3031-DX JOJO 杰洛·齐贝林 DX版")).toContain("瓦尔基里");
+  expect(read("黏土人 3031 JOJO 杰洛·齐贝林")).toContain("望远镜");
+  expect(read("黏土人 3031 JOJO 杰洛·齐贝林")).not.toContain("瓦尔基里");
 });

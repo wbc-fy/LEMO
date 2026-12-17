@@ -306,6 +306,7 @@ export function KitDetail({ id }: { id: string }) {
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",sku],
     ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate || info?.date], ["厂商标价", kit.priceJpy ? "" : info?.price],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
+    ["背景资料", reference && !reference.specific ? reference.text : ""],
     ["别名",kit.aliases],
   ].filter(([,v]) => v);
   const artPage = kitArtSource(kit)?.href;
@@ -339,7 +340,7 @@ export function KitDetail({ id }: { id: string }) {
           </dl>}
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
-        <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info, reference?.text)}</p>
+        <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info)}</p>
         <WishButton kit={kit} />
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
