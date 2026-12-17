@@ -95,6 +95,21 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
         "品牌页核对内容",
       ],
     ];
+    const linked = await linkReviews(
+      [...kits.values()]
+        .filter((k) => k.feedback?.includes("〔评"))
+        .map((k) => ({
+          sourceId: "kits/" + k.id,
+          marker: "S1",
+          title: k.name,
+          section: "模型档案",
+          href: "/kits/" + k.id,
+          excerpt: k.feedback!,
+        })),
+    );
+    const bySource = new Map(
+      linked.map((c) => [c.sourceId, c.reviewLinks ?? []]),
+    );
     let mismatch = 0;
     for (const { id, updated } of inventory) {
       const k = kits.get(id),
@@ -130,20 +145,11 @@ it.skipIf(process.env.LEMO_KNOWLEDGE_AUDIT !== "yes")(
         raw.time <= Date.now()
           ? raw
           : undefined;
-      const links = k.feedback?.includes("〔评")
-        ? (
-            await linkReviews([
-              {
-                sourceId: "kits/" + id,
-                marker: "S1",
-                title: k.name,
-                section: "模型档案",
-                href: "/kits/" + id,
-                excerpt: k.feedback,
-              },
-            ])
-          )[0].reviewLinks
-        : [];
+      const links = bySource.get("kits/" + id) ?? [];
+      count(
+        "有站内评论原文",
+        links.some((u) => u.startsWith("/")),
+      );
       rows.push({ ...v, links });
       count("原页已检查", matched);
       count("公开评价有链接", links?.length);

@@ -1,3 +1,4 @@
+import { liveGallery } from "./lib/live-gallery.mjs";
 // 仅显式授权运行。限于已核对的公开图，按批次累计预算，进程意外终止也不返还在途额度。
 import {
   readFileSync,
@@ -62,6 +63,7 @@ const base = readFileSync(
   "utf8",
 ).match(/coverDigest = "([a-f0-9]{64})"/)?.[1];
 const catalog = {
+  ...liveGallery(root),
   ...verified("makers-" + makerDigest + ".json", makerDigest),
   ...verified("catalog-gallery.json", base),
 };
@@ -88,6 +90,7 @@ try {
     if (
       !item ||
       !k.pictures ||
+      k.priority === 0 ||
       item.brand !== k.brand ||
       (sample.length && !sample.includes(k.id))
     )
@@ -111,7 +114,8 @@ try {
   const retried = new Set();
   let cursor = 0,
     halt = false,
-    errors = 0;
+    errors = 0,
+    missing = 0;
   console.log("待分析", work.length, "预算已占用", bill.spent);
   async function worker() {
     while (!halt && cursor < work.length) {
@@ -123,7 +127,17 @@ try {
         !names.some((n) => n.slice(0, 15) === work[cursor].slice(0, 15))
       )
         names.push(work[cursor++]);
-      const images = await Promise.all(names.map((f) => thumbnail(f, dirs)));
+      const loaded = await Promise.all(
+        names.map((f) => thumbnail(f, dirs).catch(() => null)),
+      );
+      const images = [];
+      for (let i = loaded.length - 1; i >= 0; i--) {
+        if (!loaded[i]) {
+          names.splice(i, 1);
+          missing++;
+        } else images.unshift(loaded[i]);
+      }
+      if (!names.length) continue;
       const max = reserve(names.length);
       if (halt || bill.spent + max > limit) {
         halt = true;
@@ -171,7 +185,8 @@ try {
   );
   save(file, old);
   console.log(Object.keys(old.rows).length, bill);
-  if (halt || errors || results.some((r) => r.status === "rejected"))
+  if (missing) console.warn("缺失或未通过校验的图片", missing);
+  if (halt || errors || missing || results.some((r) => r.status === "rejected"))
     process.exitCode = 1;
 } finally {
   rmdirSync(lock);

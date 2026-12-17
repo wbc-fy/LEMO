@@ -171,6 +171,31 @@ export default function ThreadSection({
     return () => observer.disconnect();
   }, [embedded]);
 
+  // 引用可能落在异步加载的评论或已折叠的楼中楼。每次导航仅定位一次。
+  const located = useRef("");
+  useEffect(() => {
+    const locate = () => {
+      const id = window.location.hash.match(/^#comment-([a-zA-Z0-9_-]{1,72})$/)?.[1];
+      if (!id || loadState !== "ready" || loadedPage !== page || located.current === id) return;
+      const hit = comments.find(c => c.id === id);
+      if (!hit || (hit.parentId && !comments.some(c => c.id === hit.parentId))) {
+        if (page < pages && page < 10) setPage(page + 1);
+        return;
+      }
+      if (tab !== "comments") { setTab("comments"); return; }
+      if (hit.parentId && !expanded[hit.parentId]) {
+        setExpanded(previous => ({ ...previous, [hit.parentId!]: true }));
+        return;
+      }
+      located.current = id;
+      document.getElementById("comment-" + id)?.scrollIntoView({ block: "center" });
+    };
+    const onChange = () => { located.current = ""; locate(); };
+    locate();
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, [comments, expanded, loadedPage, loadState, page, pages, tab]);
+
   const jumpTo = (next: "comments" | "likes") => {
     setTab(next);
     requestAnimationFrame(() => discussion.current?.scrollIntoView({ block: "start" }));

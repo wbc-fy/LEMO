@@ -1,3 +1,4 @@
+import { commentReviews } from "./comment-reviews";
 import { extraIndex, flashEntry, withBrandPage } from "./kit-enrichment";
 import { palettes, withPalette } from "./kit-palette";
 import "server-only";
@@ -94,8 +95,8 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
   if (!sameEdition(k, identity)) return k;
   const entry = rows[k.id];
   if (entry && typeof entry === "object" && "views" in entry) {
-    const files = [cover.image, ...(cover.gallery ?? [])].map((path) =>
-      path.slice(coverPath.length),
+    const files = [...new Set([cover.image, ...(cover.gallery ?? [])])].map(
+      (path) => path.slice(coverPath.length),
     );
     if (
       !("key" in entry) ||
@@ -161,6 +162,7 @@ export async function visualCatalog() {
     terms,
     rows,
     external,
+    comments,
     detailRows,
     colors,
     vectors,
@@ -172,6 +174,7 @@ export async function visualCatalog() {
     communityTerms(),
     load(),
     reviews(),
+    commentReviews(),
     details(),
     palettes(),
     pictureBank(),
@@ -182,7 +185,7 @@ export async function visualCatalog() {
   const detailed = new Map(
     [...snapshot.kits].map(([id, k]) => [id, withSpecs(k, covers, detailRows)]),
   );
-  const web = bindReviews(detailed, external);
+  const web = bindReviews(detailed, [...comments, ...external]);
   const kits = new Map<string, Kit>();
   for (const [id, k] of detailed) {
     if (k.pendingVerification) {
@@ -223,7 +226,11 @@ export async function visualCatalog() {
               ...(online?.aliases || []),
             ],
             feedback,
-            search: entry.search + "|" + aliases.join("|"),
+            search: [
+              entry.search,
+              aliases.join("|"),
+              compact((feedback ?? "").replace(/〔评[a-f0-9]{12}〕/g, "")),
+            ].join("|"),
           }
         : entry,
     );

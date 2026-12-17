@@ -1,5 +1,8 @@
 import { it, expect, vi, afterEach } from "vitest";
-import { catalogTools } from "../../src/lib/knowledge/catalog-tools";
+import {
+  catalogTools,
+  typedTargetMatches,
+} from "../../src/lib/knowledge/catalog-tools";
 import { officialSummary } from "../../src/lib/knowledge/official-model";
 import type { Kit } from "../../src/lib/knowledge/public-index";
 
@@ -55,7 +58,13 @@ it("同一轮支持多语种别名、硬约束和多组比较，只授权已返�
     }),
   ).toMatchObject([{ marker: "[S1]" }, { marker: "[S2]" }]);
   expect(session.citations.map((c) => c.title)).toEqual(["高达", "ザク"]);
-  expect(api).toHaveBeenCalledTimes(2);
+  // 一轮内只加载一次模型、帖子摘要、公开帖子关联和评论元数据。未关联时不取评论正文。
+  expect(api).toHaveBeenCalledTimes(4);
+  expect(api).toHaveBeenCalledWith(
+    expect.stringContaining("/collections/comments/records?"),
+    expect.anything(),
+  );
+  expect(JSON.stringify(api.mock.calls)).not.toContain("authorId%2Ctext");
   expect(api).toHaveBeenCalledWith(
     expect.stringContaining("/collections/kits/"),
     expect.anything(),
@@ -485,4 +494,24 @@ it("页面标价展示但不冒充预算报价", () => {
       excerpt: "页面标价（非实时） 2,420 日元（含税） · 其他",
     }),
   ).toContain("2,420 日元（含税），可用于预算的报价未知");
+});
+
+it("点名成品时品类尾词可拆分，不混用不同品牌、拼装或其他版本", () => {
+  const target = {
+    name: "战星辰 Z-8 Cub 突击机甲",
+    brand: "暗源 JOYTOY",
+    productNo: "",
+    productType: "成品",
+  };
+  for (const prefix of ["暗源 JOYTOY", "JOYTOY", "暗源", ""])
+    expect(
+      typedTargetMatches(prefix + " " + target.name + " 成品", target),
+    ).toBe(true);
+  for (const name of [
+    "寿屋 " + target.name + " 成品",
+    target.name + " 拼装",
+    target.name + " 豪华版 成品",
+    "成品",
+  ])
+    expect(typedTargetMatches(name, target)).toBe(false);
 });

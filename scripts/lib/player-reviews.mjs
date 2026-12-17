@@ -14,6 +14,19 @@ const tidy = (s) =>
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 /** @type {Array<[string,RegExp]>} */
 const rules = [
+  [
+    "拼装顺手",
+    /^(?:我觉得|个人感觉)?(?:拼装过程|拼装体验|拼起来|组装起来)(?:很|挺|非常|特别|相当)(?:顺手|丝滑|舒服|顺畅|轻松)$/,
+  ],
+  [
+    "关节稳固",
+    /^(?:全身)?关节(?:的)?(?:保持力|紧实度)(?:很|非常|相当)?(?:好|优秀|不错|足够)$/,
+  ],
+  ["水口明显", /^(?:外甲)?水口(?:位置)?(?:非常|很|比较|太)?明显$/],
+  ["需局部补色", /^(?:部分|局部|有些地方)(?:需要|得)补色$/],
+  ["贴纸偏多", /^(?:补色)?贴纸(?:太多了|有点多|很多|偏多)$/],
+  ["把玩易掉漆", /^把玩(?:时|的时候)?(?:容易|很容易)掉漆$/],
+  ["活动受限", /^可动(?:范围|性)?(?:受限|很差|比较差|一般般)$/],
   ["组合略紧", /^(?:整体)?组合度(?:略紧|偏紧|有点紧)$/],
   ["手感偏软（未说明部位）", /^可惜有点软\s+(?:万代|寿屋)/],
   ["身体松散", /^(?:就是)?身体有点松散$/],
@@ -83,7 +96,14 @@ export function extract(url, title, body = "", now = Date.now()) {
   else if (!/[?？]/.test(raw))
     for (const part of raw.split(/[。！!，,；;\n]/)) {
       for (const [label, re] of rules)
-        if (re.test(part.trim())) facts.push(label);
+        if (
+          re.test(
+            part
+              .trim()
+              .replace(/^(?:但是|不过|而且|我这盒|我这只|个人感觉)/, ""),
+          )
+        )
+          facts.push(label);
     }
   const alias = /[?？]/.test(title)
     ? undefined
@@ -98,6 +118,7 @@ export function extract(url, title, body = "", now = Date.now()) {
   )
     facts.push("开箱或评测线索");
   if (!facts.length && !alias) return;
+  if (reviewPlatform(url) === "Pocchi") return;
   // 无正文、用户名、账号或视频内容。只保留短标题用于档案新增后重新绑定。
   return {
     url,

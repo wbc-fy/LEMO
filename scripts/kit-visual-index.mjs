@@ -1,3 +1,4 @@
+import { liveGallery } from "./lib/live-gallery.mjs";
 // 在图库打包机运行。图片、临时索引仅在本机处理，不需要云端凭据。
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -196,7 +197,8 @@ async function sync() {
     throw Error("待发布厂商清单未就绪");
   if (raw !== undefined && hash(raw) !== digest)
     throw Error("厂商清单摘要不符");
-  const catalog = { ...(raw ? JSON.parse(raw) : {}), ...base };
+  const live = liveGallery(root);
+  const catalog = { ...live, ...(raw ? JSON.parse(raw) : {}), ...base };
   const old = JSON.parse((await optional(output)) ?? "{}");
   const rows = {},
     queue = [];
@@ -274,7 +276,11 @@ async function sync() {
       const fresh = JSON.parse(
         await readFile(join(root, "catalog-gallery.json"), "utf8"),
       );
-      if (next !== release || JSON.stringify(fresh) !== JSON.stringify(base))
+      if (
+        next !== release ||
+        JSON.stringify(liveGallery(root)) !== JSON.stringify(live) ||
+        JSON.stringify(fresh) !== JSON.stringify(base)
+      )
         break;
     }
     try {
