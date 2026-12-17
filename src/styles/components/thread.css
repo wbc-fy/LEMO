@@ -367,7 +367,7 @@
   margin: 10px var(--lemo-space-4) 0;
   padding: var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   text-decoration: none;
 }
 
@@ -1542,7 +1542,7 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
 }
 .lm-author-notes .lm-cover {
   flex: 0 0 54px;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-author-notes > a svg {
   color: var(--lemo-text-secondary);

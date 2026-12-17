@@ -236,7 +236,7 @@ export default function ModelDetailSheet({
               </dl>
               {thumbnails}
               {model.craftNote && <p><strong>制作说明</strong>{model.craftNote}</p>}
-              {model.note && <p><strong>私人备注</strong>{model.note}</p>}
+              {canEdit && model.note && <p><strong>私人备注</strong>{model.note}</p>}
             </section>
           ) : (
           <>
@@ -246,10 +246,10 @@ export default function ModelDetailSheet({
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
               {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
               {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
-              {model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
+              {canEdit && model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
             </div>
           </div>
-          {model.note ? <p className="lm-muted">{model.note}</p> : null}
+          {canEdit && model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
           )}
           <ArchiveEntry key={model.id} model={model}/>

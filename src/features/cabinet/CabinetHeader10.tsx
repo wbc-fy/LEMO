@@ -11,6 +11,8 @@ import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
 import { coverSource, exhibition } from "./featured";
 import s from "./gallery.module.css";
+import dynamic from "next/dynamic";
+const PrintSheet=dynamic(()=>import("./PrintSheet"),{ssr:false});
 import {confirmAction} from "@/components/ui/ActionDialog";
 import {JournalContext} from "./Journal";
 import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
@@ -64,6 +66,7 @@ export default function CabinetHeader10({
   const [viewer,watch]=useState(false);
   const [small,setSmall]=useState(true);
   const [sharing, setSharing] = useState(false);
+  const [poster,print]=useState<"wall"|"three">();
   const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const mobile = window.matchMedia("(max-width: 959px)");
@@ -128,6 +131,7 @@ export default function CabinetHeader10({
       {problem&&<div className={s.shareList} role="alert"><button type="button" onClick={()=>setSharing(true)}>展柜未同步，查看并处理</button></div>}
       {settings&&<Settings c={c} close={()=>edit(false)}/>}
       {viewer&&<Lightbox open images={photos.map(m=>(ids.includes(m.id)&&c.state.art[m.id]?.banner)||coverSource(m)!)} index={index} alt={current.modelName} onIndexChange={i=>{if(photos[i])setSelected(photos[i].id)}} onClose={()=>watch(false)}/>}
+      {poster && <PrintSheet c={c} wall={poster==="wall"} close={()=>{print(undefined);setSharing(true)}}/>}
       {sharing && (
         // 入柜提示也使用 Radix 浮层。焦点在分享抽屉内时，Esc 应始终能关闭它。
         <div style={{ display: "contents" }} onKeyDown={event => {
@@ -155,6 +159,10 @@ export default function CabinetHeader10({
                 <IconGallery size={19} />海报工坊
               </button>
             )}
+            {add&&<>
+              <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("three")}}><IconGallery size={19}/>人生三柜海报</button>
+              <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("wall")}}><IconGallery size={19}/>全柜合影</button>
+            </>}
             {add&&<ShareExtras c={c} current={current} photos={photos}/>}
             {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}入手价、私人备注和私密日志仅自己可见。</p>}
           </div>

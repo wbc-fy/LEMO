@@ -31,7 +31,7 @@
 
 .lm-own-parts__list {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -44,12 +44,12 @@
   gap: var(--lemo-space-2) var(--lemo-space-3);
   padding: var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
 }
 
 .lm-own-parts__cover {
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 
 .lm-own-parts__details :is(h2, p),

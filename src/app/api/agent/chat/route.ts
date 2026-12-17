@@ -361,7 +361,7 @@ export async function POST(req: Request) {
           }
         };
         let text = "";
-        const styler = createReplyStyler();
+        const styler = createReplyStyler(history);
         const sendText = (delta: string) => {
           if (delta) {
             text += delta;
@@ -700,7 +700,7 @@ export async function POST(req: Request) {
             }
           }
           /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号），再判断有效正文。
-             自动追加的颜文字只在 finish 时补，不计入有效正文；纯工具调用仍放行。 */
+             模型选用的颜文字不计入有效正文；纯工具调用仍放行。 */
           const meaningful = (text + styler.pending()).trim();
           if (status === "done" && meaningful === "" && toolResults.length === 0) {
             status = "error";
@@ -725,7 +725,7 @@ export async function POST(req: Request) {
         } finally {
           /* 先让 styler 收尾，再经过引用过滤并 flush。顺序与推流一致：
              风格清洗新拼出的引用形态也必须在最终推送/落库文本里被处理。
-             正常完成才加句尾颜文字。 */
+             正常完成才保留模型选用的句尾颜文字。 */
           const styledTail = styler.finish(status === "done");
           styledProviderText += styledTail;
           let tail = styledTail;

@@ -166,6 +166,12 @@ export function Settings({ c, close }: { c: Ctx; close: () => void }) {
 export function Curate({ c, close }: { c: Ctx; close: () => void }) {
   const [ids, pick] = useState(c.state.favorites.filter((id) => c.data.models.some((m) => m.id === id)));
   const [q, search] = useState("");
+  const [tributes, setTributes] = useState(c.state.tributes ?? {});
+  function move(i: number, j: number) {
+    const next = ids.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    pick(next);
+  }
   const { show } = useToast();
   return (
     <Sheet
@@ -176,7 +182,7 @@ export function Curate({ c, close }: { c: Ctx; close: () => void }) {
         <button
           className={s.action}
           onClick={() => {
-            c.save({ favorites: ids });
+            c.save({ favorites: ids, tributes });
             close();
           }}
         >
@@ -185,6 +191,57 @@ export function Curate({ c, close }: { c: Ctx; close: () => void }) {
       }
     >
       <div className={s.body}>
+        <h3>人生三柜</h3>
+        <small>
+          如果只留下三件，你会选哪几件？展位名称和短句选填，保存后随选中的作品公开。不会自动引用私人故事。
+        </small>
+        {ids.map((id, i) => {
+          const m = c.data.models.find((row) => row.id === id);
+          const entry = tributes[id] ?? { label: "", caption: "" };
+          const suggestion = ["入坑之作", "巅峰之作", "非卖之作"][i];
+          const change = (patch: Partial<typeof entry>) =>
+            setTributes((prev) => ({ ...prev, [id]: { ...entry, ...patch } }));
+          return (
+            <section className={s.slot} key={id}>
+              <div className={s.row}>
+                <strong>
+                  0{i + 1}　{m?.modelName}
+                </strong>
+                {i > 0 && (
+                  <button aria-label={"上移" + m?.modelName} onClick={() => move(i, i - 1)}>
+                    <IconArrowUp size={17} />
+                  </button>
+                )}
+                {i < ids.length - 1 && (
+                  <button aria-label={"下移" + m?.modelName} onClick={() => move(i, i + 1)}>
+                    <IconArrowDown size={17} />
+                  </button>
+                )}
+              </div>
+              <div className={s.fields}>
+                <input
+                  className="lm-input"
+                  aria-label={"展位名称 " + (i + 1)}
+                  maxLength={10}
+                  placeholder="展位名称"
+                  value={entry.label}
+                  onChange={(e) => change({ label: e.target.value })}
+                />
+                <button onClick={() => change({ label: entry.label === suggestion ? "" : suggestion })}>
+                  {entry.label === suggestion ? "清除名称" : "用「" + suggestion + "」"}
+                </button>
+              </div>
+              <input
+                className="lm-input"
+                aria-label={"展位短句 " + (i + 1)}
+                maxLength={40}
+                placeholder="为什么留下它？最多 40 字"
+                value={entry.caption}
+                onChange={(e) => change({ caption: e.target.value })}
+              />
+            </section>
+          );
+        })}
         <input type="search" placeholder="搜索藏品" value={q} onChange={(e) => search(e.target.value)} />
         <small>按选取顺序展示，最多三件。取消选择会保留收藏故事。</small>
         {c.data.models

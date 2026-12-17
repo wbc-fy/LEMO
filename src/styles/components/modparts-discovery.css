@@ -261,7 +261,7 @@
 .lm-discovery .lm-discovery__grid > * {
   min-width: 0;
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 
@@ -794,6 +794,6 @@
 /* 仅有不同比例的商品图时启用瀑布流。无测量能力时仍可使用普通网格。 */
 .lm-discovery .lm-discovery__grid[data-waterfall] {
   align-items: start;
-  grid-auto-rows: var(--lemo-space-1);
+  grid-auto-rows: 1px;
   row-gap: 0;
 }

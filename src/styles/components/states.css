@@ -28,7 +28,7 @@
   }
 }
 .lm-skel--card {
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-skel--circle {
   border-radius: 50%;

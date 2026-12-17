@@ -45,12 +45,14 @@ export default function ModPartDiscoveryList({
     const node = grid.current;
     if (!node || !market || typeof ResizeObserver === "undefined") return;
     const cards = Array.from(node.children) as HTMLElement[];
-    // 先读完自然高度再写入行跨度。预留两格间隙，不改变 DOM 和键盘访问顺序。
+    // 先读完自然高度再写入行跨度。按网格纵向间距预留空白，不改变 DOM 和键盘访问顺序。
     node.dataset.waterfall = "";
     const measure = () => {
-      const unit = parseFloat(getComputedStyle(node).gridAutoRows);
-      if (!unit) return;
-      const spans = cards.map(card => Math.ceil(card.offsetHeight / unit) + 2);
+      const style = getComputedStyle(node);
+      const unit = parseFloat(style.gridAutoRows);
+      const gap = parseFloat(style.getPropertyValue("--lemo-card-row-gap"));
+      if (!unit || !Number.isFinite(gap)) return;
+      const spans = cards.map(card => Math.ceil((card.offsetHeight + gap) / unit));
       cards.forEach((card, i) => { card.style.gridRowEnd = "span " + spans[i]; });
     };
     measure();

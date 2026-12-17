@@ -94,7 +94,7 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
         .first()
         .boundingBox();
       expect(first?.x).toBe(16);
-      expect(first?.width).toBe(173);
+      expect(first?.width).toBe((page.viewportSize()!.width - 2 * 16 - 6) / 2);
       await page.getByRole("button", { name: "下一件镇柜作品" }).click();
       await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "上一件镇柜作品" }).click();
