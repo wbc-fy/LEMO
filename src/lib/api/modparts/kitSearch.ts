@@ -22,6 +22,9 @@ const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "prod
 
 export function kitTerms(keyword: string) {
   return keyword.normalize("NFKC").trim()
+    .replace(/肥姑妈|肥姑媽|肥古妈|肥姑马/g,"figma")
+    .replace(/兵感|冰感工作室/g,"冰感")
+    .replace(/蟲系列/g,"虫系列")
     .replace(/\b(MGEX|MG|HG|PG|RG)(?=[\u3400-\u9fff])/gi, "$1 ")
     .replace(/([\u3400-\u9fff])(?=\d+\.\d+)/g, "$1 ")
     .split(/\s+/).filter(Boolean);

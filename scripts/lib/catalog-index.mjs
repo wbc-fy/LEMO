@@ -36,7 +36,8 @@ export function candidate(k,p){
   if(materials.length) info.material=materials.join("、");
   const series=p.t.match(/『([^』]{1,65})』/)?.[1]||
     p.t.match(/\b(Marvel Legends|Star Wars The Black Series|Star Wars Vintage|Diaclone Reboot|Transformers Legacy|Huggy Good Smile|POP UP PARADE|figma|Nendoroid Doll|Nendoroid|S\.H\.Figuarts|Figuarts Zero|MAFEX|Frame Arms Girl|Megami Device|HEXA GEAR|30 Minutes? (?:Missions?|Sisters?|Fantasy)|Figure-rise Standard|MODEROID|Metal Build|Robot Spirits|3min Project|Round Table Knight|P\.O\.P|ARTFX J|Bishoujo|Ichibansho|SHF|Figuarts mini|Amazing Yamaguchi|Revoltech|S\.H\.MonsterArts|Q Posket|Grandista|Luminasta|Coreful|Bicute Bunnies|TENITOL|Trio-Try-iT|Desktop Cute|Look Up|FiguartsZERO|FiguartsZero|Figma|FigZero|DLX|MDLX|ROBO-DOU)\b/i)?.[1];
-  if(series) info.series=series;
+  if(brand==="冰感工作室"&&/\bVermin\b/i.test(p.t)) info.series="虫系列";
+  else if(series) info.series=series;
   // 目录的付款方式也会出现在 variants。只合并明确的付款项，不能吞掉括号内的配色。
   const payment=/^(?:Default Title|(?:全額|予約金|頭金|Deposit|Full Payment)(?:\((?:未定|未知|予約期間限定)\))?|残金\(予約金?支払い(?:済の方専用|後限定)\))$/i;
   const split=p.variants.length>1&&p.variants.some(t=>!payment.test(t.normalize("NFKC").trim()));

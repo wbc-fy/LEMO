@@ -10,7 +10,7 @@
   gap: var(--lemo-space-3);
   padding: var(--lemo-space-8) var(--lemo-space-4);
 }
-.lm-about__version h1 { color: var(--lemo-primary); font-size: var(--lemo-fs-brand); }
+.lm-about__version h1 { display: flex; align-items: center; gap: 12px; font-size: var(--lemo-fs-brand); }
 .lm-about__version h1 span { color: var(--lemo-text); }
 .lm-about__version [role=status]:empty { display: none; }
 .lm-about .lm-list-item + .lm-list-item { border-top: 1px solid var(--lemo-border); border-radius: 0; }

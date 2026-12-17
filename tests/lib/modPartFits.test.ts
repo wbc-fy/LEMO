@@ -11,7 +11,10 @@ const kit = { id: "new", name: "BUSTER DOLL PALADIN", brand: "寿屋", productTy
 describe("改件产品线关联", () => {
   it("迁移白名单与可选项一致，无重复", () => {
     const migration = readFileSync("backend/pb_migrations/1799950000_mod_part_fit_scopes.js", "utf8");
-    expect([...migration.matchAll(/^  "(.+)",/gm)].map(m => m[1])).toEqual(fitOptions);
+    const lines = readFileSync("backend/pb_migrations/1799980000_catalog_lines.js", "utf8");
+    const more = readFileSync("backend/pb_migrations/1799990000_catalog_lines.js", "utf8");
+    const allowed = [migration,lines,more].flatMap(s => [...s.matchAll(/^  "(.+)",/gm)].map(m => m[1]));
+    expect(allowed.sort()).toEqual([...fitOptions].sort());
     expect(new Set(fitOptions).size).toBe(fitOptions.length);
   });
   it("新入库机体自动继承全系和本样式，不扩散到同名成品、其他厂牌或其他样式", () => {

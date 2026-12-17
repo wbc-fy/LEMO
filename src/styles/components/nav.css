@@ -22,11 +22,18 @@
   gap: var(--lemo-space-2);
 }
 .lm-topbar__logo {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--lemo-primary);
-  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--lemo-text);
   flex: none;
+}
+.lm-brand-mark {
+  display: block;
+  flex: none;
+  border-radius: 20%;
 }
 .lm-topbar__title {
   font-size: var(--lemo-fs-h2);

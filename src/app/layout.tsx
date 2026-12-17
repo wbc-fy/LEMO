@@ -22,6 +22,13 @@ export const metadata: Metadata = {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/brand/lemo-m15.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   description:
     "乐模 LEMO：以 3D 真实预拼装和个人数字展柜为双核心的模型爱好者社区。买前观察板件与水口，买后管理堆积与完成作品，创作收藏集并与同好交流。",
 };

@@ -14,15 +14,26 @@ export function modelFocus({brand,name="",aliases="",englishName="",info={},page
   const title=[name,englishName,aliases,info?.series,page?.split("/").at(-1)].filter(Boolean).join(" ").normalize("NFKC").replace(/[-_]+/g," ");
   if(!title.trim() || later.test(brand+" "+title))return null;
   const girl=girls.test(title) ||
+    brand==="和模线" && /梅德塔[残殘][响響]|玖[莲蓮]|Jiu\s*Lian|Reverberation of Medta/i.test(title) ||
+    brand==="寿屋" && /YGGDRASIS|世界[树樹]|創彩少女庭園|创彩少女庭园|Sousai Shojo Teien|PUNI☆MOFU|Buster Doll/i.test(title) ||
     brand==="御模道" && /岭王醒狮|Lion Dance/i.test(title) ||
     brand==="Nuke Matrix" && /Callisto|Malkina|Cyclone Hopper|Lightning Beetle|Mad Wolf/i.test(title) ||
     brand==="将魂姬" && /MG \d|RS \d|影系列|极次元|七宗罪|七つの大罪|Sin Series|Seven Deadly Sins|赵云与乘黄|诸葛亮|Zhuge Liang/i.test(title);
   const mech=machines.test(title) || machineLines.has(brand) ||
     brand==="核诚治造" && /Robot Build|RB \d/i.test(title) ||
     brand==="藏玩阁" && /变创纪|界神之战|God Sector|War of the God|蚩尤|Chiyou/i.test(title) ||
-    brand==="和模线" && /孤影|Lone Shadow|岳龙|Yue Long|Forging Soul|Over Zero|超限零点|Heart Warrior|Boxer Baki|Inputer|Tastier/i.test(title) ||
+    brand==="和模线" && /NZS 05 3|诸神之熵|孤影|Lone Shadow|岳龙|Yue Long|Forging Soul|Over Zero|超限零点|Heart Warrior|Boxer Baki|Inputer|Tastier/i.test(title) ||
     ["核金重构","大漫匠"].includes(brand) && /圆桌骑士|Round Table Knight|Crimson Sky Armor|White Dragon Knight/i.test(title);
-  if(!girl&&!mech)return null;
+  if(!girl&&!mech){
+    if(brand==="冰感工作室" && /蟲系列|虫系列|\bVERMIN\b|成品|可[动動]人偶|action figure/i.test(title))return {category:"可动人偶",domestic:true};
+    if(/\bfigma\b/i.test(title)&&["Max Factory","Good Smile","FREEing","Tomytec","Good Smile Arts Shanghai"].includes(brand))
+      return {category:"可动人偶",domestic:false};
+    if(brand==="万代" && /S\.H\.(?:Figuarts|MonsterArts)|Figure rise|FiguartsZERO|30MF|30MP|HI METAL|食玩|CONVERGE|G FRAME|^(?:HG|MG|RG|PG|MGEX|RE\/100)\b/i.test(title) ||
+       brand==="寿屋" && /HMM|ヘキサギア|メガロマリア|MEGALOMARIA|M\.S\.G|洛克人|ROCKMAN|MARUTTOYS|ARTFX|ゾイド|装甲核心/i.test(title) ||
+       ["Max Factory","Good Smile"].includes(brand) && /\b(?:PLAMAX|PLAMATEA)\b|THE合体/i.test(title))
+      return {category:"厂商系列",domestic:false};
+    return null;
+  }
   return {category:girl?"机娘":"机甲", domestic:domestic.has(brand)};
 }
 
@@ -43,16 +54,26 @@ function* rotate(groups) {
   }
 }
 
-// 每四个名额优先国内三个，不足时互补，单一大厂不能占满同组。
+// 大厂与国内轮流取样。品牌内保留机娘与机甲轮转，其他厂商在优先队列后补位。
 export function focusQueue(groups) {
-  const local=[],other=[];
+  const local=[],major=[],other=[];
   for(const group of groups){
     const rows=group.filter(inScope);
-    if(rows.length)(domestic.has(rows[0].brand)?local:other).push(rows);
+    if(!rows.length)continue;
+    const brand=rows[0].brand;
+    if(domestic.has(brand)) local.push(rows);
+    else if(["万代","寿屋","Max Factory","Good Smile"].includes(brand)) major.push(rows);
+    else {
+      const figma=rows.filter(r=>/\bfigma\b/i.test([r.name,r.aliases,r.info?.series].join(" ")));
+      if(figma.length)major.push(figma);
+      if(figma.length<rows.length)other.push(rows.filter(r=>!figma.includes(r)));
+    }
   }
-  const a=rotate(local),b=rotate(other),out=[];
+  const rank=rows=>["万代","寿屋","Max Factory","Good Smile"].indexOf(rows[0].brand)+1||5;
+  major.sort((a,b)=>rank(a)-rank(b));
+  const a=rotate(local),b=rotate(major),c=rotate(other),out=[];
   for(let i=0;;i++){
-    const row=i%4===3?b.next().value??a.next().value:a.next().value??b.next().value;
+    const row=(i%2?a.next().value??b.next().value:b.next().value??a.next().value)??c.next().value;
     if(!row)return out;
     out.push(row);
   }

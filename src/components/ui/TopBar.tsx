@@ -10,6 +10,7 @@
  *   显式 backHref 覆盖历史的中间版也反人类（从 /me 进 stats 返回被送去 /me/parts）。
  * - children：右侧操作区（搜索/通知等，由页面传入）
  */
+import BrandMark from "@/components/ui/BrandMark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -66,7 +67,7 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
             <div className="lm-topbar__title">{title}</div>
           ) : (
             <Link href="/" className="lm-topbar__logo" aria-label={`${siteConfig.name} ${siteConfig.en} 首页`}>
-              {siteConfig.en} <span style={{ fontSize: 13, color: "var(--lemo-text-secondary)", fontWeight: 500 }}>{siteConfig.name}</span>
+              <BrandMark size={36} /> <span>{siteConfig.name}</span>
             </Link>
           )}
           {/* 桌面端顶导航（≥960px 显示；移动端由 CSS 隐藏，走底部导航） */}
