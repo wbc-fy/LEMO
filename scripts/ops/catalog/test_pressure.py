@@ -70,3 +70,23 @@ class LoadTests(unittest.TestCase):
         with patch.object(publish, "run", return_value=b"healthy\nunhealthy\n"):
             with self.assertRaises(pressure.Deferred):
                 publish.healthy("start")
+
+
+class ImageTests(unittest.TestCase):
+    def test_retention(self):
+        from scripts.ops.catalog.images import plan
+        now = 2000000
+        items = {str(i): (i, {f"lemo-web:major{i}-abc12345"}) for i in range(9)}
+        items.update({
+            "running": (1, {"lemo-pocketbase:before-x"}),
+            "new": (now-100, {"lemo-web:catalog-123"}),
+            "pinned": (1, {"lemo-web:keep-one"}),
+            "shared": (1, {"lemo-web:major2", "third:latest"}),
+            "dangling": (1, set()), "unknown": (1, set()),
+            "live": (0, {"lemo-web:latest"}),
+        })
+        known, candidates = plan(items, {"dangling": "lemo-web"}, {"1", "running"}, now)
+        self.assertEqual(set(candidates), {"0", "2", "3", "4", "dangling"})
+        self.assertNotIn("unknown", known)
+        self.assertNotIn("shared", known)
+        self.assertEqual(known["running"], "lemo-pocketbase")

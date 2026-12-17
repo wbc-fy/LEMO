@@ -10,7 +10,6 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
-import type { KitSupplement } from "@/lib/kitPreviews";
 import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
@@ -26,7 +25,9 @@ import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/co
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { hasTraits } from "@/lib/searchTerms";
+import { kitGroups } from "@/lib/kitMatching";
+import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
@@ -176,6 +177,17 @@ export function Library({ request }: { request?: string }) {
       const {kits,local}=await cache.current.task;
       if (!active) return;
       setLines(lineCounts(kits));
+      if (!local && hasTraits(kitGroups(query.keyword))) {
+        const result = await searchIndexedKits(query, first);
+        if (result) {
+          for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
+            const next = await searchIndexedKits(query, n);
+            if (!next) throw new Error("资料库暂不可用");
+            result.items.push(...next.items);
+          }
+          return result;
+        }
+      }
       const result=brandResults(kits,query,first);
       for (let n=first+1; n<=page && result.items.length<result.total; n++) {
         result.items.push(...brandResults(kits,query,n).items);
@@ -256,7 +268,7 @@ export function Library({ request }: { request?: string }) {
   </>;
 }
 
-export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupplement }) {
+export function KitDetail({ id }: { id: string }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -276,8 +288,7 @@ export function KitDetail({ id, supplement }: { id: string; supplement?: KitSupp
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
     return () => { active = false; };
   }, [id]);
-  const cover = useKitCover(kit);
-  const preview = cover && { ...cover, ...supplement };
+  const preview = useKitCover(kit);
   const info = preview?.info;
   if (!kit) return <main className="lm-page lm-library">
     {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}

@@ -32,8 +32,18 @@ import { IconSearch } from "@/components/ui/Icons";
 import CommunityPicks from "@/components/post/CommunityPicks";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
-import { filterByKeyword, getPlazaFeedPaged, matchCategory, type PlazaPage } from "@/lib/api/posts/queries";
+import type { PlazaPage } from "@/lib/api/posts/queries";
 import type { Post } from "@/lib/types";
+
+// 默认首屏由服务端提供，查询和词表只在筛选、刷新或翻页时加载。
+async function loadPage(query: { keyword: string; category: string; page: number }) {
+  const { getPlazaFeedPaged, filterByKeyword, matchCategory } = await import("@/lib/api/posts/queries");
+  const page = await getPlazaFeedPaged(query);
+  return {
+    ...page,
+    filterLocal: (posts: Post[]) => filterByKeyword(posts.filter(p => matchCategory(p, query.category)), query.keyword),
+  };
+}
 
 const FeedbackSheet = dynamic(() => import("./FeedbackSheet"), { ssr: false });
 
@@ -70,7 +80,7 @@ function toErrText(err: unknown): string {
 
 export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onFeedItems }: PlazaFeedLoaderProps) {
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<(PlazaPage & { batches?: Post[][] }) | null>(initial);
+  const [data, setData] = useState<(PlazaPage & { batches?: Post[][]; filterLocal?: (posts: Post[]) => Post[] }) | null>(initial);
   const [target, setTarget] = useState<Post>();
   const { data: feedback, save, undo } = useFeedback();
   const [error, setError] = useState("");
@@ -100,7 +110,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     setError("");
     setData(null); // 切换期骨架屏（旧条目短暂残留比空窗更误导）
     try {
-      const first = await getPlazaFeedPaged({ ...q, page: 1 });
+      const first = await loadPage({ ...q, page: 1 });
       if (generation.current === request) setData(first);
     } catch (err) {
       if (generation.current === request) setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
@@ -122,7 +132,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
       const request = ++generation.current;
       setRefreshing(true);
       try {
-        const first = await getPlazaFeedPaged({ ...query, page: 1 });
+        const first = await loadPage({ ...query, page: 1 });
         if (generation.current !== request) return;
         if (!first.remote && apiConfig.backend !== "mock") throw new Error();
         setData(first);
@@ -145,7 +155,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     setLoadingMore(true);
     setError("");
     try {
-      const next = await getPlazaFeedPaged({ ...query, page: data.page + 1 });
+      const next = await loadPage({ ...query, page: data.page + 1 });
       if (generation.current !== request) return;
       setData({ ...next, batches: [...(data.batches ?? [data.items]), next.items], items: dedupeById([...data.items, ...next.items]) });
     } catch (err) {
@@ -159,12 +169,10 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
      本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
   const items = useMemo<Post[]>(() => {
     const base = data?.items ?? [];
-    const mine = filterByKeyword(
-      localPosts.filter((p) => p.featured && matchCategory(p, category)),
-      debouncedKw
-    );
+    const featured = localPosts.filter(p => p.featured);
+    const mine = data?.filterLocal ? data.filterLocal(featured) : featured;
     return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds, feedback);
-  }, [data, localPosts, debouncedKw, category, hideAds, taste, feedback]);
+  }, [data, localPosts, hideAds, taste, feedback]);
   // 话题跟随实际加载的列表，切换查询的骨架阶段保留原栏高。
   useEffect(() => {
     if (data) onFeedItems(data.items);
