@@ -20,6 +20,7 @@ const root = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
 const file = resolve(root, "reviews.json");
 const day = 86400000;
 const seeds = [
+  "BV1o3411f7DZ",
   "BV1a5d2BRECP",
   "BV1QDa26iEZC",
   "BV1sR3c6yEX9",

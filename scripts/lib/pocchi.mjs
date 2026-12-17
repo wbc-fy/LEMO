@@ -8,6 +8,32 @@ const norm = (t) =>
 // 只对齐整款名称，不跨等级、后缀或配色借用评测。
 const names = new Map(
   `
+HGUC ジム・ストライカー|HG 吉姆打击型 RGM-79FP
+HGUC ジム・スパルタン|HG HGUC RGM-79S 吉姆斯巴达
+HGUC ジム寒冷地仕様|HG 寒地型吉姆 RGM-79D
+HGUC ガンダムGP03S ステイメン|HG 高达 GP03S 雄蕊
+HGUC ゲルググマリーネ|HG 海军陆战型勇士 MS-14F
+HGUC ジムII|HG 吉姆II RMS-179
+HGUC バイアラン|HG 拜亚兰 RX-160
+HGUC ガザC|HG 加萨C 通常型 AMX-003
+HGUC ガンダムTR-1アドバンスド・ヘイズル|HG 高达 TR-1 进阶型海兹尔 RX-121-2A
+HGUC ギラ・ドーガ(レズン・シュナイダー専用機)|HG 基拉·多加 蕾珍专用机 AMS-119
+HGUC ギラ・ズール|HG 基拉祖鲁 AMS-129
+HGUC シルヴァ・バレト・サプレッサー|HG 银弹镇压者 ARX-014S
+HGUC メッサーF01型|HG 梅萨 F-1型
+HG ガンダムルブリス|HG GUNDAM LFRITH
+HG ガンダムバエル|HG 巴力高达 ASW-G-01
+HG マンロディ|HG 曼罗迪 UGY-R41
+HG ガンダムアスモデウス|HG 阿斯莫德高达
+HG ガンダムG-セルフ(大気圏用パック装備型)|HG 高达 G-Self 大气圈装备
+HG ケンプファーアメイジング|HG 惊异京宝梵 PPMS-18E
+HG グフR35|HG 老虎 R35 MS-07R-35
+HG ガンダムスローネアイン|HG 座天使高达一型 GNW-001
+HG ガンダムスローネツヴァイ|HG 座天使高达二型 GNW-002
+HG スサノオ|HG 须佐之男 GNX-Y901TW
+HGCE フリーダムガンダム|HGCE 自由高达
+HG ガイアガンダム|HG 盖亚高达 ZGMF-X88S
+HGAW ガンダムXディバイダー|HG 高达X Divider
 RG RX-78-2 ガンダム|RG RX-78-2 高达
 RG ジオング|RG MSN-02 Zeong
 RG ガンダムGP01ゼフィランサス|RG 高达试作1号机 RX-78GP01
@@ -76,7 +102,7 @@ export function candidates(html, plan) {
     /<a [^>]*href="(https:\/\/gunplapocchi\.com\/[a-z0-9-]{1,100}\/)"[^>]*>([\s\S]*?)<\/a>/g,
   )) {
     const title = clean(m[2]);
-    if (!/^(?:RG|HG(?:UC|CE|AC|FC)?|MG|PG)\s/.test(title)) continue;
+    if (!/^(?:RG|HG(?:UC|CE|AC|FC|AW)?|MG|PG)\s/.test(title)) continue;
     const kit = byName.get(key(title));
     if (kit) output.push({ url: m[1], kit });
   }

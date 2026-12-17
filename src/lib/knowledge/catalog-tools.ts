@@ -1,4 +1,4 @@
-import { exclusionsFor, queryGroups } from "./player-semantics";
+import { conceptHints, exclusionsFor, queryGroups } from "./player-semantics";
 import { hairTraits } from "./appearance";
 import "server-only";
 import { brandName, sameBrand } from "./hobby";
@@ -14,6 +14,15 @@ import { compact, hash, publishedParts, type Kit } from "./public-index";
 import { hasOfficial, officialSummary, seriesIndex } from "./official-model";
 import { MAX_CITATIONS } from "./citation-types";
 import type { AuditCitation } from "./citation-metadata";
+
+export function editionName(v: string) {
+  // 只移除版本名外围的标点，保留品番尾码与版本词本身。
+  return compact(v)
+    .replace(/\(([\p{Script=Han}]{1,10}版)\)$/u, "$1")
+    .replace(/(?:ver\.?|版)(?=\d+\.\d+)/g, "")
+    .replace(/普通版$/, "")
+    .replace(/高达(?=\d+\.\d+|$)/, "");
+}
 
 // 规划器有时把品类放入型号。只允许去掉与档案一致的品类，保留完整版本和厂牌。
 export function typedTargetMatches(
@@ -103,6 +112,16 @@ const compare = z.strictObject({
 const parts = z.strictObject({ any: terms });
 const help = z.strictObject({ query: word });
 type Source = { title: string; href: string; sourceId: string };
+export function softComparison(q: string, history = "") {
+  return (
+    /(?:两|2)款/.test(q) &&
+    /比较|对比|更像|更接近|挑|推荐|找/.test(q) &&
+    !/必|限|只要|仅|只能|只看|只选|只找|只接受|非得|不可|一定|缺一|全都|都要|都得|同时|满足|严格|硬性|至少|务必|不能|不得|不要|拒绝|排除|不想|不含|别选|不考虑|不喜欢|不带|不选|不接受|都需|都必须|全要|必须有|得是|要求|前提|保留|沿用|照旧|除了|否则/.test(
+      history + q,
+    )
+  );
+}
+
 // 旧引用仅用于消歧。只记用户上一条回答里真正展示过的档案 ID，重新用本轮公开快照核对。
 export function catalogTools(
   signal: AbortSignal,
@@ -127,6 +146,7 @@ export function catalogTools(
   const candidates = new Map<string, Kit>();
   const features = new Map<string, string[]>();
   let strongest: string | undefined;
+  let appearanceOptions: string[] = [];
   // 同轮换词仍保留约束；下一轮由新会话重新解析。
   const excluded = new Set<string>(),
     mandatory = new Set<string>();
@@ -138,6 +158,7 @@ export function catalogTools(
     return key;
   }
   const citations: AuditCitation[] = [];
+  let preferenceHistory = "";
   let question = "",
     originalQuestion = "";
   const conflicts = new Map<string, string>();
@@ -259,6 +280,19 @@ export function catalogTools(
           ? await seriesIndex()
           : undefined;
       input.traits = hairTraits(question, input.traits);
+      // 规划器偶尔把并列风格全部放入 must，导致交集只剩一款。仅在明确要求
+      // 双款比较且本次选款没有硬性表达时，将偏好恢复为排序条件。
+      if (softComparison(originalQuestion, preferenceHistory)) {
+        const hints = conceptHints(originalQuestion);
+        input.traits = [
+          ...input.traits,
+          ...(input.must ?? []).map((t) => [t]),
+          ...hints.map((t) => [t]),
+        ];
+        input.must = (input.must ?? []).filter(
+          (t) => !conceptHints(t).some((k) => hints.includes(k)),
+        );
+      }
       for (const t of exclusionsFor(originalQuestion, input.exclude ?? []))
         excluded.add(t);
       for (const t of input.must ?? []) mandatory.add(t);
@@ -312,6 +346,9 @@ export function catalogTools(
       );
       // 避免选型时漏读多项特征同时命中的候选。只补入比对，不指定首选。
       await loadPrices();
+
+      // 只用命中至少一个直接特征的同轮候选补齐比较，图像邻居本身不构成证据。
+      appearanceOptions = rows.filter((r) => r.coverage > 0).map((r) => r.key);
       strongest = rows[0]?.coverage >= 2 ? rows[0].key : undefined;
       return {
         rows: cny
@@ -428,11 +465,6 @@ export function catalogTools(
           ((t.length >= 4 || /^[\p{Script=Han}]{2,}$/u.test(t)) &&
             !!keywordsById.get(k.id)?.includes(t));
         // 先在整份快照核对点名身份，不能让分页、推断出的等级或别名覆盖精确结果。
-        const versionName = (v: string) =>
-          compact(v)
-            .replace(/(?:ver\.?|版)(?=\d+\.\d+)/g, "")
-            .replace(/普通版$/, "")
-            .replace(/高达(?=\d+\.\d+|$)/, "");
         const identity = compact(target ?? "");
         const priorId = previous.get(target ?? "");
         const exact = priorId
@@ -447,9 +479,9 @@ export function catalogTools(
                     (n) =>
                       compact(n) === identity ||
                       compact(k.brand + n) === identity ||
-                      (!!versionName(identity) &&
-                        [versionName(n), versionName(k.brand + n)].includes(
-                          versionName(identity),
+                      (!!editionName(identity) &&
+                        [editionName(n), editionName(k.brand + n)].includes(
+                          editionName(identity),
                         )),
                   )
                 )
@@ -615,7 +647,16 @@ export function catalogTools(
           originalQuestion,
         );
       const chosen = [
-        ...new Set([...pinned, ...supplement, ...(focused ? [] : args.keys)]),
+        ...new Set([
+          ...pinned,
+          ...supplement,
+          ...(focused ? [] : args.keys),
+          ...(pairRequested &&
+          !targets.size &&
+          args.keys.some((key) => appearanceOptions.includes(key))
+            ? appearanceOptions
+            : []),
+        ]),
       ]
         .slice(0, Math.max(pairRequested ? 2 : 4, pinned.size))
         .map((key) => candidates.get(key));
@@ -644,6 +685,14 @@ export function catalogTools(
       );
 
       return records.map(({ k, excerpt, extra }, i) => {
+        // ID 追问和型号直查也必须看到同一版本的图片证据，不依赖上轮生成文本。
+        if (k.visual && !evidence.has("kits/" + k.id))
+          evidence.set("kits/" + k.id, {
+            matched: [],
+            nameMatches: [],
+            consensus: 0,
+            imageEvidence: k.visual,
+          });
         const fact = cite(kitSource(k), "模型档案", excerpt);
         if (fact.marker) {
           const marker = fact.marker.slice(1, -1);
@@ -698,7 +747,8 @@ export function catalogTools(
     previous,
     pick: "",
     conflicts,
-    setQuestion(value: string) {
+    setQuestion(value: string, history = "") {
+      preferenceHistory = history;
       originalQuestion = value;
       question = compact(value);
     },
@@ -710,6 +760,9 @@ export function catalogTools(
     },
     get budgetJpy() {
       return cny ? undefined : budget;
+    },
+    get targetKeys() {
+      return [...new Set([...targets.values()].flat())];
     },
     get missing() {
       return [...targets]

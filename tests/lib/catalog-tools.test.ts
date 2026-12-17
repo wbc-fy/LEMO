@@ -2,6 +2,8 @@ import { it, expect, vi, afterEach } from "vitest";
 import {
   catalogTools,
   typedTargetMatches,
+  editionName,
+  softComparison,
 } from "../../src/lib/knowledge/catalog-tools";
 import { officialSummary } from "../../src/lib/knowledge/official-model";
 import type { Kit } from "../../src/lib/knowledge/public-index";
@@ -514,4 +516,57 @@ it("点名成品时品类尾词可拆分，不混用不同品牌、拼装或其�
     "成品",
   ])
     expect(typedTargetMatches(name, target)).toBe(false);
+});
+
+it("追问按已引用的唯一档案绑定，换款和明确新型号不绑定", async () => {
+  const { referencedModels } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const refs = new Map([
+    ["前款2", "A"],
+    ["上轮首选", "A"],
+  ]);
+  for (const q of [
+    "能确定是膝盖紧还是腰部紧吗？不要混用威武色版。",
+    "能确定是哪个零件会掉吗？",
+    "只看这两款，哪款能确认是金色电镀？",
+  ])
+    expect(referencedModels(refs, q)).toEqual(["前款2"]);
+  for (const q of [
+    "再查另一款",
+    "这款和 RG 00 Raiser 比呢",
+    "换个需求",
+    "重新选款",
+    "给我推荐别的",
+  ])
+    expect(referencedModels(refs, q)).toEqual([]);
+  refs.set("前款4", "B");
+  expect(referencedModels(refs, "只看这两款，哪款能确认是金色电镀？")).toEqual([
+    "前款2",
+    "前款4",
+  ]);
+  expect(referencedModels(refs, "膝盖紧吗？")).toEqual([]);
+  expect(referencedModels(refs, "刚才推荐的那款呢？")).toEqual(["上轮首选"]);
+});
+
+it("档案版本括号与用户省略括号等价，尾码和版别仍然隔离", () => {
+  const v = editionName("摩动核 MNP-XH03E 地会星 寒龙子 敖丙（精制版）");
+  expect(v).toBe(editionName("摩动核 MNP-XH03E 地会星 寒龙子 敖丙精制版"));
+  expect(v).not.toBe(editionName("摩动核 MNP-XH03 地会星 寒龙子 敖丙普通版"));
+  expect(v).not.toBe(editionName("摩动核 MNP-XH03T 地会星 寒龙子 敖丙彩透版"));
+});
+
+it("双款偏好可按覆盖度排序，但明确硬约束和跨轮要求不放宽", () => {
+  const q = "找两款金色、重装、骑士风格的机甲，比较外观";
+  expect(softComparison(q)).toBe(true);
+  for (const h of [
+    "必须是金色",
+    "只要电镀",
+    "不要重装",
+    "两款都得有盾牌",
+    "一定要金色",
+  ]) {
+    expect(softComparison(q, h)).toBe(false);
+    expect(softComparison(q + h)).toBe(false);
+  }
 });
