@@ -1,9 +1,10 @@
+import { commentReviews } from "./comment-reviews";
 import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { hash, type Kit } from "./public-index";
-import { reviewPlatform, observations } from "./review-links";
+import { reviewPlatform, observations, isCommentHref } from "./review-links";
 import type { CitationSource } from "./citation-types";
 
 const schema = z.object({
@@ -75,7 +76,10 @@ function norm(name: string) {
     );
 }
 function summary(row: Review) {
-  const platform = reviewPlatform(row.url);
+  const platform =
+    row.edition && isCommentHref(row.url, row.edition)
+      ? "站内评论"
+      : reviewPlatform(row.url);
   return (
     (row.labels.includes("开箱或评测线索")
       ? "评测线索·"
@@ -150,6 +154,24 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
   const votes = new Map<string, Map<string, Set<string>>>();
   for (const row of items) {
     if (seen.has(row.url) || seen.has(row.fingerprint)) continue;
+    if (row.edition && isCommentHref(row.url, row.edition)) {
+      const kit = kits.get(row.edition);
+      if (
+        !kit ||
+        kit.pendingVerification ||
+        !row.labels.every((t) => observations.includes(t))
+      )
+        continue;
+      if (
+        kit.productType === "成品" &&
+        row.labels.some((t) => /组合|拼装|修桩|桩位|水口|素组/.test(t))
+      )
+        continue;
+      seen.add(row.url);
+      seen.add(row.fingerprint);
+      matches.set(kit.id, [...(matches.get(kit.id) || []), row]);
+      continue;
+    }
     if (reviewPlatform(row.url) === "Pocchi") {
       const kit = row.edition && kits.get(row.edition);
       if (
@@ -248,9 +270,11 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
     }
   }
   for (const [id, rows] of matches) {
-    const distinct = new Map(
-      [...rows].reverse().map((r) => [reviewPlatform(r.url), r]),
-    );
+    const distinct = new Map<string, Review>();
+    for (const row of rows) {
+      const key = reviewPlatform(row.url) || "站内评论";
+      if (!distinct.has(key)) distinct.set(key, row);
+    }
     const chosen = [...new Set([...distinct.values(), ...rows])].slice(0, 4);
     result.set(id, {
       feedback: chosen.map((r) => summary(r) + tag(r, id)).join("；"),
@@ -271,7 +295,9 @@ export function bindReviews(kits: Map<string, Kit>, items: Review[]) {
 // 链接从当前有效索引重建，历史只保留摘要和指纹。过期或撤回时去掉对应摘要。
 export async function linkReviews(sources: CitationSource[]) {
   if (!sources.some((s) => s.excerpt.includes("〔评"))) return sources;
-  const items = await reviews();
+  const items: Review[] = await reviews();
+  if (sources.some((s) => s.excerpt.includes("玩家观察·站内评论")))
+    items.push(...(await commentReviews(true)));
   return sources.map((s) => {
     if (
       !/^kits\/[a-z0-9]{15}$/.test(s.sourceId) ||
@@ -281,7 +307,7 @@ export async function linkReviews(sources: CitationSource[]) {
       return s;
     const links: string[] = [];
     const excerpt = s.excerpt.replace(
-      /(?:教程线索·|玩家观察·|评测线索·)(?:贴吧公开摘要|B站视频标题或简介|知乎公开摘要|小红书公开摘要|微博公开摘要|78动漫公开摘要|Pocchi公开摘要)（[^〔]{1,128}）〔评[a-f0-9]{12}〕/g,
+      /(?:教程线索·|玩家观察·|评测线索·)(?:贴吧公开摘要|B站视频标题或简介|知乎公开摘要|小红书公开摘要|微博公开摘要|78动漫公开摘要|Pocchi公开摘要|站内评论公开摘要)（[^〔]{1,128}）〔评[a-f0-9]{12}〕/g,
       (value) => {
         const item = items.find(
           (r) =>
@@ -289,6 +315,8 @@ export async function linkReviews(sources: CitationSource[]) {
             summary(r) + tag(r, s.sourceId.slice(5)) === value,
         );
         if (!item) return "该评价已失效";
+        if (item.edition && item.edition !== s.sourceId.slice(5))
+          return "该评价已失效";
         links.push(item.url);
         return summary(item);
       },

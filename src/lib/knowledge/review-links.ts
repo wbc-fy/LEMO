@@ -21,7 +21,24 @@ export function reviewPlatform(url: string) {
   return "";
 }
 
+export function isCommentHref(url: string, kitId: string) {
+  return (
+    (/^\/kits\/[a-z0-9]{15}#comment-[a-zA-Z0-9_-]{1,72}$/.test(url) &&
+      url.startsWith("/kits/" + kitId + "#")) ||
+    /^\/posts\/[a-zA-Z0-9_-]{1,72}#comment-[a-zA-Z0-9_-]{1,72}$/.test(url)
+  );
+}
+
 export const observations = [
+  "需要修桩",
+  "面雕好评",
+  "换脸困难",
+  "换手困难",
+  "发丝易断",
+  "发型影响可动",
+  "涂装好评",
+  "合金质感好评",
+  "站立稳固",
   "桩位紧（大力金刚指）",
   "组合顺畅",
   "背包较重，独立站立困难",

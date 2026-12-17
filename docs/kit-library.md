@@ -280,3 +280,9 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 - 私有 reviews.json 增加原始款名 original、站内 ID edition 和每条固定标签对应的规范化原句 SHA-256 数组 proofs。复查时按原页、标题、核验时间与标签顺序核对。页面改动需重新提取，撤下或过期时不再引用。平台摘要不计为多位作者，教程不计为故障人数。
 - 配色、本机视觉任务和 Flash 同读 public-covers/live.sha256。先同步对应清单和已审核原图、小图到采集机，再原子替换指针。配色结果驱动 kit-clip.py 增量编码，沿用原模型版本。缺图待下轮再试，损坏指针阻止覆盖原索引。一次性预算不可写入常驻任务。
 - 验收开关 LEMO_LIVE_PLAYER_DEPTH=yes 配合 tests/lib/player-web-live.test.ts、公开数据服务、私有索引及获授权的 DeepSeek 配置，检查真实四轮回复与来源。静态测试无需密钥。上线时先发布兼容读取器，再原子同步私有数据。回退时恢复同批快照。
+
+## 小乐站内玩家体验
+
+配置 LEMO_PB_SERVER_URL 后，服务端匿名读取公开评论和关联帖子。按需扫描元数据，进程内缓存一分钟，冷启动重新核对。新型号出现后，模型直评及明确关联该型号的公开非广告帖评论随检索进入核对。只对新增、修改、改绑项读取正文，移除失效证据。仅输出可识别的体验标签，按型号对作者和相同内容去重。展示前复核原评论链接，失败时停用。原楼层自动定位最多查十页。
+
+运行 tests/lib/player-web-live.test.ts 时，LEMO_LIVE_COMMENT_CHECK=yes 启用真实多轮检查，会消耗模型额度。另设 LEMO_FIXTURE_COMMENTS=yes 仅用于隔离评论对照，禁止计入真实覆盖。逐款覆盖检查见 tests/lib/knowledge-coverage-live.test.ts。

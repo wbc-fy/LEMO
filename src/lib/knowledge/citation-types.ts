@@ -5,7 +5,7 @@
  * 服务端在 SSE 输出与历史读取时负责授权/重建标题与链接；客户端只做形状与安全 href 兜底。
  */
 
-import { reviewPlatform } from "./review-links";
+import { reviewPlatform,isCommentHref } from "./review-links";
 
 export type CitationSource = {
   reviewLinks?: string[];
@@ -75,7 +75,7 @@ export function normalizeClientCitations(value: unknown): CitationSource[] {
       /^\/api\/kit-covers\/[a-z0-9]{15}-[a-f0-9]{20}-thumb\.webp$/.test(row.thumbnail)
       ? row.thumbnail : undefined;
     const reviewLinks = Array.isArray(row.reviewLinks) && /^kits\/[a-z0-9]{15}$/.test(sourceId) && href === "/" + sourceId
-      ? row.reviewLinks.slice(0,4).filter((u):u is string => typeof u === "string" && u.length <= 180 && !!reviewPlatform(u))
+      ? row.reviewLinks.slice(0,4).filter((u):u is string => typeof u === "string" && u.length <= 180 && (!!reviewPlatform(u)||isCommentHref(u,sourceId.slice(5))))
       : [];
     out.push({ ...(reviewLinks.length ? {reviewLinks} : {}), marker: `S${number}`, title, section, excerpt, href, sourceId, ...(thumbnail ? { thumbnail } : {}) });
     if (out.length >= MAX_CITATIONS) break;

@@ -8,7 +8,7 @@
  * 帮助入口用普通 <a>：不触发 Next 预取，满足"不新增首屏请求"。
  */
 import Link from "next/link";
-import { reviewPlatform } from "@/lib/knowledge/review-links";
+import { reviewPlatform, isCommentHref } from "@/lib/knowledge/review-links";
 import { cn } from "@/lib/utils";
 import { type CitationSource } from "@/lib/knowledge/citation-types";
 
@@ -74,7 +74,11 @@ export default function AgentCitations({
               >
                 {citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
               </a>}
-              {citation.reviewLinks?.map((url,i)=> reviewPlatform(url) ? (
+              {citation.reviewLinks?.map((url,i)=> isCommentHref(url,citation.sourceId.slice(5)) ? (
+                <div key={i}>
+                  <Link className="lm-agentcites__link" href={url} prefetch={false}>查看站内评论 {i+1}</Link>
+                </div>
+              ) : reviewPlatform(url) ? (
                 <div key={i}>
                   <a className="lm-agentcites__link" href={url} target="_blank" rel="noopener noreferrer nofollow">
                     {reviewPlatform(url)} · 查看原帖或视频 {i+1}（站外）
