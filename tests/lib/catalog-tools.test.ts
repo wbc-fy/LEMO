@@ -570,3 +570,19 @@ it("双款偏好可按覆盖度排序，但明确硬约束和跨轮要求不放�
     expect(softComparison(q + h)).toBe(false);
   }
 });
+
+it("区分来源站点、摘要与直接引语", async () => {
+  const { reviewWording } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const refs = [
+    { excerpt: "玩家观察·Pocchi公开摘要（零件易掉）〔评123456789abc〕" },
+  ];
+  expect(reviewWording("日本玩家 Poggi 公开摘要，原话是“零件易掉”", refs)).toBe(
+    "Pocchi 公开摘要，反馈摘要为零件易掉",
+  );
+  expect(reviewWording("GUNDAM 零件易掉", refs)).toBe("GUNDAM 零件易掉");
+  expect(reviewWording("作者原话是“零件易掉”", [])).toBe(
+    "作者原话是“零件易掉”",
+  );
+});
