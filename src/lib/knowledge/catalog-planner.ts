@@ -91,6 +91,8 @@ export function renderKitNames(
   text: string,
   records: { marker: string; sourceId: string; title: string }[],
 ) {
+  // 提供商偶尔将全角占位符转成 [款1]，统一后再按本轮白名单渲染。
+  text = text.replace(/[【［\[]\s*款\s*[Ss]?(\d{1,2})\s*[】］\]]/g, "【款$1】");
   const rendered = new Set<string>();
   const key = (s: string) =>
     s

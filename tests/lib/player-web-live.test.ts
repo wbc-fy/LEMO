@@ -382,7 +382,7 @@ it.skipIf(process.env.LEMO_LIVE_CONTINUITY !== "yes")(
       expect.soft(answer).toMatch(trait);
       expect.soft(used.length).toBeGreaterThanOrEqual(ids.length || 2);
 
-      expect.soft(answer).not.toMatch(/原话是[“「"]/);
+      expect.soft(answer).not.toMatch(/原话是[“「"]|[【［\[]\s*款\s*\d/);
       const actual = linked.map((c) => c.sourceId).sort();
       if (content.startsWith("回到摩动核")) {
         // 可以引用两款说明区别，精制版的来源不得挂到普通版。

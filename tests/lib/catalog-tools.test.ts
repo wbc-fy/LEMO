@@ -653,3 +653,23 @@ it("全名位于句首时，句末及后续同款占位符只补引文", async (
     expect(answer).toContain("[S1]");
   }
 });
+
+it("同一份公开摘要里混用方括号或全角括号仍指向同一档案", async () => {
+  const { renderKitNames } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const rows = [
+    {
+      marker: "S1",
+      sourceId: "kits/auto05859d629d6",
+      title: "HG 1/144 基拉祖鲁 AMS-129",
+    },
+  ];
+  const text = renderKitNames(
+    "Pocchi公开摘要[款1]只给了一条玩家观察［款1］，提到零件易掉【款1】。",
+    rows,
+  );
+  expect(text.match(/AMS-129/g)).toHaveLength(1);
+  expect(text).not.toContain("款1");
+  expect(text.match(/S1/g)).toHaveLength(3);
+});
