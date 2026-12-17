@@ -1,3 +1,4 @@
+import { matchesGroups, searchGroups, pbGroups } from "../../searchTerms";
 import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
   demoLocal,
@@ -86,13 +87,13 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
   const kw = (query.keyword ?? "").trim();
   if (kw) {
     const like = q(kw);
-    const hits = [
-      `title~${like}`,
-      `intro~${like}`,
-      `fitText~${like}`,
-      `titleHistory~${like}`,
-      `category~${like}`,
-    ];
+    const groups = searchGroups(kw);
+    const clausesByTerm = pbGroups(groups).map(group => {
+      const expressions = group.flatMap(word =>
+        ["title", "intro", "fitText", "titleHistory", "category"].map(field => field + "~" + q(word)));
+      return groups.length > 1 ? "(" + expressions.join(" || ") + ")" : expressions.join(" || ");
+    });
+    const hits = groups.length > 1 ? ["(" + clausesByTerm.join(" && ") + ")"] : clausesByTerm;
     if (!query.legacy && kw.length >= 2) {
       const matches = fitOptions.filter(scope => matchesScope(scope, kw));
       if (matches.length > 10) hits.push("fitScopes?~" + like);
@@ -299,6 +300,7 @@ export async function listModPartsPage(
   if (!remote) {
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
+    const groups = searchGroups(kw);
     const hit = mockModParts.filter((p) => {
       if (targets && !p.kitIds.some(id => versions?.includes(id)) && !p.fitScopes?.some(scope => targets.includes(scope))) return false;
       if (cats.length && !cats.includes(p.category ?? "")) return false;
@@ -306,15 +308,9 @@ export async function listModPartsPage(
       if (kind === "model" && !canPreviewModPart(p)) return false;
       if (kind === "photo" && p.glbKey) return false;
       if (!kw) return true;
-      const k = kw.toLowerCase();
-      return (
-        p.title.toLowerCase().includes(k) ||
-        (p.intro ?? "").toLowerCase().includes(k) ||
-        (p.fitText ?? "").toLowerCase().includes(k) ||
-        (kw.length >= 2 && p.fitScopes?.some(scope => matchesScope(scope, k))) ||
-        (p.category ?? "").toLowerCase().includes(k) ||
-        (p.authorName ?? "").toLowerCase().includes(k)
-      );
+      return matchesGroups(groups, [p.title, p.intro, p.fitText, p.category]) ||
+        (kw.length >= 2 && p.fitScopes?.some(scope => matchesScope(scope, kw))) ||
+        p.authorName?.toLowerCase().includes(kw.toLowerCase());
     });
     /* mock 与远程同口径排序（否则离线演示与真实站点的顺序会分叉） */
     const ordered = sortModPartRows(hit, sortKey);

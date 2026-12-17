@@ -127,6 +127,25 @@ describe("笔记搜索口径", () => {
     expect(matchSearchPost(post({ isAd: true }), "素组")).toBe(false);
   });
 
+  it("口语、标签、英文同义词互搜，不把体型或相关词当成同义词", () => {
+    for (const keyword of ["奶子大的", "胸大", "巨乳", "large bust"]) {
+      expect(matchSearchPost(post({ tags: ["胸部丰满"] }), keyword)).toBe(true);
+      expect(matchSearchPost(post({ excerpt: "大胸版" }), keyword)).toBe(true);
+      expect(matchSearchPost(post({ tags: ["身材丰满", "圆润"] }), keyword)).toBe(false);
+      expect(buildSearchPostFilter(keyword)).toContain('excerpt~"巨乳"');
+    }
+    expect(matchSearchPost(post({ title: "银发", tags: ["猫耳"] }), "银毛猫耳")).toBe(true);
+    expect(matchSearchPost(post({ title: "银发" }), "银毛猫耳")).toBe(false);
+    expect(filterSearchModels([model({ name: "重剑" })], "大剑")).toHaveLength(1);
+  });
+
+  it("长组合保留每个原词和标准标签，限制 PB 表达式规模", () => {
+    const filter = buildSearchPostFilter("巨乳 白毛 猫耳 长腿 御姐 双马尾");
+    for (const term of ["巨乳", "胸部丰满", "白毛", "白发", "猫耳", "长腿", "御姐", "双马尾"])
+      expect(filter).toContain('title~"' + term + '"');
+    expect(filter.match(/title~/g)?.length).toBeLessThanOrEqual(20);
+  });
+
   it("模型型号精确匹配优先，保留别名等远程结果", () => {
     const kits = [{ id: "a", name: "其他" }, { id: "b", name: "机甲", machineCode: "LM-01" }];
     expect(rankSearchKits(kits, "lm-01")).toEqual([kits[1], kits[0]]);

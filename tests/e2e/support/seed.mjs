@@ -73,6 +73,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   gallery.set("id","gallerykit00001");
   gallery.set("name","图库测试机甲");
   gallery.set("brand","测试工坊");
+  gallery.set("intro","配备重剑");
   gallery.set("photoCredit","乐模测试");
   for (const file of ["front.png","back.png"]) {
     gallery.append("photo", new Blob([PNG_1X1],{type:"image/png"}),file);
@@ -138,7 +139,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const searchPost = await post(alice, {
     title: "E2E 星尘笔记：改件试装",
     excerpt: "星尘 关键词正文",
-    tags: ["星尘"],
+    tags: ["星尘", "巨剑涂装"],
   });
   // 同一张仓库图片生成三张独立文件，测量使用真实 PB 缩略档的请求数和体积。
   const photos = new FormData();
@@ -152,7 +153,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   searchPost.photo = pictured.photo;
   const searchPart = await part(alice, {
     title: "E2E 星尘改件",
-    intro: "星尘 适配说明",
+    intro: "星尘 适配说明 greatsword",
   });
   const raceOldPart = await part(raceOld, { title: "旧世代改件" });
   const raceNewPart = await part(raceNew, { title: "新星改件" });

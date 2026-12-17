@@ -1,3 +1,4 @@
+import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
 import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
@@ -65,7 +66,8 @@ export function postFeedFilters(keyword: string, category: string): string[] {
   const catFilter = categoryFilter(category);
   if (catFilter) filters.push(catFilter);
   const kw = keyword.trim();
-  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  if (kw && hasTraits(searchGroups(kw))) filters.push(buildSearchPostFilter(kw));
+  else if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
   return filters;
 }
 
@@ -136,10 +138,7 @@ export interface PostsPage {
  * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
  *   filter = isAd=false（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
  *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
- *   + keyword（细节②迁服务端：title~/authorName~ 模糊。**tags 维度仍不参与关键词搜索**：
- *   json 列 `~` 语义现已探针实证（LESSONS §八）——裸 `tags~"kw"` 就是子串 LIKE，技术上
- *   可加回来，但那会改变既有搜索行为（打"机"要能搜出"机甲"帖），属独立决定，本批不做；
- *   分类筛选要的是**元素级精确**，故走带引号的 `tags~'"机甲"'`，与关键词搜索不同口径）；
+ *   + keyword（普通词按标题/作者，知识库特征词同时查摘要和复合话题，分类筛选仍按完整标签）；
  *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
  *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
  * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
@@ -187,6 +186,8 @@ export async function getPostsPaged(
 export function filterByKeyword(posts: Post[], keyword: string): Post[] {
   const kw = keyword.trim().toLowerCase();
   if (!kw) return posts;
+  const groups = searchGroups(kw);
+  if (hasTraits(groups)) return posts.filter(post => matchSearchPost(post, kw, groups));
   return posts.filter(
     (p) =>
       p.title?.toLowerCase().includes(kw) ||
@@ -197,34 +198,32 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
 
 /* ---------- 指南 02 全局搜索（/search） ---------- */
 
-// 限制 PB 过滤表达式的展开规模，长句仍按原文搜索。
-function noteTerms(keyword: string) {
-  const phrase = keyword.trim();
-  if (!phrase) return [];
-  const terms = [...new Set(phrase.split(/\s+/))];
-  return terms.length <= 6 ? terms : [phrase];
-}
-
-/** 每个词都须命中，可跨标题、摘要、作者和完整标签。保留含空格的完整标签。 */
+/** 同一概念的别名取并集，多个概念跨字段取交集。 */
 export function buildSearchPostFilter(keyword: string): string {
-  const terms = noteTerms(keyword);
-  const tagFilter = (term: string) => "tags~" + q(JSON.stringify(term));
-  const filter = terms.map(term => {
-    const like = q(term);
-    const likes = ["title", "excerpt", "authorName"].map(field => field + "~" + like);
-    return "(" + [...likes, tagFilter(term)].join(" || ") + ")";
+  const groups = searchGroups(keyword);
+  const tag = (term: string) => "tags~" + q(JSON.stringify(term));
+  const filter = pbGroups(groups).map(group => {
+    const likes = group.flatMap(term =>
+      ["title", "excerpt", "authorName"].map(field => field + "~" + q(term)));
+    // 特征词也允许出现在复合话题（如「白毛猫耳」）中。
+    const tags = hasTraits([group]) ? group.map(word => "tags~" + q(word)) : group.map(tag);
+    return "(" + [...likes, ...tags].join(" || ") + ")";
   }).join(" && ");
-  return terms.length > 1 ? "((" + filter + ") || " + tagFilter(keyword.trim()) + ")" : filter;
+  return groups.length > 1 ? "((" + filter + ") || " + tag(keyword.trim()) + ")" : filter;
 }
 
-export function matchSearchPost(post: Post, keyword: string): boolean {
+export function matchSearchPost(post: Post, keyword: string, groups = searchGroups(keyword)): boolean {
   const phrase = keyword.trim().toLowerCase();
   if (!phrase || post.isAd) return false;
   const fields = [post.title, post.excerpt, post.authorName].map(value => (value ?? "").toLowerCase());
   const tags = (post.tags ?? []).map(tag => tag.toLowerCase());
-  return tags.includes(phrase) || noteTerms(phrase).every(term =>
-    fields.some(value => value.includes(term)) || tags.includes(term)
-  );
+  return tags.includes(phrase) || groups.every(group => {
+    const partial = hasTraits([group]);
+    return group.some(word => {
+      const term = word.toLowerCase();
+      return fields.some(value => value.includes(term)) || tags.some(tag => partial ? tag.includes(term) : tag === term);
+    });
+  });
 }
 
 export interface SearchPostsPage {
@@ -255,7 +254,8 @@ export async function searchPostsPaged({
   const remote = await remoteBoot();
   if (!remote || demoLocal()) {
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
-    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw));
+    const groups = searchGroups(kw);
+    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw, groups));
     return {
       posts: all.slice((page - 1) * perPage, page * perPage),
       totalItems: all.length,
