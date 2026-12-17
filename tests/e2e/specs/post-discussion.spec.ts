@@ -120,6 +120,7 @@ for (const isKit of [true, false]) {
     await page.locator('a[href="#lm-comments"]').first().click();
     await thread.locator(".lm-cmt__prompttext").click();
     await editor.fill("这套组合如何");
+    await expect(page.locator(isKit ? ".lm-bottomnav" : ".lm-v31-work-actions")).toBeHidden();
     const send = page.locator(".lm-qreply").getByRole("button", { name: "发送", exact: true });
     await send.click();
     await expect(root).toBeVisible();

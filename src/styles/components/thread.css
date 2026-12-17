@@ -1577,4 +1577,4 @@ body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mas
 .lm-thread-wrap[data-embedded] .lm-discussion { border-top: 0; }
 .lm-thread-wrap[data-embedded] .lm-cmt { scroll-margin-top: calc(2 * var(--lemo-posthead-h)); }
 .lm-thread-wrap[data-embedded] .lm-posttabs { flex-wrap: wrap; }
-body:has(.lm-thread-wrap[data-embedded] .lm-qreply--open) .lm-v31-work-actions { visibility: hidden; }
+body:has(.lm-thread-wrap[data-embedded] .lm-qreply--open) :is(.lm-v31-work-actions, .lm-bottomnav) { visibility: hidden; }
