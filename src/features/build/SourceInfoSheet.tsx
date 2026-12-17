@@ -22,15 +22,15 @@ export default function SourceInfoSheet({ open, onClose, model }: SourceInfoShee
         {/* ---- 精度徽章 + 规模/时长概要 ---- */}
         <div className="lm-row" style={{ gap: 8 }}>
           <IntegrityBadge integrity={model.integrity} />
-          <span className="lm-meta">
+          <span className="lm-muted">
             {model.partsCount} 零件 · {model.stepsCount} 步骤
             {model.estQuickMinutes ? ` · 快速体验约 ${model.estQuickMinutes} 分钟` : " · 预计时长待验证"}
           </span>
         </div>
         {/* ---- 来源与授权说明（型号资料包自带） ---- */}
-        <p className="lm-muted" style={{ fontSize: 13, lineHeight: 1.7 }}>{model.sourceNote}</p>
-        <p className="lm-meta">
-          客观参数（编号/数量/水口位置）为验证数据；卡扣紧度、稳定性与难度评价需实物测试，不以数字资产推断。
+        <p className="lm-muted">{model.sourceNote}</p>
+        <p className="lm-muted">
+          水口标记仅供参考，未标注不代表没有水口。实际位置、卡扣松紧与装配顺序请核对实物和说明书。
         </p>
       </div>
     </Sheet>

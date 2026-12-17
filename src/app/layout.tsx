@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     apple: "/apple-touch-icon.png",
   },
   description:
-    "乐模 LEMO：以 3D 真实预拼装和个人数字展柜为双核心的模型爱好者社区。买前观察板件与水口，买后管理堆积与完成作品，创作收藏集并与同好交流。",
+    "乐模 LEMO 模型爱好者社区。查找模型档案和适配改件，体验 3D 预拼装，用数字展柜记录收藏和制作进度，与同好分享作品。",
 };
 
 export const viewport: Viewport = {

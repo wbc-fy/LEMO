@@ -55,7 +55,7 @@ export function parseSearchUrl(search: string): { q: string; tab: SearchTab } {
   return { q, tab };
 }
 
-/** 模型按名称/系列/品类匹配（型号库是静态目录，客户端过滤即可） */
+/** 预拼装包按名称/系列/品类匹配，模型档案走资料库查询。 */
 export function filterSearchModels(models: BuildModelSummary[], keyword: string): BuildModelSummary[] {
   const kw = keyword.trim().toLowerCase();
   if (!kw) return [];

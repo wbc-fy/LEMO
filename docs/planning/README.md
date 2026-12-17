@@ -5,6 +5,7 @@
 | 文件 | 用途 | 维护纪律 |
 | --- | --- | --- |
 | [PLAN.md](PLAN.md) | 中期规划 v2，产品方向的唯一真相源 | 方向性决定先改这里，再拆任务 |
+| [12 月评估实施计划](2026-12-17-optimization-plan.md) | 版本选型、数据可信度、工程与获客的分批验收 | 依赖、建议人日和退出条件按任务编号追踪，实测另记 |
 | [TODO.md](TODO.md) | 未开工项与触发条件 | 开工即挪出；成果进 CHANGELOG，不回写本文 |
 | [EXPERIENCE-ROADMAP.md](EXPERIENCE-ROADMAP.md) | 全站体验与后端完善计划（分页面、分批次） | 以批次「退出条件」为开工/收口依据 |
 | [METRICS.md](METRICS.md) | 指标字典与实测台账 | 只记口径与实测；LIVE 块由 `scripts/metrics-refresh.mjs` 刷新 |

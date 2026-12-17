@@ -8,7 +8,7 @@
  * getFeaturedSets 虽被广场页消费，但查 collection_sets 表返回 CollectionSet，
  * 归本域（调用方经 barrel 零感知）。
  */
-import { storageKeys } from "../config";
+import { apiConfig, storageKeys } from "../config";
 import { CURRENT_USER_ID } from "../mock/users";
 import {
   findSetById,
@@ -17,7 +17,7 @@ import {
   mockPublicModels,
   mockVirtualCollectibles,
 } from "../mock/cabinet";
-import { isDemoSession, pb } from "../pocketbase";
+import { isDemoSession, pb, sessionUserId } from "../pocketbase";
 import {
   collectionSetSchema,
   normalizeCabinetStatus,
@@ -180,11 +180,10 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
         ? [...mockOwnedModels, ...mockPublicModels.filter((m) => m.ownerId === ownerId)]
         : mockPublicModels.filter((m) => m.ownerId === ownerId);
   }
-  // 批次3 删除墓碑：mock 种子内容无远程/本地行，删除后仍会被 base 重新并入，
-  // 须按 deletedModels 过滤才能跨刷新持久消失（真实行删除后本就查不到，过滤冗余无害）
+  // 旧版删除失败也会写入全局墓碑。仅过滤内置示例，不能让墓碑遮住仍存在的本人记录。
   const deleted = new Set(storageGet<string[]>(storageKeys.deletedModels, []));
   // 旧服务端没有目录字段时，保留本机录入的标签。已迁移的空值表示用户主动清除。
-  const merged = mergeById(added, [...localAdded, ...base]).filter((m) => !deleted.has(m.id));
+  const merged = mergeById(added, [...localAdded, ...base.filter(m => !deleted.has(m.id))]);
   if (legacyRows.size) {
     const local = new Map(localAdded.map(item => [item.id, item]));
     for (const item of merged) {
@@ -756,25 +755,50 @@ export async function saveOwnedModel(
   return saved;
 }
 
-/**
- * 删除实体藏品（批次3）：本地移除 + 加墓碑（防 mock 种子内容刷新后重现）+
- * 远程删行（按 legacyId 定位）。服务端 deleteRule 按 ownerId 隔离（非本人 404，
- * 静默失败）；无远程行视为已删（幂等）。墓碑保证 UI 侧跨刷新持久消失。
- */
-export async function deleteOwnedModel(id: string): Promise<{ ok: boolean }> {
-  const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, all.filter((m) => m.id !== id));
-  const deleted = storageGet<string[]>(storageKeys.deletedModels, []);
-  if (!deleted.includes(id)) storageSet(storageKeys.deletedModels, [...deleted, id]);
-  const remote = await remoteBoot();
-  let remoteOk = true;
-  if (remote) {
-    try {
-      const existing = await rowByLegacyId("owned_models", id);
-      if (existing) await pb().collection("owned_models").delete(existing.id);
-    } catch { remoteOk = false; }
+/** 删除不能沿用编辑的本机兜底。先确认本人云端记录已删除或不存在，再清理副本。 */
+export async function deleteOwnedModel(id: string, ownerId: string) {
+  const localOnly = apiConfig.backend === "mock";
+  if (!id || !ownerId) throw new Error("藏品信息不完整，请刷新后重试");
+  if (!localOnly) {
+    if (!(await remoteBoot())) throw new Error("无法连接服务器，尚未删除，请联网后重试");
+    const checkOwner = () => {
+      if (sessionUserId() !== ownerId) throw new Error("账号状态已变化，请重新登录后再试");
+    };
+    checkOwner();
+    // 与 withId 一致。没有 legacyId 的旧记录使用真实 id，同一用户若有歧义则停止。
+    const records = pb().collection("owned_models");
+    const key = q(id);
+    const { items } = await records.getList<Row>(1, 2, {
+      filter: `ownerId=${q(ownerId)} && (legacyId=${key} || (legacyId="" && id=${key}))`,
+      fields: "id", skipTotal: true, requestKey: rk(),
+    }).catch(() => { throw new Error("无法核对云端藏品，请联网后重试"); });
+    checkOwner();
+    if (items.length > 1) throw new Error("检测到重复藏品编号，已停止删除，请联系管理员");
+    if (items.length) {
+      const rowId = items[0].id;
+      if (typeof rowId !== "string" || !rowId || !await records.delete(rowId, { requestKey: rk() }).catch(() => false)) {
+        throw new Error("未能确认云端删除，已保留本机记录，请刷新后重试");
+      }
+    } else {
+      // 列表规则可能把失效身份过滤成 200 空页。验真当前凭据，不能覆盖期间切换的会话。
+      const auth = await pb().send<{ record?: { id?: string } }>("/api/collections/users/auth-refresh", {
+        method: "POST", requestKey: rk(), query: { fields: "record.id" },
+      }).catch(() => null);
+      if (auth?.record?.id !== ownerId) throw new Error("无法确认当前账号，已保留本机记录，请重新登录后再试");
+    }
+    checkOwner();
   }
-  if (!remoteOk && !localOk) throw new Error("藏品未删除：服务器与本地均删除失败");
+  const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
+  const kept = all.filter(m => m.id !== id || m.ownerId !== ownerId);
+  const localOk = kept.length === all.length || storageSet(storageKeys.addedModels, kept);
+  // 墓碑只用于屏蔽内置演示数据，不让不同账号的同号藏品被一起隐藏。
+  if (localOnly || demoLocal()) {
+    const deleted = storageGet<string[]>(storageKeys.deletedModels, []);
+    if (!deleted.includes(id) && !storageSet(storageKeys.deletedModels, [...deleted, id])) {
+      throw new Error("本机删除标记未保存，请检查存储空间后重试");
+    }
+  }
+  if (!localOk) throw new Error(localOnly ? "本机删除失败，请检查存储空间" : "云端已删除，本机副本未清除，请重试");
   return { ok: true };
 }
 

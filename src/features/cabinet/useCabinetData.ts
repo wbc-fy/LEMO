@@ -395,7 +395,7 @@ export default function useCabinetData({
       if (!pinKey || model.ownerId !== owner.id) return;
       if (!await confirmAction("删除藏品", `删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
-        await deleteOwnedModel(model.id);
+        await deleteOwnedModel(model.id, owner.id);
         setModels((list) => list.filter((m) => m.id !== model.id));
         setDetailModel(current => current?.id === model.id ? null : current);
         setPinIds(ids => ids.filter(id => id !== model.id));
