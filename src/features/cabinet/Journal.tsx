@@ -1,5 +1,5 @@
 "use client";
-import {useCloudJournal} from "./useCloudJournal";
+import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
 import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
@@ -22,6 +22,7 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useToast } from "@/components/ui/Toast";
 import s from "./journal.module.css";
 import { Compose, Curate } from "./ExhibitTools";
+import { SameKit } from "./SameKit";
 import { JoinAlbum } from "./Themes";
 
 type Entry = { id: string; type: string; date: string; text: string; image?: string; public: boolean };
@@ -42,6 +43,7 @@ export type Frame = { x: number; y: number; zoom: number };
 export type Art = { banner?: string; mobile: Frame; wide: Frame };
 export type Album = { id: string; title: string; intro: string; ids: string[]; published: boolean };
 export type Journal = {
+  tributes?: Record<string, { label: string; caption: string }>;
   whole?: string[];
   ownedKits?: string[];
   tags: Record<string, string[]>;
@@ -91,8 +93,8 @@ function store<T = Journal>(id: string, value?: T) {
   });
 }
 export function useJournal(id: string, own: boolean, preview = false, publicJournal?: Partial<Journal>) {
-  const mock=apiConfig.backend==="mock";
-  const cloud=useCloudJournal(!mock&&own?id:"",store,blank);
+  const mock = apiConfig.backend === "mock";
+  const cloud = useCloudJournal(!mock && own ? id : "", store, blank);
   const [snap, set] = useState<{ key: string; state: Journal }>();
   const ref = useRef(blank());
   const { show } = useToast();
@@ -117,6 +119,11 @@ export function useJournal(id: string, own: boolean, preview = false, publicJour
             process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1"
           ) {
             state.favorites = ["om5", "om6", "om3"];
+            state.tributes = {
+              om5: { label: "入坑之作", caption: "第一台亲手喷涂的机甲，肩甲返工了七次。" },
+              om6: { label: "巅峰之作", caption: "从小时候的橱窗，到今天的书桌。" },
+              om3: { label: "非卖之作", caption: "蓝色是朋友替我调的，配方只有这一份。" },
+            };
             state.stories = {
               om5: { text: "试了七次配色，终于调出了黄昏时的暗红色。", images: [], public: true },
               om6: { text: "小时候隔着橱窗看它，二十年后，把它停在了书桌上。", images: [], public: true },
@@ -126,6 +133,9 @@ export function useJournal(id: string, own: boolean, preview = false, publicJour
           if (!own) {
             const view = blank();
             view.favorites = state.favorites;
+            view.tributes = Object.fromEntries(
+              Object.entries(state.tributes ?? {}).filter(([id]) => state.favorites.includes(id)),
+            );
             view.tags = state.tags;
             view.name = state.name;
             view.intro = state.intro;
@@ -156,9 +166,15 @@ export function useJournal(id: string, own: boolean, preview = false, publicJour
     set({ key, state: next });
     void store(id, next).catch(() => show("浏览器未保存附加档案，请检查剩余空间", "error"));
   }
-  if(!mock&&own)return cloud;
-  if(!mock)return {...cloud,state:{...blank(),following:[],...publicJournal},ready:true,status:"synced" as const};
-  return { ...cloud,state: ready ? snap.state : blank(), save, ready,status:"local" as const };
+  if (!mock && own) return cloud;
+  if (!mock)
+    return {
+      ...cloud,
+      state: { ...blank(), following: [], ...publicJournal },
+      ready: true,
+      status: "synced" as const,
+    };
+  return { ...cloud, state: ready ? snap.state : blank(), save, ready, status: "local" as const };
 }
 export type Ctx = ReturnType<typeof useJournal> & {
   references?: (OwnedModel | import("@/lib/types").VirtualCollectible)[];
@@ -296,7 +312,7 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
         <h3>镇柜之宝</h3>
         <div className={s.row}>
           {c.own && (
-            <button onClick={() => curate(true)}>
+            <button disabled={!c.ready} onClick={() => curate(true)}>
               <IconEdit size={15} />
               选取 {items.length} / 3
             </button>
@@ -319,6 +335,9 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
               )}
               <small>{pad(i)}</small>
             </div>
+            {c.state.tributes?.[it.id]?.label && (
+              <span className={s.legend}>{c.state.tributes[it.id].label}</span>
+            )}
             <b>{it.modelName}</b>
           </button>
         ))}
@@ -330,6 +349,8 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
               <img className={s.art} src={story?.images[0] || m.cover.url} alt="" />
             )}
             <h2>{m.modelName}</h2>
+            {c.state.tributes?.[m.id]?.label && <strong>{c.state.tributes[m.id].label}</strong>}
+            {c.state.tributes?.[m.id]?.caption && <p>{c.state.tributes[m.id].caption}</p>}
             <p>{story?.text}</p>
             {story?.images.slice(1).map((v, i) => <img key={i} src={v} className={s.art} alt="故事配图" />)}
             <small>{c.owner.name}</small>
@@ -422,6 +443,7 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
       {!!c.state.tags[m.id]?.length && <small>{c.state.tags[m.id].map((t) => "#" + t).join("　")}</small>}
       {story?.text && <p>{story.text}</p>}
       {story?.images.map((src, i) => <img key={i} alt="故事配图" className={s.art} src={src} />)}
+      {!c.own && m.kitId && <SameKit id={m.kitId} />}
       {!c.own &&
         shared.map((e) => (
           <div key={e.id}>

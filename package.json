@@ -64,6 +64,7 @@
     "@zxing/library": "^0.21.3",
     "next": "^15.5.29",
     "pocketbase": "^0.28.1",
+    "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-hook-form": "^7.90.0",

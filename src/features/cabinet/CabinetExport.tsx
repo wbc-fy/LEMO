@@ -9,35 +9,7 @@ import { catalog, buildGuides, image } from "./catalogBooks";
 import { coverSource } from "./featured";
 
 type Card = { name: string; src?: string };
-function download(blob: Blob, name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name.replace(/[\\/:*?"<>|]/g, "-");
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-}
-async function load(url: string) {
-  const u = new URL(url, location.href);
-  if (!["http:", "https:", "data:", "blob:"].includes(u.protocol)) throw Error();
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.src = u.href;
-  await img.decode();
-  return img;
-}
-function paint(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-  const sw = w / scale,
-    sh = h / scale;
-  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
-}
+import {load,paint,download} from "./posterCanvas";
 export function Poster({
   title,
   cards,
@@ -162,6 +134,9 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
       if ("craftNote" in m && m.craftNote) node("p", m.craftNote, detail);
       await photo(detail, url);
       if (!hero) for (const img of m.photos || []) if (img.url !== url) await photo(detail, img.url);
+      const tribute=c.state.favorites.includes(m.id)?c.state.tributes?.[m.id]:undefined;
+      if(tribute?.label)node("strong",tribute.label,detail);
+      if(tribute?.caption)node("p",tribute.caption,detail);
       const story = c.state.stories[m.id];
       if (story?.public) {
         node("p", story.text, detail);

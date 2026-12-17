@@ -20,6 +20,7 @@
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CollectIntent } from "./SameKit";
 import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
 import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
@@ -255,6 +256,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         onDelete={(m) => void data.onDeleted(m)}
       />
 
+      {own && <CollectIntent/>}
       {/* 入柜和补照片共用抽屉，保留当前分区。 */}
       {mode === "own" && (
           <AddItemSheet

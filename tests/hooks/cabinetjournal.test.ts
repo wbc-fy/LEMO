@@ -12,6 +12,11 @@ function journal() {
     following: ["series"],
     virtual: ["k2"],
     favorites: ["a", "removed"],
+    tributes: {
+      a: { label: "入坑之作", caption: "第一次喷涂", memo: "secret" },
+      removed: { label: "旧展位", caption: "secret" },
+      v: { label: "未选择", caption: "secret" },
+    },
     tags: { a: ["标签"], removed: ["旧标签"] },
     art: { a: { mobile: frame, wide: frame, banner: image } },
     stories: {
@@ -67,6 +72,7 @@ function app(selected: string[]) {
 }
 it("逐字段生成访客视图，重新校验展台、藏品与混合主题集", () => {
   const view = visible(app(["physical"]), "owner", publicFields(journal()));
+  expect(view.tributes).toEqual({ a: { label: "入坑之作", caption: "第一次喷涂" } });
   expect(view.art.a.banner).toBe(image);
   expect(view.boxes.a).toEqual([{ logs: [{ id: "2", public: true, type: "完工", date: "", text: "完工" }] }]);
   expect(view.stories.a.images).toEqual([image]);
