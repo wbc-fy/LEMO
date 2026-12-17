@@ -48,6 +48,43 @@ for (const width of [375, 1280]) {
     await gallery.getByRole("tab", { name: width < 960 ? /^第 2 张图/ : /查看第 2 张图/ }).click();
     await expect(main).toHaveAttribute("src", new RegExp(photo[1] + "[?]thumb=1080x0"));
     await expect.poll(() => large.size).toBe(2);
+    await expect(gallery.locator(".lm-photo-zoom")).toHaveCount(0);
+    await expect(page.getByText("点图看原图")).toHaveCount(0);
+    await main.click();
+    const dialog = page.getByRole("dialog", { name: "查看原图" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const note = page.locator(".lm-note-view__main");
+    const kit = note.getByRole("link", { name: "图库测试机甲", exact: true });
+    await expect(kit).toHaveAttribute("href", "/kits/gallerykit00001");
+    await expect(note.getByText("查看关联模型资料")).toHaveCount(0);
+    await expect(note.getByRole("link", { name: "#女神装置" })).toBeVisible();
+    const geometry = await note.evaluate(el => ({
+      text: el.querySelector(".lm-note-view__text")!.getBoundingClientRect().left,
+      tags: [...el.querySelectorAll(".lm-note-view__tags a")].map(a => a.getBoundingClientRect().left),
+      overflow: el.scrollWidth > el.clientWidth,
+    }));
+    expect(geometry.tags[0]).toBe(geometry.text);
+    expect(Math.min(...geometry.tags)).toBeGreaterThanOrEqual(geometry.text);
+    expect(geometry.overflow).toBe(false);
+    await kit.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("post-" + width + ".png") });
+    await kit.click();
+    await expect(page).toHaveURL(/kits\/gallerykit00001$/);
     await cdp.detach();
   });
 }
+
+test("探索顶栏滚动后不露出下方商品图", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto("/mod-parts");
+  await expect(page.locator(".lm-discovery__grid .lm-note").first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo({ top: 420, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => {
+    const bar = document.querySelector(".lm-explore-header")!.getBoundingClientRect();
+    const filters = document.querySelector(".lm-discovery__head")!.getBoundingClientRect();
+    return window.scrollY > 0 && filters.top < bar.bottom && filters.top >= bar.bottom - 2;
+  })).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("explore.png") });
+});

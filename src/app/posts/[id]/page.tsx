@@ -15,6 +15,7 @@ import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
 import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { readSelection } from "@/lib/siteTags";
 import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
@@ -53,9 +54,10 @@ export default async function PostPage({ params }: Props) {
   if (!post) notFound();
 
   /* 关联的可预拼装型号（浏览→发现模型→预拼装 行动闭环） */
-  const linkedModel = post.linkedModelId
-    ? await getBuildModelDetail(post.linkedModelId)
-    : undefined;
+  const [linkedModel, kit] = await Promise.all([
+    post.linkedModelId ? getBuildModelDetail(post.linkedModelId) : undefined,
+    post.kitId ? kitsByIds([post.kitId]).then(rows => rows[0]).catch(() => undefined) : undefined,
+  ]);
 
   /* 「猜你想搜」：取第一个话题；没有话题退回板块名；广场无话题再退「模型」。
      2026-12-03 修：原逻辑在「广场 + 无话题」时返回空串，整个胶囊消失——小红书
@@ -99,8 +101,9 @@ export default async function PostPage({ params }: Props) {
                 photoLg={post.photoLg}
               />
 
-              <NoteBody text={post.excerpt} tags={post.tags} />
-              <CollectionTagLinks model={{ id: post.id, kitId: post.kitId, ...readSelection(post.siteTags) }} />
+              <NoteBody text={post.excerpt} tags={post.tags}
+                siteTags={<CollectionTagLinks model={{ id: post.id, ...readSelection(post.siteTags) }} />}
+              />
 
               {guess && !post.kitId ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
@@ -113,7 +116,10 @@ export default async function PostPage({ params }: Props) {
 
               {post.kitId && (
                 <div className="lm-note-kit">
-                  <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>查看关联模型资料 <IconChevronRight size={16} /></Link>
+                  <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>
+                    <span>{kit?.name || "关联模型"}</span>
+                    <IconChevronRight size={16} />
+                  </Link>
                   <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(post.kitId)}>发同款</Link>
                 </div>
               )}
