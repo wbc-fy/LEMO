@@ -20,7 +20,12 @@ const schema = z.object({
 type Review = z.infer<typeof schema>;
 let cache: { key: string; items: Review[] } | undefined;
 export async function reviews() {
-  const path = join(process.env.LEMO_SYNC_DIR || ".model-sync", "reviews.json");
+  const path = join(
+    process.env.LEMO_KIT_FACTS_DIR ||
+      process.env.LEMO_SYNC_DIR ||
+      ".model-sync",
+    "reviews.json",
+  );
   try {
     const info = await stat(path);
     if (info.size > 8000000) return [];

@@ -47,7 +47,9 @@ type Records = Record<string, unknown>;
 let cache: { key: string; rows: Records } | undefined;
 export async function details(): Promise<Records> {
   const file = join(
-    process.env.LEMO_SYNC_DIR || ".model-sync",
+    process.env.LEMO_KIT_FACTS_DIR ||
+      process.env.LEMO_SYNC_DIR ||
+      ".model-sync",
     "kit-detail.json",
   );
   try {

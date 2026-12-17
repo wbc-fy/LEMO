@@ -12,7 +12,12 @@ const memo = new Map<string, { key: string; rows: Data }>();
 export async function extraIndex(
   file: "public-covers/flash-v2.json" | "brand-pages.json",
 ): Promise<Data> {
-  const path = join(process.env.LEMO_SYNC_DIR || ".model-sync", file);
+  const path = join(
+    (file === "brand-pages.json" && process.env.LEMO_KIT_FACTS_DIR) ||
+      process.env.LEMO_SYNC_DIR ||
+      ".model-sync",
+    file,
+  );
   try {
     const s = await stat(path);
     if (s.size > 32000000) return {};

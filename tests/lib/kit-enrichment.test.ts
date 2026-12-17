@@ -1,3 +1,10 @@
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { vi } from "vitest";
+import { details } from "../../src/lib/knowledge/kit-detail";
+import { extraIndex } from "../../src/lib/knowledge/kit-enrichment";
+import { reviews } from "../../src/lib/knowledge/web-reviews";
 import { it, expect } from "vitest";
 import { parseViews, charge, reserve } from "../../scripts/lib/flash-kit.mjs";
 import {
@@ -120,4 +127,48 @@ it("同站不同品牌、名称、分组评价不得冒充单品体验", () => {
       body.replace('Kit","aggregateRating', 'Box","aggregateRating'),
     ),
   ).toBeUndefined();
+});
+
+it("生产规格、原页、评价独立挂载，视觉仍读原图库", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lemo-mount-"));
+  try {
+    const dir = join(root, "kit-facts");
+    await mkdir(dir);
+    await mkdir(join(root, "public-covers"));
+    vi.stubEnv("LEMO_SYNC_DIR", root);
+    vi.stubEnv("LEMO_KIT_FACTS_DIR", dir);
+    await writeFile(
+      join(dir, "kit-detail.json"),
+      JSON.stringify({ detail: 1 }),
+    );
+    await writeFile(
+      join(dir, "brand-pages.json"),
+      JSON.stringify({ brand: 1 }),
+    );
+    await writeFile(
+      join(dir, "reviews.json"),
+      JSON.stringify({
+        rows: [
+          {
+            title: "测试",
+            url: "https://www.bilibili.com/video/BV1a5d2BRECP/",
+            labels: [],
+            time: Date.now(),
+            fingerprint: "a".repeat(64),
+          },
+        ],
+      }),
+    );
+    await writeFile(
+      join(root, "public-covers", "flash-v2.json"),
+      JSON.stringify({ version: "flash-v2", rows: { pic: 1 } }),
+    );
+    expect(await details()).toEqual({ detail: 1 });
+    expect(await extraIndex("brand-pages.json")).toEqual({ brand: 1 });
+    expect(await extraIndex("public-covers/flash-v2.json")).toEqual({ pic: 1 });
+    expect(await reviews()).toHaveLength(1);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
 });
