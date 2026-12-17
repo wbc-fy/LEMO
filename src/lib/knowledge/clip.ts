@@ -1,0 +1,95 @@
+import "server-only";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { featureWords } from "./kit-chinese";
+
+const revision = "36e679e65c2a2fead755ae21162091293ad37834";
+
+export function decodeVector(value: unknown) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9+/]{683}=$/.test(value)) return;
+  const bytes = new Int8Array(Buffer.from(value, "base64"));
+  const norm = Math.sqrt(bytes.reduce((sum, x) => sum + x * x, 0));
+  if (norm && bytes.length === 512) return { bytes, norm };
+}
+export type Vector = NonNullable<ReturnType<typeof decodeVector>>;
+
+export function similarity(a: Vector, b: Vector) {
+  let dot = 0;
+  for (let i = 0; i < a.bytes.length; i++) dot += a.bytes[i] * b.bytes[i];
+  return dot / (a.norm * b.norm);
+}
+
+// 只编码正向外观词，不把聊天历史、账号或排除项发送给编码器。
+async function liveVector(traits: string[][], signal: AbortSignal) {
+  const port = Number(process.env.LEMO_CLIP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+  const text = traits
+    .map((g) => g.find((t) => /\p{Script=Han}/u.test(t)) ?? g[0])
+    .filter(Boolean)
+    .join("，");
+  if (!text) return;
+  try {
+    const res = await fetch("http://127.0.0.1:" + port + "/encode", {
+      method: "POST",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(1500)]),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.model === revision) return decodeVector(data.vector);
+  } catch {
+    signal.throwIfAborted();
+  }
+}
+
+let cache: { version: string; vectors: Map<string, Vector> } | undefined;
+async function bank() {
+  const path = join(
+    process.env.LEMO_SYNC_DIR || ".model-sync",
+    "public-covers",
+    "clip-zh.json",
+  );
+  const info = await stat(path);
+  if (info.size > 2_000_000) return;
+  const version = [path, info.ino, info.size, info.mtimeMs].join("|");
+  if (cache?.version === version) return cache.vectors;
+  const data = JSON.parse(await readFile(path, "utf8"));
+  if (data.model !== revision) return;
+  const vectors = new Map<string, Vector>();
+  for (const [term, raw] of Object.entries(data.vectors)) {
+    const v = decodeVector(raw);
+    if (v) vectors.set(term, v);
+  }
+  cache = { version, vectors };
+  return vectors;
+}
+
+export async function textVector(traits: string[][], signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (!traits.length) return;
+  const live = await liveVector(traits, signal);
+  if (live) return live;
+  const vectors = await bank().catch(() => undefined);
+  if (!vectors) return;
+  const terms = new Set<Vector>();
+  for (const group of traits) {
+    for (const t of group.flatMap(featureWords)) {
+      const vec = vectors.get(t);
+      if (vec) {
+        terms.add(vec);
+        break;
+      }
+    }
+  }
+  if (!terms.size) return;
+  const mean = new Float32Array(512);
+  for (const v of terms)
+    for (let i = 0; i < mean.length; i++) mean[i] += v.bytes[i] / v.norm;
+  const scale = 127 / Math.max(...mean.map(Math.abs));
+  if (!Number.isFinite(scale)) return;
+  const bytes = Int8Array.from(mean, (x) => Math.round(x * scale));
+  return decodeVector(Buffer.from(bytes).toString("base64"));
+}

@@ -88,17 +88,25 @@ info 支持 scale、size、material、series、sku、contents、sculptor、price
 
 ### 小乐中文视觉索引
 
-图库打包机使用本地 Ollama 及 `qwen3-vl:2b-instruct`。把核对过的清单放在工作目录的 `.model-sync/public-covers/catalog-gallery.json`。在项目根目录运行以下常驻任务，末尾可追加多个批次的 objects 目录。去掉 `--watch` 则只同步一次。
+图库打包机运行本地 Ollama 的 `qwen3-vl:2b-instruct` 与中文 CLIP。Web 只读发布目录，默认通过预编码中文词向量检索，无需在 Web 常驻大模型。两个进程使用独立终端，推理接口只绑定回环地址。
+
+1. 在打包机用 Python 3.11+ 独立环境安装 CPU 版 PyTorch、Transformers 和 Pillow。已验证 torch 2.6.0+cpu、transformers 4.48.0。下载 OFA-Sys/chinese-clip-vit-base-patch16 的 36e679e65c2a2fead755ae21162091293ad37834 版本，将 config.json、vocab.txt、preprocessor_config.json 和 pytorch_model.bin 放在同一私有目录。启动时检查权重 SHA-256。
+2. 将核验后的 catalog-gallery.json 以及与 src/lib/makerRelease.ts 对应的 makers-摘要.json 放到 `$LEMO_SYNC_DIR/public-covers`，默认根目录是 .model-sync。所有原图和缩略图只交给打包机，目录列表覆盖历史批次和新入库的稳定输出目录。
+3. 先启动编码器，再启动常驻分析任务。下列为 POSIX shell 示例。生产打包设置 LEMO_REQUIRE_MAKERS=1，避免清单未同步时回收厂商索引。单次运行去掉 --watch。未设置 LEMO_CLIP_PORT 时只生成标签。
 
 ```sh
+# 终端一
+python scripts/kit-clip.py /private/chinese-clip
+# 终端二
 ollama pull qwen3-vl:2b-instruct
-node scripts/kit-visual-index.mjs --watch .model-sync/批次名/objects
+LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --watch /private/current/objects /private/history/objects
 ```
 
-- 任务只走回环地址，端口默认 11434，可设置 `LEMO_VISION_PORT`。每轮完成后等待 60 秒再检查清单。先核对原图与缩略图的组合摘要，只有首图缩略图和商品名进入本地模型。旧版原图目录的 `<id>.original.jpeg` 等及 `<id>.list.webp` 也可用。
-- 每个目录运行一个写入任务。按档案 ID、品牌、名称、品番、首图文件名及模型提示版本复用结果，清单移除的项会回收。处理期间原子替换 `visual-zh.json`，中断可续跑。失败退出码非零，常驻模式下下一轮重试。升级模型或提示后核对样本并检查成功数。
-- 将生成的 `visual-zh.json` 和匹配的图库清单放在同一私有发布目录，沿用图库发布流程。两者均不入 Git。Web 仍只读挂载该目录，无需 GPU。只更新标签文件时原子替换，下一轮查询重新加载。更换图库清单仍按上文要求更新发布摘要。回滚标签时移走派生文件即可，原始档案和外文检索仍可用。
-- 封面识别含主观判断，局部图、包装、背景色可能造成误判。视觉标签只辅助选型，不能代替尺寸、零件、价格等厂商资料。中文索引保留外文原名、品番和别名供匹配，引用卡从已核对记录提取中文信息和原文关键词。广告语或否定句里的关键词不表示商品一定有该特征。
+- 每目录单写。每轮间隔 60 秒，首图优先，逐张验证原图与缩略图组合摘要。按身份、文件摘要、模型与提示版本复用，每款最多 9 图，每图最多 48 个去重中文标签。只推理新增或变化的图片，失败后下一轮重试。原图撤回或版本变化时，读取端拒绝沿用旧图库组合。单图和多图一致都可能误判，不能从图片确定实物尺寸、年龄或价格。
+- 生成的 visual-zh.json、clip-zh.json 与清单同目录，禁止入 Git。打包机和 Web 分离时，沿用图库发布链将两份索引原子替换到 Web 只读挂载的 .model-sync/public-covers。更新清单仍需发布对应审核摘要。变更派生文件后下轮检索热读，回滚时移开派生文件。不要直接把样本目录用于全量发布。
+- 打包机将中文概念编码成向量，Web 以同义词归一后的向量均值查询。若 Web 同一网络命名空间运行编码器且设置 LEMO_CLIP_PORT，优先实时编码本轮正向外观条件。不可用时尝试离线词向量，然后回到档案和标签搜索。向量近邻只用于召回，最终由 DeepSeek 根据本轮档案作比较。未收录、缺图、无模型服务不会产生推测性标签。
+- 俗称来源包括档案别名、系列词表和最近 1000 条公开非广告关联帖子标题。每五分钟按需重算，示例格式为“外号「紫电」”。至少两位不同作者明确指向同一款且没有歧义才参与检索，不向模型提供帖子原文。未采集私聊、个人搜索历史和未发布内容。
+- 可选真实验收会消耗 DeepSeek 额度。明确授权后在隔离环境配置测试密钥、公开 LEMO_PB_SERVER_URL、图库和向量文件，执行 `LEMO_LIVE_VISUAL=yes npm test -- tests/lib/visual-live.test.ts`。默认跳过，不写入用户会话。
 
 ## 成品厂商与自动扩库
 

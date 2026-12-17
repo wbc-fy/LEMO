@@ -1,11 +1,19 @@
 import "server-only";
 import { readFile, stat } from "node:fs/promises";
 import { z } from "zod";
-import { publicCovers, coverPath } from "../publicKitCovers";
+import { join } from "node:path";
+import { allCovers } from "../makerCovers";
+import { communityTerms, playerTerms } from "./player-terms";
+import { decodeVector } from "./clip";
+import { coverPath } from "../publicKitCovers";
 import type { KitPreviews } from "../kitPreviews";
 import { compact, hash, refreshCatalog, type Kit } from "./public-index";
 
-const file = ".model-sync/public-covers/visual-zh.json";
+const file = join(
+  process.env.LEMO_SYNC_DIR || ".model-sync",
+  "public-covers",
+  "visual-zh.json",
+);
 const record = z.object({
   key: z.string().regex(/^[0-9a-f]{64}$/),
   zh: z
@@ -14,12 +22,31 @@ const record = z.object({
     .regex(/^[\p{Script=Han}a-zA-Z0-9 .\-·/()（）]*$/u),
   tags: z.array(z.string().regex(/^[\p{Script=Han}]{2,8}$/u)).max(10),
 });
+const view = record.omit({ key: true }).extend({
+  tags: z.array(z.string().regex(/^[\p{Script=Han}]{2,8}$/u)).max(48),
+  vector: z.string().max(684).optional(),
+});
+const decoded = new WeakMap<
+  object,
+  NonNullable<Kit["views"]>[number] & { zh: string }
+>();
+function parseView(raw: unknown) {
+  if (!raw || typeof raw !== "object") return;
+  const cached = decoded.get(raw);
+  if (cached) return cached;
+  const result = view.safeParse(raw);
+  if (!result.success) return;
+  const { tags, zh, vector } = result.data;
+  const item = { tags: [...new Set(tags)], zh, vector: decodeVector(vector) };
+  decoded.set(raw, item);
+  return item;
+}
 type Rows = Record<string, unknown>;
 let cached: { version: string; rows: Rows } | undefined;
 async function load(): Promise<Rows> {
   try {
     const s = await stat(file);
-    if (s.size > 8_000_000) return {};
+    if (s.size > 96_000_000) return {};
     const version = [s.ino, s.mtimeMs, s.size].join("/");
     if (cached?.version === version) return cached.rows;
     const rows = JSON.parse(await readFile(file, "utf8"));
@@ -43,7 +70,46 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
       hash(JSON.stringify([k.id, k.name, k.brand, k.productNo])))
   )
     return k;
-  const parsed = record.safeParse(rows[k.id]);
+  const entry = rows[k.id];
+  if (entry && typeof entry === "object" && "views" in entry) {
+    const files = [cover.image, ...(cover.gallery ?? [])].map((path) =>
+      path.slice(coverPath.length),
+    );
+    if (
+      !("key" in entry) ||
+      entry.key !== hash(JSON.stringify([...original, ...files])) ||
+      !entry.views ||
+      typeof entry.views !== "object"
+    )
+      return k;
+    const data = entry.views as Rows;
+    const views = files.flatMap((file) => parseView(data[file]) ?? []);
+    if (!views.length) return k;
+    const votes = new Map<string, number>();
+    for (const { tags } of views)
+      for (const tag of tags) votes.set(tag, (votes.get(tag) ?? 0) + 1);
+    const tags = [...votes.keys()].sort(
+      (a, b) => votes.get(b)! - votes.get(a)!,
+    );
+    const common = tags.filter((t) => votes.get(t)! > 1).join("、");
+    const single = tags.filter((t) => votes.get(t) === 1).join("、");
+    const zh = k.zh || views.find((v) => v.zh)?.zh;
+    const visual = [
+      common && "多图一致：" + common,
+      single && "单图线索：" + single,
+    ]
+      .filter(Boolean)
+      .join("。");
+    return {
+      ...k,
+      views,
+      zh,
+      visual,
+      search: [k.search, compact(zh ?? ""), compact(visual)].join("|"),
+      text: visual ? k.text + " · 图库识别（仅供参考）" + visual : k.text,
+    };
+  }
+  const parsed = record.safeParse(entry);
   if (!parsed.success) return k;
   const { key, zh: generated, tags } = parsed.data;
   if (
@@ -67,13 +133,27 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
 
 // 每轮共享同一个公开快照；图集派生值不写回档案，撤图或改版立即失效。
 export async function visualCatalog() {
-  const [snapshot, covers, rows] = await Promise.all([
+  const [snapshot, covers, terms, rows] = await Promise.all([
     refreshCatalog(),
-    publicCovers(),
+    allCovers(),
+    communityTerms(),
     load(),
   ]);
-  if (!Object.keys(rows).length) return snapshot;
+
   const kits = new Map<string, Kit>();
-  for (const [id, k] of snapshot.kits) kits.set(id, enrich(k, covers, rows));
+  for (const [id, k] of snapshot.kits) {
+    const aliases = playerTerms(k.name, terms.get(id));
+    const entry = enrich(k, covers, rows);
+    kits.set(
+      id,
+      aliases.length
+        ? {
+            ...entry,
+            playerTerms: aliases,
+            search: entry.search + "|" + aliases.join("|"),
+          }
+        : entry,
+    );
+  }
   return { ...snapshot, kits };
 }

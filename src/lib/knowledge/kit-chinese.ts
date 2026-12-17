@@ -1,3 +1,4 @@
+import features from "./appearance-words.json";
 // 常用系列、版本及机体名的中文检索别名。原文仍用于厂商核验、档案定位和消歧。
 const terms: Record<string, string> = {
   PALADIN: "圣骑士",
@@ -329,48 +330,7 @@ export function localizedName(name: string) {
 }
 
 // 一个概念对应多语种写法。用于搜原文和中文关键词索引，命中不等同于已证实。
-const features: Record<string, string[]> = {
-  猫耳: ["cat ears", "cat ear", "nekomimi", "猫耳", "ネコミミ"],
-  兔耳: ["bunny ears", "rabbit ears", "うさ耳"],
-  狐耳: ["fox ears", "キツネ耳"],
-  长发: ["long hair", "long hairstyle", "ロングヘア"],
-  短发: ["short hair", "short hairstyle", "ショートヘア"],
-  双马尾: ["twin tails", "twintails", "ツインテール"],
-  马尾: ["ponytail", "ポニーテール"],
-  金发: ["blonde hair", "blond hair", "金髪"],
-  银发: ["silver hair", "銀髪"],
-  黑发: ["black hair", "黒髪"],
-  白发: ["white hair", "白髪"],
-  圆脸: ["round face", "丸顔"],
-  可爱: ["cute", "adorable", "可愛い", "かわいい"],
-  娇小: ["petite", "小巧", "小柄"],
-  纤细: ["slim", "slender", "纤瘦", "苗条", "華奢"],
-  高挑: ["tall and slender", "修长", "長身"],
-  丰满: ["curvy", "丰腴", "ふくよか"],
-  冷酷: ["冷艳", "高冷", "クール"],
-  科幻: ["科幻风", "科幻风格", "sci-fi", "science fiction", "SFメカ"],
-  军事: ["军事风", "军事风格", "军武风", "military", "ミリタリー"],
-  写实: ["写实风", "realistic", "リアル系"],
-  奇幻: ["奇幻风", "fantasy", "ファンタジー"],
-  翅膀: ["双翼", "羽翼", "wings", "wing", "ウイング", "ウィング", "翼"],
-  重装甲: ["厚重装甲", "重型装甲", "heavy armor", "heavy armour", "重装甲形態"],
-  轻装甲: ["light armor", "軽装甲"],
-  透明件: ["clear parts", "クリアパーツ"],
-  替换脸: ["face parts", "face plates", "表情パーツ"],
-  外骨骼: ["exoskeleton", "exosuit", "強化外骨格"],
-  红色: ["red", "レッド"],
-  蓝色: ["深蓝", "浅蓝", "蓝白", "蓝黑", "蓝灰", "blue", "ブルー"],
-  白色: ["white", "ホワイト"],
-  黑色: ["black", "ブラック"],
-  绿色: ["军绿", "深绿", "浅绿", "墨绿", "green", "グリーン"],
-  紫色: ["purple", "パープル"],
-  黄色: ["yellow", "イエロー"],
-  灰色: ["深灰", "浅灰", "灰白", "灰蓝", "gray", "grey", "グレー"],
-  粉色: ["pink", "ピンク"],
-  银色: ["silver", "シルバー"],
-  金色: ["gold", "ゴールド"],
-  沙色: ["沙漠黄", "沙黄", "sand color", "sand brown", "サンドカラー"],
-};
+
 const words = new Map<string, string[]>();
 for (const [zh, variants] of Object.entries(features)) {
   const group = [...new Set([zh, ...variants])];

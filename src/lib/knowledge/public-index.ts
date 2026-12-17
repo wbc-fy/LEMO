@@ -11,6 +11,8 @@ export type Kit = {
   identityHash?: string;
   zh?: string;
   visual?: string;
+  views?: { tags: string[]; vector?: import("./clip").Vector }[];
+  playerTerms?: string[];
   id: string;
   updated: string;
   name: string;

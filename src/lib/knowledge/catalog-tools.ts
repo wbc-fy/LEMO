@@ -1,5 +1,6 @@
 import "server-only";
 import { localizedName, foreignTopics } from "./kit-chinese";
+import { textVector } from "./clip";
 import { visualCatalog } from "./visual-index";
 import { z } from "zod";
 import { appearanceInput, lookMatches } from "./appearance";
@@ -89,6 +90,10 @@ export function catalogTools(signal: AbortSignal) {
   // 每个用户指定的型号单独保留候选。重搜不清掉上一组，不能让通用四款上限挤掉指定款。
   const targets = new Map<string, string[]>();
   const exactTargets = new Set<string>();
+  const evidence = new Map<
+    string,
+    { matched: string[]; consensus: number; imageRank?: number }
+  >();
   const prices = new Map<string, number | null>();
   const required = new Set<string>();
   function budgetNote(price: number | null) {
@@ -165,24 +170,35 @@ export function catalogTools(signal: AbortSignal) {
         (!input.brand || /寿屋|壽屋|kotobukiya/i.test(input.brand))
           ? await seriesIndex()
           : undefined;
-      const hits = lookMatches(all, feed, input);
-      const rows = hits.map(({ kit, hits, preview, coverage }) => {
-        features.set(kit.id, hits);
-        return {
-          key: candidateKey(kit),
-          name: kit.name,
-          zh: kit.zh,
-          visual: kit.visual,
-          brand: kit.brand,
-          scale: kit.scale,
-          grade: kit.grade,
-          matched: hits,
-          coverage,
-          official: hasOfficial(kit),
-          preview,
-          priceJpy: kit.priceJpy,
-        };
-      });
+      const vector = await textVector(input.traits, signal);
+      const hits = lookMatches(all, feed, input, vector);
+      const rows = hits.map(
+        ({ kit, hits, preview, coverage, imageRank, consensus }) => {
+          features.set(kit.id, hits);
+          evidence.set("kits/" + kit.id, {
+            matched: hits,
+            consensus,
+            imageRank,
+          });
+          return {
+            key: candidateKey(kit),
+            name: kit.name,
+            zh: kit.zh,
+            visual: kit.visual,
+            productType: kit.productType,
+            imageRank,
+            consensus,
+            brand: kit.brand,
+            scale: kit.scale,
+            grade: kit.grade,
+            matched: hits,
+            coverage,
+            official: hasOfficial(kit),
+            preview,
+            priceJpy: kit.priceJpy,
+          };
+        },
+      );
       // 避免选型时漏读多项特征同时命中的候选。只补入比对，不指定首选。
       strongest = rows[0]?.coverage >= 2 ? rows[0].key : undefined;
       return {
@@ -481,6 +497,7 @@ export function catalogTools(signal: AbortSignal) {
   return {
     tools,
     pick: "",
+    evidence,
     required,
     get budgetJpy() {
       return budget;

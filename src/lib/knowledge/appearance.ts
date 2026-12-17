@@ -1,4 +1,5 @@
 import "server-only";
+import { similarity, type Vector } from "./clip";
 import { featureWords } from "./kit-chinese";
 import { z } from "zod";
 import { compact, type Kit } from "./public-index";
@@ -7,6 +8,7 @@ import { compact, type Kit } from "./public-index";
 const term = z.string().trim().min(1).max(50);
 export const appearanceInput = z.strictObject({
   kind: z.enum(["机娘", "机甲", "其他"]),
+  productType: z.enum(["拼装", "成品"]).optional(),
   traits: z
     .array(z.array(term).min(1).max(12))
     .max(10)
@@ -28,13 +30,13 @@ export const appearanceInput = z.strictObject({
 type Look = z.infer<typeof appearanceInput>;
 
 const girl =
-  /机娘|機娘|美少女|メガミデバイス|frame arms girl|megami device|mecha girl|armored girl|girl model kit|girl kit|bishoujo/i;
+  /机娘|機娘|机甲少女|美少女|30MS|30 minutes sisters|メガミデバイス|frame arms girl|megami device|mecha girl|armored girl|girl model kit|girl kit|bishoujo/i;
 const robot =
   /机甲|機甲|机器人|機器人|高达|ガンダム|モビルスーツ|メカ|\b(?:mecha|mech|mechs|robot|robots|humanoid mecha|gundam|mobile suit|armored core|frame arms|hexa gear|muv-luv|zoids|combat machine|mechanical beast)\b/i;
 const accessory =
   /^(?:M\.S\.G|MSG |WEAPON UNIT|MODELING SUPPORT)|(?:配件包|扩展包|专用支架|DECAL SET|PARTS SET|OPTION PARTS|WEAPON SET|BASE ONLY)/i;
 function category(k: Kit, desc: string) {
-  const head = k.name + " " + desc.slice(0, 500);
+  const head = k.name + " " + (k.zh ?? "") + " " + desc.slice(0, 500);
   if (girl.test(head) || (girl.test(desc) && !robot.test(head))) return "机娘";
   if (
     robot.test(head) ||
@@ -77,8 +79,15 @@ export function lookMatches(
   kits: Kit[],
   feed: Map<string, string> | undefined,
   q: Look,
+  query?: Vector,
 ) {
-  const matches = [];
+  const matches: {
+    kit: Kit;
+    hits: string[];
+    coverage: number;
+    consensus: number;
+    cosine: number | undefined;
+  }[] = [];
   const groups = q.traits
     .flatMap((group) => {
       const compound = group
@@ -96,13 +105,18 @@ export function lookMatches(
     );
   const exclude = q.exclude?.flatMap(featureWords);
   for (const k of kits) {
-    if (k.productType !== "拼装" || accessory.test(k.name)) continue;
+    if (
+      !["拼装", "成品"].includes(k.productType) ||
+      (q.productType && q.productType !== k.productType) ||
+      accessory.test(k.name)
+    )
+      continue;
     const desc = feed?.get(k.sourceUrl + "#" + compact(k.name)) ?? "";
     if (q.kind !== "其他" && category(k, desc) !== q.kind) continue;
     if (q.brand && !k.search.includes(compact(q.brand))) continue;
     if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
     if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
-    const text = norm(k.text + " " + desc);
+    const text = norm([k.text, desc, ...(k.playerTerms ?? [])].join(" "));
     if (exclude?.some((t) => findTerm(text, t) >= 0)) continue;
     const height = text.match(
       /(?:全高|成品高|total height|height of|stands)\s*(?:约|約|:|approximately|approx\.?|about)?\s*(\d{2,4})\s*mm\b|(\d{2,4})\s*mm tall\b/i,
@@ -116,15 +130,47 @@ export function lookMatches(
     }
     const coverage = hits.size;
     if (height) hits.add(height[0]);
-    matches.push({ kit: k, hits: [...hits], coverage });
+    const views = k.views ?? [];
+    const consensus = groups.filter(
+      (terms) =>
+        views.filter((view) =>
+          view.tags.some((tag) => terms.some((t) => tag.includes(t))),
+        ).length >= 2,
+    ).length;
+    const sims = query
+      ? views
+          .flatMap((v) => (v.vector ? [similarity(query, v.vector)] : []))
+          .sort((a, b) => b - a)
+      : [];
+    const cosine = sims.length
+      ? (sims[0] + (sims[1] ?? sims[0])) / 2
+      : undefined;
+    matches.push({ kit: k, hits: [...hits], coverage, consensus, cosine });
   }
-  return matches
-    .sort((a, b) => b.coverage - a.coverage)
+  // 文本和图像各自召回，保留无字面命中的图像近邻。余弦值不作为证据。
+  const neighbors = matches
+    .filter((m) => m.cosine !== undefined)
+    .sort((a, b) => b.cosine! - a.cosine!)
+    .slice(0, 8);
+  const rank = new Map(neighbors.map((r, i) => [r, i + 1]));
+  const score = (r: (typeof matches)[number]) =>
+    r.coverage +
+    Math.min(0.5, r.consensus * 0.2) +
+    (9 - (rank.get(r) ?? 9)) / 8;
+  matches.sort((a, b) => score(b) - score(a));
+  return [
+    ...new Set([
+      ...matches.slice(0, 12),
+      ...neighbors,
+      ...matches.slice(12, 16),
+    ]),
+  ]
     .slice(0, 16)
     .map((row) => {
       const desc = feed?.get(row.kit.sourceUrl + "#" + compact(row.kit.name));
       return {
         ...row,
+        imageRank: rank.get(row),
         preview: row.hits.length
           ? focusedExcerpt(desc || row.kit.text, row.hits, 155)
           : undefined,

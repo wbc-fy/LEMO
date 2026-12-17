@@ -55,7 +55,15 @@ it("同一轮支持多语种别名、硬约束和多组比较，只授权已返�
     }),
   ).toMatchObject([{ marker: "[S1]" }, { marker: "[S2]" }]);
   expect(session.citations.map((c) => c.title)).toEqual(["高达", "ザク"]);
-  expect(api).toHaveBeenCalledTimes(1);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api).toHaveBeenCalledWith(
+    expect.stringContaining("/collections/kits/"),
+    expect.anything(),
+  );
+  expect(api).toHaveBeenCalledWith(
+    expect.stringContaining("/collections/posts/"),
+    expect.anything(),
+  );
   expect(
     await setup().run("compare_models", {
       keys: ["K1"],

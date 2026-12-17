@@ -154,14 +154,34 @@ it("图库增量任务仅给本地模型发送验过的缩略图，未变不重�
     await sync();
     expect(calls).toEqual([Buffer.from("thumb").toString("base64")]);
     expect(enrich(kit, covers, await output()).visual).toBe(
-      "蓝色、白色、科幻、翅膀",
+      "单图线索：蓝色、白色、科幻、翅膀",
     );
+    const second = id + "-" + hash(hash("second") + hash("side")).slice(0, 20);
+    const gallery = [second + ".jpg"];
+    await writeFile(join(dir, gallery[0]), "second");
+    await writeFile(join(dir, second + "-thumb.webp"), "side");
+    await writeFile(
+      catalog,
+      JSON.stringify({ [id]: { ...identity, file, gallery } }),
+    );
+    await sync();
+    expect(calls).toHaveLength(2);
+    const pair = await output();
+    expect(enrich(kit, covers, pair)).toBe(kit);
+    const full = {
+      [id]: { ...covers[id], gallery: ["/api/kit-covers/" + gallery[0]] },
+    };
+    expect(enrich(kit, full, pair).visual).toContain("多图一致");
+    await writeFile(catalog, JSON.stringify({ [id]: { ...identity, file } }));
+    await sync();
+    expect(calls).toHaveLength(2);
+    expect(Object.keys((await output())[id].views)).toEqual([file]);
     await writeFile(
       catalog,
       JSON.stringify({ [id]: { ...identity, name: "新版", file } }),
     );
     await sync();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     expect(enrich(kit, covers, await output())).toBe(kit);
     await writeFile(catalog, "{}");
     await sync();
