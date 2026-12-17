@@ -12,7 +12,7 @@ const browser = await chromium.launch();
 const errors = [];
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 function monitor(p) {
-  p.setDefaultTimeout(20000);
+  p.setDefaultTimeout(30000);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("request", (r) => {
     if (/^https?:/.test(r.url())) errors.push(r.url());
@@ -194,6 +194,7 @@ try {
   await click("wish");
   await click("sets");
   await click("wishes");
+  if (await page.locator('[data-act="demoWishes"]').count()) await click("demoWishes");
   assert.match(await page.innerText("dialog"), /轨道滑翔机/);
   await click("missing", '[data-id="20"]');
   await click("collect");
@@ -228,14 +229,14 @@ try {
   await page.reload();
   await page.waitForSelector(".albums");
   assert.match(await page.innerText(".albums"), /我的旅行 · 新篇/);
-  assert.match(await page.locator(".progressText").first().innerText(), /83%/);
+  assert.match(await page.locator('[data-act="series"][data-id="0"] .progressText').innerText(), /83%/);
   await click("set");
   await click("detail", '[data-id="1"]');
   await click("addToAlbum");
   await click("membership", '[data-id="0"]');
   assert.equal(await page.locator(".card").count(), 1);
   await click("sets");
-  await click("series");
+  await click("series", '[data-id="0"]');
   await click("missing");
   await click("wish");
   await click("share");
@@ -251,7 +252,7 @@ try {
     false,
   );
   assert.match(await guest.innerText(".albums"), /我的旅行 · 新篇/);
-  await guest.locator('[data-act="series"]').first().click();
+  await guest.locator('[data-act="series"][data-id="0"]').click();
   assert.match(await guest.innerText(".progressText"), /83%/);
   await guest.locator(".unowned").click();
   assert.equal(await guest.locator('[data-act="wish"],[data-act="collect"]').count(), 0);

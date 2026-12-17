@@ -24,4 +24,12 @@ if (
 ) {
   throw new Error("文件仍有外部依赖，打包中止");
 }
-writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.0收藏集.html", import.meta.url)), html);
+if (process.argv[3]) {
+  const data = JSON.parse(readFileSync(process.argv[3], "utf8"));
+  html = html.replace(
+    /(<script id="catalog" type="application\/json">)\s*\[\]\s*<\/script>/,
+    (_, open) => open + JSON.stringify(data).replaceAll("<", "\\u003c") + "</script>",
+  );
+  if (!html.includes(data[0].id)) throw Error("资料库写入失败");
+}
+writeFileSync(process.argv[2] || fileURLToPath(new URL("../../../展柜2.1.html", import.meta.url)), html);

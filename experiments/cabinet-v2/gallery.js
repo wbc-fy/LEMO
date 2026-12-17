@@ -117,7 +117,7 @@ function toast(msg) {
 }
 // 单文件副本只使用本地数据库。访客导出件不读取或写入柜主的数据。
 let db;
-async function store(mode, value, row = "albums-preview") {
+async function store(mode, value, row = "catalog-preview") {
   if (!db)
     db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(key, 1);
@@ -259,7 +259,7 @@ function render() {
       : guest
         ? button("leave", "返回我的展柜", "back")
         : button("preview", "预览", "eye") + button("share", "分享", "share") + button("add", "入柜", "add"));
-  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　展柜 2.0　·　离线副本";
+  $("footer").textContent = guest ? "LEMO　/　公开展柜" : "LEMO　/　展柜 2.1　·　离线副本";
   hero();
   library();
 }
@@ -373,7 +373,7 @@ function sortPanel() {
 }
 function preferences() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key + ".albums.browse." + guest) || "{}");
+    const saved = JSON.parse(localStorage.getItem(key + ".catalog.browse." + guest) || "{}");
     layout = layouts[saved.layout] ? saved.layout : 0;
     sort = sorts().includes(saved.sort) ? saved.sort : 0;
   } catch {
@@ -382,7 +382,7 @@ function preferences() {
 }
 function remember() {
   try {
-    localStorage.setItem(key + ".albums.browse." + guest, JSON.stringify({ sort, layout }));
+    localStorage.setItem(key + ".catalog.browse." + guest, JSON.stringify({ sort, layout }));
   } catch {}
 }
 function toolbar() {
@@ -443,11 +443,18 @@ function toolbar() {
 function metadata(m) {
   if (!m.status) return esc(m.meta);
   const price = !guest && [2, 3].includes(sort) && m.price != null ? " · ¥" + m.price : "";
-  return esc(m.meta) + ' <span class="status">' + esc(m.status) + "</span>" + price;
+  return (
+    esc(m.meta) +
+    (m.boxes > 1 ? " · " + m.boxes + " 盒" : "") +
+    ' <span class="status">' +
+    esc(m.status) +
+    "</span>" +
+    price
+  );
 }
 function library() {
   const nums = [
-    cabinet.items.filter((m) => !m.virtual).length,
+    cabinet.items.reduce((n, m) => n + (m.virtual ? 0 : m.boxes || 1), 0),
     cabinet.items.filter((m) => m.virtual).length,
     sets.length + atlas.length,
   ];
@@ -555,9 +562,18 @@ function detail(id) {
       '</h3><p class="muted">' +
       esc(m.meta) +
       (m.status ? " · " + esc(m.status) : "") +
+      (m.boxes > 1 ? " · " + m.boxes + " 盒" : "") +
       (tools && m.price != null ? " · 入手价 ¥" + m.price : "") +
       (m.tags?.length ? "<br>" + esc(m.tags.join(" · ")) : "") +
       "</p>" +
+      (m.kitId && byKit.has(m.kitId)
+        ? button(
+            "kitPage",
+            '<span class="grow">型号资料与图源</span>' + icon("right"),
+            "books",
+            'class="line" data-id="' + byKit.get(m.kitId).n + '"',
+          )
+        : "") +
       (tools
         ? button(
             "crop",
@@ -694,7 +710,8 @@ function add() {
   draft = null;
   panel(
     "新藏品",
-    '<label>名称<input id="name" maxlength="30" placeholder="藏品名称"></label><label>品牌与比例<input id="meta" maxlength="30" placeholder="如 万代 · 1/100"></label>' +
+    (kits.length ? button("catalog", "从模型资料库选择", "books", 'class="line"') : "") +
+      '<label>名称<input id="name" maxlength="30" placeholder="藏品名称"></label><label>品牌与比例<input id="meta" maxlength="30" placeholder="如 万代 · 1/100"></label>' +
       '<label>收藏状态<select id="status">' +
       statuses.map((s) => "<option>" + s + "</option>").join("") +
       '</select></label><label>标签<input id="tags" maxlength="50" placeholder="如 机甲 重涂，用空格分隔"></label><label>入手价（仅自己可见）<input id="price" type="number" min="0" inputmode="decimal" placeholder="选填"></label>' +
@@ -748,6 +765,7 @@ function exportViewer() {
   doc.querySelector("title").textContent = cabinet.name + " · 乐模展柜";
   const copy = structuredClone(cabinet);
   delete copy.wishes;
+  guestCatalog(doc, copy);
   for (const m of copy.items) {
     delete m.price;
     if (!active().includes(m.id)) {
@@ -805,6 +823,7 @@ function resetList() {
 }
 const actions = {
   ...albumActions,
+  ...kitActions,
   settings: settingsPanel,
   detail,
   share,
@@ -1064,7 +1083,7 @@ document.addEventListener("keydown", (e) => {
     fitCrop();
     return;
   }
-  if (dialog.open && dialog.className !== "viewer") return;
+  if (e.target.matches("input,textarea,select") || (dialog.open && dialog.className !== "viewer")) return;
   if (e.key === "ArrowLeft") step(index - 1);
   if (e.key === "ArrowRight") step(index + 1);
 });
@@ -1079,11 +1098,16 @@ window.addEventListener("resize", () => {
 (async () => {
   if (!stamp)
     try {
-      cabinet = (await store("readonly")) || (await store("readonly", undefined, "preview")) || cabinet;
+      cabinet =
+        (await store("readonly")) ||
+        (await store("readonly", undefined, "albums-preview")) ||
+        (await store("readonly", undefined, "preview")) ||
+        cabinet;
     } catch {
       toast("仅本次预览有效");
     }
   loadAlbums();
+  initCatalog();
   enrich();
   preferences();
   render();

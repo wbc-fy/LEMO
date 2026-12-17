@@ -3,10 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>乐模 · 展柜 2.0 · 收藏集</title>
+    <title>乐模 · 展柜 2.1 · 收藏集</title>
     <link rel="stylesheet" href="../../src/styles/tokens.css" />
     <link rel="stylesheet" href="gallery.css" />
     <link rel="stylesheet" href="collections.css" />
+    <link rel="stylesheet" href="catalog.css" />
   </head>
   <body>
     <header></header>
@@ -16,13 +17,17 @@
       <div id="filters" role="group" aria-label="藏品浏览工具"></div>
       <div id="applied" aria-label="当前筛选"></div>
       <div id="grid"></div>
-      <footer>LEMO　/　展柜 2.0</footer>
+      <footer>LEMO　/　展柜 2.1</footer>
     </main>
     <dialog aria-label="展柜操作"></dialog>
     <div id="notice" role="status"></div>
     <script id="snapshot" type="application/json">
       null
     </script>
+    <script id="catalog" type="application/json">
+      []
+    </script>
+    <script src="catalog.js"></script>
     <script src="collections.js"></script>
     <script src="gallery.js"></script>
   </body>

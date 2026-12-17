@@ -30,11 +30,16 @@ function loadAlbums() {
   icons.books = "M4 3h4v18H4zM11 3v18M15 4l4-1 3 17-4 1Z";
 }
 function record(id) {
+  if (typeof id === "string") {
+    const k = byKit.get(id);
+    return { name: k.name, meta: kitMeta(k), photo: picture(k), tags: [k.no, k.jan, k.alias, ...k.lines] };
+  }
   if (!extras[id]) return seed.items[id];
   const [name, meta, photo] = extras[id];
   return { name, meta, photo };
 }
 function owned(slot) {
+  if (typeof slot === "string") return cabinet.items.find((m) => !m.virtual && m.kitId === slot);
   return cabinet.items.find((m) => !m.virtual && (m.catalog === slot || (m.id === slot && slot < 12)));
 }
 function albumStats(a) {
@@ -65,7 +70,14 @@ function sectionTitle(title, action = "") {
 function albumButtons() {
   return guest
     ? ""
-    : button("wishes", "心愿单" + (cabinet.wishes.length ? " " + cabinet.wishes.length : ""), "heart");
+    : button(
+        "wishes",
+        "心愿单" +
+          (cabinet.wishes.length + Object.keys(cabinet.plans).length
+            ? " " + (cabinet.wishes.length + Object.keys(cabinet.plans).length)
+            : ""),
+        "heart",
+      );
 }
 function collectionTools() {
   const detail = group >= 0 || series >= 0;
@@ -119,6 +131,7 @@ function drawAlbums() {
   if (sort === 1) cards.reverse();
   if (sort === 4) cards.sort((a, b) => a.a[0].localeCompare(b.a[0], "zh-CN", { numeric: true }));
   const list = atlas
+    .slice(0, 2)
     .map((a, i) =>
       match([a.name, ...a.slots.map((id) => record(id).name)].join(" "))
         ? button(
@@ -138,14 +151,14 @@ function drawAlbums() {
   $("#grid").innerHTML =
     '<div class="albums">' +
     sectionTitle("系列图鉴", albumButtons()) +
-    (list ? '<div class="atlasList">' + list + "</div>" : '<p class="muted">没有匹配的系列</p>') +
+    (kits.length ? guideShelf(term) : "") +
     sectionTitle(guest ? "主题收藏集" : "我的收藏集") +
     (cards.length
       ? '<div class="albumList">' + cards.map(({ a, id }) => albumCard(a, id)).join("") + "</div>"
       : '<p class="muted">' +
         (term ? "没有匹配的收藏集" : guest ? "暂无收藏集" : "点上方「新建」，把喜欢的藏品放在一起。") +
         "</p>") +
-    (!guest ? '<p class="sample">图鉴采用演示系列，仅统计已入柜的实体藏品。</p>' : "") +
+    (list ? sectionTitle("演示图鉴") + '<div class="atlasList">' + list + "</div>" : "") +
     "</div>";
 }
 function drawSeries() {
@@ -162,9 +175,9 @@ function drawSeries() {
     .join("");
   let html =
     '<div class="collectionHeading"><h2>' +
-    a.name +
+    esc(a.name) +
     "</h2><p>" +
-    a.description +
+    esc(a.description) +
     "</p>" +
     progress(a) +
     '<div class="row switch">' +
@@ -176,11 +189,12 @@ function drawSeries() {
       ref = record(slot);
     if ((showOnly === "got" && !m) || (showOnly === "lack" && m) || !matches(ref, [])) return;
     shown++;
-    const wished = !guest && cabinet.wishes.includes(slot);
+    const real = typeof slot === "string";
+    const wished = !guest && (real ? cabinet.plans[slot] : cabinet.wishes.includes(slot));
     const status = m ? "已拥有" : wished ? "已加入心愿单" : "未拥有";
     html += button(
-      m ? "detail" : "missing",
-      '<div class="tile"><img src="' +
+      real ? "kitPage" : m ? "detail" : "missing",
+      '<div class="tile"><img loading="lazy" src="' +
         (m || ref).photo +
         '" alt=""></div><b class="cut">' +
         esc(ref.name) +
@@ -190,7 +204,12 @@ function drawSeries() {
         status +
         "</small>",
       "",
-      'data-id="' + (m ? m.id : slot) + '" class="card ' + (!m ? "unowned" : "") + '"',
+      'data-id="' +
+        (real ? byKit.get(slot).n : m ? m.id : slot) +
+        '" class="card ' +
+        (real ? "refModel " : "") +
+        (!m ? "unowned" : "") +
+        '"',
     );
   });
   $("#grid").innerHTML =
@@ -321,7 +340,9 @@ async function albumPoster() {
     custom = sets[group];
   const name = a ? a.name : custom[0];
   const entries = a
-    ? a.slots.map((id) => ({ model: owned(id) || record(id), missing: !owned(id) }))
+    ? a.slots
+        .map((id) => ({ model: owned(id) || record(id), missing: !owned(id) }))
+        .sort((x, y) => Number(x.missing) - Number(y.missing))
     : custom[1].map((id) => ({ model: item(id) }));
   const stats = a ? albumStats(a) : null;
   const canvas = document.createElement("canvas");
@@ -373,7 +394,10 @@ async function albumPoster() {
 }
 function matchSlot(name) {
   const norm = (text) => text.trim().replace(/\s/g, "").toLowerCase();
-  return atlas.flatMap((a) => a.slots).find((id) => norm(record(id).name) === norm(name));
+  return atlas
+    .slice(0, 2)
+    .flatMap((a) => a.slots)
+    .find((id) => norm(record(id).name) === norm(name));
 }
 function assignSlot(model) {
   const slot = entrySlot ?? matchSlot(model.name);
@@ -398,7 +422,8 @@ const albumActions = {
     drawSeries();
   },
   missing,
-  wishes: wishList,
+  wishes: () => (kits.length ? plans() : wishList),
+  demoWishes: wishList,
   wish: (id) => {
     const was = cabinet.wishes.includes(id);
     if (was) cabinet.wishes = cabinet.wishes.filter((v) => v !== id);
