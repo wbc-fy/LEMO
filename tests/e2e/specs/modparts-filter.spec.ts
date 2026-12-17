@@ -10,7 +10,7 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行）按相同 filter/sort 取全量顺序。
  */
-import { applyPartFilters, showPartTools } from "../support/partFilters";
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
@@ -64,7 +64,6 @@ async function cardIds(page: import("@playwright/test").Page): Promise<string[]>
 
 async function waitFirstPaint(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-note, .lm-empty, .lm-discovery__error").first()).toBeVisible({ timeout: 20_000 });
-  await showPartTools(page);
 }
 
 function filterOpenButton(page: import("@playwright/test").Page) {
@@ -76,7 +75,6 @@ function sheet(page: import("@playwright/test").Page) {
 }
 
 async function openFilter(page: import("@playwright/test").Page) {
-  await showPartTools(page);
   await filterOpenButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await expect(sheet(page).getByRole("heading", { name: "模型品类" })).toBeVisible();

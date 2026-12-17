@@ -18,22 +18,20 @@
 @media (min-width: 960px) {
   .lm-discovery__head > nav, .lm-page--discovery > nav { margin-inline: 0; }
 }
-.lm-discovery__tools {
+.lm-discovery__channels {
   display: grid;
   grid-template-rows: 0fr;
-  visibility: hidden;
-  transition: grid-template-rows 180ms ease, visibility 0s 180ms;
+  transition: grid-template-rows 180ms ease;
 }
-.lm-discovery__tools[data-open="true"] {
+.lm-discovery__channels[data-open="true"] {
   grid-template-rows: 1fr;
-  visibility: visible;
-  transition-delay: 0s;
 }
-.lm-discovery__tools > div { min-height: 0; overflow: hidden; }
+.lm-discovery__channels > div { min-height: 0; overflow: hidden; }
+.lm-discovery__channels[data-open="false"] > div { visibility: hidden; transition: visibility 0s 180ms; }
 @media (prefers-reduced-motion: reduce) {
-  .lm-discovery__tools { transition: none; }
+  .lm-discovery__channels { transition: none; }
 }
-html[data-lemo-quiet] .lm-discovery__tools { transition: none; }
+html[data-lemo-quiet] .lm-discovery__channels { transition: none; }
 .lm-discovery > :is(.lm-discovery__grid, .lm-kit-trigger) {
   margin-bottom: var(--lemo-space-2);
 }

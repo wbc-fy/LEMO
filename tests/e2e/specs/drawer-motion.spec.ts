@@ -1,4 +1,3 @@
-import { showPartTools } from "../support/partFilters";
 import { test, expect } from "../support/fixtures";
 import type { Page } from "@playwright/test";
 
@@ -16,7 +15,6 @@ for (const width of [390, 1280]) {
   test("筛选抽屉跟手、吸附和连续下拉 " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await visit(page, "/mod-parts");
-    await showPartTools(page);
     const open = page.locator(".lm-discovery__filter-open");
     await open.click();
     const sheet = page.locator(".lm-filter-sheet");

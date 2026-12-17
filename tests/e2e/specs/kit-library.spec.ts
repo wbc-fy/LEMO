@@ -1,4 +1,4 @@
-import { applyPartFilters, showPartTools } from "../support/partFilters";
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
@@ -144,7 +144,6 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await page.getByRole("button",{name:"比例，全部比例"}).click();
   await page.getByRole("menuitemradio",{name:"1/100",exact:true}).click();
   await switcher.click();
-  await showPartTools(page);
   await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName("筛选，图文展示");
   await switcher.click();
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();

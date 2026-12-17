@@ -11,7 +11,7 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），按同一 sort 表达式取全量顺序。
  */
-import { applyPartFilters, showPartTools } from "../support/partFilters";
+import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
@@ -56,7 +56,6 @@ async function cardIds(page: import("@playwright/test").Page): Promise<string[]>
 
 async function waitFirstPaint(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-note, .lm-empty, .lm-discovery__error").first()).toBeVisible({ timeout: 20_000 });
-  await showPartTools(page);
 }
 
 async function selectSort(page: import("@playwright/test").Page, label: string, expr: string): Promise<string[]> {

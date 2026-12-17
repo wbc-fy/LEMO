@@ -66,8 +66,8 @@ export default function Tabs({ tabs, activeKey, onChange, className, panels }: T
 }
 
 /** 首页和改件共用方向阈值，顶部已无滚动空间时由手势或滚轮唤出。 */
-export function usePullBar() {
-  const [barShown, setBarShown] = useState(false);
+export function usePullBar(initiallyShown = false) {
+  const [barShown, setBarShown] = useState(initiallyShown);
   /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
   const suppressDirUntil = useRef(0);
   useEffect(() => {
