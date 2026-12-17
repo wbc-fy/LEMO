@@ -10,6 +10,18 @@ import { compact, type Kit } from "./public-index";
 // 同一个特征的多语种词只算一次命中。排序只用于召回，最终由模型对照原文作取舍。
 const term = z.string().trim().min(1).max(50);
 export const appearanceInput = z.strictObject({
+  proposals: z
+    .array(term)
+    .max(6)
+    .optional()
+    .describe("按玩家知识提名的具体型号、货号或原文名词根，仅供站内反查"),
+  clues: z
+    .array(term)
+    .max(8)
+    .optional()
+    .describe(
+      "厂商说明可能使用的中英日文短语，供寻找部件、结构或风格线索，不算直接命中",
+    ),
   kind: z.enum(["机娘", "机甲", "其他"]),
   productType: z.enum(["拼装", "成品"]).optional(),
   traits: z
@@ -98,13 +110,53 @@ function findTerm(text: string, raw: string, excerpt = false) {
   }
   return -1;
 }
+export const asksExtreme = (question: string) =>
+  /最(?:大|小|长|短|高|矮|重|厚|薄|宽|多|少|夸张|突出|强|轻|丰富|接近|华丽)|之最/.test(
+    question,
+  );
+
+export const comparisonScope = (source: string) =>
+  source.match(
+    /\b(?:[a-z]{3,20}est|most|least)\b[^.。・]{0,50}\b(?:in the (?:entire )?(?:series|line)|to date|so far|ever)\b|(?:シリーズ|系列)史上最[^。・]{1,20}/i,
+  )?.[0];
+
+// 首选依据必须来自比对后仍可引用的文字，不能只凭召回时的目录、相似度或提名。
+export function preferenceEvidence(excerpt: string, traits: string[][]) {
+  const text = norm(
+    excerpt.replace(/(?:档案来源|规格出处|中文检索别名) [^·]+/g, ""),
+  );
+  const groups = queryGroups(traits);
+  const matched = groups
+    .filter((g) => g.direct.some((t) => findTerm(text, t) >= 0))
+    .map((g) => g.key);
+  const option = groups.some((g) => g.key === "胸部丰满")
+    ? text.match(
+        /(?:two|three|four) different sized chests are included|chest parts can be selected from [^.]{0,55}small[^.]{0,35}large/,
+      )?.[0]
+    : undefined;
+  return {
+    matched,
+    option,
+    scope: comparisonScope(text),
+    supported: matched.length > 0 || !!option,
+  };
+}
+
 export function lookMatches(
   kits: Kit[],
   feed: Map<string, string> | undefined,
   q: Look,
   query?: Vector,
 ) {
+  const proposals = (q.proposals ?? [])
+    .map(compact)
+    .filter((t) => (/[一-龥ぁ-ヿ]/.test(t) ? t.length >= 2 : t.length >= 4));
+  const clues = (q.clues ?? []).filter((t) => t.length >= 2);
+
   const matches: {
+    nominated: boolean;
+    clues: string[];
+    comparison: boolean;
     kit: Kit;
     hits: string[];
     coverage: number;
@@ -125,6 +177,9 @@ export function lookMatches(
   const concepts = queryGroups([...required.map((g) => [g.key]), ...rawGroups]);
   const groups = concepts.map((g) => g.direct);
   const exclude = expandFilter(q.exclude);
+  // 部位词只能定位可选零件和尺寸描述，不能证明大小。原文有系列比较时保留比较范围。
+  const bodyOptions = concepts.some((g) => g.key === "胸部丰满");
+  if (bodyOptions) clues.push("chests", "chest parts", "bust", "胸部件");
   for (const k of kits) {
     if (
       k.pendingVerification ||
@@ -194,7 +249,21 @@ export function lookMatches(
       ? (sims[0] + (sims[1] ?? sims[0])) / 2
       : undefined;
 
+    // 在硬条件过滤后独立召回。只传回站内实际匹配的名称，提名不能增加命中数。
+    const nominated =
+      proposals.length > 0 &&
+      [k.name, k.zh, k.productNo].some(
+        (name) => name && proposals.some((t) => compact(name).includes(t)),
+      );
+    const leads = [...new Set(clues.filter((t) => findTerm(text, t) >= 0))];
+    const comparison = leads.length ? comparisonScope(desc) : undefined;
+    if (comparison) leads.unshift(comparison);
+    if (nominated) related.push("型号待核：" + k.name);
+    related.push(...leads);
     matches.push({
+      nominated,
+      clues: leads,
+      comparison: !!comparison,
       kit: k,
       hits: [...hits],
       coverage,
@@ -225,9 +294,23 @@ export function lookMatches(
   matches.sort((a, b) => specific(b) - specific(a) || score(b) - score(a));
   return [
     ...new Set([
-      ...matches.slice(0, 12),
+      ...matches.slice(0, 6),
+      // 分特征补召回，防止高频配色挤掉风格或体型等稀有特征。
+      ...groups
+        .map((terms) =>
+          matches.find((r) => terms.some((t) => r.hits.includes(norm(t)))),
+        )
+        .filter((r): r is (typeof matches)[number] => !!r)
+        .slice(0, 5),
+      ...matches.filter((r) => r.comparison).slice(0, 2),
+      ...matches.filter((r) => r.nominated).slice(0, 4),
+      ...matches
+        .filter((r) => r.clues.length)
+        .sort((a, b) => b.clues.length - a.clues.length)
+        .slice(0, 3),
+      ...matches.slice(6, 10),
       ...neighbors,
-      ...matches.slice(12, 16),
+      ...matches.slice(10, 16),
     ]),
   ]
     .slice(0, 16)
@@ -236,9 +319,14 @@ export function lookMatches(
       return {
         ...row,
         imageRank: rank.get(row),
-        preview: row.hits.length
-          ? focusedExcerpt(desc || row.kit.text, row.hits, 155)
-          : undefined,
+        preview:
+          row.hits.length || row.clues.length
+            ? focusedExcerpt(
+                desc || row.kit.text,
+                [...row.clues, ...row.hits],
+                220,
+              )
+            : undefined,
       };
     });
 }
