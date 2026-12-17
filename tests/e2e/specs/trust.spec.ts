@@ -122,7 +122,7 @@ test("展柜云端删除失败保留详情，重试成功后刷新仍已移除",
     await page.getByRole("button", { name: "删除藏品", exact: true }).click();
   };
   await remove();
-  await expect(page.getByText(/未能确认云端删除/)).toBeVisible();
+  await expect(page.getByText("未能确认云端删除，已保留本机记录，请刷新后重试", { exact: true })).toBeVisible();
   await page.unroute(item);
   // 服务端已删但回包丢失。再试需要服务端身份校验，不能只凭空列表提示成功。
   await page.route(item, async route => {

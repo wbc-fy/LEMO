@@ -20,6 +20,7 @@
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import {ArchiveEntry} from "./Journal";
 import StageAction from "./StageAction";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
@@ -210,6 +211,7 @@ export default function ModelDetailSheet({
             {/* 有真实照片才给原图入口（渐变封面没有原图可看，诚实降级） */}
             {main ? (
               <PhotoOriginalAction
+                textOnly
                 onOpen={() => setLightboxOpen(true)}
                 label={photos.length > 1 ? `查看第 ${safeIdx + 1} 张原图` : "查看原图"}
               />
@@ -239,11 +241,6 @@ export default function ModelDetailSheet({
           ) : (
           <>
           {thumbnails}
-          {main ? (
-            <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-              点图看原图
-            </p>
-          ) : null}
           <div>
             <h3 style={{ fontSize: 18, fontWeight: 700 }}>{model.modelName}</h3>
             <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
@@ -255,6 +252,7 @@ export default function ModelDetailSheet({
           {model.note ? <p className="lm-muted">{model.note}</p> : null}
           </>
           )}
+          <ArchiveEntry key={model.id} model={model}/>
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <>
