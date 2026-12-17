@@ -191,6 +191,7 @@
   3. `document.elementFromPoint` 命中测试（点击目标是否被盖）
   4. 挂捕获监听记录事件（`isTrusted` / target），确认可信点击真的到达元素
   5. **以上全过，才允许怀疑产品代码**
+- 采价扩展测试等待 Playwright 的 page 事件超时。Chromium 已创建报价标签页，但自动化上下文尚未收到事件。用 Target.getTargets 比对点击前后的新增标签页，核对站点、型号路径和报价参数，按 targetId 关闭本次测试页。
 - 本项目已有前车之鉴：抽屉打不开 → 误诊为扩展干扰 / 非可信点击 / DismissableLayer，换了三轮方案，最后真凶是 1.1 的 chunk 404
 
 ### 通知展示时间与未读游标分开计算
