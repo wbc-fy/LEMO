@@ -179,6 +179,50 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     for (const item of [first, newer, someoneElse]) await superuser.remove(notifications, item.id);
   });
 
+  await t.test("展台跨设备共享顺序，匿名读取不泄露私密字段，只有本人可调整", async () => {
+    const path = "/api/lemo/cabinet/stage";
+    const save = (client, previous, ids) => client.request("PUT", path, { previous, ids });
+    async function create(key, photo = true) {
+      const form = new FormData();
+      form.set("ownerId", idOf(alice));
+      form.set("legacyId", key);
+      form.set("modelName", key);
+      form.set("status", "display");
+      form.set("note", "私人备注");
+      form.set("price", "100");
+      if (photo) form.set("photo", new Blob([photoBytes], { type: "image/png" }), "stage.png");
+      return alice.create("owned_models", form);
+    }
+    const a = await create("stage-a");
+    const b = await create("stage-b");
+    const blank = await create("stage-blank", false);
+    const order = [b.legacyId, a.legacyId];
+    rejected(await save(guest, [], order), 401);
+    rejected(await save(bob, [], order), 400);
+    rejected(await save(alice, [], [blank.legacyId]), 400);
+    rejected(await save(alice, [], [a.legacyId, a.legacyId]), 400);
+    rejected(await save(alice, [], ["1", "2", "3", "4", "5", "6"]), 400);
+    const saved = await save(alice, [], order);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    rejected(await save(alice, [], [a.legacyId]), 409);
+    const read = async () => {
+      const { body } = await guest.request("GET", "/api/collections/cabinet_stages/records?expand=items");
+      return body.items.find(row => row.owner === idOf(alice));
+    };
+    const stage = await read();
+    assert.deepEqual(stage.items, [b.id, a.id]);
+    assert.equal(stage.expand.items.length, 2);
+    for (const item of stage.expand.items) {
+      for (const key of ["note", "price", "buildLog"]) assert.equal(key in item, false);
+    }
+    rejected(await bob.tryUpdate("cabinet_stages", stage.id, { items: [] }), 403);
+    await alice.remove("owned_models", b.id);
+    assert.deepEqual((await read()).items, [a.id]);
+    assert.equal((await save(alice, [a.legacyId], [])).status, 200);
+    assert.deepEqual((await read()).items, []);
+    for (const row of [a, blank]) await alice.remove("owned_models", row.id);
+  });
+
   await t.test("公开实体藏品仅返回展示字段，本人可读取和更新私密字段", async () => {
     const collection = "owned_models";
     const original = { price: 125, note: "本人备注", buildLog: ["本人制作日志"] };

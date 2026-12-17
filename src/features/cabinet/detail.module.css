@@ -213,3 +213,30 @@
   .photo img { animation: revealPhoto 160ms ease-out; }
   @keyframes revealPhoto { from { opacity: .65; } to { opacity: 1; } }
 }
+
+.stageAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  padding: 0;
+  background: transparent;
+  color: var(--lemo-text);
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.detail .stageAction {
+  position: relative;
+  margin-right: 56px;
+}
+.stageAction:active { opacity: .65; }
+
+.photo :global(.lm-photo-zoom),
+.photo :global(.lm-photo-zoom):hover {
+  border-radius: 0;
+  background: transparent;
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 95%)) drop-shadow(0 1px 2px rgb(0 0 0 / 75%));
+}

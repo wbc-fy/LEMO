@@ -1,5 +1,6 @@
 import type { OwnedModel } from "@/lib/types";
 
+export const featuredKey = (ownerId: string) => "lemo.cabinet.featured.v1." + ownerId;
 export const maxFeatured = 5;
 export const coverSource = (model: OwnedModel) => model.cover.url || model.photos?.[0]?.url;
 
