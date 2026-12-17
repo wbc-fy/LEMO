@@ -84,6 +84,18 @@ def checked_image(name, directories):
 
 
 @torch.inference_mode()
+def vocabulary(folder):
+    words = json.loads((Path(__file__).resolve().parents[1] / "src/lib/knowledge/appearance-words.json").read_text(encoding="utf8"))
+    text_path = folder / "clip-zh.json"
+    terms = json.loads(text_path.read_text(encoding="utf8")) if text_path.exists() else {}
+    known = terms.get("vectors", {}) if terms.get("model") == revision else {}
+    vectors = {s: known.get(s) or encode({"text": s})["vector"] for s in words}
+    if vectors != known:
+        save_json(text_path, {"model": revision, "vectors": vectors})
+    print("新增概念", len(words.keys() - known.keys()), "复用", len(words.keys() & known.keys()), flush=True)
+
+
+@torch.inference_mode()
 def batch(directories):
     # 只处理配色任务已按发布清单验证的文件，换版、撤图时不沿用旧文件。
     folder = Path(os.environ.get("LEMO_SYNC_DIR", ".model-sync")) / "public-covers"
@@ -92,11 +104,7 @@ def batch(directories):
     previous = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
     cache = previous.get("vectors", {}) if previous.get("model") == revision else {}
     vectors = {f: cache[f] for f in files if f in cache and len(cache[f]) == 684}
-    words = json.loads((Path(__file__).resolve().parents[1] / "src/lib/knowledge/appearance-words.json").read_text(encoding="utf8"))
-    text_path = folder / "clip-zh.json"
-    terms = json.loads(text_path.read_text(encoding="utf8")) if text_path.exists() else {}
-    known = terms.get("vectors", {}) if terms.get("model") == revision else {}
-    save_json(text_path, {"model": revision, "vectors": {s: known.get(s) or encode({"text": s})["vector"] for s in words}})
+    vocabulary(folder)
     todo = [name for name in files if name not in vectors]
     plan_path = folder.parent / "knowledge-plan.json"
     if plan_path.exists():
@@ -107,6 +115,8 @@ def batch(directories):
         todo = todo[:limit]
     expected = len(vectors) + len(todo)
     print("待处理", len(todo), "复用", len(vectors), flush=True)
+    if not todo and vectors == cache and previous.get("model") == revision:
+        return
     torch.set_num_threads(min(6, os.cpu_count() or 3))
     model.eval()
     for start in range(0, len(todo), 16):
@@ -128,7 +138,9 @@ def batch(directories):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 3 and sys.argv[2] == "--batch":
+    if sys.argv[2:] == ["--vocabulary"]:
+        vocabulary(Path(os.environ.get("LEMO_SYNC_DIR", ".model-sync")) / "public-covers")
+    elif len(sys.argv) > 3 and sys.argv[2] == "--batch":
         batch([Path(d) for d in sys.argv[3:]])
     else:
         HTTPServer(("127.0.0.1", int(os.environ.get("LEMO_CLIP_PORT", 18436))), Handler).serve_forever()

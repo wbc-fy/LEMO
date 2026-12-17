@@ -1,3 +1,4 @@
+import { queryGroups, expandFilter } from "./player-semantics";
 import "server-only";
 import { heightMm } from "./kit-specs";
 import { sameBrand } from "./hobby";
@@ -16,6 +17,13 @@ export const appearanceInput = z.strictObject({
     .max(10)
     .describe(
       "每个内数组表示一个特征的中英日同义词，如 [[小巧,petite],[猫耳,cat ears]]，不可把不同偏好放在同一组",
+    ),
+  must: z
+    .array(term)
+    .max(10)
+    .optional()
+    .describe(
+      "用户明确必须有的特征，每项一个原词，须有文字或标签命中；不要放入推测、普通偏好和预算",
     ),
   exclude: z.array(term).max(16).optional(),
   brand: term.optional(),
@@ -56,12 +64,24 @@ function norm(s: string) {
     .replace(/[-‐‑–—\s]+/g, " ")
     .trim();
 }
-function findTerm(text: string, raw: string) {
+function findTerm(text: string, raw: string, excerpt = false) {
   const t = norm(raw);
   if (!t || /^[a-z]$/.test(t)) return -1;
   let i = text.indexOf(t);
   while (i >= 0) {
     const misleading =
+      (!excerpt &&
+        /(?:非|没有|无|不含|不带|不支持|不包括|未采用|不采用|without |does not include |not )$/.test(
+          text.slice(Math.max(0, i - 20), i),
+        )) ||
+      (t === "丰满" && /(?:胸部|胸型|胸围)$/.test(text.slice(0, i))) ||
+      (t === "丰满" && /^胸/.test(text.slice(i + t.length))) ||
+      (/^(?:gold|silver|purple|blue|pink|white|red|green|black|brown|金色|银色|紫色|蓝色|粉色|白色|红色|绿色|黑色|棕色)$/.test(
+        t,
+      ) &&
+        /^(?: (?:long |short )?hair\b|(?:长|短|头)?发)/.test(
+          text.slice(i + t.length),
+        )) ||
       (t === "tall" &&
         /\d\s*(?:mm|cm|inches)\s*$/.test(text.slice(Math.max(0, i - 15), i))) ||
       (/^(short|long|slim|thin)$/.test(t) &&
@@ -88,25 +108,23 @@ export function lookMatches(
     kit: Kit;
     hits: string[];
     coverage: number;
+    related: string[];
     consensus: number;
     cosine: number | undefined;
   }[] = [];
-  const groups = q.traits
-    .flatMap((group) => {
-      const compound = group
-        .map(
-          (t) =>
-            t.match(/^([红橙黄绿蓝紫黑白灰粉金银棕]{2,3})(?:配色|色)?$/)?.[1],
-        )
-        .find(Boolean);
-      return compound ? [...compound].map((c) => [c + "色"]) : [group];
-    })
-    .map((group) =>
-      [...new Set(group.flatMap(featureWords))].sort(
-        (a, b) => b.length - a.length,
-      ),
-    );
-  const exclude = q.exclude?.flatMap(featureWords);
+  const rawGroups = q.traits.flatMap((group) => {
+    const compound = group
+      .map(
+        (t) =>
+          t.match(/^([红橙黄绿蓝紫黑白灰粉金银棕]{2,3})(?:配色|色)?$/)?.[1],
+      )
+      .find(Boolean);
+    return compound ? [...compound].map((c) => [c + "色"]) : [group];
+  });
+  const required = queryGroups((q.must ?? []).map((t) => [t]));
+  const concepts = queryGroups([...required.map((g) => [g.key]), ...rawGroups]);
+  const groups = concepts.map((g) => g.direct);
+  const exclude = expandFilter(q.exclude);
   for (const k of kits) {
     if (
       k.pendingVerification ||
@@ -127,7 +145,9 @@ export function lookMatches(
         ...(k.playerTerms ?? []),
       ].join(" "),
     );
-    if (exclude?.some((t) => findTerm(text, t) >= 0)) continue;
+    if (exclude.some((t) => findTerm(text, t) >= 0)) continue;
+    if (required.some((g) => !g.direct.some((t) => findTerm(text, t) >= 0)))
+      continue;
     const height = text.match(
       /(?:全高|成品高|total height|height of|stands)\s*(?:约|約|:|approximately|approx\.?|about)?\s*(\d{2,4})\s*mm\b|(\d{2,4})\s*mm tall\b/i,
     );
@@ -143,13 +163,26 @@ export function lookMatches(
       if (hit) hits.add(norm(hit));
     }
     const coverage = hits.size;
+    const related = [
+      ...new Set(
+        concepts.flatMap(({ direct, hints }) => {
+          if (!hints.length || direct.some((t) => hits.has(norm(t)))) return [];
+          const clue = hints.find(
+            (t) => !hits.has(norm(t)) && findTerm(text, t) >= 0,
+          );
+          return clue ? [clue] : [];
+        }),
+      ),
+    ];
     if (mm && k.size) hits.add(k.size);
     else if (!k.size && height) hits.add(height[0]);
     const views = k.views ?? [];
     const consensus = groups.filter(
       (terms) =>
         views.filter((view) =>
-          view.tags.some((tag) => terms.some((t) => tag.includes(t))),
+          view.tags.some((tag) =>
+            terms.some((t) => findTerm(norm(tag), t) >= 0),
+          ),
         ).length >= 2,
     ).length;
     const vectors =
@@ -160,7 +193,15 @@ export function lookMatches(
     const cosine = sims.length
       ? (sims[0] + (sims[1] ?? sims[0])) / 2
       : undefined;
-    matches.push({ kit: k, hits: [...hits], coverage, consensus, cosine });
+
+    matches.push({
+      kit: k,
+      hits: [...hits],
+      coverage,
+      related,
+      consensus,
+      cosine,
+    });
   }
   // 文本和图像各自召回，保留无字面命中的图像近邻。余弦值不作为证据。
   const neighbors = matches
@@ -169,9 +210,10 @@ export function lookMatches(
     .slice(0, 8);
   const rank = new Map(neighbors.map((r, i) => [r, i + 1]));
   const score = (r: (typeof matches)[number]) =>
-    r.coverage +
-    Math.min(0.5, r.consensus * 0.2) +
-    (9 - (rank.get(r) ?? 9)) / 8;
+    r.coverage * 2 +
+    Math.min(0.35, r.related.length * 0.15) +
+    Math.min(1.1, r.consensus * 0.36) +
+    (9 - (rank.get(r) ?? 9)) / 16;
   // 指定发色时，先保留确有该发色和其他条件共同命中的候选，背景色和图像近邻不能替代发色证据。
   const hair = groups.find((g) =>
     g.some((t) => /^[紫红蓝黑白粉银金棕绿]发$/.test(t)),
@@ -206,7 +248,7 @@ export function focusedExcerpt(desc: string, terms: string[], limit: number) {
   const text = norm(desc);
   const spans: { start: number; end: number }[] = [];
   for (const t of terms) {
-    const index = findTerm(text, t);
+    const index = findTerm(text, t, true);
     if (index < 0) continue;
     const start = Math.max(0, index - 50),
       end = Math.min(text.length, index + t.length + 68);

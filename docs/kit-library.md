@@ -254,3 +254,10 @@ LEMO_REQUIRE_MAKERS=1 LEMO_CLIP_PORT=18436 node scripts/kit-visual-index.mjs --w
 - 采集机和服务端原子同步私有 public-covers/flash-v2.json 及 brand-pages.json。只认当前清单的相同版本和图片标识，空标签表示已看过但不采信。表内多图语义要求至少两张有标签，具体属性另看重复票数。价格、库存、比例和材质不能从照片推断。
 - 品牌任务只从已审核的藏玩阁、Good Smile US 和 INART 规范单品链接读取，按页面及型号核对，保留页面货号、明确标注的材质或商品汇总评分。Good Smile US 存在经销商品，必须匹配页面品牌和完整外文标题。六天复查，七天失效。分批使用 `node --experimental-strip-types scripts/brand-pages.mjs --backfill`。每站每批最多 180 条，默认 40 条，网页拒绝、跳转或限流时停止该站。
 - 贴吧按公开精品列表取短摘要，B 站按公开标题和简介查找线索。每轮最多 32 个视频，跨平台导入沿用 LEMO_PUBLIC_REVIEWS 协议。只有开箱入口的记录不推断体验，评价与具体型号重新绑定。真实多轮验证需分别显式设置 LEMO_LIVE_ENRICHMENT 或 LEMO_LIVE_VISUAL 为 yes，运行对应 Vitest 用例，消耗供应商额度。
+
+## 模型玩家领域词与增量更新
+
+- 标准词和多语种表达放在 `src/lib/knowledge/appearance-words.json`，上下位与弱关联放在同目录的 `player-relations.json`。维护关系后运行 player-semantics.test.ts 检查端点和环路。应用重新构建加载词表。黑话释义由 hobby.ts 注入规划，公开称谓仍按 player-terms.ts 的多作者、无歧义条件印证，不从一条评论改写全局语义。
+- DeepSeek 按对话区分具体型号和外观偏好。外观工具按概念去重，父概念向下展开，关联特征只辅助排序。必须和排除在同轮换词时保留。名称、关联和向量相似度不能证明工艺，单图结论不能当作多图共识。
+- 采集机配置 LEMO_CLIP_WEIGHTS 与 LEMO_CLIP_PYTHON 后，knowledge:sync 随原有增量流程更新。无图库目录时仅处理标准词。也可运行 `python scripts/kit-clip.py <本地权重目录> --vocabulary`，只更新私有 public-covers/clip-zh.json。沿用相同编码器时，仅新增标准词需编码，改别名或关系不重算图片，删词从文本缓存移除。新图仍需审核目录。按原流程将词向量与匹配版本的私有索引一同发布。
+- 真实对话验收需显式启用 LEMO_LIVE_SEMANTICS=yes，配置真实提供方和公开目录，运行 tests/lib/player-semantics-live.test.ts，会产生 API 费用。普通测试默认跳过。

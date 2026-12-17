@@ -339,7 +339,7 @@ for (const [zh, variants] of Object.entries(features)) {
 export function featureWords(term: string) {
   // 宽泛颜色可召回相近明度，用户点名深浅时不能反向放宽。
   if (
-    /^(?:深蓝|浅蓝|蓝白|蓝黑|蓝灰|军绿|深绿|浅绿|墨绿|深灰|浅灰|灰白|灰蓝|沙漠黄|沙黄)$/.test(
+    /^(?:浅蓝|蓝白|蓝黑|蓝灰|深绿|浅绿|墨绿|深灰|浅灰|灰白|灰蓝|沙漠黄|沙黄)$/.test(
       term,
     )
   )

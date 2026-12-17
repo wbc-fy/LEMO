@@ -159,7 +159,27 @@ try {
           );
         else log.tasks.视觉语义 = "待加载本机视觉模型";
       }
-    } else log.tasks.图库 = "待配置已审核图片目录";
+    } else {
+      log.tasks.图库 = "待配置已审核图片目录";
+      if (process.env.LEMO_CLIP_WEIGHTS) {
+        await mkdir(resolve(dir, "public-covers"), { recursive: true });
+        try {
+          await run(
+            process.env.LEMO_CLIP_PYTHON || "python",
+            [
+              "scripts/kit-clip.py",
+              process.env.LEMO_CLIP_WEIGHTS,
+              "--vocabulary",
+            ],
+            { cwd: home, env, timeout: 300000 },
+          );
+          log.tasks.概念向量 = "成功";
+        } catch {
+          log.tasks.概念向量 = "待重试";
+          process.exitCode = 1;
+        }
+      }
+    }
     await Promise.all(jobs);
     await audit("采集后检查");
   }

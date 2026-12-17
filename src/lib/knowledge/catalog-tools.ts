@@ -1,3 +1,4 @@
+import { exclusionsFor, queryGroups } from "./player-semantics";
 import { hairTraits } from "./appearance";
 import "server-only";
 import { brandName, sameBrand } from "./hobby";
@@ -105,6 +106,9 @@ export function catalogTools(
   const candidates = new Map<string, Kit>();
   const features = new Map<string, string[]>();
   let strongest: string | undefined;
+  // 同轮换词仍保留约束；下一轮由新会话重新解析。
+  const excluded = new Set<string>(),
+    mandatory = new Set<string>();
   function candidateKey(k: Kit) {
     const key =
       [...candidates].find(([, v]) => v.id === k.id)?.[0] ??
@@ -113,7 +117,8 @@ export function catalogTools(
     return key;
   }
   const citations: AuditCitation[] = [];
-  let question = "";
+  let question = "",
+    originalQuestion = "";
   const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
   function currentSnapshot() {
@@ -148,7 +153,13 @@ export function catalogTools(
   const exactTargets = new Set<string>();
   const evidence = new Map<
     string,
-    { matched: string[]; consensus: number; imageRank?: number }
+    {
+      matched: string[];
+      consensus: number;
+      imageRank?: number;
+      imageEvidence?: string;
+      nameMatches: string[];
+    }
   >();
   const prices = new Map<string, number | null>();
   const required = new Set<string>();
@@ -227,13 +238,31 @@ export function catalogTools(
           ? await seriesIndex()
           : undefined;
       input.traits = hairTraits(question, input.traits);
-      const vector = await textVector(input.traits, signal);
-      const hits = lookMatches(all, feed, input, vector);
+      for (const t of exclusionsFor(originalQuestion, input.exclude ?? []))
+        excluded.add(t);
+      for (const t of input.must ?? []) mandatory.add(t);
+      input.must = [...mandatory];
+      input.exclude = [...excluded];
+      const vector = await textVector(
+        queryGroups([
+          ...input.traits,
+          ...(input.must ?? []).map((t) => [t]),
+        ]).map((g) => [g.key]),
+        signal,
+      );
+      const hits = lookMatches(all, feed, input, vector).filter(
+        (r) =>
+          !input.traits.length || r.coverage || r.related.length || r.imageRank,
+      );
       const rows = hits.map(
-        ({ kit, hits, preview, coverage, imageRank, consensus }) => {
+        ({ kit, hits, preview, coverage, related, imageRank, consensus }) => {
           features.set(kit.id, hits);
           evidence.set("kits/" + kit.id, {
             matched: hits,
+            imageEvidence: kit.visual,
+            nameMatches: hits.filter((t) =>
+              (kit.name + " " + (kit.zh ?? "")).toLowerCase().includes(t),
+            ),
             consensus,
             imageRank,
           });
@@ -252,6 +281,7 @@ export function catalogTools(
             scale: kit.scale,
             grade: kit.grade,
             matched: hits,
+            related: related.length ? related : undefined,
             coverage,
             official: hasOfficial(kit),
             preview,
@@ -270,7 +300,7 @@ export function catalogTools(
             }))
           : rows,
         next: rows.length
-          ? "用 compare_models 核对最匹配的候选。matched 仅作检索线索，不能直接引用。"
+          ? "用 compare_models 核对最匹配的候选。matched 仅作检索线索；related 只是关联联想，不计入匹配，不能当作商品事实。"
           : "当前条件无结果，保留硬条件换同义词或说明缺口",
       };
     },
@@ -641,9 +671,11 @@ export function catalogTools(
     pick: "",
     conflicts,
     setQuestion(value: string) {
+      originalQuestion = value;
       question = compact(value);
     },
     evidence,
+    excluded,
     required,
     get budgetCny() {
       return cny && budget !== undefined ? budget / 100 : undefined;
