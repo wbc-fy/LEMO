@@ -1,4 +1,6 @@
 // 2026-12-16 虎窝淘公开目录。保留商品中转页编号，禁止用作淘宝原始商品 ID。
+// 2026-12-19 起中转编号只用于目录去重与图片/价格溯源；数字商品编号见 taobaoItemIds.ts，
+// 卡片跳转一律走 item.taobao.com 商品页（MarketParts.marketHref）。
 // 第三方素体只有原商品明确指向女神装置具体机体时才标专用。兼容或通用不算专用。
 export type StudioBody = "女神装置专用" | "兼容" | "通用";
 type Offer = readonly [token: string, title: string, photo: string, price: string, shop: string, studioBody?: StudioBody];

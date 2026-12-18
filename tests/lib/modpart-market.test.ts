@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { filterMarket, MARKET_BATCH, marketHref } from "../../src/features/modparts/MarketParts";
+import {
+  filterMarket,
+  MARKET_BATCH,
+  marketAppHref,
+  marketHref,
+  marketMobileHref,
+} from "../../src/features/modparts/MarketParts";
+import { taobaoItemIds } from "../../src/features/modparts/taobaoItemIds";
 
 describe("改件商品目录", () => {
   const all = filterMarket("", []);
@@ -23,7 +30,9 @@ describe("改件商品目录", () => {
         expect(x.platform).toBe("taobao");
         expect(x.via.shop.trim()).toBeTruthy();
         expect(Number(x.price)).toBeGreaterThan(0);
-        expect(marketHref(x)).toMatch(/^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/);
+        expect(taobaoItemIds[x.id]).toMatch(/^\d{8,}$/);
+        expect(marketHref(x)).toBe("https://item.taobao.com/item.htm?id=" + taobaoItemIds[x.id]);
+        expect(marketHref(x)).not.toContain("hooos");
       } else {
         expect(x.id).toMatch(/^\d+$/);
       }
@@ -31,6 +40,23 @@ describe("改件商品目录", () => {
         ? /^https:\/\/img30\.360buyimg\.com\/n7\/jfs\/t\d+\//
         : /^https:\/\/img\.alicdn\.com\/bao\/uploaded\//);
     }
+  });
+  it("站外卡直达平台商品页；手机优先 App scheme，未装 App 回落 m 站", () => {
+    const taobao = all.find(x => x.platform === "taobao" && x.via)!;
+    expect(marketHref(taobao)).toMatch(/^https:\/\/item\.taobao\.com\/item\.htm\?id=\d+$/);
+    expect(marketMobileHref(taobao)).toBe("https://h5.m.taobao.com/awp/core/detail.htm?id=" + taobaoItemIds[taobao.id]);
+    expect(marketAppHref(taobao)).toBe("taobao://item.taobao.com/item.htm?id=" + taobaoItemIds[taobao.id]);
+
+    const jd = all.find(x => x.platform === "jd")!;
+    expect(marketHref(jd)).toBe("https://item.jd.com/" + jd.id + ".html");
+    expect(marketMobileHref(jd)).toBe("https://item.m.jd.com/product/" + jd.id + ".html");
+    const jdApp = marketAppHref(jd)!;
+    expect(jdApp).toMatch(/^openapp\.jdmobile:\/\/virtual\?params=/);
+    expect(decodeURIComponent(jdApp.split("params=")[1])).toContain('"skuId":"' + jd.id + '"');
+
+    const xianyu = all.find(x => x.platform === "xianyu")!;
+    expect(marketHref(xianyu)).toBe("https://www.goofish.com/item?id=" + xianyu.id + "&categoryId=126860318");
+    expect(marketAppHref(xianyu)).toBe("fleamarket://item?id=" + xianyu.id);
   });
   it("女神装置支持系列别名、品类和店铺组合搜索", () => {
     expect(all.length).toBeGreaterThanOrEqual(1000);

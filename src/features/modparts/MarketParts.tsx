@@ -3,6 +3,8 @@ import type { Kit } from "@/lib/types";
 import { taobaoParts, type StudioBody } from "./taobaoParts";
 import { jdParts } from "./jdParts";
 import { sourceLabels as labels, type PartSource } from "./partSource";
+import { taobaoItemIds } from "./taobaoItemIds";
+import MarketLink from "./MarketLink";
 
 const productLinks = {
   xianyu: (id: string) => `https://www.goofish.com/item?id=${id}&categoryId=126860318`,
@@ -23,6 +25,10 @@ type Listing = {
 
 // 2026-12-16 人工选品。闲鱼为详情标价，淘宝为同款参考价，京东未展示公开价格。
 // 淘宝链接按 MADWORKS 发布顺序，图片和价格来自模型工具店 S56 / S57。
+// 2026-12-19 外链修正：淘宝「中转」条目的虎窝淘编号已解析成淘宝数字商品编号
+// （taobaoItemIds.ts），卡片一律直达 item.taobao.com 商品页；手机端先尝试唤起
+// 淘宝/闲鱼/京东 App 的商品页（MarketLink），没装 App 再回落平台网页。
+// 解析不出数字编号的条目不再进入目录（宁可不展示，也不把导购页当商品页）。
 // https://www.bilibili.com/opus/872251026815582227
 // https://tao.hooos.com/goods_NnYaKqVf5tG6mJ4emRTxxgiRtB-mOZQQNu7x8044RqSN.html
 // https://tao.hooos.com/goods_nMzkODMiMt3jkQVdabTkmwi0tP-2RmPPyFMe0vPbY5cv.html
@@ -155,12 +161,36 @@ const parts: Listing[] = [
 
 export const MARKET_BATCH = 24;
 
+/** via = 只有虎窝淘编号的淘宝条目：编号只用于目录/图片/价格溯源，不是淘宝商品 ID。 */
 export type Product = Listing & { category: string; via?: { shop: string }; studioBody?: StudioBody };
 
 export function marketHref(product: Product) {
-  return product.via
-    ? `https://tao.hooos.com/goods_${product.id}.html`
-    : productLinks[product.platform](product.id);
+  if (product.via) {
+    const id = taobaoItemIds[product.id];
+    return productLinks.taobao(id || product.id);
+  }
+  return productLinks[product.platform](product.id);
+}
+
+/** 手机网页回落：京东走 m 站（未登录也能看商品），淘宝走 H5 详情壳，闲鱼同网页。 */
+export function marketMobileHref(product: Product) {
+  const id = product.via ? taobaoItemIds[product.id] || product.id : product.id;
+  if (product.platform === "taobao") return `https://h5.m.taobao.com/awp/core/detail.htm?id=${id}`;
+  if (product.platform === "jd") return `https://item.m.jd.com/product/${id}.html`;
+  return productLinks.xianyu(id);
+}
+
+/** App 商品页 scheme：手机装了对应 App 就直接唤起商品页，没装则回落 marketMobileHref。 */
+export function marketAppHref(product: Product) {
+  const id = product.via ? taobaoItemIds[product.id] : product.id;
+  if (!id) return undefined;
+  if (product.platform === "taobao") return `taobao://item.taobao.com/item.htm?id=${id}`;
+  if (product.platform === "xianyu") return `fleamarket://item?id=${id}`;
+  if (product.platform === "jd") {
+    const params = JSON.stringify({ category: "jump", des: "productDetail", skuId: id });
+    return "openapp.jdmobile://virtual?params=" + encodeURIComponent(params);
+  }
+  return undefined;
 }
 function catalog(): Product[] {
   const rows = parts.map(part => ({ ...part, category: "高达/机甲" }));
@@ -191,7 +221,7 @@ function catalog(): Product[] {
         width: 500, height: 500, image: "https://img.alicdn.com/bao/uploaded/" + path,
       },
     }))
-  );
+  ).filter(({ product }) => Boolean(taobaoItemIds[product.id]));
   const combined = feed.slice(0, 3);
   let next = combined.length;
   offers.sort((a, b) => a.rank - b.rank).forEach(({ product }, index) => {
@@ -280,17 +310,18 @@ export default function MarketParts({ listings }: { listings: Product[] }) {
   return listings.map(product => {
     const { category, platform, id, title, price, image, width, height, via } = product;
     const scope = productFits.get(id);
-    const source = via ? "淘宝·中转" : labels[platform];
+    const source = via ? "淘宝" : labels[platform];
     return (
-      <a
+      <MarketLink
         key={platform + id}
         data-market={platform}
         data-category={category}
+        data-via={via ? "true" : undefined}
         className="lm-market-part"
         href={marketHref(product)}
-        title={via ? "经虎窝淘前往淘宝，可能含推广链接" : undefined}
-        target="_blank"
-        rel={via ? "noopener noreferrer nofollow sponsored" : "noopener noreferrer nofollow"}
+        mobileHref={marketMobileHref(product)}
+        appHref={marketAppHref(product)}
+        title={via ? "直达淘宝商品页，手机优先唤起淘宝" : "手机优先唤起对应 App 的商品页"}
       >
         <span className="lm-market-photo" style={{ aspectRatio: `${width} / ${height}` }}>
           <img
@@ -301,14 +332,14 @@ export default function MarketParts({ listings }: { listings: Product[] }) {
             referrerPolicy="no-referrer"
             onError={(event) => { event.currentTarget.hidden = true; }}
           />
-          <span aria-hidden>{via ? "去中转页看原图" : `去${labels[platform]}看原图`} ↗</span>
+          <span aria-hidden>{via ? "去淘宝看商品" : `去${labels[platform]}看商品`} ↗</span>
         </span>
         <span className="lm-note__body">
           <span className="lm-note__title">
             <span className="lm-part-label">{source} ↗</span>{title}
           </span>
           {scope && <span className="lm-market-shop lm-ellipsis-1">{fitLabel(scope)}</span>}
-          {via && <span className="lm-market-shop lm-ellipsis-1">可能含推广 · {via.shop}</span>}
+          {via && <span className="lm-market-shop lm-ellipsis-1">店铺 · {via.shop}</span>}
           <span className="lm-market-meta">
             {price ? (
               <>
@@ -320,7 +351,7 @@ export default function MarketParts({ listings }: { listings: Product[] }) {
             )}
           </span>
         </span>
-      </a>
+      </MarketLink>
     );
   });
 }
