@@ -3,96 +3,10 @@ import type { Kit } from "./types";
 import { kitTitle } from "./kitText";
 
 // 2026-12-18 参照厂商及零售商商品页整理。商品细节限定厂商与完整原名，不能沿用到限定色或后续版本。
-export type CatalogNote = Note & { brand: string; name: string };
+export type CatalogNote = Note & { brand: string; name: string; sourceUrl?: string; title?: string };
 type Note = { text: string; url: string };
 const bandai = (code: string) => "https://www.bandaispirits.co.jp/products/search/detail.php?grp_id=5325&prd_id=" + code;
-const products = new Map<string, Note>([
-  ...Object.entries(notes),
-  ["核金重构/红莲 Padma", {
-    url: "https://www.bilibili.com/opus/1155745136397778946",
-    text: "红莲是一款 1/9 包胶可动模型，战术头盔带有磁控灯效。她既能手持红莲之刃近战，也能搭配弓射破甲弹摆出远程攻击的姿势。",
-  }],
-  ["和模线/超限零点 拳击手 巴奇", {
-    url: "https://www.bilibili.com/video/BV1xAn3zkEqt/",
-    text: "巴奇是《超限零点》里的拳击手，按 1/10 比例拼好后约高 21 厘米。套件里有拳击手专用战袍，还可以通过另购的模块化配件扩展为四臂或六臂形态。",
-  }],
-  ["酋长大陆/标准型锋狼", {
-    url: "https://www.bilibili.com/video/BV1mhqyB8Eey/",
-    text: "标准型锋狼的关节主要采用 POK 材料。武器包括三把长枪、一把手枪和一把战术匕首，可以在持长枪警戒和拔刀近战的造型之间切换。",
-  }],
-  ["酋长大陆/哨兵异人", {
-    url: "https://www.bilibili.com/video/BV1NcJW6bEGc/",
-    text: "哨兵异人用两枚不同的头雕表现两种状态。替换头部就能在哨兵模式与杀戮模式之间切换，展示时可以分别搭配站岗警戒和向前突袭的姿势。",
-  }],
-  ["万代/RG 1/144 #01 RX-78-2 高达", {
-    url: bandai("4543112632807000"),
-    text: "2010 年推出的这款 RX-78-2 是 RG 系列的开篇之作。约 12.5 厘米高的机身内采用预先成型的可动骨架，组装时能看到关节如何在狭小空间里活动。",
-  }],
-  ["万代/MG 1/100 RX-78-2 Gundam Ver 2.0", {
-    url: bandai("4543112555205000"),
-    text: "MG 2.0 追求电视动画里的初代高达轮廓。核心战机折叠成核心模块时，座椅会随之转向正面。装入机身后，模型仍能转腰和俯仰。",
-  }],
-  ["万代/PG Unleashed 1/60 RX-78-2 Gundam", {
-    url: bandai("4573102607652000"),
-    text: "这款 1/60 初代高达可以打开多处装甲舱盖，展示骨架和内部机械。银色、哑光和铬色等不同表面处理配合金属零件与蚀刻贴片，让打开的装甲内外呈现不同质感。",
-  }],
-  ["万代/HG 1/144 RX-78-2 高达 G40 工业设计版", {
-    url: bandai("4573102581839000"),
-    text: "如果把 18 米高的高达当成现实中的工业产品来设计，它会是什么样子？G40 由工业设计师奥山清行参与设计，团队借助三维模型检验机体结构，再将这套设计缩小到 1/144。",
-  }],
-  ["万代/MG 自由高达 Ver.2.0", {
-    url: bandai("4549660048831000"),
-    text: "这款 1/100 自由高达重新设计了骨架和外甲。屈肘时手臂能伸缩，大腿装甲也会滑动。展开背翼和光束炮，就能摆出《机动战士高达 SEED》中的全弹发射姿态。",
-  }],
-  ["万代/RG 自由高达", {
-    url: bandai("4543112716255000"),
-    text: "RG 版以 1/144 比例还原自由高达，参考真实机械的构造重新刻画了翼面。光束步枪可以挂在盾牌上，机翼则能在高机动和全弹发射两种姿态之间切换。",
-  }],
-  ["万代/HGCE 自由高达", {
-    url: bandai("4543112967275000"),
-    text: "这款 1/144 自由高达采用腹部双关节，肩膀可以大幅抬起，适合摆出扭腰挥剑的动作。两把光束军刀还能首尾相连，组成双头武器。",
-  }],
-  ["万代/MGEX 强袭自由高达", {
-    url: bandai("4573102633682000"),
-    text: "MGEX 版的看点是藏在装甲下的金色骨架。万代用三种特殊加工、两种金属色成型和蚀刻贴片做出不同的金属质感，再透过装甲间隙和红色透明件露出内部结构。",
-  }],
-  ["万代/RG 强袭自由高达", {
-    url: "https://gundam-official.com/product/pbd-2211988",
-    text: "这款 1/144 强袭自由高达用金色成型件表现机体骨架，背翼内部则用了金色电镀件。展开机翼后，两种金色在光线下会呈现不同的光泽。",
-  }],
-  ["万代/MG 强袭自由高达", {
-    url: bandai("4543112480835000"),
-    text: "这款《机动战士高达 SEED DESTINY》的强袭自由高达采用联动式背翼，每片机翼还能滑动伸展。弯曲膝盖时，大腿外甲会随之移动，两支光束步枪也能组合成长步枪。",
-  }],
-  ["万代/HG 1/144 ガンダムアシュタロン", {
-    url: bandai("4580886844555000"),
-    text: "阿斯塔隆高达是《机动新世纪高达 X》中弗罗斯特兄弟的弟弟奥尔巴驾驶的机体。两侧巨钳可以直接展开和收拢，换上部分零件后还能变为 MA 形态。光束长矛另有弩形态。",
-  }],
-  ["万代/Macross Delta HG #12 VF-31E Siegfried (Chuck Mustang Custom) 1/100 Scale Model Kit", {
-    url: bandai("4573102725462000"),
-    text: "这架 VF-31E 来自《超时空要塞 Δ》，是查克·马斯坦古驾驶的变形战机。HG 版用替换部分零件的方式简化变形过程，可以展示战斗机、半人形和人形三种形态。",
-  }],
-  ["寿屋/FRAME ARMS GIRL GOURAI-KAI Ver.2 SAMURAI Form", {
-    url: "https://www.kotobukiya.co.jp/product/detail/p4934054035830/",
-    text: "武士形态以轰雷改 Ver.2 为基础，换用专属配色，搭配扩展装甲 G 和武士长刀。套件还附有玛特利亚的腿部零件，用来装上武士风格的护胫。",
-  }],
-  ["Good Smile/黏土人 2498 葬送的芙莉莲 辛美尔", {
-    url: "https://www.goodsmile.com/ja/product/57430/%E3%81%AD%E3%82%93%E3%81%A9%E3%82%8D%E3%81%84%E3%81%A9%2B%E3%83%92%E3%83%B3%E3%83%A1%E3%83%AB",
-    text: "《葬送的芙莉莲》中的勇者辛美尔带着剑和苍月草花冠登场。换上自信、惆怅或闭眼的表情，既可以摆出他爱耍帅的一面，也可以让他静静戴着花冠。",
-  }],
-  ["Good Smile/黏土人 2925 初音未来 深海少女版", {
-    url: "https://www.goodsmile.com/ja/product/1139829/%E3%81%AD%E3%82%93%E3%81%A9%E3%82%8D%E3%81%84%E3%81%A9%2B%E5%88%9D%E9%9F%B3%E3%83%9F%E3%82%AF%2B%E6%B7%B1%E6%B5%B7%E5%B0%91%E5%A5%B3Ver.",
-    text: "造型取自音乐人ゆうゆ的歌曲《深海少女》MV。换上坐姿下半身，初音就能坐在珊瑚椅上，再配合纯真、流泪和微笑三种表情，重现歌曲中不同的情绪。",
-  }],
-  ["Good Smile/黏土人 2768 初音未来 十面埋伏版", {
-    url: "https://www.goodsmile.com/ja/product/62211/%E3%81%AD%E3%82%93%E3%81%A9%E3%82%8D%E3%81%84%E3%81%A9%2B%E5%88%9D%E9%9F%B3%E3%83%9F%E3%82%AF%2B%E5%8D%81%E9%9D%A2%E5%9F%8B%E4%BC%8FVer.",
-    text: "这款初音未来以画师 Rei 的《十面埋伏》为原型。琵琶与飞燕点明了画作的主题，凛然、寂寞和祈祷三种表情则让同一身装束呈现不同的神态。",
-  }],
-  ["Good Smile/黏土人 初音未来 葛饰北斋联动版 (Rella)", {
-    url: "https://www.goodsmile.com/ja/product/1144442/%E3%81%AD%E3%82%93%E3%81%A9%E3%82%8D%E3%81%84%E3%81%A9%2B%E5%88%9D%E9%9F%B3%E3%83%9F%E3%82%AF%2B%E8%91%9B%E9%A3%BE%E5%8C%97%E6%96%8E%E3%82%B3%E3%83%A9%E3%83%9CVer.%2BRella%2B",
-    text: "这款黏土人取材于葛饰北斋与初音未来的联动企划，采用画师 Rella 的设计。让初音拿起画笔，再换上侧目微笑或吐舌的表情，就能摆出俏皮的作画姿势。",
-  }],
-]);
+const products = new Map<string, Note>(Object.entries(notes));
 
 const guide = "https://satellite.bandai-hobby.net/For_Oversea_Customer/images/pdf/GNC_web_2023.pdf#page=5";
 const gunpla: Partial<Record<NonNullable<Kit["grade"]>, Note>> = {
@@ -136,7 +50,8 @@ const kotobukiya: Record<string, Note> = {
 
 export function kitReference(kit: Kit, lines: string[], entry?: CatalogNote): (Note & { label: string; specific?: boolean }) | undefined {
   if (kit.intro && /[一-龥]/.test(kit.intro)) return;
-  if (entry && entry.brand === kit.brand && entry.name === kit.name) {
+  if (entry && entry.brand === kit.brand && entry.name === kit.name &&
+      (!entry.sourceUrl || entry.sourceUrl === kit.sourceUrl)) {
     return { text: entry.text, url: entry.url, specific: true, label: "单品介绍来源" };
   }
   const product = products.get(kit.brand + "/" + kit.name);

@@ -1,3 +1,5 @@
+import { liveNotes } from "@/lib/liveNotes.server";
+import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
 import { z } from "zod";
 import { allCovers } from "@/lib/makerCovers";
 import { kitLines } from "@/lib/kitLines";
@@ -16,7 +18,8 @@ const schema = z.object({
 });
 
 // 仅用匿名公开档案。按型号和图片版本核对标签，不加载向量库、评论或聊天记录。
-async function buildIndex() {
+type Live = Awaited<ReturnType<typeof liveNotes>>;
+async function buildIndex(live: Live) {
   const [rows, covers, legacy, flash, specs] = await Promise.all([
     pages(publicBase(), "kits", ["id", "updated", "sourceUrl", "releaseDate", ...fields].join(","),
       "", AbortSignal.timeout(10000)),
@@ -25,7 +28,7 @@ async function buildIndex() {
   const entries = rows.flatMap(row => {
     const parsed = kitSchema.safeParse(row);
     if (!parsed.success) return [];
-    const kit = parsed.data;
+    const kit = withKitTitle(parsed.data, live);
     const cover = covers[kit.id];
     const tags: string[] = [];
     if (kit.name.trim() && kit.brand?.trim() && kit.sourceUrl && cover) {
@@ -43,11 +46,11 @@ async function buildIndex() {
 }
 
 // 并发搜索共用一次构建，失败不缓存。每次翻页再由 PB 确认档案可读。
-let cache: { until: number; data: ReturnType<typeof buildIndex> } | undefined;
-function catalog() {
-  if (!cache || Date.now() >= cache.until) {
-    const data = buildIndex();
-    cache = { until: Date.now() + 60_000, data };
+let cache: { live: Live; until: number; data: ReturnType<typeof buildIndex> } | undefined;
+function catalog(live: Live) {
+  if (!cache || cache.live !== live || Date.now() >= cache.until) {
+    const data = buildIndex(live);
+    cache = { live, until: Date.now() + 60_000, data };
     data.catch(() => { if (cache?.data === data) cache = undefined; });
   }
   return cache.data;
@@ -55,10 +58,14 @@ function catalog() {
 
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success || !needsKitIndex(parsed.data.keyword)) return new Response(null, { status: 400 });
+  if (!parsed.success) return new Response(null, { status: 400 });
   const query = parsed.data;
+  const live = await liveNotes();
+  if (!needsKitIndex(query.keyword) && !matchesTitle(query.keyword, live)) {
+    return new Response(null, { status: 400 });
+  }
   try {
-    const { entries, results } = await catalog();
+    const { entries, results } = await catalog(live);
     // 只在本轮公开索引内复用排序后的 ID，翻页共用，不保存原始搜索词。
     const key = hash(JSON.stringify({ ...query, page: undefined }));
     let ids = results.get(key);

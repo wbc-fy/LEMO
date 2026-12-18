@@ -26,7 +26,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
-import { kitTitle, kitIntroduction } from "@/lib/kitText";
+import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { needsKitIndex } from "@/lib/kitMatching";
 import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
@@ -62,11 +62,11 @@ export function Card({ kit, owned, quote, trend, priority = false, showRelease =
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
-        {(priority || near) && <img src={image} alt={kitTitle(kit.name)} decoding="async" fetchPriority={priority ? "high" : "auto"}
+        {(priority || near) && <img src={image} alt={displayKitTitle(kit)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
-        <strong>{kitTitle(kit.name)}</strong>
+        <strong>{displayKitTitle(kit)}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {trend && <em className="lm-trend-tag"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
@@ -331,12 +331,14 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
     kitsByIds([id]).then(([item]) => {
       if (!active) return;
       if (!item) { setMessage("未找到这个商品版本"); return; }
-      setKit(item);
+      const title = entry?.title && entry.name === item.name && entry.brand === item.brand &&
+        entry.sourceUrl === item.sourceUrl ? entry.title : undefined;
+      setKit(title ? { ...item, localizedName: title } : item);
       if (item.machineCode) searchKits({ ...blank, machineCode:item.machineCode },1)
         .then(r => { if (active) setSiblings(r.items.filter(k => k.id !== id)); }).catch(() => {});
     }).catch(() => { if (active) setMessage("资料暂时无法加载，请刷新重试"); });
     return () => { active = false; };
-  }, [id]);
+  }, [id, entry]);
   const preview = useKitCover(kit);
   const info = preview?.info;
   if (!kit) return <main className="lm-page lm-library">
@@ -378,7 +380,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
               {facts.length > 0 && <a href="#kit-spec">产品参数 <IconChevronRight size={14} /></a>}
             </div>
           </div>
-          <h1>{kitTitle(kit.name)}</h1>
+          <h1>{displayKitTitle(kit)}</h1>
           {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
           {sku && !kit.name.includes(sku) && <small>品番　{sku}</small>}
           {(info?.size || info?.material || info?.contents) && <dl className="lm-kit-highlights">
