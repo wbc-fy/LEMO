@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
 import { rankSearchKits } from "./searchUtils";
+import type { MatchKind } from "@/lib/kitDiscovery";
 import type { Kit } from "@/lib/types";
 
 function initial(query: string) {
-  return { query, items: [] as Kit[], total: 0, page: 0, loading: !!query, error: false };
+  return { query, kind: "exact" as MatchKind, items: [] as Kit[], total: 0, page: 0, loading: !!query, error: false };
 }
 
 /** 与资料库共用检索和分页口径，预拼装包仍可独立离线显示。 */
@@ -20,8 +21,8 @@ export function useKitResults(query: string) {
       if (generation.current !== request) return;
       setState(prev => {
         const items = new Map(prev.items.map(item => [item.id, item]));
-        for (const item of rankSearchKits(result.items, keyword)) items.set(item.id, item);
-        return { query: keyword, items: [...items.values()], total: result.total, page, loading: false, error: false };
+        for (const item of result.kind ? result.items : rankSearchKits(result.items, keyword)) items.set(item.id, item);
+        return { query: keyword, kind: result.kind ?? "exact", items: [...items.values()], total: result.total, page, loading: false, error: false };
       });
     } catch {
       if (generation.current === request) setState(prev => ({ ...prev, loading: false, error: true }));

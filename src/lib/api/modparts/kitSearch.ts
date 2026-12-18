@@ -1,7 +1,10 @@
-import { matchesTitle, withKitTitle, type KitTitles } from "../../kitTitles";
-import { kitLines } from "../../kitLines";
+import { withKitTitle, type KitTitles } from "../../kitTitles";
+import { apiConfig } from "../../config";
+import { selectKits, type MatchKind, type Facet } from "../../kitDiscovery";
+import { kitSearchText } from "../../kitMatching";
+import { lineCounts, kitLines } from "../../kitLines";
 import { pbGroups } from "../../searchTerms";
-import { fields, kitGroups, needsKitIndex, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
+import { fields, kitGroups, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
 export { KIT_PAGE_SIZE, kitTerms, matchesKit, type KitQuery } from "../../kitMatching";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
@@ -45,7 +48,52 @@ export function kitFilter(query: KitQuery) {
   return clauses.join(" && ");
 }
 
-export async function searchKits(query: KitQuery, page: number) {
+type SearchPage = { items: Kit[]; total: number; kind?: MatchKind };
+type LibraryPage = { facets: Facet[]; lines: [string, number][]; kind: MatchKind };
+
+async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
+  const response = await fetch("/api/search/kits", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...query, page, view }), signal: AbortSignal.timeout(6000),
+  });
+  if (!response.ok) throw Error("模型索引不可用");
+  return response.json();
+}
+
+// 精确筛选后再排序。显式演示或未配置索引的自建站仍可用文字资料浏览。
+export async function libraryCandidates(query: KitQuery & { trend: boolean }, trends?: string[] | null): Promise<LibraryPage> {
+  if (apiConfig.backend !== "mock") {
+    try {
+      const data = await requestIndex(query, 1, "library");
+      if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
+      return data;
+    } catch {
+      if (!(await remoteBoot())) throw Error("资料库暂不可用");
+    }
+  }
+  const local = apiConfig.backend === "mock";
+  const list = local ? (await localCatalog()).filter(kit => kit.sourceUrl)
+    : parseRows(kitSchema, await pb().collection("kits").getFullList({
+      fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
+    }));
+  const allowed = query.trend && trends ? new Set(trends) : null;
+  if (query.trend && !allowed) throw Error("走势暂不可用");
+  const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
+  const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
+  const { rows, kind } = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, true);
+  return { facets: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+}
+
+export async function searchKits(query: KitQuery, page: number): Promise<SearchPage> {
+  // 搜索页一次往返返回可展示的公开摘要，跳过健康探针、译名和详情的串行等待。
+  if (query.catalog && query.keyword && apiConfig.backend !== "mock" && !/^\d{13}$/.test(query.keyword)) {
+    try {
+      const result = await requestIndex(query, page, "summary");
+      if (Array.isArray(result.items) && Number.isSafeInteger(result.total)) return result;
+    } catch {
+      // 兼容旧服务和未配置索引的部署，沿用 PB 文字检索。
+    }
+  }
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     // 纯演示机体仍供改件关系选择，不混进商品资料库。
@@ -56,33 +104,11 @@ export async function searchKits(query: KitQuery, page: number) {
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const live = query.catalog ? await titles() : {};
-  if (query.catalog && (needsKitIndex(query.keyword) || matchesTitle(query.keyword, live))) {
-    const result = await searchIndexedKits(query, page);
-    if (result) return result;
-  }
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
     filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
     fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)).map(kit => withKitTitle(kit, live)), total: result.totalItems };
-}
-
-// 只传查询条件，索引只返回本页公开 ID。档案仍走原 PB 读取和图片派生。
-export async function searchIndexedKits(query: KitQuery, page: number) {
-  try {
-    const response = await fetch("/api/search/kits", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...query, page }), signal: AbortSignal.timeout(6000),
-    });
-    if (!response.ok) return null;
-    const { ids, total } = await response.json();
-    if (!Array.isArray(ids) || ids.length > KIT_PAGE_SIZE || !Number.isSafeInteger(total) ||
-      ids.some(id => typeof id !== "string" || !/^[a-z0-9]{15}$/.test(id))) return null;
-    return { items: await kitsByIds(ids), total: total as number };
-  } catch {
-    // 索引未配置或暂时不可用时，继续查原始文字。
-    return null;
-  }
 }
 
 /** 列表只富化当前页涉及的机体，按调用方顺序返回，最近使用也复用该顺序。 */

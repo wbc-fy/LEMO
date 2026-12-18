@@ -23,6 +23,17 @@ export function dailyPrices(rows: Quote[], now: number) {
   return [...days.values()].sort((a, b) => b.hour - a.hour);
 }
 
+// 列表和排序都只使用北京时间当天、同一版本的三平台最低有效参考价。
+export function dailyLowest(rows: Quote[], now: number) {
+  const result: Record<string, { cents: number; market: keyof typeof markets }> = {};
+  for (const row of dailyPrices(rows, now)) {
+    if (row.hour !== dayStart(now)) continue;
+    const market = platforms.filter(m => row[m]).sort((a, b) => row[a] - row[b])[0];
+    if (market) result[row.kit] = { cents: row[market], market };
+  }
+  return result;
+}
+
 export type Market = keyof typeof markets | "all";
 
 // 输入为一个版本逐日去重后的报价。仅与相邻自然日比较，缺报不会跨日回填。

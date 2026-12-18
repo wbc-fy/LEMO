@@ -3,12 +3,12 @@
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
 import QuoteReview from "./QuoteReview";
-import KitPrices, { useLatestPrices, usePriceWindow } from "./KitPrices";
+import KitPrices, { usePriceOrder, useLatestPrices, usePriceWindow } from "./KitPrices";
 import TopBar from "@/components/ui/TopBar";
 import ProductGallery from "./ProductGallery";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
-import { kitLines, lineCounts } from "@/lib/kitLines";
+import { kitLines } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
 import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
@@ -26,22 +26,24 @@ import Sheet from "@/components/ui/Sheet";
 import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
+import { useCabinetKits, useCabinetKitState } from "@/features/modparts/KitMarket";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
-import { needsKitIndex } from "@/lib/kitMatching";
-import { searchIndexedKits, brandCatalog, filterBrandKits, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { useKitWatch } from "./useKitWatch";
+import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
+import { libraryCandidates, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
 import { pb } from "@/lib/pocketbase";
 import type { Kit } from "@/lib/types";
 
-const blank = { trend: false, newest: false, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
+const noRows: Kit[] = [];
+const blank = { trend: false, sort: "" as LibrarySort, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-let lastLibrary: (KitPosition & { generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
+let lastLibrary: (KitPosition & { owner: string; seed: number; generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
 
-export const Card = memo(function Card({ kit, owned, quote, trend, priority = false, showRelease = true }: { trend?: boolean; quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
+export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, priority = false, showRelease = true }: { dateOrder?: boolean; trend?: boolean; quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
   const preview = useKitCover(kit);
   const original = kit.imageUrl || preview?.image;
@@ -70,7 +72,7 @@ export const Card = memo(function Card({ kit, owned, quote, trend, priority = fa
           <path d="M1 11 6 5 10 8 15 2" stroke="currentColor" fill="none" strokeWidth="2" />
         </svg>走势</em>}
         {quote && <b>{quote}</b>}
-        {release && <small>{release}</small>}
+        {dateOrder ? <span>{kit.releaseDate ? "发售 · " + kit.releaseDate : "发售日期待定"}</span> : release && <small>{release}</small>}
         {!kit.imageUrl && preview ? <small>图源 · {preview.site}</small> :
           source && <small>{kit.imageUrl ? "图片署名" : "图源"} · {source.credit}</small>}
         {owned && <em>已入柜</em>}
@@ -109,51 +111,67 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
 }
 
 export function Library({ request }: { request?: string }) {
+  const { watch, key: owner } = useKitWatch();
+  const { ids: owned, ready: cabinetReady } = useCabinetKitState();
+  const seed = useRef(0);
+  const [kind, setKind] = useState<MatchKind>("exact");
   const [grid,setGrid] = useState(true);
   const restore = useRef<KitPosition | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Kit[]>([]);
-  const prices = useLatestPrices(rows);
+  const loadPriceOrder = usePriceOrder();
+  const [orderedPrices, setOrderedPrices] = useState<Record<string, string>>({});
+  const pricing = query.sort === "low" || query.sort === "high";
+  const latest = useLatestPrices(pricing ? noRows : rows);
+  const prices = pricing ? orderedPrices : latest;
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
-  // 只保留当前厂商和最近一组筛选结果，翻页和返回时直接截取需要的范围。
+  // 同一浏览顺序先排全量轻量索引，后续只回读新增页的档案。
   const cache = useRef<{
-    brand: string;
+    query: typeof blank;
+    trends?: string[] | null;
     retry: number;
-    task: ReturnType<typeof brandCatalog>;
-    lines?: ReturnType<typeof lineCounts>;
-    filtered?: { query: typeof blank; rows: Kit[] };
+    stamp: number;
+    task: Promise<{ ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
   const [searching, setSearching] = useState(false);
   const open = searching || !!query.keyword;
   useLayoutEffect(() => {
+    if (!owner) return;
+    seed.current = crypto.getRandomValues(new Uint32Array(1))[0];
+    cache.current = null;
+    restore.current = null;
     if (request !== undefined) return;
     const trend = new URLSearchParams(location.search).get("trend") === "1";
     const saved = history.state?.lemoLibrary ?? lastLibrary;
-    if (!saved || !!saved.query.trend !== trend ||
+    if (!saved || saved.owner !== owner || !!saved.query.trend !== trend ||
         (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) {
-      if (trend) setQuery({...blank,trend});
+      setSearching(false);
+      setRows([]);
+      setPage(1);
+      setQuery({...blank,trend});
       return;
     }
+    seed.current = saved.seed;
     restore.current = saved;
     setSearching(!!saved.query.keyword);
     setQuery(saved.query);
     setGrid(saved.grid);
     setPage(saved.page);
-  }, [request]);
+  }, [request, owner]);
   // 只在当前页面会话内保留轻量条件，滚动时持续更新，避免路由卸载前已归零。
   useLayoutEffect(() => {
-    if (request !== undefined) return;
+    if (request !== undefined || !owner) return;
     const save = () => {
       if (location.pathname !== "/kits" || restore.current !== null) return;
-      lastLibrary = query.keyword && !savesSearches() ? undefined : { generation: searchGeneration, query, page, grid, y: window.scrollY };
+      lastLibrary = query.keyword && !savesSearches() ? undefined : { owner, seed: seed.current, generation: searchGeneration, query, page, grid, y: window.scrollY };
     };
     save();
     window.addEventListener("scroll", save, { passive: true });
     return () => window.removeEventListener("scroll", save);
-  }, [request, query, page, grid]);
+  }, [request, query, page, grid, owner]);
   useLayoutEffect(() => {
     if (state !== "ready" || !restore.current || !list.current) return;
     return restoreKitPosition(list.current, restore.current, () => { restore.current = null; });
@@ -161,7 +179,7 @@ export function Library({ request }: { request?: string }) {
   function remember(event: React.MouseEvent<HTMLDivElement>) {
     const link = (event.target as Element).closest<HTMLAnchorElement>("a.lm-library-open");
     const anchor = link ? { href: link.href, top: link.getBoundingClientRect().top } : undefined;
-    const current = {generation:searchGeneration, query, page, grid, y:window.scrollY, anchor};
+    const current = {owner, seed: seed.current, generation:searchGeneration, query, page, grid, y:window.scrollY, anchor};
     lastLibrary = query.keyword && !savesSearches() ? undefined : current;
     history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : current}, "");
   }
@@ -192,75 +210,51 @@ export function Library({ request }: { request?: string }) {
     return ()=>controller.abort();
   },[stamp,retry]);
   const filteredIds = query.trend ? trends : undefined;
-  const owned = useCabinetKits();
+  const priceWindow = pricing ? stamp : 0;
   useEffect(() => {
+    if (!owner || (!query.sort && !query.keyword && !cabinetReady)) return;
     let active = true;
+    const restoring = restore.current !== null;
+    const previous = cache.current;
+    const refresh = !previous || previous.query !== query || previous.retry !== retry || previous.stamp !== priceWindow || previous.trends !== filteredIds;
+    const replace = refresh || restoring || page === 1;
     setState("loading");
     if (page === 1) setRows([]);
-    const restoring = restore.current !== null;
+    async function prepare() {
+      const [result, prices] = await Promise.all([
+        libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
+      ]);
+      const facets = query.keyword && !query.sort ? result.facets
+        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned }, prices?.amounts);
+      return { labels: prices?.labels, ids: facets.map(item => item.id), kind: result.kind, lines: result.lines };
+    }
     async function load() {
-      const first = query.trend || restoring ? 1 : page;
-      if (query.trend) {
-        if (filteredIds === undefined) return;
-        if (!filteredIds) throw Error("走势暂不可用");
-        const kits = await kitsByIds(filteredIds);
-        if (!active) return;
-        if (query.brand) setLines(lineCounts(kits.filter(k=>k.brand===query.brand)));
-        const matches = filterBrandKits(kits, query);
-        return { total: matches.length, items: matches.slice(0, page * KIT_PAGE_SIZE) };
-      }
-      if (!query.brand) {
-        const filter = {...query,catalog:true};
-        const result = await searchKits(filter,first);
-        for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
-          result.items.push(...(await searchKits(filter,n)).items);
-        }
-        return result;
-      }
-      if (cache.current?.brand!==query.brand || cache.current.retry!==retry) {
-        cache.current={brand:query.brand,retry,task:brandCatalog(query.brand)};
-      }
-      const catalog = cache.current;
-      const { kits, local } = await catalog.task;
+      if (query.trend && filteredIds === undefined) return;
+      if (query.trend && !filteredIds) throw Error("走势暂不可用");
+      if (refresh || !cache.current) cache.current = { query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
+      const { ids, kind, lines, labels } = await cache.current.task;
       if (!active) return;
-      catalog.lines ??= lineCounts(kits);
-      setLines(catalog.lines);
-      if (!local && needsKitIndex(query.keyword)) {
-        const result = await searchIndexedKits(query, first);
-        if (result) {
-          for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
-            const next = await searchIndexedKits(query, n);
-            if (!next) throw new Error("资料库暂不可用");
-            result.items.push(...next.items);
-          }
-          return result;
-        }
-      }
-      if (catalog.filtered?.query !== query) {
-        catalog.filtered = { query, rows: filterBrandKits(kits, query) };
-      }
-      const matches = catalog.filtered.rows;
-      const result = { total: matches.length, items: matches.slice((first - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE) };
-      if (local) return result;
-      return {total:result.total,items:await kitsByIds(result.items.map(k=>k.id))};
+      setLines(lines);
+      const items = await kitsByIds(ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE));
+      if (!active) return;
+      setRows(old => replace ? items : [...old.slice(0, (page - 1) * KIT_PAGE_SIZE), ...items]);
+      if (labels) setOrderedPrices(labels);
+      setKind(kind);
+      setTotal(ids.length);
+      setState("ready");
     }
     const timer = setTimeout(() => {
-      load().then(result => {
-        if (!result || !active) return;
-        setRows(old => page === 1 || restoring || query.trend ? result.items : [...old,...result.items]);
-        setTotal(result.total);
-        setState("ready");
-      }).catch(() => { if (active) setState("error"); });
-    }, query.keyword ? 250 : 0);
+      load().catch(() => { if (active) setState("error"); });
+    }, query.keyword && page === 1 ? 65 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [query,page,retry,filteredIds]);
+  }, [query, page, retry, filteredIds, priceWindow, loadPriceOrder, owner, cabinetReady, watch, owned]);
 
   function changeBrand(brand:string) {
     if (brand===query.brand) return;
     cache.current=null;
     setLines([]);
     setPage(1);
-    setQuery({...blank,trend:query.trend,brand,keyword:query.keyword,scale:query.scale,newest:query.newest});
+    setQuery({...blank,trend:query.trend,brand,keyword:query.keyword,scale:query.scale,sort:query.sort});
   }
   const grades=<ChoiceMenu compact label="等级" value={query.grade} active={!!query.grade}
     options={[{value:"",label:"全部等级"},"HG","RG","MG","MGEX","PG",{value:"other",label:"其他"}]}
@@ -290,9 +284,9 @@ export function Library({ request }: { request?: string }) {
       <ChoiceMenu compact label="比例" value={query.scale} active={!!query.scale}
         options={[{value:"",label:"全部比例"},"1/144","1/100","1/60","1/72","1/48","1/35","1/24","1/12","1/10","1/8","1/7","1/6"]}
         onChange={scale => { setPage(1); setQuery({...query,scale}); }} />
-      <ChoiceMenu compact label="排序" value={query.newest ? "new" : ""} active={query.newest}
-        options={[{value:"",label:"默认排序"},{value:"new",label:"发售时间"}]}
-        onChange={value => { setPage(1); setQuery({...query,newest:value==="new"}); }} />
+      <ChoiceMenu compact label="排序" value={query.sort} active={!!query.sort}
+        options={sortOptions}
+        onChange={value => { setPage(1); setQuery({...query,sort:value as LibrarySort}); }} />
     </div>
     <div className="lm-library-tabs">
       {["","拼装","成品"].map(productType =>
@@ -308,10 +302,14 @@ export function Library({ request }: { request?: string }) {
         {grid ? <IconRows size={19}/> : <IconGrid size={19}/>}
       </button>
     </div>
+    {state === "ready" && total > 0 && kind !== "exact" && <p className="lm-meta" role="status">
+      {kind === "similar" ? "没有完全匹配的模型，以下是相近型号" : "没有相关型号，试试这些模型"}
+    </p>}
+    {!!priceWindow && <p className="lm-meta">按今日各平台最低参考价排序，暂无报价的型号排在最后</p>}
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">{query.trend ? "暂无符合条件的连续报价，试试取消「有走势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div ref={list} className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div ref={list} className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
