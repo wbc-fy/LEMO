@@ -2,6 +2,26 @@ import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
+test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍可浏览、排序和搜索", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 840 });
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(AbortSignal, "any");
+    Reflect.deleteProperty(AbortSignal, "timeout");
+  });
+  await page.route("**/api/kits/trends", route => route.fulfill({ status: 503 }));
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  await expect(cards).toHaveCount(30);
+  await page.getByRole("button", { name: /^排序，/ }).click();
+  await page.getByRole("menuitemradio", { name: "价格从低到高" }).click();
+  await expect(cards).toHaveCount(30);
+  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+  await page.locator(".lm-search-page input").fill("御姐鸡娘");
+  await expect(page.locator('.lm-search-page__kits a[href="/kits/gallerykit00001"]')).toBeVisible();
+  await page.goBack();
+  await expect(cards).toHaveCount(30);
+});
+
 test("模型库推荐翻页不重排，价格和发售日均可双向排序", async ({page}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/collections/kit_prices/records**", route => {

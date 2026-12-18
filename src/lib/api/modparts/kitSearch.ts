@@ -1,3 +1,4 @@
+import { timeoutSignal } from "@/lib/timeoutSignal";
 import { withKitTitle, type KitTitles } from "../../kitTitles";
 import { apiConfig } from "../../config";
 import { selectKits, type MatchKind, type Facet } from "../../kitDiscovery";
@@ -16,7 +17,7 @@ let cachedTitles: { until: number; data: Promise<KitTitles> } | undefined;
 function titles(): Promise<KitTitles> {
   if (typeof window === "undefined") return Promise.resolve({});
   if (!cachedTitles || Date.now() >= cachedTitles.until) {
-    const data = fetch("/api/kit-titles", { signal: AbortSignal.timeout(2500) })
+    const data = fetch("/api/kit-titles", { signal: timeoutSignal(2500) })
       .then(async response => response.ok ? await response.json() ?? {} : {})
       .catch(() => ({}));
     cachedTitles = { until: Date.now() + 60_000, data };
@@ -54,7 +55,7 @@ type LibraryPage = { facets: Facet[]; lines: [string, number][]; kind: MatchKind
 async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
   const response = await fetch("/api/search/kits", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...query, page, view }), signal: AbortSignal.timeout(6000),
+    body: JSON.stringify({ ...query, page, view }), signal: timeoutSignal(6000),
   });
   if (!response.ok) throw Error("模型索引不可用");
   return response.json();
