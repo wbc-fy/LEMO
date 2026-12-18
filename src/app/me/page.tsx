@@ -156,6 +156,7 @@ export default function MePage() {
     navigateFromLayer("/", router);
   };
 
+  // 长菜单和创作区按点击加载，避免滑动时批量下载次级页面。常用入口仍由 Next 预取。
   const renderRows = (rows: Row[], title: string) => (
     <section className="lm-me__group">
       <h2 className="lm-section-title">{title}</h2>
@@ -163,7 +164,7 @@ export default function MePage() {
         {rows.map((row, index) => (
           <div key={row.label}>
             {index > 0 ? <div className="lm-panel__divider" /> : null}
-            <Link href={row.href} className="lm-list-item">
+            <Link prefetch={false} href={row.href} className="lm-list-item">
               <span className="lm-list-item__icon" aria-hidden>
                 <row.icon size={19} strokeWidth={1.7} />
               </span>
@@ -237,7 +238,7 @@ export default function MePage() {
                 ].map(({ label, value, href }) => {
                   const content = <><b>{value}</b><span>{label}</span></>;
                   return href ? (
-                    <Link key={label} href={href} className="lm-me__stat lm-me__stat-link">{content}</Link>
+                    <Link prefetch={false} key={label} href={href} className="lm-me__stat lm-me__stat-link">{content}</Link>
                   ) : (
                     <span key={label} className="lm-me__stat">{content}</span>
                   );
@@ -263,37 +264,37 @@ export default function MePage() {
             {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}
             {featureFlags.modPartsIndex ? (
               <section className="lm-me__creator" aria-labelledby="me-creator-title">
-                <Link href="/me/parts" className="lm-me__creator-head">
+                <Link prefetch={false} href="/me/parts" className="lm-me__creator-head">
                   <h2 id="me-creator-title">创作者中心</h2>
                   <span className="lm-meta">管理改件 <IconChevronRight size={14} /></span>
                 </Link>
                 {parts?.length === 0 ? (
                   <div className="lm-me__starter">
-                    <Link href="/publish/mod-part" className="lm-me__creator-empty">
+                    <Link prefetch={false} href="/publish/mod-part" className="lm-me__creator-empty">
                       <IconWrench size={16} />发布第一件改件
                     </Link>
-                    <Link href="/me/stats" className="lm-me__creator-empty">创作数据 <IconChevronRight size={14}/></Link>
+                    <Link prefetch={false} href="/me/stats" className="lm-me__creator-empty">创作数据 <IconChevronRight size={14}/></Link>
                   </div>
                 ) : <div className="lm-me__creator-metrics">
-                  <Link href="/me/parts?status=published" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/parts?status=published" className="lm-me__stat">
                     <b>{publishedCount === null ? "—" : formatCount(publishedCount)}</b>
                     <span>已发布</span>
                   </Link>
-                  <Link href="/me/parts?status=draft" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/parts?status=draft" className="lm-me__stat">
                     <b>{draftCount === null ? "—" : formatCount(draftCount)}</b>
                     <span>改件草稿</span>
                   </Link>
-                  <Link href="/me/stats" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/stats" className="lm-me__stat">
                     <IconGrid size={20} />
                     <span>创作数据</span>
                   </Link>
                 </div>}
                 <div className="lm-me__creator-rows">
-                  <Link href="/me/posts" className="lm-list-item">
+                  <Link prefetch={false} href="/me/posts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconFileText size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">我的笔记</span>
                   </Link>
-                  <Link href="/me/drafts" className="lm-list-item">
+                  <Link prefetch={false} href="/me/drafts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">草稿箱</span>
                   </Link>

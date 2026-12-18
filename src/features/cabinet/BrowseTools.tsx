@@ -30,6 +30,7 @@ function SortIcon({ field, ascending }: { field: CabinetDataApi["sortKey"]; asce
 }
 
 interface Props {
+  beforeLayout: () => void;
   data: CabinetDataApi;
   own: boolean;
   ownerId: string;
@@ -174,7 +175,7 @@ export default function BrowseTools(props: Props) {
             <IconSearch size={19} />
           </button>
           <button type="button" aria-label={"当前" + cabinetLayouts[index].label + "，切换到" + next.label}
-            title={"切换到" + next.label} onClick={() => data.changeLayout(next.key)}>
+            title={"切换到" + next.label} onClick={() => { props.beforeLayout(); data.changeLayout(next.key); }}>
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
               {Array.from({ length: columns ** 2 }, (_, i) =>
                 <rect key={i} x={1 + i % columns * 18 / columns} y={1 + Math.floor(i / columns) * 18 / columns}
