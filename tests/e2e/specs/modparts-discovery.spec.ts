@@ -13,7 +13,7 @@
  * 证据（截图 + 首屏指标）写进 `e2e-artifacts/modparts-evidence/`，由 CI 的
  * 「改件发现页视觉证据」步骤上传为 artifact；目录已在 .gitignore，不提交源码仓库。
  */
-import { applyPartFilters, openPartFilters } from "../support/partFilters";
+import { restorePartKeyword, applyPartFilters, openPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -182,10 +182,10 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
 
   test("搜索框 44px、清空按钮 44×44：四角命中且点内侧边缘能清空", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     const search = page.locator(".lm-discovery__search");
     const sbox = (await search.boundingBox())!;
     expect(sbox.height, "搜索框高度必须 ≥ 44").toBeGreaterThanOrEqual(44);
@@ -313,12 +313,12 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
       if (/\.glb(\?|$)/i.test(url) || url.includes("/mods/")) glb.push(url);
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE);
 
     // 搜索（300ms 防抖）：只留命中项
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("星尘");
     await expect(page.locator(CARD)).toHaveCount(1, { timeout: 15_000 });
     await expect(page.locator(CARD).first()).toHaveAttribute("aria-label", new RegExp(state.parts.search.title));
@@ -374,8 +374,7 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await waitFirstPaint(page);
     await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThanOrEqual(600);
     await expect(page.locator(CARD)).toHaveCount(before);
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
-    await expect(page.locator(".lm-search__input")).toHaveValue("");
+    await expect(page.locator(".lm-discovery__search")).toHaveCount(0);
   });
 });
 
