@@ -180,9 +180,9 @@ export default function useCabinetData({
   /** 实体区每页条数：续页/重跑沿用首屏口径（RSC 传下来的 perPage） */
   const modelsPerPage = initialPaging?.models?.perPage || 24;
 
-  /* 挂载后拉取型号库（仅 own 模式需要：编辑收藏集的心愿单） */
+  /* 首次编辑收藏集时再取心愿单型号库，避免与展柜首屏图片争抢带宽。 */
   useEffect(() => {
-    if (mode !== "own") return;
+    if (mode !== "own" || !editorOpen || catalogModels.length) return;
     let cancelled = false;
     getBuildModels()
       .then((list) => {
@@ -194,7 +194,7 @@ export default function useCabinetData({
     return () => {
       cancelled = true;
     };
-  }, [mode]);
+  }, [mode, editorOpen, catalogModels.length]);
 
   /* 布局偏好：读取/持久化（切换布局不改变数据）；历史值 "grid" 不在候选内，自动回落默认精选 */
   useEffect(() => {
