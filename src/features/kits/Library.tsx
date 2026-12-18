@@ -25,8 +25,9 @@ import { IconGrid, IconRows, IconSearch, IconChevronRight, IconPlus } from "@/co
 import { useAuth } from "@/features/auth/useAuth";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { hasTraits } from "@/lib/searchTerms";
-import { kitGroups } from "@/lib/kitMatching";
+import { kitReference, type CatalogNote } from "@/lib/kitReferences";
+import { kitTitle, kitIntroduction } from "@/lib/kitText";
+import { needsKitIndex } from "@/lib/kitMatching";
 import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
@@ -61,11 +62,11 @@ export function Card({ kit, owned, quote, priority = false, showRelease = true }
   return <article className="lm-library-card">
     <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
-        {(priority || near) && <img src={image} alt={kit.name} decoding="async" fetchPriority={priority ? "high" : "auto"}
+        {(priority || near) && <img src={image} alt={kitTitle(kit.name)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
-        <strong>{kit.name}</strong>
+        <strong>{kitTitle(kit.name)}</strong>
         <span>{[kit.brand,kit.productType,kit.grade !== "other" && kit.grade,kit.scale].filter(Boolean).join(" · ")}</span>
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {quote && <b>{quote}</b>}
@@ -177,7 +178,7 @@ export function Library({ request }: { request?: string }) {
       const {kits,local}=await cache.current.task;
       if (!active) return;
       setLines(lineCounts(kits));
-      if (!local && hasTraits(kitGroups(query.keyword))) {
+      if (!local && needsKitIndex(query.keyword)) {
         const result = await searchIndexedKits(query, first);
         if (result) {
           for (let n=first+1; active && n<=page && result.items.length<result.total; n++) {
@@ -268,7 +269,7 @@ export function Library({ request }: { request?: string }) {
   </>;
 }
 
-export function KitDetail({ id }: { id: string }) {
+export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
@@ -297,16 +298,20 @@ export function KitDetail({ id }: { id: string }) {
   const buy = purchase(kit);
   const scale = kit.scale || info?.scale;
   const sku = kit.productNo || info?.sku;
-  const lines = kitLines(kit).filter(line=>line!=="其他系列").join(" · ");
+  const categories = kitLines(kit).filter(line=>line!=="其他系列");
+  const lines = categories.join(" · ");
+  const reference = kitReference(kit, categories, entry);
   const facts = [
     ["厂商",kit.brand], ["产品线",lines], ["作品系列", info?.series !== lines ? info?.series : ""], ["产品类型",kit.productType], ["比例",scale], ["成品尺寸",info?.size], ["材质",info?.material], ["制作规格",info?.finish], ["套装内容",info?.contents], ["原型师",info?.sculptor], ["适用年龄",info?.age], ["等级",kit.grade === "other" ? "" : kit.grade],
     ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",sku],
     ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate || info?.date], ["厂商标价", kit.priceJpy ? "" : info?.price],
     ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
+    ["背景资料", reference && !reference.specific ? reference.text : ""],
     ["别名",kit.aliases],
   ].filter(([,v]) => v);
   const artPage = kitArtSource(kit)?.href;
-  const sources = [["商品资料来源",kit.sourceUrl === artPage ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
+  const sources = [["商品资料来源",kit.sourceUrl === artPage || kit.sourceUrl === reference?.url ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
+  if (reference) sources.unshift([reference.label, reference.url]);
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
@@ -325,8 +330,7 @@ export function KitDetail({ id }: { id: string }) {
               {facts.length > 0 && <a href="#kit-spec">产品参数 <IconChevronRight size={14} /></a>}
             </div>
           </div>
-          <h1>{kit.name}</h1>
-          {kit.englishName && <p>{kit.englishName}</p>}
+          <h1>{kitTitle(kit.name)}</h1>
           {!!badges.length && <div className="lm-product-badges">{badges.map((b,i) => <span key={i}>{b}</span>)}</div>}
           {sku && !kit.name.includes(sku) && <small>品番　{sku}</small>}
           {(info?.size || info?.material || info?.contents) && <dl className="lm-kit-highlights">
@@ -336,7 +340,7 @@ export function KitDetail({ id }: { id: string }) {
           </dl>}
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
-        {kit.intro && <p className="lm-product-intro">{kit.intro}</p>}
+        <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info)}</p>
         <WishButton kit={kit} />
         <div className="lm-library-actions">
           {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :

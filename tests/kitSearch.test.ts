@@ -49,3 +49,10 @@ it("资料库、品牌筛选和 PB 文字回落复用知识库同义词", () => 
   expect(kitFilter(query)).toContain('aliases~"%巨乳%"');
   expect(matchesKit(rows[0], { ...blank, keyword: "large bust" })).toBe(true);
 });
+
+it("资料库可用中文译名和原始名称定位同一款", () => {
+  const item = { ...kit, name: "HG 1/144 ガンダムアシュタロン" };
+  for (const keyword of ["阿斯塔隆高达", "ガンダムアシュタロン"]) {
+    expect(matchesKit(item, { ...blank, keyword })).toBe(true);
+  }
+});
