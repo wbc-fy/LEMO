@@ -408,7 +408,12 @@ export default function ModPartUploadPage() {
                 ))}
               </div>
             </section>
-          ) : null}
+          ) : (
+            <p className="lm-meta">
+              还没有店铺外链。想让作品带上「去哪买」入口？先到
+              <Link href="/me/shops">我的店铺</Link>添加店铺。
+            </p>
+          )}
         </fieldset>
 
         <div className="lm-publish__bar">

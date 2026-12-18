@@ -933,6 +933,25 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal(relabel.needsReview, false, "已复核店铺的普通编辑不改复核位");
   });
 
+  await t.test("/me/shops：店主删除自己的店铺，关联作品自动解除", async () => {
+    const shop = await alice.create("shops", {
+      ownerId: idOf(alice), platform: "other", url: "https://example.invalid/delete-me", label: "待删店",
+    });
+    const draft = await alice.create(parts, { title: "删店关联", license: "online", status: "draft", shopIds: [shop.id] });
+    assert.deepEqual(draft.shopIds, [shop.id]);
+
+    /* 非本人删除 → 404（deleteRule 只放行 ownerId=本人，且不泄露存在性） */
+    rejected(await bob.tryRemove("shops", shop.id), 404);
+    assert.equal((await superuser.get("shops", shop.id)).id, shop.id, "他人删除不得生效");
+
+    await alice.remove("shops", shop.id);
+    rejected(await superuser.tryGet("shops", shop.id), 404);
+    /* PB 删除记录会摘除 relation 引用：作品 shopIds 不残留已删店铺 */
+    const after = await alice.get(parts, draft.id);
+    assert.deepEqual(after.shopIds ?? [], []);
+    await alice.remove(parts, draft.id);
+  });
+
   await t.test("补传票据保留原作品 ID，并在投稿已满时绑定到指定作品", async () => {
     const data = { title: "待补文件", license: "online", status: "draft" };
     const target = await bob.create(parts, data);

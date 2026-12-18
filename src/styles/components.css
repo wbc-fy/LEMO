@@ -46,6 +46,8 @@
 @import "./components/publish-mod-part.css";
 @import "./components/my-submissions.css";
 @import "./components/profile-edit.css";
+/* 我的店铺（/me/shops）：店主自建外链的管理页 */
+@import "./components/shops.css";
 @import "./components/follow-list.css";
 @import "./components/creator-stats.css";
 @import "./components/my-posts.css";
