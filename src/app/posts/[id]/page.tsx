@@ -53,12 +53,6 @@ export default async function PostPage({ params }: Props) {
   const post = await loadPost(id);
   if (!post) notFound();
 
-  /* 关联的可预拼装型号（浏览→发现模型→预拼装 行动闭环） */
-  const [linkedModel, kit] = await Promise.all([
-    post.linkedModelId ? getBuildModelDetail(post.linkedModelId) : undefined,
-    post.kitId ? kitsByIds([post.kitId]).then(rows => rows[0]).catch(() => undefined) : undefined,
-  ]);
-
   /* 「猜你想搜」：取第一个话题；没有话题退回板块名；广场无话题再退「模型」。
      2026-12-03 修：原逻辑在「广场 + 无话题」时返回空串，整个胶囊消失——小红书
      这行是常驻部件，空数据也该给一个可点的泛化检索词，不能整块少一块。 */
@@ -117,35 +111,16 @@ export default async function PostPage({ params }: Props) {
               {post.kitId && (
                 <div className="lm-note-kit">
                   <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(post.kitId)}>
-                    <span>{kit?.name || "关联模型"}</span>
+                    <span><Suspense fallback="关联模型"><KitName id={post.kitId} /></Suspense></span>
                     <IconChevronRight size={16} />
                   </Link>
                   <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(post.kitId)}>发同款</Link>
                 </div>
               )}
               {/* 关联预拼装型号（LEMO 专有入口） */}
-              {linkedModel ? (
-                <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
-                  <div style={{ width: 56, flex: "none", borderRadius: "var(--lemo-radius-content-card)", overflow: "hidden" }}>
-                    <Cover cover={linkedModel.cover} ratio="1-1" artSize={24} />
-                  </div>
-                  <div className="lm-col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
-                    <span className="lm-meta">本帖关联的可预拼装型号</span>
-                    <span className="lm-ellipsis-1" style={{ fontWeight: 600 }}>
-                      {linkedModel.name}
-                    </span>
-                    <span className="lm-meta">
-                      {linkedModel.integrity === "verified" ? "✓ 已验证数据" : "β 测试版数据"}
-                      {linkedModel.estQuickMinutes
-                        ? ` · 快速体验约 ${linkedModel.estQuickMinutes} 分钟`
-                        : ""}
-                    </span>
-                  </div>
-                  <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
-                    <IconChevronRight size={15} strokeWidth={2} />
-                  </span>
-                </Link>
-              ) : null}
+              {post.linkedModelId && (
+                <Suspense fallback={null}><RelatedBuild id={post.linkedModelId} /></Suspense>
+              )}
 
               <div className="lm-note-view__meta">
                 {/* 小红书详情页 meta 行只有时间（板块徽章只在桌面显示） */}
@@ -161,5 +136,38 @@ export default async function PostPage({ params }: Props) {
         <PostViewTracker postId={post.id} />
       </div>
     </>
+  );
+}
+
+// 关联资料单独流式返回，正文和首图不等待型号查询。
+async function KitName({ id }: { id: string }) {
+  const kit = await kitsByIds([id]).then(rows => rows[0]).catch(() => undefined);
+  return kit?.name || "关联模型";
+}
+
+async function RelatedBuild({ id }: { id: string }) {
+  const linkedModel = await getBuildModelDetail(id);
+  if (!linkedModel) return null;
+  return (
+    <Link href={`/build/${linkedModel.id}`} className="lm-note-view__rel">
+      <div style={{ width: 56, flex: "none", borderRadius: "var(--lemo-radius-content-card)", overflow: "hidden" }}>
+        <Cover cover={linkedModel.cover} ratio="1-1" artSize={24} />
+      </div>
+      <div className="lm-col" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+        <span className="lm-meta">本帖关联的可预拼装型号</span>
+        <span className="lm-ellipsis-1" style={{ fontWeight: 600 }}>
+          {linkedModel.name}
+        </span>
+        <span className="lm-meta">
+          {linkedModel.integrity === "verified" ? "✓ 已验证数据" : "β 测试版数据"}
+          {linkedModel.estQuickMinutes
+            ? ` · 快速体验约 ${linkedModel.estQuickMinutes} 分钟`
+            : ""}
+        </span>
+      </div>
+      <span className="lm-list-item__arrow" aria-hidden style={{ display: "inline-flex" }}>
+        <IconChevronRight size={15} strokeWidth={2} />
+      </span>
+    </Link>
   );
 }

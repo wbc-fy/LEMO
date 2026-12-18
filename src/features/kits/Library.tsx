@@ -31,7 +31,7 @@ import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { useKitWatch } from "./useKitWatch";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
-import { libraryCandidates, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { kitTitles, libraryCandidates, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
@@ -214,6 +214,18 @@ export function Library({ request }: { request?: string }) {
       controller.abort();
     };
   },[stamp,retry]);
+  // 默认索引与用户无关，身份和展柜偏好仅在排序时需要。恢复历史条件时不猜测首屏。
+  const firstIndex = useRef<ReturnType<typeof libraryCandidates> | null>(null);
+  useEffect(() => {
+    if (request !== undefined) return;
+    void kitTitles();
+    if (history.state?.lemoLibrary || lastLibrary || new URLSearchParams(location.search).has("trend")) return;
+    const task = libraryCandidates(blank);
+    firstIndex.current = task;
+    void task.catch(() => {
+      if (firstIndex.current === task) firstIndex.current = null;
+    });
+  }, [request]);
   const filteredIds = query.trend ? trends : undefined;
   const priceWindow = pricing ? stamp : 0;
   useEffect(() => {
@@ -226,8 +238,12 @@ export function Library({ request }: { request?: string }) {
     setState("loading");
     if (page === 1) setRows([]);
     async function prepare() {
+      const early = firstIndex.current;
+      firstIndex.current = null;
+      const initial = !query.trend && !query.keyword && !query.brand && !query.grade && !query.line &&
+        !query.scale && !query.productType && !query.sort;
       const [result, prices] = await Promise.all([
-        libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
+        (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
       const facets = query.keyword && !query.sort ? result.facets
         : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned }, prices?.amounts);

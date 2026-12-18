@@ -249,7 +249,10 @@ export default function ModelList({ models, kits }: ModelListProps) {
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
-    setSessions(loadAllSessions());
+    const refresh = () => setSessions(loadAllSessions());
+    refresh();
+    window.addEventListener("lemo:build-sessions", refresh);
+    return () => window.removeEventListener("lemo:build-sessions", refresh);
   }, []);
 
   /* 深链 ?cat=<品类>&lib=改件 挂载时读 URL（2026-11-14 ISR 化后 HTML 是共享缓存，
