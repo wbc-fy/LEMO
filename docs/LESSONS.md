@@ -70,6 +70,8 @@
 - **根因**：`worker/` 有自己的 `package.json` 与独立 `node_modules`（`@gltf-transform/*` 只装在那里，不在根 `node_modules`），worktree 只拷根那份就缺。
 - **对策**：`robocopy <主仓>\node_modules <worktree>\node_modules /MIR` **外加** `worker\node_modules` 同款拷贝（比 §2.29 的 Junction 安全：不会出现"先删 worktree 再摘链接"把主仓依赖啃掉的风险）；拷完 315 全绿。
 - **本机附加**：PowerShell 执行策略拦 `npx.ps1`（"未对文件进行数字签名"），worktree 里一律直调二进制：`node node_modules/typescript/bin/tsc --noEmit`、`node node_modules/vitest/vitest.mjs run`、`node node_modules/next/dist/bin/next build`。
+- **2026-12-19 补**：主工作树可能落后 `origin/main`（本次差 7 个提交、`qrcode-generator` 只在远端）→ 从主仓拷 `node_modules` 会缺包。全新 worktree 直接 `npm ci`（用 worktree 自己的锁文件），`worker/node_modules` 再单独补（只读 Junction 够用，**别对主仓 node_modules 跑 install**）。
+- **改文件前读工作树那份**：主仓落后时同路径内容会不同（本次 `/me/page.tsx` 的 `prefetch={false}`），照主仓内容写 patch 必然 hunk 不匹配；`git worktree` 建立后所有 read/patch 都指向工作树。
 
 ### 跨 chunk 的「模块级变量」不是单例：layout 写、page 读永远是两份（2026-12-01 展柜批实测）
 
@@ -78,6 +80,7 @@
 - **对策**：需要跨 chunk / 跨组件共享的「一次性状态」放 **window 单例**（如 `window.__lemoXxxAt`），或用事件 + 挂载时消费缓冲；不要依赖模块级变量。判据：怀疑时在控制台读该变量，看写入侧与读取侧是否同一个值。
 ### 1.2 服务启动失败但以为起来了（EADDRINUSE）- **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务
 - **对策**：起服务后必做两步确认：① 日志出现 `✓ Ready`；② `curl` 页面 200 **且**从 HTML 里抽一个 chunk URL curl 也是 200
+- **2026-12-19 补**：先 `netstat` + 看占用进程 CommandLine——常见是**另一个 worktree 的旧 `next start`**（本次 :3100/:3101 各有一个，服务的是旧构建，新路由 404 会被误判成"路由没编进去"）；换一个空闲端口（如 3111）比杀别人的实例安全。
 
 ### 1.3 TaskStop 杀不干净子进程
 - **症状**：后台任务已停，端口仍被占用
