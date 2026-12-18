@@ -7,6 +7,25 @@ import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 import { pbRouteMatcher } from "../support/pb-route";
 
+for (const [path, label, tab] of [["/kits", "模型", "models"], ["/mod-parts", "改件", "parts"]]) {
+  test("探索进入独立搜索并默认选中" + label, async ({ page }) => {
+    await page.goto(path);
+    await page.getByRole("button", { name: "搜索" + label, exact: true }).click();
+    await expect(page).toHaveURL("/search?tab=" + tab);
+    const active = page.getByRole("tab", { name: label, exact: true });
+    await expect(active).toHaveAttribute("aria-selected", "true");
+    await page.locator(".lm-search-page input").fill(tab === "models" ? "御姐鸡娘" : "星尘");
+    await expect(page).toHaveURL(/q=.+&tab=/);
+    await expect(active).toHaveAttribute("aria-selected", "true");
+    const result = tab === "models"
+      ? page.locator('.lm-search-page__kits a[href="/kits/gallerykit00001"]')
+      : page.getByRole("link", { name: "查看改件：" + state.parts.search.title });
+    await expect(result).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(path);
+  });
+}
+
 const DESIGNERS_QUERY = pbRouteMatcher("/api/lemo/designers/query");
 
 test.describe("全局搜索", () => {

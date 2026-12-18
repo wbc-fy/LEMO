@@ -1,6 +1,6 @@
 import { kitCodes } from "./kitProduct";
 import { hasKitTranslation, displayKitTitle } from "./kitText";
-import { hasTraits, matchesGroups, searchGroups } from "./searchTerms";
+import { hasTraits, normalizeSearchTerm, searchGroups } from "./searchTerms";
 import type { Kit } from "./types";
 
 export const KIT_PAGE_SIZE = 30;
@@ -36,18 +36,27 @@ export function needsKitIndex(keyword: string) {
   return hasTraits(kitGroups(keyword)) || hasKitTranslation(keyword);
 }
 
+// 分隔字段，避免名称尾字与简介首字拼成一次命中。
+export function kitSearchText(kit: Kit, tags: string[] = []) {
+  return [displayKitTitle(kit), ...fields.map(field => kit[field]), ...tags]
+    .map(value => normalizeSearchTerm(value ?? "")).join("\0");
+}
+
 export function kitMatcher(query: KitQuery) {
   const groups = kitGroups(query.keyword);
   const barcodes = groups.filter(group => /^\d{13}$/.test(group[0]));
-  const terms = groups.filter(group => !barcodes.includes(group));
-  return (kit: Kit, tags: string[] = []) =>
+  const terms = groups.filter(group => !barcodes.includes(group)).map(group => group.map(normalizeSearchTerm));
+  const brand = query.brand.trim().toLowerCase();
+  const scale = query.scale.trim();
+  const matchesText = (text: string) => terms.every(group => group.some(word => text.includes(word)));
+  return (kit: Kit, text?: string) =>
     (!query.machineCode || kit.machineCode === query.machineCode)
     && (!query.productType || kit.productType === query.productType)
     && (!query.grade || kit.grade === query.grade)
-    && (!query.scale.trim() || kit.scale === query.scale.trim())
-    && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
+    && (!scale || kit.scale === scale)
+    && (!brand || (kit.brand ?? "").toLowerCase().includes(brand))
     && barcodes.every(([term]) => kitCodes(kit).includes(term))
-    && (!terms.length || matchesGroups(terms, [displayKitTitle(kit), ...fields.map(field => kit[field]), ...tags]));
+    && (!terms.length || matchesText(text ?? kitSearchText(kit)));
 }
 
 export function matchesKit(kit: Kit, query: KitQuery) {

@@ -1,3 +1,4 @@
+import { POST } from "../src/app/api/search/kits/route";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,9 +38,19 @@ it("增量资料可直接更新，按厂商、原名、出处核对，列表不�
       expect(withKitTitle(changed, titles)).toBe(changed);
       expect(kitReference(changed, [], data[kit.id])?.specific).toBeFalsy();
     }
+    vi.stubEnv("LEMO_PB_SERVER_URL", "http://localhost:19800");
+    vi.stubGlobal("fetch", async () => Response.json({ items: [kit], totalItems: 1 }));
+    const search = async () => (await POST(new Request("http://localhost/api/search/kits", {
+      method: "POST", body: JSON.stringify({ keyword: "球形机甲", page: 1, brand: "", grade: "", scale: "" }),
+    }))).json();
+    expect(await search()).toEqual({ ids: [kit.id], total: 1 });
+    // 新一批把相同译名分配给另一条记录，旧结果不能跨批次沿用。
+    await writeFile(path, JSON.stringify({ auto12345678903: { ...note, name: "Orb III" } }));
+    expect(await search()).toEqual({ ids: [], total: 0 });
     await writeFile(path, "{");
     expect(await liveNotes()).toEqual({});
   } finally {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     await rm(folder, { recursive: true, force: true });
   }

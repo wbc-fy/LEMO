@@ -619,6 +619,10 @@
 .lm-explore-header .lm-topbar__inner {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
+.lm-explore-header .lm-product-link {
+  min-height: var(--lemo-touch-min);
+  white-space: nowrap;
+}
 .lm-explore-switch {
   appearance: none;
   background: transparent;

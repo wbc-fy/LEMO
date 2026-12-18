@@ -13,6 +13,7 @@ const note = z.object({
 });
 
 type Notes = Record<string, z.infer<typeof note>>;
+const empty: Notes = {};
 let cache: { key: string; data: Notes } | undefined;
 
 // 数据目录由发布器原子切换。故障时继续使用随版本发布的资料。
@@ -20,7 +21,7 @@ export async function liveNotes(): Promise<Notes> {
   const path = join(process.env.LEMO_SYNC_DIR || ".model-sync", "public-covers/kit-notes.json");
   try {
     const s = await stat(path);
-    if (s.size > 16_000_000) return {};
+    if (s.size > 16_000_000) return empty;
     const key = [path, s.ino, s.size, s.mtimeMs].join(":");
     if (cache?.key === key) return cache.data;
     const data: Notes = {};
@@ -36,6 +37,6 @@ export async function liveNotes(): Promise<Notes> {
     cache = { key, data };
     return data;
   } catch {
-    return {};
+    return empty;
   }
 }

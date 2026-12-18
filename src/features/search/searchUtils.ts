@@ -48,12 +48,16 @@ export function pushSearchHistory(list: string[], keyword: string): string[] {
   return [word, ...list.filter((item) => item !== word)].slice(0, SEARCH_HISTORY_LIMIT);
 }
 
+export function searchTab(value?: string) {
+  return SEARCH_TABS.find(item => item.key === value)?.key ?? "all";
+}
+
 /** URL 解析：未知 tab 兜底综合；q 去掉首尾空白 */
 export function parseSearchUrl(search: string): { q: string; tab: SearchTab } {
   const params = new URLSearchParams(search);
   const q = (params.get("q") ?? "").trim();
   const rawTab = params.get("tab") ?? "";
-  const tab = SEARCH_TABS.some((t) => t.key === rawTab) ? (rawTab as SearchTab) : "all";
+  const tab = searchTab(rawTab);
   return { q, tab };
 }
 

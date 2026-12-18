@@ -177,7 +177,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     expect((sortedBody.items ?? []).map((r: PbRow) => String(r.id))).toEqual(idsOf(expected));
 
     // 关键词：多品类 + "E2E 多品类"
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await expect.poll(() => cardIds(page)).toEqual(idsOf(expected));
 
@@ -275,7 +275,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
     // 先设置关键词与排序，验证重置不碰它们
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await page.locator(".lm-discovery__sort").getByRole("button", { name: "最新", exact: true }).click();
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });

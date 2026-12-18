@@ -6,13 +6,15 @@
  * 全屏路由（隐藏底部导航）：搜索是从顶栏进入的临时任务页。
  */
 import type { Metadata } from "next";
+import { searchTab } from "@/features/search/searchUtils";
 import SearchView from "@/features/search/SearchView";
 import { getBuildModels } from "@/lib/api";
 
 export const metadata: Metadata = { title: "搜索" };
 
-export default async function SearchPage() {
+export default async function SearchPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   /* 预拼装包读失败不拖垮整页，模型档案等分组独立查询 */
   const models = await getBuildModels().catch(() => []);
-  return <SearchView models={models} />;
+  const { tab } = await searchParams;
+  return <SearchView models={models} initialTab={searchTab(Array.isArray(tab) ? tab[0] : tab)} />;
 }

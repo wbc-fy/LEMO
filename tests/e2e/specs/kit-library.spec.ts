@@ -5,7 +5,7 @@ import { loginAs, state } from "../support/helpers";
 test("条码定位商品，区分同机体其他版本，入柜后刷新保留", async ({ page }) => {
   await loginAs(page, state.accounts.bob);
   await page.goto("/kits");
-  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+  await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
   await page.getByLabel("搜索模型资料").fill("4549660048831");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
   await expect(page.locator(".lm-library-card")).toContainText("图源 · BANDAI SPIRITS");
@@ -97,7 +97,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
   await page.goto("/kits");
-  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+  await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
   await page.getByLabel("搜索模型资料").fill("图库测试机甲");
   const cover = page.locator(".lm-library-card img");
   await expect(cover).toHaveAttribute("src",/front_.*thumb=640x0/);
@@ -176,7 +176,7 @@ for (const width of [375, 1280]) {
     await page.waitForFunction(() => "next" in window);
     expect(chunks.length).toBeGreaterThan(0);
     expect(chunks.every(code=>code===200)).toBe(true);
-    await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
     await page.getByLabel("搜索模型资料").fill("6976038440290");
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
