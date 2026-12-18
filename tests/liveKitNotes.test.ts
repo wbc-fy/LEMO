@@ -39,7 +39,7 @@ it("增量资料可直接更新，按厂商、原名、出处核对，列表不�
       expect(kitReference(changed, [], data[kit.id])?.specific).toBeFalsy();
     }
     vi.stubEnv("LEMO_PB_SERVER_URL", "http://localhost:19800");
-    vi.stubGlobal("fetch", async () => Response.json({ items: [kit], totalItems: 1 }));
+    vi.stubGlobal("fetch", async () => Response.json({ items: [{ ...kit, updated: 1 }], totalItems: 1 }));
     const search = async () => (await POST(new Request("http://localhost/api/search/kits", {
       method: "POST", body: JSON.stringify({ keyword: "球形机甲", page: 1, brand: "", grade: "", scale: "" }),
     }))).json();
