@@ -71,7 +71,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id, file } = await context.params;
   if (!validPostCover(id, file)) return new Response(null, { status: 404 });
   // JPEG / PNG 只读取原列表使用的 PB 缩略档，饱和或解码失败也回到同一档。
-  const key = "/api/files/posts/" + id + "/" + file + (/\.webp$/i.test(file) ? "" : "?thumb=640x0");
+  const collection = new URL(_request.url).searchParams.get("collection") ?? "posts";
+  if (collection !== "posts" && collection !== "owned_models" && collection !== "virtual_collectibles") {
+    return new Response(null, { status: 404 });
+  }
+  const key = "/api/files/" + collection + "/" + id + "/" + file + (/\.webp$/i.test(file) ? "" : "?thumb=640x0");
   const fallback = () => Response.redirect(new URL(key,
     process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "http://127.0.0.1:8090"), 302);
 

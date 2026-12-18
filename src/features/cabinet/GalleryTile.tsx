@@ -1,3 +1,4 @@
+import { cardPhoto } from "@/lib/cardPhoto";
 import type { ButtonHTMLAttributes } from "react";
 import Cover from "@/components/ui/Cover";
 import { IconArrowUp, IconGallery, IconPlus, IconStar } from "@/components/ui/Icons";
@@ -27,7 +28,7 @@ export default function GalleryTile({ model, featured, pinned, menuProps, onDeta
       <div className={s.frame} data-empty={!url}>
         {url ? (
           <Cover
-            cover={{ ...model.cover, url }}
+            cover={{ ...model.cover, url: cardPhoto(url, "owned_models") }}
             ratio="1-1"
             artSize={50}
             fit={url === "/toolbox/lm01-preview.webp" ? "contain" : "cover"}
