@@ -35,6 +35,12 @@ export const appearanceInput = z.strictObject({
     .max(5000)
     .optional()
     .describe("用户明确限制的成品高度上限，毫米"),
+  origin: z
+    .enum(["国内", "海外"])
+    .optional()
+    .describe(
+      "用户明确限定的品牌产地：国内=中国大陆品牌，海外=日本、欧美等；未明确不填",
+    ),
   budgetCny: z.number().positive().max(1e7).optional(),
   budgetJpy: z.number().int().positive().optional(),
 });
@@ -136,6 +142,7 @@ export function lookMatches(
     const desc = feed?.get(k.sourceUrl + "#" + compact(k.name)) ?? "";
     if (q.kind !== "其他" && category(k, desc) !== q.kind) continue;
     if (q.brand && !sameBrand(k.brand, q.brand)) continue;
+    if (q.origin && k.origin !== q.origin) continue;
     if (q.grade && compact(k.grade) !== compact(q.grade)) continue;
     if (q.scale && compact(k.scale) !== compact(q.scale)) continue;
     const text = norm(

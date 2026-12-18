@@ -451,6 +451,12 @@ export async function POST(req: Request) {
           const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
           if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled() && isAnswer) {
             catalog = catalogTools(signal, prior?.role === "assistant" ? prior : undefined);
+            /* 规划器路径会在每轮开头重新 setQuestion；原生工具调用路径（非 DeepSeek）
+               也必须带同一份用户问题，否则产地、发色、排除项等确定性条件不会生效。 */
+            catalog.setQuestion(
+              question,
+              history.filter((m) => m.role === "user").map((m) => m.content).join("\n"),
+            );
             capabilityHint += CATALOG_PROMPT;
           } else if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
             const started = Date.now();
