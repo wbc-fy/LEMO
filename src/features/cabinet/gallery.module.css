@@ -174,9 +174,6 @@
   .bar .share:hover, .tools button:hover,
   .actions .share:hover, .enter:hover { opacity: .78; }
 }
-.hero :is(button, a):is(:active, [data-touching]) {
-  opacity: 0.74;
-}
 .dock {
   position: sticky;
   top: var(--lemo-header-h);
@@ -484,12 +481,10 @@
   .frame img {
     transition: transform 0.4s;
   }
-  .tile:has(.openTile:hover) img {
-    transform: scale(1.035);
-  }
-  .tile:has(.openTile:active) img {
-    transform: scale(0.98);
-    transition-duration: 0.1s;
+  @media (hover: hover) {
+    .tile:has(.openTile:hover) img {
+      transform: scale(1.035);
+    }
   }
 }
 @keyframes arrive {

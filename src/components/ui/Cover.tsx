@@ -102,6 +102,7 @@ function Cover({
       }}
       role="img"
       aria-label={showImg ? "封面图片" : "封面占位图"}
+      data-lm-pressable={onClick ? "" : undefined}
       onClick={onClick}
     >
       {showImg ? (
