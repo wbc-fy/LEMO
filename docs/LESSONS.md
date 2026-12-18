@@ -621,6 +621,13 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 
 Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待 160ms，命中按钮但 `:active` 仍为空。仅测试 click 或鼠标会漏掉按住无反馈。用被动 pointer 监听标记触摸按下，在移动、取消、抬手时清除；分别断言按住时的样式，以及从卡片起滑后仍停在列表。
 
+### 默认的「点按变灰」不是按压反馈：tap-highlight 全局灰 + 白名单漏链接/summary/label（2026-12-19 全站按压批）
+
+- **症状**：按钮与卡片已有缩放反馈，但顶栏导航、消息会话、通知行、搜索历史、折叠标题按住时只有一层灰底，松手后灰块还可能残留。
+- **根因**：① `body` 把 `-webkit-tap-highlight-color` 设成半透明黑，等于把浏览器默认灰罩当兜底；② 按压选择器只白名单了 6 个 `a.lm-*` 类，普通 `a[href]`、`summary`、会触发选择/上传的 `label` 都没进规则；触摸 hook 虽写了 `data-lm-pressed`，CSS 没有对应规则照样不显示。
+- **对策**：按压入口收敛到 `components/buttons.css` 一处，按「原生标签 + 交互 role + summary + `label:has(...)` + `[data-lm-pressable]`」覆盖；`globals.css` 全局关闭 tap highlight；自定义可点 div 必须补 `data-lm-pressable`。
+- **验收**：桌面用 CDP `CSS.forcePseudoState(:active)`（先注入 `transition:none`）逐元素读 computed scale/color/background/opacity；移动端用合成 touch `pointerdown` 走 hook 的 `data-lm-pressed`。断言"缩放或前景色变化"且背景/透明度不变。
+
 ### 截图里的"UI 伪影"可能是测试图内容：判渲染缺陷前先 hit-test（2026-11-24 取景批实证）
 
 - **症状**：headless 截图里改件卡"封面消失"，位置被"底导伪影+赞助徽标"占据，连换 scroll/clip/双端五种拍法都一样，几乎要判 Cover 渲染缺陷。

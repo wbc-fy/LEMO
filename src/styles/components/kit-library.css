@@ -161,14 +161,15 @@
   min-height: var(--lemo-touch-min);
   font-size: var(--lemo-fs-aux);
 }
-/* 筛选操作保持按钮尺寸，按压反馈仅改变底色和箭头。 */
-.lm-catalog :is(.lm-library-controls, .lm-library-tabs) button {
-  --lemo-press-scale: none;
+/* 筛选操作与全站同规则：按下轻微收缩、文字转品牌色，底色与尺寸不动。
+   下面的 color 规则比通用按压段更晚出现，这里补同源的按下前景色。 */
+.lm-catalog :is(.lm-library-controls, .lm-library-tabs) :is(button, a[href]):is(:active, [data-lm-pressed]) {
+  color: var(--lemo-primary);
 }
 .lm-catalog .lm-library-tabs .lm-choice { inline-size: 7em; }
 @media (prefers-reduced-motion: no-preference) {
   .lm-catalog .lm-input.lm-choice {
-    transition: background-color 150ms ease-out, color 150ms ease-out;
+    transition: scale var(--lemo-press-release), background-color 150ms ease-out, color 150ms ease-out;
   }
   .lm-catalog .lm-choice > svg { transition: transform 150ms ease-out; }
 }

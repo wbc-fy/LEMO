@@ -27,9 +27,6 @@
   opacity: 0.45;
   cursor: default;
 }
-.stage button:active:not(:disabled) {
-  opacity: 0.7;
-}
 .bar {
   display: flex;
   align-items: center;

@@ -626,7 +626,6 @@
   font-size: var(--lemo-fs-aux);
 }
 .lm-discovery__certified svg { color: var(--lemo-designer-gold); }
-.lm-discovery__certified:active { opacity: .65; }
 @media (max-width: 439px) {
   .lm-discovery__sort { gap: 0; }
   .lm-discovery__certified { margin-inline: 0 var(--lemo-space-3); }
