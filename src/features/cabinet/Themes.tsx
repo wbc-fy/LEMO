@@ -20,9 +20,9 @@ import s from "./journal.module.css";
 const members = (set: CollectionSet) =>
   set.blocks.flatMap((b) => (b.kind === "models" ? b.modelIds || [] : []));
 const collection = (c: Ctx) => [...c.data.models, ...c.data.virtual,...(c.references??[])];
-const lookup = (c: Ctx, ids: string[]) => {
+const collectionLookup = (c: Ctx) => {
   const map = new Map(collection(c).map((x) => [x.id, x]));
-  return ids.flatMap((id) => map.get(id) ?? []);
+  return (ids: string[]) => ids.flatMap((id) => map.get(id) ?? []);
 };
 const fresh = (id?: string): Album => ({
   id: uid("theme"),
@@ -193,7 +193,7 @@ export function JoinAlbum({ c, m, close }: { c: Ctx; m: OwnedModel; close: () =>
 function AlbumView({ c, item, close, edit }: { c: Ctx; item: Album; close: () => void; edit?: () => void }) {
   const [q, search] = useState(""),
     [selected, select] = useState<string>();
-  const all = lookup(c, item.ids);
+  const all = collectionLookup(c)(item.ids);
   const chosen = all.find((m) => m.id === selected);
   return (
     <Sheet
@@ -256,9 +256,12 @@ export function Shelves({ virtual = false, library }: { virtual?: boolean; libra
     [columns, change] = useState(2),
     [edit, open] = useState<Album>(),
     [view, read] = useState<Album>();
+  // 每次渲染最多建立一次索引，虚拟区或仅按标题匹配时不建。
+  let byId: ReturnType<typeof collectionLookup> | undefined;
+  const lookup = (ids: string[]) => (byId ??= collectionLookup(c))(ids);
   const fits = (title: string, ids: string[]) =>
-    match(q, title) || lookup(c, ids).some((m) => match(q, m.modelName));
-  const list = data.virtual
+    match(q, title) || lookup(ids).some((m) => match(q, m.modelName));
+  const list = !virtual ? [] : data.virtual
     .filter((m) => match(q, m.modelName))
     .sort((x, y) =>
       order === "名称排序"
@@ -267,7 +270,7 @@ export function Shelves({ virtual = false, library }: { virtual?: boolean; libra
     );
   const visible = virtual ? (data.layout === "single" ? 1 : data.layout === "compact" ? 3 : 2) : columns;
   const next = visible === 3 ? 1 : visible + 1;
-  const themes = c.state.albums.filter((x) => fits(x.title + " " + x.intro, x.ids));
+  const themes = virtual ? [] : c.state.albums.filter((x) => fits(x.title + " " + x.intro, x.ids));
   return (
     <>
       <div className={a.tools}>
@@ -345,7 +348,7 @@ export function Shelves({ virtual = false, library }: { virtual?: boolean; libra
                 style={{ gridTemplateColumns: "repeat(" + columns + ",minmax(0,1fr))" }}
               >
                 {themes.map((x) => {
-                  const items = lookup(c, x.ids);
+                  const items = lookup(x.ids);
                   return (
                     <button key={x.id} onClick={() => read(x)}>
                       {items[0]?.cover.url && <img alt="" src={items[0].cover.url} />}

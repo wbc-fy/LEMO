@@ -1,5 +1,4 @@
 import { expect, it, vi } from "vitest";
-import { initialIds } from "../src/lib/listCover";
 import { batchReader, coverSubset } from "../src/lib/coverBatch";
 import type { KitPreviews } from "../src/lib/kitPreviews";
 
@@ -9,7 +8,7 @@ const covers: KitPreviews = Object.fromEntries(Array.from({length:5200},(_,i)=>{
 }));
 
 it("五千款中只随列表传首批，保留身份校验，不泄露其余图库",()=>{
-  const rows=coverSubset(covers,initialIds(covers));
+  const rows=coverSubset(covers,Object.keys(covers).slice(0,30));
   expect(Object.keys(rows)).toHaveLength(30);
   expect(rows.kit00000.identity).toEqual(covers.kit00000.identity);
   expect(rows.kit00000.gallery).toBeUndefined();
@@ -28,4 +27,23 @@ it("分页和筛选请求去重并分批，失败后可以重试",async()=>{
   read.mockRejectedValueOnce(Error("offline"));
   expect(await load(ids[0])).toBeUndefined();
   expect((await load(ids[0]))?.image).toBe(ids[0]);
+});
+
+it("按实际排序预取，卡片复用在途和短期结果，过期重新读取", async () => {
+  const read = vi.fn(async (ids: string[]) => coverSubset(covers, ids));
+  const load = batchReader(read, 30_000);
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  try {
+    const ids = ["kit05001", "kit00003", "missing"];
+    await Promise.all([...ids, ...ids].map(load));
+    expect(read).toHaveBeenCalledWith(ids);
+    expect((await load(ids[0]))?.image).toBe(ids[0]);
+    expect(await load("missing")).toBeUndefined();
+    expect(read).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(31001);
+    await load(ids[0]);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    now.mockRestore();
+  }
 });

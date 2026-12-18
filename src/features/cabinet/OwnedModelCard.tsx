@@ -7,6 +7,7 @@
  * - 同型号多盒：右上角 ×N 合并显示数量（规划 §04.1）
  * - 点击进入详情；长按不承担唯一操作
  */
+import { cabinetCover } from "@/lib/cardPhoto";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -53,7 +54,7 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
             ×{model.boxes}
           </span>
         ) : null}
-        <Cover cover={model.cover} ratio="1-1" artSize={compact ? 26 : 34} />
+        <Cover cover={cabinetCover(model.cover, "owned_models")} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body" style={{ padding: compact ? "6px 8px" : undefined }}>
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: compact ? 12 : 13, fontWeight: 600 }}>
@@ -125,7 +126,7 @@ export function VirtualCard({
         <span className="lm-corner-badge">
           <VirtualBadge />
         </span>
-        <Cover cover={item.cover} ratio="1-1" artSize={compact ? 26 : 34} />
+        <Cover cover={cabinetCover(item.cover, "virtual_collectibles")} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body">
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: 13, fontWeight: 600 }}>

@@ -16,6 +16,7 @@
  * 其中 photoLg/photoFull 在多图语义下指**选中那一张**（withPhotoSelection 折算）。
  * 图片本身就是原图入口，键盘和触摸都打开当前选中的照片。
  */
+import { cardPhoto } from "@/lib/cardPhoto";
 import { useRef, useState, type KeyboardEvent } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
@@ -175,7 +176,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
               className={cn("lm-gallery__thumb", i === safeIdx && "lm-gallery__thumb--active")}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- 首张复用主图，其余按需加载缩略档 */}
-              <img src={p.urlLg === firstImage ? p.urlLg : p.url} alt="" loading="lazy" decoding="async" />
+              <img src={p.urlLg === firstImage ? p.urlLg : cardPhoto(p.url, "posts")} alt="" loading="lazy" decoding="async" />
             </button>
           ))}
         </div>

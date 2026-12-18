@@ -743,3 +743,17 @@
 .identity .intro{color:#fff;font-size:13px;line-height:19px}
 .expandArt{justify-content:center;min-height:44px;min-width:44px;filter:drop-shadow(0 1px 3px #0006)}
 @media(max-width:959px){.expandArt{margin-right:-10px}.identity .intro{font-size:12px}}
+
+/* 安卓 WebView 滚动时减少逐张图片的阴影、角标背景采样和触摸引起的缩放。 */
+:global(html[data-lemo-android]) .frame img {
+  filter: none;
+  transition: none;
+  transform: none;
+}
+:global(html[data-lemo-android]) .tile:has(.openTile:is(:hover, :active)) img {
+  transform: none;
+}
+:global(html[data-lemo-android]) :is(.pin, .photoCount) {
+  backdrop-filter: none;
+}
+:global(html[data-lemo-android]) .picture { animation: none; }

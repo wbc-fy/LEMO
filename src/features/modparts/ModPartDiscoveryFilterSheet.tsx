@@ -10,13 +10,14 @@ import { normalizeModPartCategories } from "@/lib/config";
 interface Props {
   open: boolean;
   onClose: () => void;
+  returnFocus: () => void;
   kind: DiscoveryKind;
   source: PartSource;
   applied: string[];
   onConfirm: (kind: DiscoveryKind, categories: string[], source: PartSource) => void;
 }
 
-export default function ModPartDiscoveryFilterSheet({ open, onClose, kind, source, applied, onConfirm }: Props) {
+export default function ModPartDiscoveryFilterSheet({ open, onClose, returnFocus, kind, source, applied, onConfirm }: Props) {
   const [type, setType] = useState(kind);
   const [origin, setOrigin] = useState(source);
   const allowMarket = type === "all" || type === "photo";
@@ -38,7 +39,7 @@ export default function ModPartDiscoveryFilterSheet({ open, onClose, kind, sourc
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="筛选" className="lm-filter-sheet">
+    <Sheet open={open} onClose={onClose} returnFocus={returnFocus} title="筛选" className="lm-filter-sheet">
       <div className="lm-filter-sheet__body">
         <section className="lm-filter-sheet__section">
           <h3 className="lm-filter-sheet__heading">作品类型</h3>

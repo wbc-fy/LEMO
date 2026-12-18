@@ -19,6 +19,7 @@
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
+import { cardPhoto } from "@/lib/cardPhoto";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {ArchiveEntry} from "./Journal";
 import StageAction from "./StageAction";
@@ -116,7 +117,9 @@ export default function ModelDetailSheet({
   useEffect(() => {
     if (photos.length < 2) return;
     const n = photos.length;
-    preloadPhotoTiers([photos[(safeIdx + 1) % n]?.urlLg, photos[(safeIdx - 1 + n) % n]?.urlLg]);
+    // WebP 的展示档就是原图，避免打开抽屉即额外下载两张原片。
+    const neighbors = [photos[(safeIdx + 1) % n], photos[(safeIdx - 1 + n) % n]];
+    preloadPhotoTiers(neighbors.filter(p => p.urlLg !== p.urlFull).map(p => p.urlLg));
   }, [photos, safeIdx]);
 
   /**
@@ -172,7 +175,7 @@ export default function ModelDetailSheet({
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-          <img src={p.url} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+          <img src={p.urlLg === main?.urlLg && p.url === p.urlLg ? p.urlLg : cardPhoto(p.url, "owned_models")} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         </button>
       ))}
     </div>

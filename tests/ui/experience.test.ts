@@ -65,3 +65,37 @@ it("首页记忆按账号隔离、半小时过期", () => {
   vi.advanceTimersByTime(1800001);
   expect(previousHome()).toBeUndefined();
 });
+
+it("滚动时统计绘制间隔，失去可见性和关闭诊断后停止取样", () => {
+  setPreference("diagnostics", true);
+  const frames = new Map<number, FrameRequestCallback>();
+  let next = 0;
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => {
+    frames.set(++next, fn);
+    return next;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  const tick = (now: number) => {
+    const fn = frames.get(next)!;
+    frames.delete(next);
+    fn(now);
+  };
+  const stop = monitorPage();
+  expect(frames.size).toBe(0);
+  window.dispatchEvent(new Event("scroll"));
+  window.dispatchEvent(new Event("scroll"));
+  expect(frames.size).toBe(1);
+  const start = performance.now();
+  tick(start);
+  tick(start + 16);
+  tick(start + 80);
+  expect(diagnosticReport()).toContain("1 / 2");
+  expect(diagnosticReport()).toContain("64 ms");
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(frames.size).toBe(0);
+  window.dispatchEvent(new Event("scroll"));
+  stop();
+  window.dispatchEvent(new Event("scroll"));
+  expect(frames.size).toBe(0);
+  expect(diagnosticReport()).toContain("0 / 0");
+});
