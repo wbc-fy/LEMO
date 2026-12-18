@@ -8,7 +8,7 @@
  * （移动 2 列 / 8px 间距，封面上角标写类型、作者行写创作者与点赞），
  * 卡片走 `variant="discovery"`，其他页面的 ModPartCard 保持 default 不变。
  */
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
@@ -41,25 +41,28 @@ export default function ModPartDiscoveryList({
   onNavigate: () => void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
+  const products = useMemo(() => market && <MarketParts listings={market.slice(0, limit)} />, [market, limit]);
   useLayoutEffect(() => {
     const node = grid.current;
     if (!node || !market || typeof ResizeObserver === "undefined") return;
     const cards = Array.from(node.children) as HTMLElement[];
-    // 先读完自然高度再写入行跨度。按网格纵向间距预留空白，不改变 DOM 和键盘访问顺序。
+    // 浏览器在绘制前提供边框盒高度。首批卡片无需同步强制布局，也不必重复测量。
     node.dataset.waterfall = "";
-    const measure = (changed: HTMLElement[]) => {
+    const observer = new ResizeObserver(entries => {
       const style = getComputedStyle(node);
       const unit = parseFloat(style.gridAutoRows);
       const gap = parseFloat(style.getPropertyValue("--lemo-card-row-gap"));
       if (!unit || !Number.isFinite(gap)) return;
-      const spans = changed.map(card => "span " + Math.ceil((card.offsetHeight + gap) / unit));
-      changed.forEach((card, i) => {
+      const spans = entries.map(entry => {
+        const card = entry.target as HTMLElement;
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? card.offsetHeight;
+        return "span " + Math.ceil((Math.round(height) + gap) / unit);
+      });
+      entries.forEach(({ target }, i) => {
+        const card = target as HTMLElement;
         if (card.style.gridRowEnd !== spans[i]) card.style.gridRowEnd = spans[i];
       });
-    };
-    measure(cards);
-    // 图片或文字局部变高时只测量受影响的卡片，避免每帧重读整列。
-    const observer = new ResizeObserver(entries => measure(entries.map(entry => entry.target as HTMLElement)));
+    });
     cards.forEach(card => observer.observe(card, { box: "border-box" }));
     return () => {
       observer.disconnect();
@@ -89,7 +92,7 @@ export default function ModPartDiscoveryList({
             variant="discovery"
           />
         ))}
-        {market && <MarketParts listings={market.slice(0, limit)} />}
+        {products}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">
