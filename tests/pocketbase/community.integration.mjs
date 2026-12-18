@@ -933,6 +933,61 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal(relabel.needsReview, false, "已复核店铺的普通编辑不改复核位");
   });
 
+  await t.test("/me/shops：店主删除自己的店铺，关联作品自动解除", async () => {
+    const shop = await alice.create("shops", {
+      ownerId: idOf(alice), platform: "other", url: "https://example.invalid/delete-me", label: "待删店",
+    });
+    const draft = await alice.create(parts, { title: "删店关联", license: "online", status: "draft", shopIds: [shop.id] });
+    assert.deepEqual(draft.shopIds, [shop.id]);
+
+    /* 非本人删除 → 404（deleteRule 只放行 ownerId=本人，且不泄露存在性） */
+    rejected(await bob.tryRemove("shops", shop.id), 404);
+    assert.equal((await superuser.get("shops", shop.id)).id, shop.id, "他人删除不得生效");
+
+    await alice.remove("shops", shop.id);
+    rejected(await superuser.tryGet("shops", shop.id), 404);
+    /* PB 删除记录会摘除 relation 引用：作品 shopIds 不残留已删店铺 */
+    const after = await alice.get(parts, draft.id);
+    assert.deepEqual(after.shopIds ?? [], []);
+    await alice.remove(parts, draft.id);
+  });
+
+  await t.test("作品单挂商品链接：https 白名单 + 运营核准（R-14 同口径）", async () => {
+    const base = { title: "单挂链接作品", license: "online", status: "draft" };
+    const withLink = await alice.create(parts, {
+      ...base, buyUrl: " https://example.invalid/item/1 ", buyLabel: " 淘宝现货 ",
+    });
+    assert.equal(withLink.buyUrl, "https://example.invalid/item/1", "链接应 trim 后落库");
+    assert.equal(withLink.buyLabel, "淘宝现货");
+    assert.equal(withLink.buyNeedsReview, true, "作者新建的链接默认待复核");
+
+    for (const buyUrl of [
+      "javascript:alert(document.cookie)",
+      "http://example.invalid/item",
+      "https://user:pass@example.invalid/item",
+      "https://example.invalid\\@evil.invalid",
+      "https:///item",
+    ]) {
+      rejected(await alice.tryCreate(parts, { ...base, title: "坏链作品", buyUrl }), 400);
+      rejected(await alice.tryUpdate(parts, withLink.id, { buyUrl }), 400);
+    }
+    assert.equal((await superuser.get(parts, withLink.id)).buyUrl, "https://example.invalid/item/1");
+
+    /* 作者自清复核位无效；运营核准是唯一通道 */
+    const selfClear = await alice.update(parts, withLink.id, { buyNeedsReview: false });
+    assert.equal(selfClear.buyNeedsReview, true, "作者不得自行清除待复核");
+    const approved = await admin.update(parts, withLink.id, { buyNeedsReview: false });
+    assert.equal(approved.buyNeedsReview, false);
+
+    /* 作者改链 → 重新待复核；运营改链=已复核 */
+    const changed = await alice.update(parts, withLink.id, { buyUrl: "https://example.invalid/item/2" });
+    assert.equal(changed.buyNeedsReview, true);
+    const adminChanged = await admin.update(parts, withLink.id, { buyUrl: "https://example.invalid/item/3" });
+    assert.equal(adminChanged.buyNeedsReview, false);
+
+    await alice.remove(parts, withLink.id);
+  });
+
   await t.test("补传票据保留原作品 ID，并在投稿已满时绑定到指定作品", async () => {
     const data = { title: "待补文件", license: "online", status: "draft" };
     const target = await bob.create(parts, data);

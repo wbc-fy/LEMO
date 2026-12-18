@@ -70,6 +70,8 @@
 - **根因**：`worker/` 有自己的 `package.json` 与独立 `node_modules`（`@gltf-transform/*` 只装在那里，不在根 `node_modules`），worktree 只拷根那份就缺。
 - **对策**：`robocopy <主仓>\node_modules <worktree>\node_modules /MIR` **外加** `worker\node_modules` 同款拷贝（比 §2.29 的 Junction 安全：不会出现"先删 worktree 再摘链接"把主仓依赖啃掉的风险）；拷完 315 全绿。
 - **本机附加**：PowerShell 执行策略拦 `npx.ps1`（"未对文件进行数字签名"），worktree 里一律直调二进制：`node node_modules/typescript/bin/tsc --noEmit`、`node node_modules/vitest/vitest.mjs run`、`node node_modules/next/dist/bin/next build`。
+- **2026-12-19 补**：主工作树可能落后 `origin/main`（本次差 7 个提交、`qrcode-generator` 只在远端）→ 从主仓拷 `node_modules` 会缺包。全新 worktree 直接 `npm ci`（用 worktree 自己的锁文件），`worker/node_modules` 再单独补（只读 Junction 够用，**别对主仓 node_modules 跑 install**）。
+- **改文件前读工作树那份**：主仓落后时同路径内容会不同（本次 `/me/page.tsx` 的 `prefetch={false}`），照主仓内容写 patch 必然 hunk 不匹配；`git worktree` 建立后所有 read/patch 都指向工作树。
 - **2026-12-19 追加**：主工作树落后 `origin/main` 时，整棵拷来的 `node_modules` 会缺**新加的直接依赖**（本批 `qrcode-generator`），build 才报 `Can't resolve 'qrcode-generator'`（看着像代码引用错）。判据：`git diff main origin/main -- package.json` 只有依赖差异 → 在 worktree 跑 `npm ci`（`npm.ps1` 被签名策略拦，用 `E:\nodejs\npm.cmd`），别一个个 `--no-save` 补。
 
 ### `next dev` 在整站任一页 500：instrumentation 的 `node:crypto` 进不了 edge 编译（2026-12-19 搜索页批实测）
@@ -78,6 +80,7 @@
 - **根因**：`src/instrumentation.ts` 的 `await import("./lib/kitIndex.server")` 写在 `NODE_ENV !== "production"` 早退之后；dev 构建保留了这条分支，动态 import 进 edge 的 instrumentation 图，`node:crypto` 在 edge 无 handler。生产构建把整段 DCE 掉，所以 build 永远看不到。
 - **对策**：验证一律起 `next build` + `next start`（独立工作树 + 独立端口）；见到 `UnhandledSchemeError` 先确认是不是 dev-only，别怀疑自己的改动，也别为它改业务源码。
 
+
 ### 跨 chunk 的「模块级变量」不是单例：layout 写、page 读永远是两份（2026-12-01 展柜批实测）
 
 - **症状**：底部导航（layout chunk）往一个小模块写状态，页面组件（page chunk）读同一模块，读到的永远是初值——同页「+ → 添加藏品」在展柜加载期点击被吞，排查时看不出任何报错。
@@ -85,6 +88,7 @@
 - **对策**：需要跨 chunk / 跨组件共享的「一次性状态」放 **window 单例**（如 `window.__lemoXxxAt`），或用事件 + 挂载时消费缓冲；不要依赖模块级变量。判据：怀疑时在控制台读该变量，看写入侧与读取侧是否同一个值。
 ### 1.2 服务启动失败但以为起来了（EADDRINUSE）- **症状**：`npm run start` 后台跑着，端口也有响应——其实是**别的旧进程**在服务
 - **对策**：起服务后必做两步确认：① 日志出现 `✓ Ready`；② `curl` 页面 200 **且**从 HTML 里抽一个 chunk URL curl 也是 200
+- **2026-12-19 补**：先 `netstat` + 看占用进程 CommandLine——常见是**另一个 worktree 的旧 `next start`**（本次 :3100/:3101 各有一个，服务的是旧构建，新路由 404 会被误判成"路由没编进去"）；换一个空闲端口（如 3111）比杀别人的实例安全。
 
 ### 1.3 TaskStop 杀不干净子进程
 - **症状**：后台任务已停，端口仍被占用
@@ -790,6 +794,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 - **`collection.indexes.push(...)` 静默无效；改完迁移也无法在本地重验**（2026-11-03 同批实证，两处）：① PB 的 `collection.indexes` 是**活视图代理**，`push` 进去的语句不会被 `app.save()` 持久化——症状是"字段加上了、索引条数不变、零报错"；正确写法照 `1792343520_add_business_indexes.js`：读成普通数组 → `collection.indexes = 新数组` → `app.save()`。② 迁移一旦应用过就记在 `_migrations` 表里，**编辑同一个时间戳文件不会重跑**，而 0.40 **没有 `/api/db-queries`**（404）改不了这张表。本地要验编辑后的迁移，用**一次性空库容器**最轻：`docker run -d -p 127.0.0.1:8099:8090 -v $(pwd)/backend/pb_migrations:/pb/pb_migrations:ro -e SUPERUSER_EMAIL=… -e SUPERUSER_PASSWORD=… lemo-pocketbase serve --http=0.0.0.0:8090`，起来后打 `/api/collections/mod_parts` 看 `indexes` 数组，验完 `docker rm -f`（不碰真 `pb_data` 卷）
 - **`pb_migrations/` 烤进镜像而非 bind mount：新加迁移文件后只 `restart` 容器 = 迁移永不应用、字段静默不存在**（2026-11-03 M0-d 本地实证，症状是"迁移写了、集合读回没有该字段、零报错"）：compose 里 pocketbase 只挂 `pb_data` 卷，`/pb/pb_migrations` 来自 `COPY`；正确姿势 `docker compose build pocketbase && docker compose up -d pocketbase`（serve 启动时自动应用）。判据=`docker compose exec pocketbase ls /pb/pb_migrations` 能否看到新文件名（⚠ Git Bash 会把 `/pb/...` 改写成 Windows 路径，加 `MSYS_NO_PATHCONV=1`）
 - **PocketBase 文件字段回数组，zod 行 schema 用 textOpt 声明会静默丢整行**（2026-11-02 M0-c 本地实证）：空文件字段的值是 `[]` 不是 `""`——`textOpt`（string 语义）拒收 → parseRows 整行丢 → 页面数据凭空消失且零报错（当时改件卡死活不出现，PB 侧探针明明 200 有数据）。**教义：photo/effectPhotos 这类文件列不进行 schema**（postSchema 先例：URL 由读取端 derivePhotoList 从原始行派生，schema 只声明消费的可标量列）。同族提醒：list 空态与"整行被丢"症状相同，判据=直接拉原始行 JSON 对字段形态
+- **显式字段映射不是 spread：新增字段漏一处 = 功能整块静默消失**（2026-12-19 单挂商品链接批实证）：`catalog.mapPartRow` 逐字段白名单输出，迁移/类型/schema/原始行都有 `buyUrl`，但映射没带上 → 详情页入口不渲染、零报错；用 API 直接 fetch 原始行还"看着一切正常"。判据=**原始行有值而前端模型没有**；对策=新增字段时 grep 该集合所有显式映射器（`mapPartRow` / `serializeXxx`），并补一条"映射后字段仍在"的单测（本批 `tests/lib/modpart-buy-link-map.test.ts`）。
 - **CDN"自定义响应头"填位串了会发出名为 `1` 的畸形头**（2026-11-02 生产，见 §9.5）：验证必须看**原始头块全貌**，`grep -i access-control` 会被畸形行的子串命中造成假通过
 - **枚举值迁移**：旧值映射规则只写一处（schemas.ts），所有消费点（zod 入口 / api 直读 / hook 合并回落 / 表单草稿恢复）统一调用，漏一处就是脏数据入口
 - PocketBase JSVM API **以 `backend/pb_data/types.d.ts` 为准**（NumberField/SelectField 构造器、findRecordsByFilter、app.save 都在），别凭记忆写迁移；类名是 **JSONField（全大写）不是 JsonField**，凭记忆写会 ReferenceError

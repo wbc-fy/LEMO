@@ -258,6 +258,11 @@ export const modPartRowSchema = z.object({
   // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。
   // 坏值/缺值兜 undefined = 居中取景，不整行消失（保守侧教义同 placement）。
   coverFocus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
+  // 单挂商品链接（迁移 1800012000）：缺值/脏值兜空串；复核位缺值兜「待复核」——
+  // 与 shops.needsReview 同款失败关闭（真已核准行 PB 显式返回 false）。
+  buyUrl: textOpt,
+  buyLabel: textOpt,
+  buyNeedsReview: z.boolean().catch(true),
 });
 
 /** 预拼装卡片排版开关行镜像（build_models.layout json 列；脏值兜 undefined=全显示） */

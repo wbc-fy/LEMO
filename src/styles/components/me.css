@@ -73,6 +73,8 @@
 .lm-me__starter { gap: var(--lemo-space-2); border: 0; }
 .lm-me__starter a:first-child { color: var(--lemo-primary); background: var(--lemo-primary-soft); }
 .lm-me__creator-rows .lm-list-item { padding-inline: var(--lemo-space-1); font-size: var(--lemo-fs-aux); }
+/* 店铺入口独占一行（上排是「我的笔记 / 草稿箱」两列） */
+.lm-me__creator-rows > .lm-me__creator-shop { grid-column: 1 / -1; }
 
 .lm-me__group h2 { font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); margin: var(--lemo-space-2) var(--lemo-space-1); }
 .lm-me__exit {

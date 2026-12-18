@@ -154,3 +154,30 @@ onRecordCreateRequest(
   },
   "shops"
 );
+
+/**
+ * /me/shops 自删（迁移 1800011900 放开 deleteRule）：
+ * 规则已把删除限定在本人行，钩子只补「封禁账号不可写」这一条一致性约束——
+ * 与 create/update 同口径（非超管先判封禁，管理员也被挡；superuser 豁免）。
+ * 放行恒 e.next()；拒绝分支 throw 不 next（Request 链无广播义务，§八.20）。
+ */
+onRecordDeleteRequest(
+  (e) => {
+    if (e.auth && !e.auth.isSuperuser()) {
+      let banned = false;
+      try {
+        if (e.auth.getBool("isBanned")) {
+          const until = e.auth.getString("bannedUntil") || "";
+          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+          banned = !until || until >= now;
+        }
+      } catch (err) {
+        console.log("[security] 封禁判定异常，拒绝: " + err);
+        throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
+      }
+      if (banned) throw new BadRequestError("账号已被封禁", null);
+    }
+    e.next();
+  },
+  "shops"
+);

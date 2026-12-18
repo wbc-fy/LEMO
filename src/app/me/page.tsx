@@ -44,6 +44,7 @@ import {
   IconMail,
   IconGear,
   IconShield,
+  IconShop,
   IconGrid,
   IconSpark,
   IconStar,
@@ -297,6 +298,10 @@ export default function MePage() {
                   <Link prefetch={false} href="/me/drafts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">草稿箱</span>
+                  </Link>
+                  <Link prefetch={false} href="/me/shops" className="lm-list-item lm-me__creator-shop">
+                    <span className="lm-list-item__icon" aria-hidden><IconShop size={19} strokeWidth={1.7} /></span>
+                    <span className="lm-list-item__main">我的店铺</span>
                   </Link>
                 </div>
               </section>
