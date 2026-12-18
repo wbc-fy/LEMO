@@ -15,11 +15,21 @@ function pop() {
 }
 
 // 抽屉中直接跳往新页面时，用新页面替换抽屉记录。
-export function replaceLayer() {
+function replaceLayer() {
   const layer = layers.at(-1);
   if (!layer || history.state?.lemoLayer !== layer.id) return false;
   layers.pop();
   return true;
+}
+
+// 在关闭弹层之前接管记录，避免清理时的 history.back() 取消尚未完成的跳转。
+export function navigateFromLayer(href: string, router?: { push(url: string): void; replace(url: string): void }) {
+  const replace = replaceLayer();
+  if (router) {
+    if (replace) router.replace(href);
+    else router.push(href);
+  } else if (replace) window.location.replace(href);
+  else window.location.assign(href);
 }
 
 export function useBackLayer(open: boolean, onBack: () => void) {

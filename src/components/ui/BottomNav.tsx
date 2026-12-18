@@ -1,6 +1,6 @@
 "use client";
 
-import { replaceLayer } from "./useBackLayer";
+import { navigateFromLayer } from "./useBackLayer";
 import { useExploreHref } from "@/lib/explore";
 
 /**
@@ -214,8 +214,7 @@ export default function BottomNav() {
                       if (opt.href.includes("#add")) requestCabinetAdd();
                       return;
                     }
-                    if (replaceLayer()) router.replace(opt.href);
-                    else router.push(opt.href);
+                    navigateFromLayer(opt.href, router);
                   }}
                 >
                   <span className="lm-list-item__icon" aria-hidden>

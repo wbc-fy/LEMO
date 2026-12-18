@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+
 /**
  * 数字展柜视图（双核心之二，规范 §05.3 / §07）
  * own 模式（/cabinet）：管理自己的展柜 —— 快速录入、状态筛选、布局切换、新建收藏集
@@ -188,7 +190,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
     <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
-        preview={own?()=>{if(journal.status!=="local"){window.location.assign("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
+        preview={own?()=>{if(journal.status!=="local"){navigateFromLayer("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
         leavePreview={leavePreview}
         treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
         toolbar={data.totalBoxes > 0 ? (
