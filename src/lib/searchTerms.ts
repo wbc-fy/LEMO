@@ -3,22 +3,27 @@ import { terms as visualTerms } from "./knowledge/flash-schema.mjs";
 import { featureWords } from "./knowledge/kit-chinese";
 
 const known = new Set<string>(visualTerms);
-const normalize = (text: string) => text.normalize("NFKC").toLowerCase().trim();
+export const normalizeSearchTerm = (text: string) => text.normalize("NFKC").toLowerCase().trim();
 const phrases = new Map<string, string[]>();
 for (const [key, names] of Object.entries(words)) {
   for (const word of [key, ...names]) {
     // 只使用词表的直接同义关系，不把相关特征互相推断。
     const group = featureWords(word);
-    if (group.length > 1) phrases.set(normalize(word), group);
+    if (group.length > 1) phrases.set(normalizeSearchTerm(word), group);
   }
 }
+// 玩家口语与厂商系列名。品类单独成组，不能用外观词替代品类。
+const mechaGirlTerms = ["机娘", "鸡娘", "機娘", "机甲娘", "机甲少女", "女神装置", "メガミデバイス",
+  "Frame Arms Girl", "Megami Device", "Mecha Girl", "30MS", "30 Minutes Sisters"];
+for (const word of ["机娘", "鸡娘", "機娘", "机甲娘"]) phrases.set(word, mechaGirlTerms);
+
 const compounds = [...phrases.keys(), ...known].filter(word => /^[\u3400-\u9fff]{2,}$/.test(word))
   .sort((a, b) => b.length - a.length);
 const multiWord = [...phrases.keys()].filter(word => word.includes(" ")).sort((a, b) => b.length - a.length);
 
 // 仅在整串可解释时拆分连写特征，避免从品牌、标题里擅自删词。
 function splitTraits(input: string) {
-  if (phrases.has(normalize(input)) || known.has(input) || !/^[\u3400-\u9fff]{4,32}$/.test(input)) return [input];
+  if (phrases.has(normalizeSearchTerm(input)) || known.has(input) || !/^[\u3400-\u9fff]{4,32}$/.test(input)) return [input];
   const result: string[] = [];
   let rest = input;
   while (rest) {
@@ -45,8 +50,8 @@ export function searchGroups(keyword: string) {
   }
   const groups = new Map<string, string[]>();
   for (const token of tokens) {
-    const aliases = phrases.get(normalize(token)) ?? [];
-    const key = normalize(aliases[0] ?? token);
+    const aliases = phrases.get(normalizeSearchTerm(token)) ?? [];
+    const key = normalizeSearchTerm(aliases[0] ?? token);
     if (!groups.has(key)) groups.set(key, [...new Set([token, ...aliases])]);
   }
   return groups.size > 6 ? [[text]] : [...groups.values()];
@@ -83,9 +88,9 @@ export function pbGroups(groups: string[][], budget = 20) {
 }
 
 export function matchesGroups(groups: string[][], values: (string | undefined)[]) {
-  const fields = values.map(value => normalize(value ?? ""));
+  const fields = values.map(value => normalizeSearchTerm(value ?? ""));
   return groups.every(group => group.some(term => {
-    const needle = normalize(term);
+    const needle = normalizeSearchTerm(term);
     return fields.some(field => field.includes(needle));
   }));
 }

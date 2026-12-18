@@ -79,7 +79,7 @@ for (let offset = 0; offset < known.length; offset += 10) {
     const top = new Map<string, string[]>();
     for (const library of [false, true]) {
       await visit(page, library ? "/kits" : "/search");
-      if (library) await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+      if (library) await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
       const input = library ? page.getByLabel("搜索模型资料") : page.getByPlaceholder("搜索改件、设计师、笔记、模型");
       const links = page.locator(library ? ".lm-library-card .lm-library-open" : ".lm-search-page__kits a");
       for (const [word, id] of batch) {
