@@ -5,6 +5,8 @@ import type { Kit } from "./types";
 const names = new Map(Object.entries(translations));
 export const kitTitle = (name: string) => names.get(name) ?? name;
 
+export const displayKitTitle = (kit: Kit) => names.get(kit.name) ?? kit.localizedName ?? kit.name;
+
 // 多个型号共用中文简称时，保留完整型号以区分版本。
 const shortTitles = new Set<string>();
 const ambiguous = new Set<string>();
@@ -24,7 +26,7 @@ type Details = { series?: string; size?: string; material?: string; contents?: s
 export function kitIntroduction(kit: Kit, line = "", info?: Details) {
   if (kit.intro && /[一-龥]/.test(kit.intro)) return kit.intro.trim();
 
-  const full = kitTitle(kit.name);
+  const full = displayKitTitle(kit);
   const short = names.has(kit.name) ? full.split(" · ")[0] : full;
   const title = ambiguous.has(short) ? full : short;
   const scale = kit.scale || info?.scale || title.match(/\b1[/:]\d+\b/)?.[0];

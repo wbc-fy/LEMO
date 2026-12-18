@@ -1,5 +1,5 @@
 import { kitCodes } from "./kitProduct";
-import { hasKitTranslation, kitTitle } from "./kitText";
+import { hasKitTranslation, displayKitTitle } from "./kitText";
 import { hasTraits, matchesGroups, searchGroups } from "./searchTerms";
 import type { Kit } from "./types";
 
@@ -47,7 +47,7 @@ export function kitMatcher(query: KitQuery) {
     && (!query.scale.trim() || kit.scale === query.scale.trim())
     && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
     && barcodes.every(([term]) => kitCodes(kit).includes(term))
-    && (!terms.length || matchesGroups(terms, [kitTitle(kit.name), ...fields.map(field => kit[field]), ...tags]));
+    && (!terms.length || matchesGroups(terms, [displayKitTitle(kit), ...fields.map(field => kit[field]), ...tags]));
 }
 
 export function matchesKit(kit: Kit, query: KitQuery) {

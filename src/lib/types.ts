@@ -129,6 +129,7 @@ export type KitGrade = "HG" | "MG" | "RG" | "PG" | "MGEX" | "other";
 
 /** 机体型号：只存事实字段，零 3D 文件（IP 干净落点，PLAN §2-12） */
 export interface Kit {
+  localizedName?: string;
   machineCode?: string;
   productNo?: string;
   version?: string;

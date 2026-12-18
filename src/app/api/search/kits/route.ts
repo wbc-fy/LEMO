@@ -1,3 +1,5 @@
+import { liveNotes } from "@/lib/liveNotes.server";
+import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
 import { z } from "zod";
 import { allCovers } from "@/lib/makerCovers";
 import { kitLines } from "@/lib/kitLines";
@@ -54,12 +56,16 @@ function catalog() {
 
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success || !needsKitIndex(parsed.data.keyword)) return new Response(null, { status: 400 });
+  if (!parsed.success) return new Response(null, { status: 400 });
   const query = parsed.data;
+  const live = await liveNotes();
+  if (!needsKitIndex(query.keyword) && !matchesTitle(query.keyword, live)) {
+    return new Response(null, { status: 400 });
+  }
   try {
     const matches = kitMatcher(query);
     const rows = (await catalog()).filter(({ kit, tags }) =>
-      (!query.brand || kit.brand === query.brand) && matches(kit, tags) &&
+      (!query.brand || kit.brand === query.brand) && matches(withKitTitle(kit, live), tags) &&
       (!query.line || kitLines(kit).includes(query.line))
     ).map(row => row.kit);
     orderKits(rows, query);
