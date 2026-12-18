@@ -178,8 +178,18 @@ test("授权产品图可选副图、全屏看原图和返回，来源独立于�
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button",{name:"上一张"}).click();
   await expect(page.locator(".lm-product-image")).toContainText("1 / 2");
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/kits\/gallerykit00001$/);
+  await expect(image).toContainText("1 / 2");
+  await image.click();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/kits$/);
+  await expect(page.getByLabel("搜索模型资料")).toHaveValue("图库测试机甲");
+  await expect(cover).toBeVisible();
 });
 
 test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改件类型", async ({ page }) => {

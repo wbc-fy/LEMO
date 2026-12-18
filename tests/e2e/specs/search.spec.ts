@@ -7,6 +7,65 @@ import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 import { pbRouteMatcher } from "../support/pb-route";
 
+test("首页搜索返回按钮和手机返回都能退出，模型卡片使用第一张图", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  const open = page.locator("button.lm-only-mobile[aria-label=搜索]");
+  await open.click();
+  await expect(page.locator(".lm-search-page input")).toBeVisible();
+  await page.getByRole("button", { name: "返回上一页" }).click();
+  await expect(page).toHaveURL("/");
+  await open.click();
+  await page.locator(".lm-search-page input").fill("御姐鸡娘");
+  const first = page.locator('.lm-search-page__kits a[href="/kits/gallerykit00001"] img');
+  await expect(first).toHaveAttribute("src", /front_.*thumb=640x0/);
+  await expect.poll(() => first.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await page.getByRole("tab", { name: "模型", exact: true }).click();
+  await expect(first).toBeVisible();
+  await first.click();
+  await expect(page).toHaveURL(/kits\/gallerykit00001$/);
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
+test("直接打开搜索，没有来源页时系统返回可以回首页", async ({ page }) => {
+  await page.goto("/search");
+  await expect.poll(() => page.evaluate(() => history.state?.lemoSearchRoot)).toBe(true);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
+test("历史回退无效时搜索页仍可退出", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await page.locator("button.lm-only-mobile[aria-label=搜索]").click();
+  await expect(page.locator(".lm-search-page input")).toBeVisible();
+  await page.evaluate(() => { window.history.back = () => {}; });
+  await page.getByRole("button", { name: "返回上一页" }).click();
+  await expect(page).toHaveURL("/");
+});
+
+test("模型库抽屉和排序菜单分别消耗一步返回，随后回到首页", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  await page.goto("/kits");
+  await page.getByRole("button", { name: "申请收录" }).click();
+  const dialog = page.getByRole("dialog", { name: "申请收录" });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL("/kits");
+  await page.getByRole("button", { name: /^排序，/ }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page).toHaveURL("/kits");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
 for (const [path, label, tab] of [["/kits", "模型", "models"], ["/mod-parts", "改件", "parts"]]) {
   test("探索进入独立搜索并默认选中" + label, async ({ page }) => {
     await page.goto(path);

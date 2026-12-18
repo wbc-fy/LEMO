@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
@@ -145,7 +147,7 @@ export default function CabinetHeader10({
               <button type="button" onClick={async()=>{if(await confirmAction("采用本机版本","将替换云端展柜资料，公开名称、介绍、标签、展台构图、图鉴、虚拟型号、镇柜之宝及已设为公开的故事、日志和收藏集，继续吗？"))c.resolve(true)}}>采用本机版本并同步</button>
             </>:<button type="button" onClick={c.retry}>重试同步</button>)}
             {preview&&<button disabled={blocked} type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
-            {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>window.location.assign("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
+            {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>navigateFromLayer("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
             {add && !blocked && owner.handle && (
               <a href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
                 <IconGlobe size={19} />打开公开链接

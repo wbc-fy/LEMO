@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AvatarLink from "@/components/ui/AvatarLink";
 import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
 import Sheet from "@/components/ui/Sheet";
 import {
   IconCamera,
@@ -112,7 +113,7 @@ export default function PostHead({ post }: { post: Post }) {
     const ok = await copyWithToast(pageUrl(), "链接已复制，去私信里粘贴给好友");
     if (!ok) return;
     setShareOpen(false);
-    router.push("/messages");
+    navigateFromLayer("/messages", router);
   };
 
   const onCopyTitle = async () => {
@@ -127,7 +128,7 @@ export default function PostHead({ post }: { post: Post }) {
 
   const onEdit = () => {
     setShareOpen(false);
-    router.push(`/publish?edit=${post.id}`);
+    navigateFromLayer(`/publish?edit=${post.id}`, router);
   };
 
   const onDelete = async () => {
@@ -139,7 +140,7 @@ export default function PostHead({ post }: { post: Post }) {
       await deletePost(post.id);
       setShareOpen(false);
       toast.show("帖子已删除", "success");
-      router.push("/");
+      navigateFromLayer("/", router);
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
     } finally {

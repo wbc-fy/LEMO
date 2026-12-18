@@ -86,7 +86,8 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
   }, [pathname]);
 
   useEffect(() => {
-    const pop = () => { returning.current = true; };
+    // 大图等同页历史返回不应让下次进入新页面播放反向动画。
+    const pop = () => { returning.current = previous.current !== location.pathname; };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
@@ -103,13 +104,13 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       if (drag?.action === "back" || drag?.action === "refresh") setHint("");
       drag = null;
     };
-    const blocked = () => document.activeElement?.matches('input,textarea,[contenteditable="true"]') ||
+    const blocked = () => (pathname !== "/search" && document.activeElement?.matches('input,textarea,[contenteditable="true"]')) ||
       document.querySelector('[role="dialog"], [role="alertdialog"]');
     const start = (event: TouchEvent) => {
       reset();
       if (event.touches.length !== 1 || desktop.matches) return;
       const { clientX: x, clientY: y } = event.touches[0];
-      const edge = x >= 18 && x <= 48 && !!main.querySelector("[data-lemo-back]");
+      const edge = (pathname === "/search" || x >= 18) && x <= 48 && !!main.querySelector("[data-lemo-back]");
       // 普通页面只有边缘可返回，正文触摸无需查询弹层或读取布局。
       if (!edge && !home && !explore) return;
       const target = event.target;
