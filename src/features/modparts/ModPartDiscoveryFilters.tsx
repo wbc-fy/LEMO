@@ -23,6 +23,7 @@ import type { ModPartSort } from "@/lib/api";
 
 export default function ModPartDiscoveryFilters({
   searchOpen,
+  onSearchBlur,
   selector,
   discovery,
   keyword,
@@ -37,6 +38,7 @@ export default function ModPartDiscoveryFilters({
   onCategories,
 }: {
   searchOpen: boolean;
+  onSearchBlur: () => void;
   selector: React.ReactNode;
   discovery: string;
   keyword: string;
@@ -60,8 +62,8 @@ export default function ModPartDiscoveryFilters({
 
   /* 挂载后再读：首帧服务端没有 localStorage（也不要为它读一次），面板本来也不展开 */
   useEffect(() => {
-    setHistory(savesSearches() ? readModPartSearchHistory() : []);
-  }, []);
+    if (searchOpen) setHistory(savesSearches() ? readModPartSearchHistory() : []);
+  }, [searchOpen]);
 
   /* 历史面板的展示时机：输入框聚焦 + 关键词为空 + 有历史 + 不在抽屉里。
      空历史不渲染面板（组件本身也返回 null），首次进页不聚焦就不会弹。 */
@@ -108,7 +110,10 @@ export default function ModPartDiscoveryFilters({
         onFocusCapture={() => setHistoryOpen(true)}
         onBlurCapture={(e) => {
           /* 焦点仍在搜索框/历史面板内（含点面板按钮）时保持展开；离开整块才收起 */
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHistoryOpen(false);
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setHistoryOpen(false);
+            onSearchBlur();
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === "Escape" && historyOpen) {

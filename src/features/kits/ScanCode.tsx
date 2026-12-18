@@ -40,7 +40,7 @@ export default function ScanCode({ found }: { found: (code: string) => void }) {
     setBusy(true);
     setError("");
     try { found(await readBarcode(file)); }
-    catch { setError("请拍清完整条码，或在搜索框输入 13 位数字"); }
+    catch { setError("请拍清完整条码，或点右上角放大镜输入 13 位数字"); }
     finally { setBusy(false); }
   }
   return <div className="lm-kit-scan">

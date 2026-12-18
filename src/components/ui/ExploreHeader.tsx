@@ -9,8 +9,8 @@ import TopBar from "./TopBar";
 interface Props {
   kits?: boolean;
   partsHref?: string;
-  open: boolean;
-  toggle: () => void;
+  open?: boolean;
+  toggle?: () => void;
 }
 
 export default function ExploreHeader({ kits = false, partsHref = "/mod-parts", open, toggle }: Props) {
@@ -21,9 +21,9 @@ export default function ExploreHeader({ kits = false, partsHref = "/mod-parts", 
   }, [kits, partsHref]);
 
   return <TopBar hideGlobalSearch className="lm-explore-header">
-    <button type="button" className="lm-product-link" aria-expanded={open}
-      aria-label={open ? "收起搜索" : kits ? "页内筛选模型" : "页内筛选改件"}
-      onClick={toggle}>{open ? "收起" : "页内筛选"}</button>
+    {toggle && <button type="button" className="lm-product-link" aria-expanded={open}
+      aria-label={open ? "收起搜索" : "页内筛选改件"}
+      onClick={toggle}>{open ? "收起" : "页内筛选"}</button>}
     <button type="button" className="lm-explore-switch" aria-label={"切换到" + target}
       data-explore-channel={kits ? "previous" : "next"}
       onClick={() => router.replace(kits ? lastPartsHref() : "/kits")}>

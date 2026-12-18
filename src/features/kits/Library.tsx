@@ -136,8 +136,6 @@ export function Library({ request }: { request?: string }) {
     stamp: number;
     task: Promise<{ ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
-  const [searching, setSearching] = useState(false);
-  const open = searching || !!query.keyword;
   useLayoutEffect(() => {
     if (!owner) return;
     seed.current = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -148,7 +146,6 @@ export function Library({ request }: { request?: string }) {
     const saved = history.state?.lemoLibrary ?? lastLibrary;
     if (!saved || saved.owner !== owner || !!saved.query.trend !== trend ||
         (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) {
-      setSearching(false);
       setRows([]);
       setPage(1);
       setQuery({...blank,trend});
@@ -156,7 +153,6 @@ export function Library({ request }: { request?: string }) {
     }
     seed.current = saved.seed;
     restore.current = saved;
-    setSearching(!!saved.query.keyword);
     setQuery(saved.query);
     setGrid(saved.grid);
     setPage(saved.page);
@@ -270,15 +266,12 @@ export function Library({ request }: { request?: string }) {
 
   const showGrade = query.brand==="万代" && (!query.line || query.line==="高达");
   return <>
-  <ExploreHeader kits open={open} toggle={() => {
-    if (query.keyword) { setPage(1); setQuery({...query,keyword:""}); }
-    setSearching(!open);
-  }} />
+  <ExploreHeader kits />
   <main className="lm-page lm-library lm-catalog" data-grid={grid}>
-    {open && <SearchInput autoFocus={!query.keyword} placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
+    {query.keyword && <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />}
     <div className="lm-catalog-actions">
-      <ScanCode found={keyword => { setSearching(true); cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
+      <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
       <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
       <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
     </div>

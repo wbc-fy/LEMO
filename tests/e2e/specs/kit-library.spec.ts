@@ -2,6 +2,27 @@ import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
+async function scanKit(page: import("@playwright/test").Page) {
+  const png = await page.evaluate(() => {
+    // EAN-13 6976038440290，左右各留 12 个模块的静区。
+    const bits = "10100010110010001000010101001110111101011011101010101110010111001110010110110011101001110010101";
+    const canvas = document.createElement("canvas");
+    canvas.width = (bits.length + 24) * 4;
+    canvas.height = 200;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = "black";
+    [...bits].forEach((bit,i) => { if (bit === "1") ctx.fillRect((i+12)*4,10,4,180); });
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.locator('input[aria-label="选择条码照片"]').setInputFiles({
+    name:"baki.png", mimeType:"image/png", buffer:Buffer.from(png,"base64"),
+  });
+  await expect(page.getByLabel("搜索模型资料")).toHaveValue("6976038440290");
+  await expect(page.locator(".lm-library-open")).toHaveAttribute("href", "/kits/cnmodel00000004");
+}
+
 test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍可浏览、排序和搜索", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 840 });
   await page.addInitScript(() => {
@@ -10,6 +31,8 @@ test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍�
   });
   await page.route("**/api/kits/trends", route => route.fulfill({ status: 503 }));
   await page.goto("/kits");
+  await expect(page.getByRole("button", { name: /页内筛选/ })).toHaveCount(0);
+  await expect(page.getByLabel("搜索模型资料")).toHaveCount(0);
   const cards = page.locator(".lm-library-open");
   await expect(cards).toHaveCount(30);
   await page.getByRole("button", { name: /^排序，/ }).click();
@@ -62,7 +85,7 @@ test("模型库推荐翻页不重排，价格和发售日均可双向排序", as
 test("条码定位商品，区分同机体其他版本，入柜后刷新保留", async ({ page }) => {
   await loginAs(page, state.accounts.bob);
   await page.goto("/kits");
-  await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
+  await scanKit(page);
   await page.getByLabel("搜索模型资料").fill("4549660048831");
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
   await expect(page.locator(".lm-library-card")).toContainText("图源 · BANDAI SPIRITS");
@@ -120,23 +143,7 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await page.getByRole("button",{name:"成品",exact:true}).click();
   await expect(page.locator(".lm-library-card")).toHaveCount(7);
   await expect(page.locator('.lm-library-open[href="/kits/autode76e61a37e"]')).toContainText("碧蓝兔子");
-  const png = await page.evaluate(() => {
-    // EAN-13 6976038440290，左右各留 12 个模块的静区。
-    const bits = "10100010110010001000010101001110111101011011101010101110010111001110010110110011101001110010101";
-    const canvas = document.createElement("canvas");
-    canvas.width = (bits.length + 24) * 4;
-    canvas.height = 200;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle = "black";
-    [...bits].forEach((bit,i) => { if (bit === "1") ctx.fillRect((i+12)*4,10,4,180); });
-    return canvas.toDataURL().split(",")[1];
-  });
-  await page.locator('input[aria-label="选择条码照片"]').setInputFiles({
-    name:"baki.png", mimeType:"image/png", buffer:Buffer.from(png,"base64"),
-  });
-  await expect(page.getByLabel("搜索模型资料")).toHaveValue("6976038440290");
+  await scanKit(page);
   await expect(page.locator(".lm-library-card")).toHaveCount(1);
   await expect(page.locator(".lm-library-card")).toContainText("图源 · 和模线");
   await page.locator(".lm-library-open").click();
@@ -154,9 +161,9 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
   await page.goto("/kits");
-  await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
+  await scanKit(page);
   await page.getByLabel("搜索模型资料").fill("图库测试机甲");
-  const cover = page.locator(".lm-library-card img");
+  const cover = page.locator('.lm-library-open[href="/kits/gallerykit00001"] img');
   await expect(cover).toHaveAttribute("src",/front_.*thumb=640x0/);
   await expect.poll(() => cover.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await cover.click();
@@ -188,6 +195,8 @@ test("授权产品图可选副图、全屏看原图和返回，来源独立于�
 test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改件类型", async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
   await page.goto("/mod-parts");
+  await expect(page.getByRole("button", { name: /页内筛选/ })).toHaveCount(0);
+  await expect(page.locator(".lm-discovery__search")).toHaveCount(0);
   const switcher = page.locator(".lm-topbar__right .lm-explore-switch");
   await expect(switcher).toHaveAccessibleName("切换到模型库");
   await expect(switcher).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
@@ -243,8 +252,7 @@ for (const width of [375, 1280]) {
     await page.waitForFunction(() => "next" in window);
     expect(chunks.length).toBeGreaterThan(0);
     expect(chunks.every(code=>code===200)).toBe(true);
-    await page.getByRole("button", { name: "页内筛选模型", exact: true }).click();
-    await page.getByLabel("搜索模型资料").fill("6976038440290");
+    await scanKit(page);
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
     await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
