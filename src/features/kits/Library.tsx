@@ -17,7 +17,9 @@ import { releaseLabel, today } from "@/lib/kitWatch";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { restoreKitPosition, type KitPosition } from "./kitPosition";
+import { watchNearCover } from "./watchNearCover";
+import { memo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
@@ -28,7 +30,7 @@ import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { kitTitle, kitIntroduction } from "@/lib/kitText";
 import { needsKitIndex } from "@/lib/kitMatching";
-import { searchIndexedKits, brandCatalog, brandResults, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { searchIndexedKits, brandCatalog, filterBrandKits, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
@@ -37,9 +39,9 @@ import type { Kit } from "@/lib/types";
 
 const blank = { newest: false, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-let lastLibrary: { generation: number; query: typeof blank; page: number; grid: boolean; y: number } | undefined;
+let lastLibrary: (KitPosition & { generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
 
-export function Card({ kit, owned, quote, priority = false, showRelease = true }: { quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
+export const Card = memo(function Card({ kit, owned, quote, priority = false, showRelease = true }: { quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
   const preview = useKitCover(kit);
   const original = kit.imageUrl || preview?.image;
@@ -50,17 +52,12 @@ export function Card({ kit, owned, quote, priority = false, showRelease = true }
   useEffect(() => {
     const node = art.current;
     if (!node || !image || priority || near) return;
-    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setNear(true); observer.disconnect(); }
-    }, { rootMargin:"360px 0px" });
-    observer.observe(node);
-    return () => observer.disconnect();
+    return watchNearCover(node, () => setNear(true));
   }, [image, priority, near]);
   const source = kitArtSource(kit);
   const release = showRelease && kit.releaseDate ? releaseLabel(kit.releaseDate, today()) : "";
   return <article className="lm-library-card">
-    <Link className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
+    <Link prefetch={false} className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
         {(priority || near) && <img src={image} alt={kitTitle(kit.name)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
@@ -78,7 +75,7 @@ export function Card({ kit, owned, quote, priority = false, showRelease = true }
       <IconChevronRight size={16} />
     </Link>
   </article>;
-}
+});
 
 function RequestKit({ initial, close }: { initial: string; close: () => void }) {
   const { user, isRemote, ready } = useAuth();
@@ -110,21 +107,29 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
 
 export function Library({ request }: { request?: string }) {
   const [grid,setGrid] = useState(true);
-  const restore = useRef<number | null>(null);
+  const restore = useRef<KitPosition | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(blank);
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Kit[]>([]);
   const prices = useLatestPrices(rows);
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
-  const cache = useRef<{ brand:string; retry:number; task:ReturnType<typeof brandCatalog> } | null>(null);
+  // 只保留当前厂商和最近一组筛选结果，翻页和返回时直接截取需要的范围。
+  const cache = useRef<{
+    brand: string;
+    retry: number;
+    task: ReturnType<typeof brandCatalog>;
+    lines?: ReturnType<typeof lineCounts>;
+    filtered?: { query: typeof blank; rows: Kit[] };
+  } | null>(null);
   const [searching, setSearching] = useState(false);
   const open = searching || !!query.keyword;
   useLayoutEffect(() => {
     if (request !== undefined) return;
     const saved = history.state?.lemoLibrary ?? lastLibrary;
     if (!saved || (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) return;
-    restore.current = saved.y;
+    restore.current = saved;
     setSearching(!!saved.query.keyword);
     setQuery(saved.query);
     setGrid(saved.grid);
@@ -142,15 +147,14 @@ export function Library({ request }: { request?: string }) {
     return () => window.removeEventListener("scroll", save);
   }, [request, query, page, grid]);
   useLayoutEffect(() => {
-    if (state !== "ready" || restore.current === null) return;
-    const y = restore.current;
-    const frame = requestAnimationFrame(() => {
-      window.scrollTo({top:y,behavior:"instant"});
-      restore.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
+    if (state !== "ready" || !restore.current || !list.current) return;
+    return restoreKitPosition(list.current, restore.current, () => { restore.current = null; });
   }, [state]);
-  function remember() {
+  function remember(event: React.MouseEvent<HTMLDivElement>) {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a.lm-library-open");
+    if (link && lastLibrary && (!query.keyword || savesSearches())) {
+      lastLibrary = { ...lastLibrary, y: window.scrollY, anchor: { href: link.href, top: link.getBoundingClientRect().top } };
+    }
     history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : lastLibrary}, "");
   }
   const [lines,setLines] = useState<[string,number][]>([]);
@@ -175,9 +179,11 @@ export function Library({ request }: { request?: string }) {
       if (cache.current?.brand!==query.brand || cache.current.retry!==retry) {
         cache.current={brand:query.brand,retry,task:brandCatalog(query.brand)};
       }
-      const {kits,local}=await cache.current.task;
+      const catalog = cache.current;
+      const { kits, local } = await catalog.task;
       if (!active) return;
-      setLines(lineCounts(kits));
+      catalog.lines ??= lineCounts(kits);
+      setLines(catalog.lines);
       if (!local && needsKitIndex(query.keyword)) {
         const result = await searchIndexedKits(query, first);
         if (result) {
@@ -189,10 +195,11 @@ export function Library({ request }: { request?: string }) {
           return result;
         }
       }
-      const result=brandResults(kits,query,first);
-      for (let n=first+1; n<=page && result.items.length<result.total; n++) {
-        result.items.push(...brandResults(kits,query,n).items);
+      if (catalog.filtered?.query !== query) {
+        catalog.filtered = { query, rows: filterBrandKits(kits, query) };
       }
+      const matches = catalog.filtered.rows;
+      const result = { total: matches.length, items: matches.slice((first - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE) };
       if (local) return result;
       return {total:result.total,items:await kitsByIds(result.items.map(k=>k.id))};
     }
@@ -261,7 +268,7 @@ export function Library({ request }: { request?: string }) {
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">没有匹配的商品，试试其他名称或申请收录</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div ref={list} className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}

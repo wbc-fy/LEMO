@@ -47,17 +47,20 @@ export default function ModPartDiscoveryList({
     const cards = Array.from(node.children) as HTMLElement[];
     // 先读完自然高度再写入行跨度。按网格纵向间距预留空白，不改变 DOM 和键盘访问顺序。
     node.dataset.waterfall = "";
-    const measure = () => {
+    const measure = (changed: HTMLElement[]) => {
       const style = getComputedStyle(node);
       const unit = parseFloat(style.gridAutoRows);
       const gap = parseFloat(style.getPropertyValue("--lemo-card-row-gap"));
       if (!unit || !Number.isFinite(gap)) return;
-      const spans = cards.map(card => Math.ceil((card.offsetHeight + gap) / unit));
-      cards.forEach((card, i) => { card.style.gridRowEnd = "span " + spans[i]; });
+      const spans = changed.map(card => "span " + Math.ceil((card.offsetHeight + gap) / unit));
+      changed.forEach((card, i) => {
+        if (card.style.gridRowEnd !== spans[i]) card.style.gridRowEnd = spans[i];
+      });
     };
-    measure();
-    const observer = new ResizeObserver(measure);
-    cards.forEach(card => observer.observe(card));
+    measure(cards);
+    // 图片或文字局部变高时只测量受影响的卡片，避免每帧重读整列。
+    const observer = new ResizeObserver(entries => measure(entries.map(entry => entry.target as HTMLElement)));
+    cards.forEach(card => observer.observe(card, { box: "border-box" }));
     return () => {
       observer.disconnect();
       delete node.dataset.waterfall;

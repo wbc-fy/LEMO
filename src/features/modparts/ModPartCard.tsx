@@ -1,3 +1,4 @@
+import { memo } from "react";
 import Link from "next/link";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import Cover from "@/components/ui/Cover";
@@ -28,7 +29,7 @@ export function modPartCover(part: ModPart): CoverStyle {
   return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
 }
 
-export default function ModPartCard({
+function ModPartCard({
   part,
   fit,
   showLiked = false,
@@ -60,6 +61,7 @@ export default function ModPartCard({
   const a11yLabel = typeLabel ? `查看改件：${part.title}（${typeLabel}）` : `查看改件：${part.title}`;
   return (
     <Link
+      prefetch={false}
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
       aria-label={a11yLabel}
@@ -121,3 +123,5 @@ export default function ModPartCard({
     </Link>
   );
 }
+
+export default memo(ModPartCard);
