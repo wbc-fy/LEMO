@@ -46,7 +46,7 @@ function Card({ item }: { item: Entry }) {
       <small className="lm-ellipsis-1">{item.by}{item.external && " ↗"}</small>
     </div>
   </>;
-  return item.external ? <a href={item.href} target="_blank" rel={item.via ? "noopener noreferrer nofollow sponsored" : "noopener noreferrer nofollow"}>{body}</a>
+  return item.external ? <a href={item.href} target="_blank" rel="noopener noreferrer nofollow">{body}</a>
     : <Link prefetch={false} href={item.href}>{body}</Link>;
 }
 

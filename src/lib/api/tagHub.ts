@@ -191,7 +191,7 @@ export async function taggedParts(tag: SiteTag, page: number, kit?: Kit): Promis
   const offset = Math.max(0, (page - 1) * size - result.total);
   const available = Math.max(0, Math.min(size, page * size - result.total));
   for (const item of offers.slice(offset, offset + available)) {
-    const shop = item.via ? "淘宝中转 · 可能含推广" : ({ jd: "京东", xianyu: "闲鱼", taobao: "淘宝" })[item.platform];
+    const shop = item.via ? "淘宝" : ({ jd: "京东", xianyu: "闲鱼", taobao: "淘宝" })[item.platform];
     result.items.push({ href: market.marketHref(item), title: item.title, by: shop + (item.price ? " · ¥" + item.price : ""),
       image: item.image, external: true, via: !!item.via });
   }
