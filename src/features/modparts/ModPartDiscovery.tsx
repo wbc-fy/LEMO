@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+
 /**
  * 指南 03「改件发现」容器（/mod-parts 恢复独立页）
  *
@@ -99,7 +101,7 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
           onSearchBlur={() => setSearching(false)}
           discovery={kitUrl(target)}
           selector={<KitSelector toolbar allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
-            onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />}
+            onChange={ids => navigateFromLayer(kitUrl(ids[0] ?? ""), router)} />}
           keyword={keyword}
           onKeyword={value => { setSearching(true); setKeyword(value); }}
           kind={kind}

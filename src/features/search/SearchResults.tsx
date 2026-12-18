@@ -12,6 +12,10 @@
  * - 翻页用 state.page / totalPages 判断，失败保留已加载结果并给「重试」；
  * - 改件筛选无结果时筛选器仍然可见（否则用户无法改回）。
  */
+import { useState } from "react";
+import { useKitCover } from "@/features/kits/KitCovers";
+import { listCover } from "@/lib/listCover";
+import type { Kit } from "@/lib/types";
 import { displayKitTitle } from "@/lib/kitText";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
@@ -136,6 +140,29 @@ function PartsGrid({ parts }: { parts: ModPart[] }) {
   );
 }
 
+function KitHit({ kit, priority }: { kit: Kit; priority: boolean }) {
+  const preview = useKitCover(kit);
+  const original = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
+  const [failed, setFailed] = useState<string>();
+  const thumb = original && listCover(original);
+  const src = failed === thumb ? original : thumb;
+  const title = displayKitTitle(kit);
+  const credit = kit.photoCredit || preview?.site;
+  return <Link prefetch={false} href={`/kits/${encodeURIComponent(kit.id)}`}>
+    <span className="lm-search-page__kit-art">
+      {src && src !== failed ? <img alt="" width={88} height={88} src={src}
+        loading={priority ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />
+        : kit.brand || "暂无图片"}
+    </span>
+    <div>
+      <strong>{title}</strong>
+      <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
+        kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
+      {credit && <span>图源 · {credit}</span>}
+    </div>
+  </Link>;
+}
+
 function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolean; onMore: () => void }) {
   if (kits.error && !kits.page) return <GroupError what="模型档案" onRetry={kits.next} />;
   if (!kits.page) return <SkeletonRows count={1} />;
@@ -147,12 +174,8 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
         <button type="button" className="lm-search-page__more" onClick={onMore}>查看全部 {kits.total} 款 ›</button>
       ) : null} />
       <div className="lm-search-page__kits">
-        {(preview ? kits.items.slice(0, 3) : kits.items).map(kit => (
-          <Link prefetch={false} key={kit.id} href={`/kits/${encodeURIComponent(kit.id)}`}>
-            <strong>{displayKitTitle(kit)}</strong>
-            <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
-              kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
-          </Link>
+        {(preview ? kits.items.slice(0, 3) : kits.items).map((kit, i) => (
+          <KitHit key={kit.id} kit={kit} priority={i < 4} />
         ))}
       </div>
       {!preview && kits.error && <GroupError what="更多模型档案" onRetry={kits.next} />}

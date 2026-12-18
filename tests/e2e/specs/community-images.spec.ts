@@ -1,6 +1,37 @@
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
+test("手机返回逐级退出原图和帖子，保留看图位置，关闭按钮不留空历史", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto("/search?q=" + encodeURIComponent("星尘") + "&tab=notes");
+  const note = page.getByRole("link", { name: "查看笔记：" + state.posts.search.title });
+  await note.click();
+  const main = page.locator(".lm-gallery--post:visible .lm-gallery__swipe img");
+  await expect(main).toBeVisible();
+  const detail = page.url();
+  await page.evaluate(() => window.scrollTo({ top: 75, behavior: "instant" }));
+  const y = await page.evaluate(() => scrollY);
+  expect(y).toBeGreaterThan(0);
+  // 点击已经露出的图片部分，避免 locator.click 自动把整张图滚回视口。
+  const box = (await main.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const dialog = page.getByRole("dialog", { name: "查看原图" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "下一张" }).click();
+  await expect(main).toHaveAttribute("src", new RegExp(state.posts.search.photo[1]));
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(detail);
+  await expect(main).toHaveAttribute("src", new RegExp(state.posts.search.photo[1]));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+  await main.click();
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.goBack();
+  await expect(note).toBeVisible();
+  await expect(page.getByRole("tab", { name: "笔记" })).toHaveAttribute("aria-selected", "true");
+});
+
 for (const width of [375, 1280]) {
   test("帖子封面压缩、首屏仅一个展示档、切图按需加载 " + width, async ({ page, request }) => {
     const { id, legacyId, photo } = state.posts.search;

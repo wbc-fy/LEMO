@@ -30,6 +30,7 @@ import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
 import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
+import { useSearchExit } from "./useSearchExit";
 import { useKitResults } from "./useKitResults";
 import {
   rankSearchDesigners,
@@ -68,6 +69,7 @@ function emptyDesigners(query: string, loading = false): SearchDesignerState {
 }
 
 export default function SearchView({ models, initialTab = "all" }: { models: BuildModelSummary[]; initialTab?: SearchTab }) {
+  const beforeBack = useSearchExit(initialTab);
   const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
   // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
@@ -161,7 +163,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     if (query) params.set("q", query);
     if (tab !== "all") params.set("tab", tab);
     const next = `/search${params.toString() ? `?${params}` : ""}`;
-    if (next !== location.pathname + location.search) window.history.replaceState(null, "", next);
+    if (location.pathname === "/search" && next !== location.pathname + location.search) {
+      window.history.replaceState({ ...window.history.state }, "", next);
+    }
   }, [query, tab]);
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
@@ -405,7 +409,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   return (
     <>
-      <TopBar title="搜索" showBack>
+      <TopBar title="搜索" showBack onBeforeBack={beforeBack}>
         <button type="button" className="lm-search-page__submit" onClick={submit}>
           搜索
         </button>

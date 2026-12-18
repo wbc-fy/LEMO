@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useBackLayer } from "./useBackLayer";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { IconCheck, IconChevronRight } from "./Icons";
 
@@ -21,7 +23,9 @@ interface Props {
 export default function ChoiceMenu({ label, value, options, onChange, id, errorId, onBlur, active, compact }: Props) {
   const items: Exclude<Choice,string>[] = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
   const current = items.find(item => item.value === value)?.label ?? value;
-  return <Menu.Root modal={false}>
+  const [open, setOpen] = useState(false);
+  useBackLayer(open, () => setOpen(false));
+  return <Menu.Root modal={false} open={open} onOpenChange={setOpen}>
     <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
       aria-label={label + "，" + current} aria-invalid={!!errorId} aria-describedby={errorId} onBlur={onBlur}>
       <span className="lm-ellipsis-1">{compact && !value ? label : current}</span>

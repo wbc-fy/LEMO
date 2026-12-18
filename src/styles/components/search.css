@@ -33,7 +33,9 @@
 }
 .lm-search-page__kits a {
   display: grid;
-  align-content: center;
+  grid-template-columns: clamp(4.5rem, 22vw, 5.5rem) minmax(0, 1fr);
+  gap: var(--lemo-space-3);
+  align-items: center;
   min-height: var(--lemo-touch-min);
   padding: var(--lemo-space-3);
   background: var(--lemo-surface);
@@ -43,6 +45,18 @@
   color: var(--lemo-text);
   font-size: var(--lemo-fs-body);
 }
+.lm-search-page__kit-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--lemo-radius-md);
+  overflow: hidden;
+  background: var(--lemo-surface-soft);
+  text-align: center;
+}
+.lm-search-page__kit-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lm-search-page__kits a > div { display: grid; gap: var(--lemo-space-1); }
 .lm-search-page__kits a:is(:hover, :focus-visible) { border-color: var(--lemo-link); }
 .lm-search-page__kits span {
   color: var(--lemo-text-secondary);

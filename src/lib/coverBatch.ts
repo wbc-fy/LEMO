@@ -1,4 +1,11 @@
 import type { KitPreviews } from "./kitPreviews";
+import type { Kit } from "./types";
+
+export function coverForKit(kit: Kit, cover?: KitPreviews[string]) {
+  const match = cover?.identity;
+  if (match && (match.brand !== kit.brand || match.name !== kit.name || match.productNo !== (kit.productNo ?? ""))) return;
+  return cover;
+}
 
 export const coverBatchSize = 30;
 export const coverId = /^[a-zA-Z0-9_-]{1,64}$/;

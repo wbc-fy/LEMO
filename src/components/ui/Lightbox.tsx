@@ -21,6 +21,7 @@
  */
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
+import { useBackLayer } from "./useBackLayer";
 import YarlLightbox from "yet-another-react-lightbox";
 import Counter from "yet-another-react-lightbox/plugins/counter";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
@@ -44,6 +45,7 @@ export default function Lightbox({ open, onClose, images, index, onIndexChange, 
   const multi = safe.length > 1;
   const cur = safe[Math.min(Math.max(index, 0), safe.length - 1)] ?? "";
   const shown = open && Boolean(cur);
+  useBackLayer(shown, onClose);
   /* YARL portal 挂载点 = Radix Content 内的 div（焦点留在 Radix scope 内，见头注释）。
      挂载点走 **callback ref → state**：Radix Portal 内容异步落 DOM，useRef+effect 的
      「第二帧再读 .current」在生产构建实测不触发重渲（灯箱永远空壳，批次14 CDP 抓到的
