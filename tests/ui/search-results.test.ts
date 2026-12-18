@@ -76,7 +76,7 @@ const notes = (over: Record<string, unknown> = {}) => ({
   query: "键盘",
   ...over,
 });
-const designers = (over: Record<string, unknown> = {}) => ({
+const users = (over: Record<string, unknown> = {}) => ({
   items: [],
   total: 0,
   page: 0,
@@ -93,18 +93,18 @@ const note = (id: string) => ({ id, title: id }) as never;
 const model = (id: string) => ({ id, name: id }) as unknown as BuildModelSummary;
 
 type Overrides = {
-  tab?: "all" | "parts" | "notes" | "designers" | "models";
+  tab?: "all" | "parts" | "notes" | "users" | "models";
   query?: string;
   partCategory?: string;
   parts?: Record<string, unknown>;
   notes?: Record<string, unknown>;
-  designers?: Record<string, unknown>;
+  users?: Record<string, unknown>;
   models?: BuildModelSummary[];
   onLoadMoreParts?: () => void;
   onRetryParts?: () => void;
   onRetryNotes?: () => void;
-  onRetryDesigners?: () => void;
-  onLoadMoreDesigners?: () => void;
+  onRetryUsers?: () => void;
+  onLoadMoreUsers?: () => void;
 };
 
 function view(over: Overrides = {}): ReactElement {
@@ -115,8 +115,8 @@ function view(over: Overrides = {}): ReactElement {
     kits: { kind: "exact", query: over.query ?? "键盘", items: [], page: 1, total: 0, more: false, loading: false, error: false, next: vi.fn() },
     parts: parts(over.parts),
     notes: notes(over.notes),
-    designers: designers(over.designers),
-    designerWorks: {},
+    users: users(over.users),
+    userWorks: {},
     partCategory: over.partCategory ?? "",
     onPartCategory: vi.fn(),
     onSeeMore: vi.fn(),
@@ -124,8 +124,8 @@ function view(over: Overrides = {}): ReactElement {
     onLoadMoreNotes: vi.fn(),
     onRetryParts: over.onRetryParts ?? vi.fn(),
     onRetryNotes: over.onRetryNotes ?? vi.fn(),
-    onRetryDesigners: over.onRetryDesigners ?? vi.fn(),
-    onLoadMoreDesigners: over.onLoadMoreDesigners ?? vi.fn(),
+    onRetryUsers: over.onRetryUsers ?? vi.fn(),
+    onLoadMoreUsers: over.onLoadMoreUsers ?? vi.fn(),
     onClear: vi.fn(),
   });
 }
@@ -218,19 +218,19 @@ describe("SearchResults 分组独立", () => {
   });
 });
 
-describe("SearchResults 设计师分页（真实渲染与点击）", () => {
+describe("SearchResults 用户分页（真实渲染与点击）", () => {
   const many = (n: number, start = 1) =>
     Array.from({ length: n }, (_, i) => ({
       id: `d${start + i}`,
       handle: `h${start + i}`,
-      name: `设计师${start + i}`,
+      name: `用户${start + i}`,
       worksCount: 3,
     }));
-  /* DesignerRow 是组件内部的真实渲染：按名称计数即可 */
-  const rendered = () => screen.queryAllByText(/^设计师\d+$/).length;
+  /* UserRow 是组件内部的真实渲染：按名称计数即可 */
+  const rendered = () => screen.queryAllByText(/^用户\d+$/).length;
 
   it("超过 20 位匹配：渲染 20 条 + 加载更多（已加载/总数）", () => {
-    render(view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2 } }));
+    render(view({ tab: "users", users: { items: many(20), total: 25, page: 1, totalPages: 2 } }));
     expect(rendered()).toBe(20);
     expect(screen.getByText("加载更多（20/25）")).not.toBeNull();
   });
@@ -238,20 +238,20 @@ describe("SearchResults 设计师分页（真实渲染与点击）", () => {
   it("点击加载更多会调用翻页回调；翻页中显示「正在加载更多…」且按钮消失", () => {
     const onLoadMore = vi.fn();
     const { rerender } = render(
-      view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2 }, onLoadMoreDesigners: onLoadMore }),
+      view({ tab: "users", users: { items: many(20), total: 25, page: 1, totalPages: 2 }, onLoadMoreUsers: onLoadMore }),
     );
     fireEvent.click(screen.getByText("加载更多（20/25）"));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
     rerender(
-      view({ tab: "designers", designers: { items: many(20), total: 25, page: 1, totalPages: 2, loadingMore: true } }),
+      view({ tab: "users", users: { items: many(20), total: 25, page: 1, totalPages: 2, loadingMore: true } }),
     );
     expect(screen.getByText("正在加载更多…")).not.toBeNull();
     expect(screen.queryByText(/^加载更多（/)).toBeNull();
   });
 
   it("追加第二页后按钮消失，总数用 total", () => {
-    render(view({ tab: "designers", designers: { items: many(25), total: 25, page: 2, totalPages: 2 } }));
+    render(view({ tab: "users", users: { items: many(25), total: 25, page: 2, totalPages: 2 } }));
     expect(rendered()).toBe(25);
     expect(screen.queryByText(/^加载更多（/)).toBeNull();
   });
@@ -260,9 +260,9 @@ describe("SearchResults 设计师分页（真实渲染与点击）", () => {
     const onLoadMore = vi.fn();
     render(
       view({
-        tab: "designers",
-        designers: { items: many(20), total: 25, page: 1, totalPages: 2, error: true },
-        onLoadMoreDesigners: onLoadMore,
+        tab: "users",
+        users: { items: many(20), total: 25, page: 1, totalPages: 2, error: true },
+        onLoadMoreUsers: onLoadMore,
       }),
     );
     expect(rendered()).toBe(20);
@@ -272,10 +272,10 @@ describe("SearchResults 设计师分页（真实渲染与点击）", () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
-  it("综合标签显示设计师总数", () => {
+  it("综合标签显示用户总数", () => {
     render(
       view({
-        designers: {
+        users: {
           items: [{ id: "d1", handle: "h1", name: "甲", worksCount: 2 }],
           total: 7,
           page: 1,
@@ -283,6 +283,28 @@ describe("SearchResults 设计师分页（真实渲染与点击）", () => {
         },
       }),
     );
-    expect(screen.getByText("共 7 位设计师")).not.toBeNull();
+    expect(screen.getByText("共 7 位用户")).not.toBeNull();
+  });
+
+  it("认证用户显示「认证设计师」徽章；仅 official 的显示「官方认证」", () => {
+    render(
+      view({
+        tab: "users",
+        users: {
+          items: [
+            { id: "d1", handle: "h1", name: "甲", worksCount: 0, codes: ["certified"] },
+            { id: "d2", handle: "h2", name: "乙", worksCount: 0, official: true },
+            { id: "d3", handle: "h3", name: "丙", worksCount: 0 },
+          ],
+          total: 3,
+          page: 1,
+          totalPages: 1,
+        },
+      }),
+    );
+    expect(screen.getAllByText("认证设计师").length).toBe(1);
+    expect(screen.getAllByText("官方认证").length).toBe(1);
+    /* 未认证用户不显示任何认证徽章 */
+    expect(screen.queryByText("丙")?.parentElement?.textContent).not.toContain("认证");
   });
 });

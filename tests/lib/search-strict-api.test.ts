@@ -67,7 +67,9 @@ vi.mock("../../src/lib/mock/posts", () => ({
   findPostById: () => null,
 }));
 
-const { listModPartsPage, listModPartDesigners, listDesignersPage } = await import("../../src/lib/api/modparts/catalog");
+const { listModPartsPage, listModPartDesigners, listDesignersPage, searchUsersPage } = await import(
+  "../../src/lib/api/modparts/catalog"
+);
 const { searchPostsPaged } = await import("../../src/lib/api/posts/queries");
 
 const reset = (over: Partial<typeof state> = {}) => {
@@ -175,5 +177,81 @@ describe("设计师聚合接口的严格契约（模拟 pb.send）", () => {
     reset({ remote: true });
     state.sendResult = new Error("聚合接口 500");
     await expect(listModPartDesigners(60, { strict: true })).rejects.toThrow();
+  });
+});
+
+describe("用户搜索聚合接口的严格契约（模拟 pb.send）", () => {
+  it("成功：带回认证码与代表作", async () => {
+    reset({ remote: true });
+    state.sendResult = {
+      users: [
+        {
+          id: "u1",
+          worksCount: 2,
+          lastWorkAt: "2026-12-01 00:00:00.000Z",
+          name: "甲",
+          official: false,
+          certified: true,
+          codes: ["certified", "community"],
+          user: { id: "u1", handle: "jia", name: "甲", bio: "", avatar: "", avatarStyle: null, official: false },
+          works: [],
+        },
+      ],
+      totalItems: 1,
+      totalPages: 1,
+      page: 1,
+      perPage: 20,
+    };
+    const page = await searchUsersPage({ page: 1, perPage: 20, keyword: "甲", sort: "recommend", strict: true });
+    expect(page.totalItems).toBe(1);
+    expect(page.users[0]).toMatchObject({ id: "u1", handle: "jia", worksCount: 2, codes: ["certified", "community"] });
+  });
+
+  it("certified 列是权威位：codes 缺 certified 时补上", async () => {
+    reset({ remote: true });
+    state.sendResult = {
+      users: [
+        {
+          id: "u1",
+          worksCount: 0,
+          lastWorkAt: "",
+          name: "甲",
+          official: false,
+          certified: true,
+          codes: ["community"],
+          user: { id: "u1", handle: "jia", name: "甲" },
+          works: [],
+        },
+      ],
+      totalItems: 1,
+      totalPages: 1,
+      page: 1,
+      perPage: 20,
+    };
+    const page = await searchUsersPage({ strict: true });
+    expect(page.users[0].codes).toEqual(["certified", "community"]);
+  });
+
+  it("失败：strict 抛出，默认返回空页（不伪造 200）", async () => {
+    reset({ remote: true });
+    state.sendResult = new Error("用户聚合 500");
+    await expect(searchUsersPage({ strict: true })).rejects.toThrow();
+    reset({ remote: true });
+    state.sendResult = new Error("用户聚合 500");
+    await expect(searchUsersPage()).resolves.toMatchObject({ users: [], totalItems: 0 });
+  });
+
+  it("空结果：strict 正常返回空页而不是抛错", async () => {
+    reset({ remote: true });
+    state.sendResult = { users: [], totalItems: 0, totalPages: 1, page: 1, perPage: 20 };
+    await expect(searchUsersPage({ keyword: "没有", strict: true })).resolves.toMatchObject({
+      users: [],
+      totalItems: 0,
+    });
+  });
+
+  it("远程启动失败（remoteBoot=false 且非主动 mock）：strict 抛出", async () => {
+    reset({ remote: false, intentional: false });
+    await expect(searchUsersPage({ strict: true })).rejects.toThrow("暂不可达");
   });
 });

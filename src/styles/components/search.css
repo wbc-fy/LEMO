@@ -215,6 +215,30 @@
   min-width: 0;
   flex: 1;
 }
+.lm-search-page__designer-title {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+}
+.lm-search-page__designer-title > .lm-search-page__designer-name {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+/* 认证徽章不参与挤压：名字先省略，徽章保持完整 */
+.lm-search-page__designer-title > [data-code="certified"],
+.lm-search-page__designer-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+}
+.lm-search-page__designer-badge svg {
+  color: var(--lemo-warning);
+}
 .lm-search-page__designer-name {
   color: var(--lemo-text);
   font-size: 15px;

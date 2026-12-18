@@ -6,7 +6,9 @@ export {
   getPublishedModPartsByIds,
   listModPartDesigners,
   listDesignersPage,
+  searchUsersPage,
   sortDesigners,
+  sortUsers,
   pickRepresentative,
   matchDesignerKeyword,
   DESIGNER_SORTS,
@@ -32,6 +34,8 @@ export type {
   DesignerEntry,
   DesignerPage,
   DesignerSort,
+  UserEntry,
+  UserPage,
   ModPartSort,
 } from "./modparts/catalog";
 export {
