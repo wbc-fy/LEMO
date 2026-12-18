@@ -73,7 +73,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   gallery.set("id","gallerykit00001");
   gallery.set("name","图库测试机甲");
   gallery.set("brand","测试工坊");
-  gallery.set("intro","配备重剑");
+  gallery.set("intro","配备重剑的机娘，成熟气质");
   gallery.set("photoCredit","乐模测试");
   for (const file of ["front.png","back.png"]) {
     gallery.append("photo", new Blob([PNG_1X1],{type:"image/png"}),file);

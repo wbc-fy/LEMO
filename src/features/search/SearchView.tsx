@@ -7,7 +7,7 @@ import { savesSearches } from "@/lib/searchPrivacy";
 /**
  * 指南 02 全局搜索容器（/search）
  *
- * 分层：本文件只管状态与取数（防抖 300ms、URL 同步、分区独立分页与竞态），
+ * 分层：本文件只管状态与取数（防抖 150ms、URL 同步、分区独立分页与竞态），
  * 展示拆 SearchTabs / SearchResults；历史读写走 useSearchHistory，
  * URL/历史/客户端过滤的纯函数在 searchUtils（带单测）。
  *
@@ -67,11 +67,23 @@ function emptyDesigners(query: string, loading = false): SearchDesignerState {
   return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
 
-export default function SearchView({ models }: { models: BuildModelSummary[] }) {
+export default function SearchView({ models, initialTab = "all" }: { models: BuildModelSummary[]; initialTab?: SearchTab }) {
   const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<SearchTab>("all");
+  // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
+  const [{ query, tab, tabs }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
+  function setQuery(next: string) {
+    setSearch(prev => prev.query === next ? prev : { query: next, tab: prev.tab, tabs: [prev.tab] });
+  }
+  function setTab(next: SearchTab) {
+    setSearch(prev => ({ ...prev, tab: next, tabs: prev.tabs.includes(next) ? prev.tabs : [...prev.tabs, next] }));
+  }
+  const visible = (key: SearchTab) => tab === "all" || key === tab;
+  const requested = (key: SearchTab) => tabs.includes("all") || tabs.includes(key);
+  const partsQuery = requested("parts") ? query : "";
+  const notesQuery = requested("notes") ? query : "";
+  const designersQuery = requested("designers") ? query : "";
+  const modelsQuery = requested("models") ? query : "";
   /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
   const { history, remember, clear, remove } = useSearchHistory();
@@ -91,11 +103,8 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
   /* 挂载：URL 优先（?q=&tab=），无 URL 时恢复上次会话的滚动位 */
   useEffect(() => {
     const { q, tab: urlTab } = parseSearchUrl(window.location.search);
-    if (q) {
-      setInput(q);
-      setQuery(q);
-      setTab(urlTab);
-    }
+    setSearch({ query: q, tab: urlTab, tabs: [urlTab] });
+    setInput(q);
     try {
       if (!savesSearches()) return;
       const raw = window.sessionStorage.getItem(SEARCH_STATE_KEY);
@@ -136,13 +145,13 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     };
   }, [query, tab, partCategory]);
 
-  /* 输入防抖 300ms → 查询词 */
+  /* 输入防抖 150ms → 查询词 */
   useEffect(() => {
     if (composing) return;
     const timer = setTimeout(() => {
       if (input.trim() !== query) setPartCategory("");
       setQuery(input.trim());
-    }, 300);
+    }, 150);
     return () => clearTimeout(timer);
   }, [input, composing, query]);
 
@@ -152,12 +161,12 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     if (query) params.set("q", query);
     if (tab !== "all") params.set("tab", tab);
     const next = `/search${params.toString() ? `?${params}` : ""}`;
-    window.history.replaceState(null, "", next);
+    if (next !== location.pathname + location.search) window.history.replaceState(null, "", next);
   }, [query, tab]);
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
-    const q = query;
+    const q = partsQuery;
     const category = partCategory;
     const my = ++seq.current.parts;
     if (!q) {
@@ -184,11 +193,11 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.parts) return;
         setParts({ ...emptyParts(q, category), error: true });
       });
-  }, [query, partCategory, attempt.parts]);
+  }, [partsQuery, partCategory, attempt.parts]);
 
   /* ---- 笔记 ---- */
   useEffect(() => {
-    const q = query;
+    const q = notesQuery;
     const my = ++seq.current.notes;
     if (!q) {
       setNotes(emptyNotes(""));
@@ -213,11 +222,11 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.notes) return;
         setNotes({ ...emptyNotes(q), error: true });
       });
-  }, [query, attempt.notes]);
+  }, [notesQuery, attempt.notes]);
 
   /* ---- 设计师 + 代表作（代表作失败只影响缩略图） ---- */
   useEffect(() => {
-    const q = query;
+    const q = designersQuery;
     const my = ++seq.current.designers;
     seq.current.works += 1;
     if (!q) {
@@ -250,10 +259,10 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.designers) return;
         setDesigners({ ...emptyDesigners(q), error: true });
       });
-  }, [query, attempt.designers]);
+  }, [designersQuery, attempt.designers]);
 
-  const kits = useKitResults(query);
-  const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
+  const kits = useKitResults(modelsQuery);
+  const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
 
   const suggestions = useMemo(() => {
     const prefix = input.trim().toLowerCase();
@@ -452,11 +461,12 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           }}>
             <p className="lm-muted lm-flow-wrap" role="status">
               {([
-                ["改件", parts], ["笔记", notes], ["设计师", designers],
-              ] as const).map(([label, state]) => {
+                ["parts", "改件", parts], ["notes", "笔记", notes], ["designers", "设计师", designers],
+              ] as const).filter(([key]) => visible(key)).map(([, label, state]) => {
                 return label + " " + (state.query !== query || state.loading ? "搜索中" : state.error && !state.items.length ? "暂不可用" : state.total);
-              }).join(" · ")} · 模型 {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}
-              {filteredModels.length > 0 && ` · 预拼装 ${filteredModels.length}`}
+              }).join(" · ")}
+              {visible("models") && <>{tab === "all" && " · "}模型 {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</>}
+              {visible("models") && filteredModels.length > 0 && ` · 预拼装 ${filteredModels.length}`}
             </p>
             <SearchResults
               tab={tab}
