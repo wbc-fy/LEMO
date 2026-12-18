@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+
 /**
  * 我（一级入口，路由 /me）—— 按 V3.1 指南 13「个人中心」重排结构。
  *
@@ -151,7 +153,7 @@ export default function MePage() {
     setConfirmExit(false);
     logout();
     toast.show("已退出登录", "success");
-    router.push("/");
+    navigateFromLayer("/", router);
   };
 
   const renderRows = (rows: Row[], title: string) => (

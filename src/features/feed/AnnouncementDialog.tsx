@@ -1,5 +1,7 @@
 "use client";
 
+import { useBackLayer } from "@/components/ui/useBackLayer";
+
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
 import { IconClose, IconMegaphone } from "@/components/ui/Icons";
@@ -8,6 +10,7 @@ import type { Announcement } from "@/lib/types";
 export default function AnnouncementDialog({ announcement }: { announcement: Announcement }) {
   const [open, setOpen] = useState(false);
 
+  useBackLayer(open, () => setOpen(false));
   useEffect(() => {
     // 沿用旧横幅的关闭记录。首次展示即记住，直接刷新也不会重复弹出。
     const key = `lemo.announcement.dismissed:${announcement.id}`;

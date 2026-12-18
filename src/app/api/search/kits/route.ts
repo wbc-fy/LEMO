@@ -7,6 +7,9 @@ import { KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMa
 import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
 import { selectKits } from "@/lib/kitDiscovery";
 import { hash, publicBase } from "@/lib/knowledge/public-index";
+import { derivePhotoUrl } from "@/lib/api/core/media";
+import { allCovers } from "@/lib/makerCovers";
+import { coverForKit } from "@/lib/coverBatch";
 import { kitSchema } from "@/lib/schemas";
 
 const field = z.string().max(120);
@@ -22,19 +25,25 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
   if (!ids.length) return [];
   const params = new URLSearchParams({
     filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
-    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version",
+    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,photo,photoCredit,collectionId,collectionName",
   });
   const response = await fetch(publicBase() + "/api/collections/kits/records?" + params, {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
   });
   if (!response.ok) throw Error();
-  const items = kitSchema.array().parse((await response.json()).items);
+  const items = kitSchema.extend({
+    photo: z.unknown().optional(), collectionId: z.string().optional(), collectionName: z.string().optional(),
+  }).array().parse((await response.json()).items);
+  const covers = await allCovers();
   const rows = new Map(items.map(item => [item.id, item]));
   return ids.flatMap(id => {
     const row = rows.get(id);
     if (!row) return [];
     const { name, brand, grade, scale, machineCode, productNo, version, localizedName } = withKitTitle(row, live);
-    return [{ id, name, brand, grade, scale, machineCode, productNo, version, localizedName }];
+    const uploaded = derivePhotoUrl(row, "640x0");
+    const cover = uploaded ? undefined : coverForKit(row, covers[id]);
+    return [{ id, name, brand, grade, scale, machineCode, productNo, version, localizedName,
+      imageUrl: uploaded || cover?.image, photoCredit: uploaded ? row.photoCredit : cover?.site }];
   });
 }
 
