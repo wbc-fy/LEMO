@@ -435,7 +435,7 @@ export default function ModPartUploadPage() {
               onChange={(event) => setBuyLabel(event.target.value)}
             />
             <p className="lm-meta">
-              只支持 https://。作品页会优先展示这条精确链接；保存后需运营核准，核准前显示「待复核」不可点击。
+              只支持 https://。作品页会优先展示这条精确链接，保存后立即生效（仍会校验协议与域名）。
             </p>
           </section>
 

@@ -223,7 +223,6 @@ export function mapPartRow(
     shopIds: p.shopIds,
     buyUrl: p.buyUrl,
     buyLabel: p.buyLabel,
-    buyNeedsReview: p.buyNeedsReview,
     glbKey: p.glbKey,
     processedKey: p.processedKey,
     pieceCount: p.pieceCount,

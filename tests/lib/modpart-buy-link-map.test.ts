@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { mapPartRow } from "@/lib/api/modparts/catalog";
 
 describe("mapPartRow：商品链接字段", () => {
-  it("buyUrl / buyLabel / buyNeedsReview 必须进入详情模型", () => {
+  it("buyUrl / buyLabel 必须进入详情模型", () => {
     const part = mapPartRow(
       {
         id: "p1",
@@ -23,7 +23,6 @@ describe("mapPartRow：商品链接字段", () => {
         shopIds: [],
         buyUrl: "https://shop.example.com/item/1",
         buyLabel: "淘宝现货",
-        buyNeedsReview: false,
         effectPhotos: [],
         fitText: "",
         fitScopes: [],
@@ -35,6 +34,5 @@ describe("mapPartRow：商品链接字段", () => {
     );
     expect(part?.buyUrl).toBe("https://shop.example.com/item/1");
     expect(part?.buyLabel).toBe("淘宝现货");
-    expect(part?.buyNeedsReview).toBe(false);
   });
 });

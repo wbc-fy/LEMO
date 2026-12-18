@@ -190,8 +190,6 @@ export interface ModPart {
   buyUrl?: string;
   /** 商品链接说明（选填，如「淘宝现货」） */
   buyLabel?: string;
-  /** R-14 同口径复核位：新增/改链后待运营核准前不渲染可点击外链 */
-  buyNeedsReview?: boolean;
   /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
    *  消费端优先它，空才回落 kitIds 拼名） */
   fitText?: string;

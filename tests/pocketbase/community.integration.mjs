@@ -952,14 +952,14 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await alice.remove(parts, draft.id);
   });
 
-  await t.test("作品单挂商品链接：https 白名单 + 运营核准（R-14 同口径）", async () => {
+  await t.test("作品单挂商品链接：https 白名单，保存后立即可点（无复核位）", async () => {
     const base = { title: "单挂链接作品", license: "online", status: "draft" };
     const withLink = await alice.create(parts, {
       ...base, buyUrl: " https://example.invalid/item/1 ", buyLabel: " 淘宝现货 ",
     });
     assert.equal(withLink.buyUrl, "https://example.invalid/item/1", "链接应 trim 后落库");
     assert.equal(withLink.buyLabel, "淘宝现货");
-    assert.equal(withLink.buyNeedsReview, true, "作者新建的链接默认待复核");
+    assert.ok(!("buyNeedsReview" in withLink), "立即可点：不应再有复核位列");
 
     for (const buyUrl of [
       "javascript:alert(document.cookie)",
@@ -973,17 +973,11 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     }
     assert.equal((await superuser.get(parts, withLink.id)).buyUrl, "https://example.invalid/item/1");
 
-    /* 作者自清复核位无效；运营核准是唯一通道 */
-    const selfClear = await alice.update(parts, withLink.id, { buyNeedsReview: false });
-    assert.equal(selfClear.buyNeedsReview, true, "作者不得自行清除待复核");
-    const approved = await admin.update(parts, withLink.id, { buyNeedsReview: false });
-    assert.equal(approved.buyNeedsReview, false);
-
-    /* 作者改链 → 重新待复核；运营改链=已复核 */
+    /* 作者改链合法即放行（详情页直接渲染），清空也放行 */
     const changed = await alice.update(parts, withLink.id, { buyUrl: "https://example.invalid/item/2" });
-    assert.equal(changed.buyNeedsReview, true);
-    const adminChanged = await admin.update(parts, withLink.id, { buyUrl: "https://example.invalid/item/3" });
-    assert.equal(adminChanged.buyNeedsReview, false);
+    assert.equal(changed.buyUrl, "https://example.invalid/item/2");
+    const cleared = await alice.update(parts, withLink.id, { buyUrl: "" });
+    assert.equal(cleared.buyUrl, "");
 
     await alice.remove(parts, withLink.id);
   });
