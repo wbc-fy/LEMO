@@ -13,6 +13,14 @@ const caddy = readFileSync(join(root, "proxy", "Caddyfile"), "utf8");
 const compose = readFileSync(join(root, "docker-compose.yml"), "utf8");
 const workerDockerfile = readFileSync(join(root, "worker", "Dockerfile"), "utf8");
 
+it("模型索引和模型分页仅走 gzip，不叠加通用 zstd 或影响对话流", () => {
+  expect(caddy).toContain("@kitIndex path /api/search/kits /api/search/kits/");
+  expect(caddy).toMatch(/encode @kitIndex gzip\s*\n/);
+  expect(caddy).toContain("@notAgentSSE not path /api/agent/* /api/search/kits /api/search/kits/");
+  expect(caddy).toMatch(/encode @kitRecords gzip\s*\n/);
+  expect(caddy.replace(/\r/g, "")).toContain("@records {\n\t\t\tnot path /api/collections/kits/records /api/collections/kits/records/*");
+});
+
 describe("生产站点安全头（Caddyfile）", () => {
   it("主站包含 HSTS / nosniff / XFO / frame-ancestors / Referrer / Permissions", () => {
     for (const header of [

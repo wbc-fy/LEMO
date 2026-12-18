@@ -105,7 +105,10 @@
 		header Content-Disposition attachment
 		file_server
 	}
-	@notAgentSSE not path /api/agent/*
+	# 2.4.6 的 zstd 大响应偶发分块损坏。模型索引只用 gzip，避免整库读取失败。
+	@kitIndex path /api/search/kits /api/search/kits/
+	encode @kitIndex gzip
+	@notAgentSSE not path /api/agent/* /api/search/kits /api/search/kits/
 	encode @notAgentSSE zstd gzip
 	# 动态详情页会再向 PB 取数，单独排队，避免挤占静态页面和对话流。
 	@detail path /posts/* /mod-parts/*
@@ -176,7 +179,14 @@ www.{$LEMO_DOMAIN} {
 		}
 	}
 	handle {
+		# 模型分页与索引回退走同一压缩策略，其余集合保持原配置。
+		@kitRecords {
+			method GET
+			path /api/collections/kits/records /api/collections/kits/records/*
+		}
+		encode @kitRecords gzip
 		@records {
+			not path /api/collections/kits/records /api/collections/kits/records/*
 			method GET
 			path /api/collections/*/records /api/collections/*/records/*
 		}
