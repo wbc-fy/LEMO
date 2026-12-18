@@ -1,0 +1,129 @@
+import { chromium } from "playwright";
+import { strict as assert } from "node:assert";
+import { pathToFileURL } from "node:url";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtemp, rm } from "node:fs/promises";
+const browser = await chromium.launch();
+const tmp = await mkdtemp(join(tmpdir(), "lemo-library-"));
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+const errors = [];
+function monitor(p) {
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.log(e.message.slice(0, 120));
+  });
+  p.on("request", (r) => {
+    if (/^https?:/.test(r.url())) errors.push(r.url());
+  });
+  p.setDefaultTimeout(25000);
+}
+monitor(page);
+const click = (a, id) =>
+  page
+    .locator(
+      (a === "kitInfo" ? "dialog " : "") +
+        '[data-act="' +
+        a +
+        '"]' +
+        (id === undefined ? "" : '[data-id="' + id + '"]'),
+    )
+    .first()
+    .click();
+const snap = async (name) => {
+  if (!process.argv[3]) return;
+  await page.waitForSelector("#notice:empty", { state: "attached" });
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.images]
+        .filter((i) => i.loading !== "lazy" || i.getBoundingClientRect().top < innerHeight)
+        .map((i) => i.decode()),
+    ),
+  );
+  await page.screenshot({ path: join(process.argv[3], name + ".png") });
+};
+try {
+  await page.goto(pathToFileURL(resolve(process.argv[2])).href);
+  await page.waitForSelector(".guidePhoto");
+  for (const width of [1366, 960, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator("nav").evaluate((e) => e.scrollIntoView());
+    await snap("shelf" + width);
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  }
+  await click("catalog");
+  await page.fill("#kitQuery", "RG 自由高达");
+  await snap("search21");
+  await page.fill("#kitQuery", "4543112716255");
+  assert.equal(await page.locator(".kitRow").count(), 1);
+  await click("kitInfo");
+  assert.match(await page.innerText("dialog"), /RG 自由高达/);
+  assert.equal(await page.locator(".sources a").count(), 2);
+  await snap("model21");
+  await click("virtualKit");
+  const progress = () => page.locator('[data-act="series"][data-id="2"] .progressText').innerText();
+  assert.match(await progress(), /已拥有 0/);
+  await click("series", 2);
+  await click("search");
+  await page.fill("#query", "4543112716255");
+  assert.equal(await page.locator(".refModel").count(), 1);
+  await click("kitPage");
+  await click("planKit");
+  await page.fill("#budget", "328.25");
+  await page.check("#pre");
+  await page.selectOption("#rank", "1");
+  await click("savePlan");
+  assert.match(await page.innerText("dialog"), /328.25/);
+  await snap("plans21");
+  await click("close");
+  await click("cancelSearch");
+  await click("sets");
+  await click("share");
+  const wait = page.waitForEvent("download");
+  await click("export");
+  const dest = join(tmp, "viewer.html");
+  await (await wait).saveAs(dest);
+  const guest = await browser.newPage();
+  monitor(guest);
+  await guest.goto(pathToFileURL(dest).href);
+  await guest.waitForSelector(".guidePhoto");
+  assert.equal(await guest.locator("#snapshot").evaluate((el) => "plans" in JSON.parse(el.textContent)), false);
+  assert.equal(await guest.locator('[data-act="wishes"],[data-act="catalog"]').count(), 0);
+  await guest.locator('[data-act="series"][data-id="2"]').click();
+  await guest.locator(".refModel").first().click();
+  assert.equal(await guest.locator('[data-act="takeKit"],[data-act="planKit"]').count(), 0);
+  await guest.close();
+  await page.reload();
+  await click("wishes");
+  await click("planInfo");
+  await click("arrive");
+  assert.match(await progress(), /已拥有 1/);
+  await click("wishes");
+  assert.equal(await page.locator("[data-act=planInfo]").count(), 0);
+  await click("close");
+  await click("series", 2);
+  await click("showSlots", 1);
+  await click("kitPage");
+  await click("takeKit");
+  await page.fill("#boxes", "3");
+  await click("saveBoxes");
+  await click("showSlots", 0);
+  await page.locator("nav").evaluate((e) => e.scrollIntoView());
+  await snap("guide21");
+  await click("sets");
+  assert.match(await progress(), /已拥有 1/);
+  await click("allGuides");
+  await page.fill("#kitQuery", "女神装置");
+  await page.locator(".guideChoice").filter({ hasText: "寿屋" }).first().locator("button").click();
+  await click("close");
+  await page.reload();
+  await page.waitForSelector(".guidePhoto");
+  assert.match(await page.innerText(".albums"), /女神装置/);
+  await click("tab", 0);
+  assert.match(await page.locator(".card").first().innerText(), /3 盒/);
+  assert.deepEqual(errors, []);
+  console.log("资料库搜索、条码、订阅、多盒去重、虚拟收藏、到货、预算及访客隔离通过");
+} finally {
+  await browser.close();
+  await rm(tmp, { recursive: true, force: true });
+}
