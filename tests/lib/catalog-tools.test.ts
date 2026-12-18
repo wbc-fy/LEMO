@@ -782,3 +782,96 @@ it("规划器误把海外款当首选时，按产地限制拦下并清空推荐�
   expect(text).not.toContain("推荐这款");
 });
 
+it("有档案时允许模型用经验补充体验，但要求标明不是档案事实", async () => {
+  const { session } = setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: 3, items: records })),
+  );
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "search_models",
+      args: { groups: [{ target: "高达" }] },
+    }),
+    JSON.stringify({
+      action: "compare_models",
+      args: { keys: ["K1"], online: false },
+    }),
+    "PICK=S1\n高达 [S1] 可以，我的经验是关节偏紧。",
+  ];
+  let finalSystem = "";
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        if (!req.json) finalSystem = req.messages.at(-1)!.content;
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const e of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "高达怎么样，值得买吗" },
+    ],
+  }))
+    if (e.type === "text_delta") text += e.text;
+  expect(finalSystem).toContain("不是复读档案的检索器");
+  expect(finalSystem).toContain("经验判断");
+  expect(text).toContain("我的经验是关节偏紧");
+});
+
+it("普通选款查不到档案时给经验方向，不甩死路也不伪造引用", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: 0, items: [] })),
+  );
+  const { session } = setup();
+  session.setQuestion("推荐一款机甲");
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const search = JSON.stringify({
+    action: "search_models",
+    args: { groups: [{}] },
+  });
+  const replies = [
+    search,
+    search,
+    "PICK=NONE\n档案里没收录，按经验可以先看几家常见厂商 [S1]。",
+  ];
+  let finalSystem = "";
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        if (!req.json) finalSystem = req.messages.at(-1)!.content;
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const e of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "推荐一款机甲" },
+    ],
+  }))
+    if (e.type === "text_delta") text += e.text;
+  expect(finalSystem).toContain("没有可引用的站内档案");
+  expect(text).toContain("按经验");
+  expect(text).not.toContain("[S1]");
+  expect(session.pick).toBe("");
+});
