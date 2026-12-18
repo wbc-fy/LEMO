@@ -17,6 +17,10 @@
 
 html {
   -webkit-text-size-adjust: 100%; /* 防止横屏时字号被放大 */
+  /* 撤销移动端浏览器点按的默认灰罩：反馈统一走「缩放 + 前景品牌色」
+     （见 components/buttons.css 的按压段）。灰罩会在 :active 之后继续残留，
+     看起来像卡片/按钮被点成了灰底，也与设计规范的按压反馈冲突。 */
+  -webkit-tap-highlight-color: transparent;
   /* 常驻滚动条：列表筛选/翻页导致内容高度跨过视口高度时，经典滚动条一进一出
      会让可用宽度突变 15px，整页重排看着像"缩放了一下"。
      2026-11-16 论坛实测：scrollbar-gutter:stable 计算值生效但短页仍丢槽
@@ -31,8 +35,6 @@ body {
   line-height: 1.55;
   color: var(--lemo-text);
   background: var(--lemo-bg-page);
-  /* 普通链接也保留系统点按反馈；浏览器负责在转为滚动时取消。 */
-  -webkit-tap-highlight-color: var(--lemo-tap-highlight);
 }
 
 img,

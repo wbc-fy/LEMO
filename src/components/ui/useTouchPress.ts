@@ -2,6 +2,24 @@
 
 import { useEffect } from "react";
 
+/** 触屏按压目标：与 components/buttons.css 的按压选择器保持同一覆盖范围。 */
+const PRESSABLE = [
+  "button",
+  "a[href]",
+  "summary",
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="menuitemradio"]',
+  '[role="menuitemcheckbox"]',
+  '[role="option"]',
+  '[role="switch"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  "label",
+  "[data-lm-pressable]",
+].join(",");
+
 /** 触屏手势取消时立即复位。卡片先区分轻点与滚动，其他按钮在按下时反馈。 */
 export function useTouchPress() {
   useEffect(() => {
@@ -16,8 +34,10 @@ export function useTouchPress() {
     const down = (event: PointerEvent) => {
       if (event.pointerType !== "touch" || !event.isPrimary || !(event.target instanceof Element)) return;
       clear();
-      const element = event.target.closest("button, a[href], [role=button]");
+      const element = event.target.closest(PRESSABLE);
       if (!element || element.matches(":disabled, [aria-disabled=true]")) return;
+      // 只为会触发选择/上传的 label 提供按压反馈；文字标签跟着输入框走，不缩放。
+      if (element.tagName === "LABEL" && !element.querySelector('input[type="checkbox"], input[type="radio"], input[type="file"]')) return;
       press = { element, id: event.pointerId, x: event.clientX, y: event.clientY, started: performance.now() };
       if (element.matches(".lm-note, .lm-card")) {
         press.timer = window.setTimeout(() => element.setAttribute("data-lm-pressed", ""), 90);

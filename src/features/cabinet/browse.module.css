@@ -20,7 +20,6 @@
   cursor: pointer;
 }
 .bar button[data-active=true], .bar button:hover { color: var(--lemo-primary); }
-.bar button:active, .options button:active { opacity: .6; }
 .bar button:last-child { margin-right: -8px; }
 .bar .sort {
   margin-right: auto;
@@ -49,7 +48,7 @@
 }
 .choices button > svg:first-child { color: #686d79; }
 .choices button > svg + svg { margin-left: auto; }
-.choices button:hover, .choices button:active { background: var(--lemo-bg); }
+.choices button:hover { background: var(--lemo-bg); }
 .choices button[aria-pressed=true] {
   background: #fff1f3;
   color: #ce1736;

@@ -78,14 +78,9 @@
   border-radius: var(--lemo-radius-card);
   padding: var(--lemo-space-3) var(--lemo-space-1);
   gap: var(--lemo-space-1);
-  transition: transform var(--lemo-tap-return);
 }
-.lm-adminhome button.lm-adminhome__metric:active { transform: scale(.96); }
 .lm-adminhome__metric:first-child .lm-adminhome__num { color: var(--lemo-primary); }
 .lm-adminhome__metric .lm-adminhome__num { font-size: var(--lemo-fs-h1); overflow-wrap: anywhere; max-width: 100%; }
-@media (prefers-reduced-motion: reduce) {
-  .lm-adminhome button.lm-adminhome__metric:active { transform: none; }
-}
 @media (hover: hover) {
   .lm-flow-row > :is(button, a):hover, .lm-flow-history:hover {
     color: var(--lemo-text);

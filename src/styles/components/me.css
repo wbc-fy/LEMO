@@ -81,7 +81,6 @@
 }
 .lm-me__confirm { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: var(--lemo-space-4); }
 .lm-me__loading .lm-skel { min-height: var(--lemo-touch-min); }
-.lm-me :is(a,button):active { opacity: .7; }
 @media (hover:hover) {
   .lm-me :is(a,button):hover, .lm-me__edit:hover { color: var(--lemo-primary); }
 }

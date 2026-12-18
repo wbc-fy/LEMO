@@ -91,8 +91,27 @@
   cursor: pointer;
   color: var(--lemo-text);
 }
-/* 按压只作用于比例和前景色，选中态由组件维护。 */
-:where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(.lm-note, .lm-card, .lm-bottomnav__item) {
+/* 全站按压反馈的唯一入口：轻微收缩 + 前景品牌色；按压期间背景、阴影、
+   透明度与尺寸一律不动，选中态仍由组件维护。
+   覆盖范围 = 原生可交互标签 + 站内控件类 + 交互语义 role + 会触发选择/上传的
+   label + 显式声明的 [data-lm-pressable]（自定义可点 div 用）。
+   .lm-note / .lm-card 由 feed.css 走「先区分滚动再反馈」的触控路径；
+   .lm-bottomnav__item 由 nav.css 单独给图标反馈——两者不在此处接管。 */
+:where(
+  button,
+  [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"],
+  [role="menuitemcheckbox"], [role="option"], [role="switch"],
+  [role="checkbox"], [role="radio"],
+  a[href],
+  summary,
+  .lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab,
+  .lm-topnav__publish, [data-lm-pressable]
+):not(.lm-note, .lm-card, .lm-bottomnav__item) {
+  -webkit-tap-highlight-color: transparent;
+  transition: scale var(--lemo-press-release), color var(--lemo-press-release);
+}
+/* 独立成段：不支持 :has 的旧 WebView 只丢这条，不会连累上面的整组选择器。 */
+label:has(input[type="checkbox"], input[type="radio"], input[type="file"]):not(.lm-note, .lm-card, .lm-bottomnav__item) {
   -webkit-tap-highlight-color: transparent;
   transition: scale var(--lemo-press-release), color var(--lemo-press-release);
 }
@@ -101,7 +120,21 @@
   --lemo-press-foreground: var(--lemo-primary-soft);
 }
 
-:where(button, [role="button"], a:is(.lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish)):not(:disabled, [aria-disabled="true"]):not(.lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
+:where(
+  button,
+  [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"],
+  [role="menuitemcheckbox"], [role="option"], [role="switch"],
+  [role="checkbox"], [role="radio"],
+  a[href],
+  summary,
+  .lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab,
+  .lm-topnav__publish, [data-lm-pressable]
+):not(:disabled, [aria-disabled="true"]):not(.lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
+  scale: var(--lemo-press-scale);
+  color: var(--lemo-press-foreground, var(--lemo-primary));
+  transition-duration: 65ms;
+}
+label:has(input[type="checkbox"], input[type="radio"], input[type="file"]):not(.lm-note, .lm-card, .lm-bottomnav__item):is(:active, [data-lm-pressed]) {
   scale: var(--lemo-press-scale);
   color: var(--lemo-press-foreground, var(--lemo-primary));
   transition-duration: 65ms;
