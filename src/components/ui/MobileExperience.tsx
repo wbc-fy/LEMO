@@ -86,7 +86,8 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
   }, [pathname]);
 
   useEffect(() => {
-    const pop = () => { returning.current = true; };
+    // 大图等同页历史返回不应让下次进入新页面播放反向动画。
+    const pop = () => { returning.current = previous.current !== location.pathname; };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
