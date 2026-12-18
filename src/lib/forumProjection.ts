@@ -14,6 +14,10 @@ export const FORUM_POST_FIELDS = [
   "covers", "isAd", "adLabel", "pinned", "essence", "photo",
 ].join(",");
 
+// 广场与搜索还展示标签、摘要及关联信息，无需下载评论正文或审核记录。
+export const FEED_POST_FIELDS = [FORUM_POST_FIELDS, "tags", "excerpt", "kitId", "linkedModelId",
+  "linkedSetIds", "featured", "favorites"].join(",");
+
 export const FORUM_USER_FIELDS = [
   "id", "handle", "name", "avatar", "avatarStyle", "collectionId", "collectionName",
 ].join(",");

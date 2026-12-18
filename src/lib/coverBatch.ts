@@ -17,9 +17,10 @@ export function coverSubset(index:KitPreviews, ids:string[]):KitPreviews {
   }));
 }
 
-// 同一轮渲染的卡片合并请求。只共享在途结果，重访时由浏览器控制短期缓存。
-export function batchReader(read:(ids:string[])=>Promise<KitPreviews>) {
+// 预取只暂存请求成功的结果，供紧随其后的卡片复用。网络失败可立即重试。
+export function batchReader(read:(ids:string[])=>Promise<KitPreviews>, ttl = 0) {
   type Value = KitPreviews[string] | undefined;
+  const recent = new Map<string, { row: Value; until: number }>();
   const pending = new Map<string,Promise<Value>>();
   const queue = new Map<string,(value:Value)=>void>();
   function flush(){
@@ -27,16 +28,24 @@ export function batchReader(read:(ids:string[])=>Promise<KitPreviews>) {
     while(ids.length){
       const batch = ids.splice(0,coverBatchSize);
       const callbacks = batch.map(id=>queue.get(id)!);
-      void read(batch).catch(():KitPreviews=>({})).then(rows=>{
+      void read(batch).catch(() => null).then(rows=>{
         batch.forEach((id,i)=>{
           pending.delete(id);
-          callbacks[i](Object.hasOwn(rows,id)?rows[id]:undefined);
+          const row = rows && Object.hasOwn(rows,id) ? rows[id] : undefined;
+          if (ttl && rows) {
+            if (recent.size >= 120) recent.delete(recent.keys().next().value!);
+            recent.set(id, { row, until: Date.now() + ttl });
+          }
+          callbacks[i](row);
         });
       });
     }
     queue.clear();
   }
   return (id:string)=>{
+    const saved = recent.get(id);
+    if (saved && saved.until > Date.now()) return Promise.resolve(saved.row);
+    recent.delete(id);
     const existing = pending.get(id);
     if(existing)return existing;
     if(!queue.size)queueMicrotask(flush);

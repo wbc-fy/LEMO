@@ -1,3 +1,5 @@
+import { cardPhoto } from "../../src/lib/cardPhoto";
+import { apiConfig } from "../../src/lib/config";
 import { afterEach, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
@@ -99,4 +101,24 @@ it("小图保留实际文件类型和原始字节", async () => {
   const res = await get("tiny.jpg");
   expect(res.headers.get("content-type")).toBe("image/jpeg");
   expect(Buffer.from(await res.arrayBuffer())).toEqual(source);
+});
+
+it("展柜缩略图按集合隔离，只处理本站公开文件路径", async () => {
+  const url = apiConfig.pbUrl + "/api/files/pbc_123/" + id + "/" + file;
+  const fetcher = vi.fn(original);
+  vi.stubGlobal("fetch", fetcher);
+  for (const collection of ["owned_models", "virtual_collectibles"] as const) {
+    const path = cardPhoto(url, collection);
+    expect(path).toBe("/api/post-cover/" + id + "/" + file + "?collection=" + collection);
+    const response = await GET(new Request("http://localhost" + path), { params: Promise.resolve({ id, file }) });
+    expect((await response.arrayBuffer()).byteLength).toBeLessThan(input.length);
+    expect(fetcher).toHaveBeenLastCalledWith(new URL("/api/files/" + collection + "/" + id + "/" + file,
+      process.env.LEMO_PB_SERVER_URL ?? apiConfig.pbUrl), expect.objectContaining({ method: "GET" }));
+  }
+  for (const src of [url + "?token=x", url + ".gif", "data:image/webp;base64,AA", "https://example.org/x.webp"]) {
+    expect(cardPhoto(src, "posts")).toBe(src);
+  }
+  const denied = await GET(new Request("http://localhost/?collection=users"), { params: Promise.resolve({ id, file }) });
+  expect(denied.status).toBe(404);
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
