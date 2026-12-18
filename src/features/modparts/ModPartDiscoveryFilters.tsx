@@ -1,7 +1,7 @@
 "use client";
 
 import { sourceLabels, type PartSource } from "./partSource";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { savesSearches } from "@/lib/searchPrivacy";
 import Link from "next/link";
 import { certifiedDesignersUrl } from "@/lib/kitMarket";
@@ -54,6 +54,7 @@ export default function ModPartDiscoveryFilters({
   onCategories: (next: string[]) => void;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const selected = kind === "all" ? [...categories] : [DISCOVERY_KINDS.find(item => item.key === kind)?.label, ...categories];
@@ -144,6 +145,7 @@ export default function ModPartDiscoveryFilters({
         {showWorksFilters ? <>
           <ModPartDiscoverySort sort={sort} onSort={onSort} />
           <button type="button" className="lm-discovery__filter-open"
+            ref={filterButton}
             aria-haspopup="dialog" aria-expanded={sheetOpen}
             aria-label={selected.length ? "筛选，" + selected.join("、") : "筛选"}
             onClick={() => { setHistoryOpen(false); setSheetOpen(true); }}>
@@ -161,6 +163,7 @@ export default function ModPartDiscoveryFilters({
         {showWorksFilters && selector}
       </div>
       <ModPartDiscoveryFilterSheet
+        returnFocus={() => filterButton.current?.focus({ preventScroll: true })}
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         kind={kind}
