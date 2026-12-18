@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { allCovers } from "@/lib/makerCovers";
 import { kitLines } from "@/lib/kitLines";
-import { fields, KIT_PAGE_SIZE, kitGroups, kitMatcher, orderKits } from "@/lib/kitMatching";
-import { hasTraits } from "@/lib/searchTerms";
+import { fields, KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMatching";
 import { kitSchema } from "@/lib/schemas";
 import { indexKit, pages, publicBase } from "@/lib/knowledge/public-index";
 import { details } from "@/lib/knowledge/kit-detail";
@@ -55,7 +54,7 @@ function catalog() {
 
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success || !hasTraits(kitGroups(parsed.data.keyword))) return new Response(null, { status: 400 });
+  if (!parsed.success || !needsKitIndex(parsed.data.keyword)) return new Response(null, { status: 400 });
   const query = parsed.data;
   try {
     const matches = kitMatcher(query);

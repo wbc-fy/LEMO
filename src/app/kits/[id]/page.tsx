@@ -1,3 +1,4 @@
+import { catalogNote } from "@/lib/catalogNote.server";
 import { KitCoverProvider } from "@/features/kits/KitCovers";
 import { kitCovers } from "../previews";
 import Link from "next/link";
@@ -17,7 +18,7 @@ export default async function KitPage({ params }: { params: Promise<{ id: string
       <Link className="lm-product-link" href="/kits">全部模型</Link>
     </TopBar>
     <KitCoverProvider covers={cover ? { [id]:cover } : {}}>
-      <KitDetail key={id} id={id} />
+      <KitDetail key={id} id={id} entry={catalogNote(id)} />
     </KitCoverProvider>
   </>;
 }

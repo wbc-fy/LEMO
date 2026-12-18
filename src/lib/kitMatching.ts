@@ -1,5 +1,6 @@
 import { kitCodes } from "./kitProduct";
-import { matchesGroups, searchGroups } from "./searchTerms";
+import { hasKitTranslation, kitTitle } from "./kitText";
+import { hasTraits, matchesGroups, searchGroups } from "./searchTerms";
 import type { Kit } from "./types";
 
 export const KIT_PAGE_SIZE = 30;
@@ -31,6 +32,10 @@ export function kitGroups(keyword: string) {
   return searchGroups(kitTerms(keyword).join(" "));
 }
 
+export function needsKitIndex(keyword: string) {
+  return hasTraits(kitGroups(keyword)) || hasKitTranslation(keyword);
+}
+
 export function kitMatcher(query: KitQuery) {
   const groups = kitGroups(query.keyword);
   const barcodes = groups.filter(group => /^\d{13}$/.test(group[0]));
@@ -42,7 +47,7 @@ export function kitMatcher(query: KitQuery) {
     && (!query.scale.trim() || kit.scale === query.scale.trim())
     && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
     && barcodes.every(([term]) => kitCodes(kit).includes(term))
-    && (!terms.length || matchesGroups(terms, [...fields.map(field => kit[field]), ...tags]));
+    && (!terms.length || matchesGroups(terms, [kitTitle(kit.name), ...fields.map(field => kit[field]), ...tags]));
 }
 
 export function matchesKit(kit: Kit, query: KitQuery) {

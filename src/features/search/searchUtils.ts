@@ -1,3 +1,4 @@
+import { kitTitle } from "@/lib/kitText";
 import { matchesGroups, searchGroups } from "@/lib/searchTerms";
 /**
  * 指南 02 全局搜索的纯函数与常量（无副作用，单测见 tests/lib/search.test.ts）。
@@ -88,7 +89,7 @@ function rankMatches<T>(items: T[], keyword: string, fields: (item: T) => Fields
 
 export function rankSearchKits(kits: Kit[], keyword: string) {
   return rankMatches(kits, keyword, k => ({
-    primary: [k.name, k.machineCode ?? "", k.productNo ?? ""],
+    primary: [kitTitle(k.name), k.name, k.machineCode ?? "", k.productNo ?? ""],
     secondary: [k.brand, k.grade, k.scale, k.version],
   }));
 }
