@@ -20,7 +20,7 @@ function scrollsSeparately(node: Element) {
   return false;
 }
 
-const canAnimate = () => !preferences().quiet && matchMedia("(prefers-reduced-motion: no-preference)").matches;
+const canAnimate = () => !document.documentElement.hasAttribute("data-lemo-quiet") && matchMedia("(prefers-reduced-motion: no-preference)").matches;
 const roots = ["/", "/me", "/mod-parts", "/kits", "/cabinet"];
 
 export default function MobileExperience({ pathname }: { pathname: string }) {
@@ -75,14 +75,12 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       ], timing);
       return () => { enter?.cancel(); swap?.cancel(); };
     }
-    if (!matchMedia("(max-width: 959px)").matches) return;
-    // 主容器只做淡入，避免 transform 改变吸底编辑栏的定位参照。
-    const main = document.querySelector("main.lm-main");
-    const fade = main?.animate?.([{ opacity: .68 }, { opacity: 1 }], { duration: 165, easing: "ease-out" });
-    const title = roots.includes(pathname) ? null : main?.querySelector(".lm-topbar__title");
+    // 长列表和固定工具栏不一起做整页透明度动画。详情页仅移动标题。
+    if (roots.includes(pathname) || !matchMedia("(max-width: 959px)").matches) return;
+    const title = document.querySelector("main.lm-main .lm-topbar__title");
     const slide = title?.animate?.([{ translate: (back ? "-20px" : "20px") + " 0" }, { translate: "0 0" }],
       { duration: 210, easing: "ease-out" });
-    return () => { fade?.cancel(); slide?.cancel(); };
+    return () => slide?.cancel();
   }, [pathname]);
 
   useEffect(() => {
@@ -134,6 +132,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
         drag.action = action;
       }
       if (blocking && event.cancelable) event.preventDefault();
+      if (drag.action === "next" || drag.action === "previous") return;
       const ready = gestureReady(drag.action, dx, dy, innerWidth);
       if (drag.action === "back") setHint(ready ? "松开返回" : "向右滑动返回");
       if (drag.action === "refresh") setHint(ready ? "松开刷新" : "下拉刷新");
@@ -157,7 +156,11 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       }
     };
     main.addEventListener("touchstart", start, { passive: true });
-    // 只有页顶下拉需要与浏览器抢刷新。离开顶部后交给合成线程滚动。
+    // nav.css 已在有底栏的移动页禁止原生下拉刷新。支持该规则时，
+    // 页顶也只被动观察手势，普通纵滚无需等主线程决定是否取消。
+    const nativePullDisabled = refreshable && !!document.querySelector(".lm-bottomnav") &&
+      window.CSS?.supports?.("selector(html:has(.lm-bottomnav))") &&
+      window.CSS.supports("overscroll-behavior-y", "none");
     let blocking = false;
     const syncMode = () => {
       const next = !desktop.matches && scrollY <= 0;
@@ -167,7 +170,7 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       main.addEventListener("touchmove", move, { passive: !blocking });
     };
     main.addEventListener("touchmove", move, { passive: true });
-    if (refreshable) {
+    if (refreshable && !nativePullDisabled) {
       syncMode();
       window.addEventListener("scroll", syncMode, { passive: true });
       desktop.addEventListener("change", syncMode);
