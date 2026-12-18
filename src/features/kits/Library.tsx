@@ -125,8 +125,13 @@ export function Library({ request }: { request?: string }) {
   const open = searching || !!query.keyword;
   useLayoutEffect(() => {
     if (request !== undefined) return;
+    const trend = new URLSearchParams(location.search).get("trend") === "1";
     const saved = history.state?.lemoLibrary ?? lastLibrary;
-    if (!saved || (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) return;
+    if (!saved || !!saved.query.trend !== trend ||
+        (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) {
+      if (trend) setQuery({...blank,trend});
+      return;
+    }
     restore.current = saved.y;
     setSearching(!!saved.query.keyword);
     setQuery(saved.query);
@@ -154,7 +159,19 @@ export function Library({ request }: { request?: string }) {
     return () => cancelAnimationFrame(frame);
   }, [state]);
   function remember() {
-    history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : lastLibrary}, "");
+    const current = {generation:searchGeneration, query, page, grid, y:window.scrollY};
+    lastLibrary = query.keyword && !savesSearches() ? undefined : current;
+    history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : current}, "");
+  }
+  function toggleTrend() {
+    const trend = !query.trend;
+    const url = new URL(location.href);
+    if (trend) url.searchParams.set("trend","1");
+    else url.searchParams.delete("trend");
+    // 仅分享公开筛选项，不把搜索内容写入网址。
+    history.replaceState({lemoLibrary:undefined}, "", url);
+    setPage(1);
+    setQuery({...query,trend});
   }
   const [lines,setLines] = useState<[string,number][]>([]);
   const [suggest, setSuggest] = useState(request);
@@ -257,7 +274,7 @@ export function Library({ request }: { request?: string }) {
     {open && <SearchInput autoFocus={!query.keyword} placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />}
     <div className="lm-catalog-actions">
-      <ScanCode found={keyword => { setSearching(true); cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, keyword }); }} />
+      <ScanCode found={keyword => { setSearching(true); cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
       <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
       <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
     </div>
@@ -282,7 +299,7 @@ export function Library({ request }: { request?: string }) {
           {productType || "全部"}
         </button>)}
       <button type="button" className={"lm-chip" + (query.trend ? " lm-chip--active" : "")}
-        aria-pressed={!!query.trend} onClick={() => { setPage(1); setQuery({...query,trend:!query.trend}); }}>有走势</button>
+        aria-pressed={!!query.trend} onClick={toggleTrend}>有走势</button>
       {showGrade && grades}
       <span role="status" className="lm-catalog-count">{state==="loading" ? "查询中…" : total ? "共 "+total+" 款" : ""}</span>
       <button className="lm-icon-btn lm-catalog-toggle" type="button" aria-label={grid?"切换到列表":"切换到图鉴"} onClick={()=>setGrid(!grid)}>
