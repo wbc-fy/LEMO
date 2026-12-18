@@ -7,7 +7,10 @@ const money = (n: number) => (n / 100).toFixed(2);
 
 export default function PriceChart({ rows, today }: { rows: Quote[]; today: number }) {
   const [market, setMarket] = useState<Market>("all");
-  const [days, setDays] = useState(30);
+  const [period, setDays] = useState<number>();
+  // rows 已逐日去重并倒序排列，默认窗口应能看到最近一段真实折线。
+  const pair = rows.find((p,i) => rows[i+1]?.hour === p.hour-24);
+  const days = period ?? (pair && pair.hour < today-28*24 && pair.hour >= today-88*24 ? 90 : 30);
   const [cursor, setCursor] = useState<number>();
   const points = priceSeries(rows, today, days, market);
   const latest = points.at(-1);
@@ -57,7 +60,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         <span>{current.hour === today ? "今日样本最低" : "历史报价"}</span>
       </div>
       <div className="lm-price-row">
-        <span>前日 {current.previous ? money(current.previous) : "—"}</span>
+        <span>前一日 {current.previous ? money(current.previous) : "—"}</span>
         <span>最高 {money(high)}</span><span>最低 {money(low)}</span>
       </div>
       <div className="lm-price-plot" data-trend={latest?.move?.trend}
@@ -80,6 +83,12 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         </span>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {[0, 25, 50, 75, 100].map(n => <path key={n} d={"M0 " + n + "H100"} stroke="var(--lemo-border)" />)}
+          {points.map((p,i) => {
+            const prev = points[i-1];
+            if (!prev || prev.hour !== p.hour-24) return null;
+            return <path key={p.hour} fill="currentColor" opacity="0.08"
+              d={`M${x(prev.hour)} 100 V${y(prev.price)} L${x(p.hour)} ${y(p.price)} V100 Z`} />;
+          })}
           <path d={points.map((p, i) => (points[i-1]?.hour === p.hour-24 ? "L" : "M") + x(p.hour) + " " + y(p.price)).join(" ")}
             fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
           <path d={"M0 " + y(current.price) + "H100 M" + x(current.hour) + " 0V100"} stroke="currentColor" strokeDasharray="3 3" />
@@ -90,6 +99,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         <span>{points.length === 1 ? "仅一天报价" : "滑动查看"}</span>
         <span>{dateLabel(today).slice(5)}</span>
       </div>
+      {points.length === 1 && <p>目前仅有一天报价，连续两天有报价后显示折线和涨跌幅。</p>}
       <p>综合价取当日已收录报价的最低值，不代表全网最低价。涨跌与前一日相比，缺报日断线。</p>
     </>}
   </div>;

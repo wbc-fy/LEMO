@@ -442,6 +442,11 @@
 .lm-price-chart [data-trend="-1"] { color: var(--lemo-success); }
 .lm-price-row { font-size: var(--lemo-fs-meta); }
 .lm-price-plot { position: relative; height: 10rem; margin: var(--lemo-space-4) var(--lemo-space-2) var(--lemo-space-3) 9ch; touch-action: pan-y; cursor: crosshair; }
+.lm-library-copy .lm-trend-tag {
+  display: inline-flex; align-items: center; justify-self: start; gap: var(--lemo-space-1);
+  padding-inline: var(--lemo-space-2); background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-sm); color: var(--lemo-text); font-weight: 700;
+}
 .lm-price-plot svg { width: 100%; height: 100%; overflow: visible; }
 .lm-price-plot path { vector-effect: non-scaling-stroke; }
 .lm-price-plot i { position: absolute; transform: translate(-50%,-50%); width: var(--lemo-space-1); aspect-ratio: 1; background: currentColor; border-radius: 50%; }
