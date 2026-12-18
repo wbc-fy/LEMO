@@ -17,7 +17,6 @@ import {
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
 import { persistedUserId } from "@/lib/pocketbase";
-import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { isFitScope } from "@/lib/modPartFits";
 import KitSelector from "@/features/modparts/KitSelector";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
@@ -48,7 +47,6 @@ function nextDraftId(): string {
 export default function ModPartUploadPage() {
   const router = useRouter();
   const { show: toast } = useToast();
-  useKeyboardInset();
 
   const [account, setAccount] = useState<string | null>(null);
   const [loadingWork, setLoadingWork] = useState(false);

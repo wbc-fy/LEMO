@@ -42,7 +42,6 @@ import { readSelection, selectionKeys } from "@/lib/siteTags";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
-import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 
 const TagPicker = dynamic(() => import("@/features/cabinet/CollectionTagPicker"), { loading: () => <p>加载中…</p> });
@@ -134,7 +133,6 @@ function postToForm(p: Post): PublishFormValues {
 
 function PublishForm() {
   const router = useRouter();
-  useKeyboardInset();
   const toast = useToast();
   const searchParams = useSearchParams();
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */

@@ -20,8 +20,10 @@ export function today(now = Date.now()) {
   return new Date(now + 8 * 3600000).toISOString().slice(0, 10);
 }
 
+const releaseDate = z.iso.date();
+
 export function releaseDays(date: string | undefined, day: string) {
-  if (!date || !z.iso.date().safeParse(date).success) return null;
+  if (!date || !releaseDate.safeParse(date).success) return null;
   return (Date.parse(date) - Date.parse(day)) / 86400000;
 }
 

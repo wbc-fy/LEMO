@@ -35,8 +35,10 @@ export function useKeyboardInset() {
     let frame = 0;
     let focusTimer = 0;
 
+    let previous = 0;
     const sync = () => {
-      if (frame) cancelAnimationFrame(frame);
+      // 无键盘时地址栏伸缩、视口平移无需调度绘制。已打开时仍须处理失焦归零。
+      if (frame || (previous === 0 && !hasEditableFocus())) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         /* 双指放大时 vv.height 变小但这不是键盘；缩放状态下不位移底栏 */
@@ -45,6 +47,8 @@ export function useKeyboardInset() {
           zoomed || !hasEditableFocus()
             ? 0
             : Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        if (previous === inset) return;
+        previous = inset;
         root.style.setProperty("--lemo-keyboard-inset", `${inset}px`);
       });
     };

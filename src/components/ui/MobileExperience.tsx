@@ -96,22 +96,27 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
     if (!main || pathname.startsWith("/build/")) return;
     const home = pathname === "/";
     const explore = pathname === "/mod-parts" || pathname === "/kits";
-    let drag: { x: number; y: number; edge: boolean; pull: boolean; action?: Gesture } | null = null;
-    const reset = () => { drag = null; setHint(""); };
-    const blocked = () => document.querySelector('[role="dialog"], [role="alertdialog"]') ||
-      document.activeElement?.matches('input,textarea,[contenteditable="true"]');
+    const refreshable = home || pathname === "/mod-parts";
+    const desktop = matchMedia("(min-width: 960px)");
+    let drag: { x: number; y: number; edge: boolean; pull: boolean; target: Element; action?: Gesture } | null = null;
+    const reset = () => {
+      if (drag?.action === "back" || drag?.action === "refresh") setHint("");
+      drag = null;
+    };
+    const blocked = () => document.activeElement?.matches('input,textarea,[contenteditable="true"]') ||
+      document.querySelector('[role="dialog"], [role="alertdialog"]');
     const start = (event: TouchEvent) => {
       reset();
-      const target = event.target;
-      if (event.touches.length !== 1 || innerWidth >= 960 || blocked() || !(target instanceof Element) ||
-          target.closest('button:not(.lm-list-item),input,textarea,select,label,video,canvas,[contenteditable],[role="slider"],[role="tablist"],.lm-channelbar') ||
-          scrollsSeparately(target)) return;
+      if (event.touches.length !== 1 || desktop.matches) return;
       const { clientX: x, clientY: y } = event.touches[0];
       const edge = x >= 18 && x <= 48 && !!main.querySelector("[data-lemo-back]");
-      if (!edge && target.closest("button")) return;
-      const plaza = home && !!main.querySelector<HTMLElement>("#lm-panel-plaza")?.getClientRects().length;
-      const pull = scrollY <= 0 && (plaza || pathname === "/mod-parts");
-      if (edge || home || explore || pull) drag = { x, y, edge, pull };
+      // 普通页面只有边缘可返回，正文触摸无需查询弹层或读取布局。
+      if (!edge && !home && !explore) return;
+      const target = event.target;
+      if (!(target instanceof Element) ||
+          target.closest('button:not(.lm-list-item),input,textarea,select,label,video,canvas,[contenteditable],[role="slider"],[role="tablist"],.lm-channelbar') ||
+          (!edge && target.closest("button")) || blocked()) return;
+      drag = { x, y, edge, target, pull: refreshable && scrollY <= 0 };
     };
     const move = (event: TouchEvent) => {
       if (!drag) return;
@@ -121,10 +126,13 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       if (!drag.action) {
         if (Math.hypot(dx, dy) < 10) return;
         const action = gestureDirection(dx, dy, drag.edge, home || explore, drag.pull);
-        if (!action) return reset();
+        // 轻点和普通纵滚都不遍历祖先尺寸。仅在手势锁定前检查一次滚动容器。
+        if (!action || !drag.target.isConnected || scrollsSeparately(drag.target)) return reset();
+        if (action === "refresh" && home &&
+            !main.querySelector("#lm-panel-plaza")?.getClientRects().length) return reset();
         drag.action = action;
       }
-      if (event.cancelable) event.preventDefault();
+      if (blocking && event.cancelable) event.preventDefault();
       const ready = gestureReady(drag.action, dx, dy, innerWidth);
       if (drag.action === "back") setHint(ready ? "松开返回" : "向右滑动返回");
       if (drag.action === "refresh") setHint(ready ? "松开刷新" : "下拉刷新");
@@ -148,11 +156,27 @@ export default function MobileExperience({ pathname }: { pathname: string }) {
       }
     };
     main.addEventListener("touchstart", start, { passive: true });
-    main.addEventListener("touchmove", move, { passive: false });
+    // 只有页顶下拉需要与浏览器抢刷新。离开顶部后交给合成线程滚动。
+    let blocking = false;
+    const syncMode = () => {
+      const next = !desktop.matches && scrollY <= 0;
+      if (next === blocking) return;
+      blocking = next;
+      main.removeEventListener("touchmove", move);
+      main.addEventListener("touchmove", move, { passive: !blocking });
+    };
+    main.addEventListener("touchmove", move, { passive: true });
+    if (refreshable) {
+      syncMode();
+      window.addEventListener("scroll", syncMode, { passive: true });
+      desktop.addEventListener("change", syncMode);
+    }
     main.addEventListener("touchend", end, { passive: false });
     main.addEventListener("touchcancel", reset);
     window.addEventListener("blur", reset);
     return () => {
+      window.removeEventListener("scroll", syncMode);
+      desktop.removeEventListener("change", syncMode);
       main.removeEventListener("touchstart", start);
       main.removeEventListener("touchmove", move);
       main.removeEventListener("touchend", end);

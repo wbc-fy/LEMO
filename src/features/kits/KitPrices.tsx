@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import DealerPrices from "./DealerPrices";
 import PriceChart from "./PriceChart";
 import { pb } from "@/lib/pocketbase";
@@ -26,15 +26,27 @@ export function usePriceWindow() {
 }
 
 export function useLatestPrices(rows: Kit[]) {
+  type Loaded = { stamp: number; rows: Kit[]; prices: Record<string, string> };
+  const loaded = useRef<Loaded | null>(null);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const stamp = usePriceWindow();
   useEffect(() => {
     let active = true;
-    const db = pb();
+    // 只复用同一报价窗口中已成功加载的前缀。切换筛选、重试首屏或跨日均重新读取。
+    const previous = loaded.current;
+    const append = previous && previous.stamp === stamp && previous.rows.length < rows.length &&
+      previous.rows.every((kit, index) => kit === rows[index]);
+    const start = append ? previous.rows.length : 0;
+    if (!append) {
+      loaded.current = null;
+      setPrices({});
+    }
+    if (!rows.length) return;
     async function load() {
-      const result: Record<string, string> = {};
+      const db = pb();
+      const result: Record<string, string> = append ? { ...previous.prices } : {};
       const now = currentHour();
-      for (let i = 0; i < rows.length && active; i += 40) {
+      for (let i = start; i < rows.length && active; i += 40) {
         const filter = rows.slice(i, i + 40).map(k => db.filter("kit={:id}", { id: k.id })).join(" || ");
         const batch = await db.collection("kit_prices").getFullList<Quote>({
           filter: "hour >= " + dayStart(now) + " && (" + filter + ")", requestKey: null,
@@ -44,10 +56,12 @@ export function useLatestPrices(rows: Kit[]) {
           result[row.kit] = money(row[best]) + " · " + markets[best] + "参考价";
         }
       }
-      if (active) setPrices(result);
+      if (active) {
+        loaded.current = { stamp, rows, prices: result };
+        setPrices(result);
+      }
     }
-    setPrices({});
-    void load().catch(() => { if (active) setPrices({}); });
+    void load().catch(() => { /* 续页失败不清空旧报价，下次追加从成功位置补查 */ });
     return () => { active = false; };
   }, [rows, stamp]);
   return prices;

@@ -118,11 +118,16 @@ export async function brandCatalog(brand:string) {
   return {brand,kits:kits.map(kit => withKitTitle(kit, live)),local};
 }
 
-export function brandResults(kits:Kit[],query:KitQuery & {line:string},page:number) {
+export function filterBrandKits(kits: Kit[], query: KitQuery & { line: string }) {
   const matches = kitMatcher(query);
   const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matches(k));
   orderKits(rows, query);
-  return {items:rows.slice((page-1)*KIT_PAGE_SIZE,page*KIT_PAGE_SIZE),total:rows.length};
+  return rows;
+}
+
+export function brandResults(kits: Kit[], query: KitQuery & { line: string }, page: number) {
+  const rows = filterBrandKits(kits, query);
+  return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
 }
 
 // 追踪厂商仅拉取索引字段。一次读取多个厂商，不为每款模型请求详情。
