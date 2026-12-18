@@ -1,6 +1,6 @@
 "use client";
 
-import { batchReader, coverId } from "@/lib/coverBatch";
+import { batchReader, coverForKit, coverId } from "@/lib/coverBatch";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { KitPreviews } from "@/lib/kitPreviews";
 import type { Kit } from "@/lib/types";
@@ -29,7 +29,5 @@ export function useKitCover(kit?: Kit) {
   },[id,initial]);
   if (!kit || !id) return;
   const cover = initial ?? (loaded?.id===id ? loaded.row : undefined);
-  const match = cover?.identity;
-  if (match && (match.brand !== kit.brand || match.name !== kit.name || match.productNo !== (kit.productNo ?? ""))) return;
-  return cover;
+  return coverForKit(kit, cover);
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useBackLayer } from "@/components/ui/useBackLayer";
+
 /**
  * /agent 对话页：独立全屏任务布局（整页 100dvh）。
  * 头部 + 养成状态固定，只有消息/欢迎区滚动；输入栏吸底并让出底部安全区与软键盘。
@@ -25,6 +27,7 @@ export default function AgentChat() {
   const state = useAgentStore((s) => s.state);
   const histOpen = useAgentStore((s) => s.histOpen);
   const setHistOpen = useAgentStore((s) => s.setHistOpen);
+  useBackLayer(histOpen, () => setHistOpen(false));
   const refreshHistory = useAgentStore((s) => s.refreshHistory);
   const fetchState = useAgentStore((s) => s.fetchState);
   const dismissError = useAgentStore((s) => s.dismissError);

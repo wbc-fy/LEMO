@@ -44,6 +44,7 @@ it("模型公开图集标签在分页前命中，排除错版图片，仅返回�
   }));
   const summary = await (await request("summary")).json();
   expect(summary).toMatchObject({ kind: "exact", total: 1, items: [{id: rows[0].id}] });
+  expect(summary.items[0]).toMatchObject({ imageUrl: covers[rows[0].id].image, photoCredit: "测试" });
   expect(summary.items[0]).not.toHaveProperty("sourceUrl");
   expect(summary.items[0]).not.toHaveProperty("text");
   expect((await (await request("library","其他厂商")).json()).facets).toEqual([]);

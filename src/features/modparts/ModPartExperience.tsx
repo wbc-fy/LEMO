@@ -1,5 +1,7 @@
 "use client";
 
+import { useBackLayer } from "@/components/ui/useBackLayer";
+
 /**
  * M2-a 改件体验浮层（/build 列表页内全屏）：支架摆位形态进预拼装的产品面。
  *   - 进入即记 experience_open；停留 ≥3s 或一次旋转/平移/缩放 = experience（完成口径
@@ -19,6 +21,7 @@ import { DEFAULT_PLACEMENT } from "./placement";
 
 export default function ModPartExperience({ part, onClose }: { part: ModPart; onClose: () => void }) {
   const [st, setSt] = useState<ModPartStageStatus>({ phase: "loading", link: null, msg: "" });
+  useBackLayer(true, onClose);
   const done = useRef(false);
 
   const complete = () => {
@@ -42,7 +45,7 @@ export default function ModPartExperience({ part, onClose }: { part: ModPart; on
           {part.title}
         </h2>
         <span className="lm-row" style={{ gap: 8 }}>
-          <Link href={`/mod-parts/${part.id}`} className="lm-chip">
+          <Link replace href={`/mod-parts/${part.id}`} className="lm-chip">
             看条目
           </Link>
           <button type="button" className="lm-icon-btn" aria-label="关闭体验" onClick={onClose}>
