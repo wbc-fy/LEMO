@@ -29,7 +29,14 @@ interface SheetProps {
   returnFocus?: () => void;
 }
 
-export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+export default function Sheet(props: SheetProps) {
+  // 未使用的抽屉无需挂载手势和对话框。首次打开后保留实例供退场和焦点归还。
+  const [visited, setVisited] = useState(props.open);
+  if (!visited && props.open) setVisited(true);
+  return visited || props.open ? <MountedSheet {...props} /> : null;
+}
+
+function MountedSheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
   const step = useDialogStep(open);
   useBackLayer(open, onClose);
   useBackLayer(!!step, () => step?.finish(null));
