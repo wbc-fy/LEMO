@@ -61,13 +61,30 @@ async function requestIndex(query: KitQuery, page: number, view: "summary" | "li
   return response.json();
 }
 
+// 只在浏览器短暂保留最近一份公开目录。排序和偏好在本机应用，搜索和走势始终重新查询。
+let recentIndex: { key: string; until: number; task: Promise<LibraryPage> } | undefined;
+
+function libraryIndex({ sort, ...filters }: KitQuery & { trend: boolean; sort?: string }) {
+  const reuse = typeof window !== "undefined" && !filters.keyword && !filters.trend;
+  const key = JSON.stringify(filters);
+  if (reuse && recentIndex?.key === key && Date.now() < recentIndex.until) return recentIndex.task;
+
+  const task = requestIndex(filters, 1, "library").then((data): LibraryPage => {
+    if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
+    return data;
+  });
+  if (reuse) {
+    recentIndex = { key, until: Date.now() + 30_000, task };
+    task.catch(() => { if (recentIndex?.task === task) recentIndex = undefined; });
+  }
+  return task;
+}
+
 // 精确筛选后再排序。显式演示或未配置索引的自建站仍可用文字资料浏览。
 export async function libraryCandidates(query: KitQuery & { trend: boolean }, trends?: string[] | null): Promise<LibraryPage> {
   if (apiConfig.backend !== "mock") {
     try {
-      const data = await requestIndex(query, 1, "library");
-      if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
-      return data;
+      return await libraryIndex(query);
     } catch {
       if (!(await remoteBoot())) throw Error("资料库暂不可用");
     }
@@ -121,10 +138,18 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     rows.push(...await localCatalog());
   } else {
-    for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
+    async function loadBatch(i: number) {
       const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
       const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
       rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, photos:derivePhotoList(row), imageUrl: derivePhotoUrl(row,"640x0") } : row)));
+    }
+    // 从详情返回时可能要恢复多页。每轮最多三页，最终按 unique 的顺序组装。
+    for (let start = 0; start < unique.length; start += 3 * KIT_PAGE_SIZE) {
+      const tasks = [];
+      for (let i = start; i < Math.min(start + 3 * KIT_PAGE_SIZE, unique.length); i += KIT_PAGE_SIZE) {
+        tasks.push(loadBatch(i));
+      }
+      await Promise.all(tasks);
     }
   }
   const live = rows.some(row => row.sourceUrl) ? await kitTitles() : {};
