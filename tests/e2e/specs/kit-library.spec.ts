@@ -2,6 +2,43 @@ import { applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
+test("模型库推荐翻页不重排，价格和发售日均可双向排序", async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/collections/kit_prices/records**", route => {
+    const hour = Math.floor(Date.now()/3600000);
+    const items = ["cnmodel00000001","cnmodel00000002"].map((kit,i) =>
+      ({ kit, hour, jd: 9000+i*1000, pinduoduo:0, taobao:0 }));
+    return route.fulfill({json:{page:1,totalPages:1,perPage:1000,totalItems:2,items}});
+  });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  await expect(cards).toHaveCount(30);
+  const first = await cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute("href")));
+  await page.getByRole("button",{name:"加载更多",exact:true}).click();
+  await expect(cards).toHaveCount(60);
+  const both = await cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute("href")));
+  expect(both.slice(0,30)).toEqual(first);
+  expect(new Set(both).size).toBe(60);
+  const sort = page.getByRole("button",{name:/^排序，/});
+  await sort.click();
+  await page.keyboard.press("Escape");
+  await expect(sort).toBeFocused();
+  for (const [name, id] of [["价格从低到高","cnmodel00000001"],["价格从高到低","cnmodel00000002"]]) {
+    await sort.click();
+    await page.getByRole("menuitemradio",{name}).click();
+    await expect(cards.first()).toHaveAttribute("href","/kits/"+id);
+  }
+  for (const name of ["发售从新到旧", "发售从旧到新"]) {
+    await sort.click();
+    await page.getByRole("menuitemradio",{name}).click();
+    await expect(cards.first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+    const dates = (await cards.allInnerTexts()).map(t=>t.match(/\d{4}-\d{2}-\d{2}/)?.[0]).filter(Boolean);
+    expect(dates.length).toBeGreaterThan(1);
+    const sorted = [...dates].sort();
+    expect(dates).toEqual(name === "发售从新到旧" ? sorted.reverse() : sorted);
+  }
+});
+
 test("条码定位商品，区分同机体其他版本，入柜后刷新保留", async ({ page }) => {
   await loginAs(page, state.accounts.bob);
   await page.goto("/kits");

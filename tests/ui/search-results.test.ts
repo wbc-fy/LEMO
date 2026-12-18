@@ -112,7 +112,7 @@ function view(over: Overrides = {}): ReactElement {
     tab: over.tab ?? "all",
     query: over.query ?? "键盘",
     models: over.models ?? [],
-    kits: { query: over.query ?? "键盘", items: [], page: 1, total: 0, more: false, loading: false, error: false, next: vi.fn() },
+    kits: { kind: "exact", query: over.query ?? "键盘", items: [], page: 1, total: 0, more: false, loading: false, error: false, next: vi.fn() },
     parts: parts(over.parts),
     notes: notes(over.notes),
     designers: designers(over.designers),

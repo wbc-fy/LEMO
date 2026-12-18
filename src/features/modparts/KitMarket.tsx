@@ -25,6 +25,10 @@ function readLinks(uid: string): Map<string, string> {
 
 const empty = new Set<string>();
 export function useCabinetKits() {
+  return useCabinetKitState().ids;
+}
+
+export function useCabinetKitState() {
   const { user } = useAuth();
   const uid = user?.id;
   const [result, setResult] = useState<{ uid: string; ids: Set<string> }>();
@@ -35,10 +39,10 @@ export function useCabinetKits() {
     cabinetKitReferences(uid).then(models => {
       for (const m of models) if (m.kitId) links.set(m.id, m.kitId);
       if (alive) setResult({ uid, ids: activeKitIds(links, models) });
-    }).catch(() => { /* 展柜不可用时仍允许浏览市场 */ });
+    }).catch(() => { if (alive) setResult({ uid, ids: empty }); });
     return () => { alive = false; };
   }, [uid]);
-  return result && result.uid === uid ? result.ids : empty;
+  return result && result.uid === uid ? { ids: result.ids, ready: true } : { ids: empty, ready: !uid };
 }
 
 export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUpdated?: (item: OwnedModel) => void }) {

@@ -1,87 +1,79 @@
-import { liveNotes } from "@/lib/liveNotes.server";
-import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
 import { z } from "zod";
-import { allCovers } from "@/lib/makerCovers";
-import { kitLines } from "@/lib/kitLines";
-import { fields, KIT_PAGE_SIZE, needsKitIndex, kitSearchText, kitMatcher, orderKits } from "@/lib/kitMatching";
+import { liveNotes } from "@/lib/liveNotes.server";
+import { kitIndex } from "@/lib/kitIndex.server";
+import { currentTrends } from "@/lib/kitTrends.server";
+import { kitLines, lineCounts } from "@/lib/kitLines";
+import { KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMatching";
+import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
+import { selectKits } from "@/lib/kitDiscovery";
+import { hash, publicBase } from "@/lib/knowledge/public-index";
 import { kitSchema } from "@/lib/schemas";
-import { hash, indexKit, pages, publicBase } from "@/lib/knowledge/public-index";
-import { details } from "@/lib/knowledge/kit-detail";
-import { extraIndex, flashEntry } from "@/lib/knowledge/kit-enrichment";
-import { enrich, loadVisualRows, withSpecs } from "@/lib/knowledge/visual-index";
 
 const field = z.string().max(120);
 const schema = z.object({
-  keyword: z.string().trim().min(1).max(160), page: z.number().int().min(1).max(10000),
+  keyword: z.string().trim().max(160), page: z.number().int().min(1).max(10000),
   brand: field, grade: field, scale: field, line: field.optional(), productType: field.optional(),
+  view: z.enum(["summary", "library"]).optional(), trend: z.boolean().optional(),
   machineCode: field.optional(), newest: z.boolean().optional(),
 });
 
-// 仅用匿名公开档案。按型号和图片版本核对标签，不加载向量库、评论或聊天记录。
-type Live = Awaited<ReturnType<typeof liveNotes>>;
-async function buildIndex(live: Live) {
-  const [rows, covers, legacy, flash, specs] = await Promise.all([
-    pages(publicBase(), "kits", ["id", "updated", "sourceUrl", "releaseDate", ...fields].join(","),
-      "", AbortSignal.timeout(10000)),
-    allCovers(), loadVisualRows(), extraIndex("public-covers/flash-v2.json"), details(),
-  ]);
-  const entries = rows.flatMap(row => {
-    const parsed = kitSchema.safeParse(row);
-    if (!parsed.success) return [];
-    const kit = withKitTitle(parsed.data, live);
-    const cover = covers[kit.id];
-    const tags: string[] = [];
-    if (kit.name.trim() && kit.brand?.trim() && kit.sourceUrl && cover) {
-      const record = withSpecs(indexKit(row), covers, specs);
-      if (!record.pendingVerification) {
-        const current = flashEntry(record, cover, flash);
-        const result = enrich(record, covers, current ? { [kit.id]: current } : legacy);
-        if (result.visual) tags.push(result.visual);
-        if (result.zh) tags.push(result.zh);
-      }
-    }
-    return [{ kit, text: kitSearchText(kit, tags) }];
-  }).sort((a,b) => a.kit.name.localeCompare(b.kit.name) || a.kit.id.localeCompare(b.kit.id));
-  return { entries, results: new Map<string, string[]>() };
-}
-
-// 并发搜索共用一次构建，失败不缓存。每次翻页再由 PB 确认档案可读。
-let cache: { live: Live; until: number; data: ReturnType<typeof buildIndex> } | undefined;
-function catalog(live: Live) {
-  if (!cache || cache.live !== live || Date.now() >= cache.until) {
-    const data = buildIndex(live);
-    cache = { live, until: Date.now() + 60_000, data };
-    data.catch(() => { if (cache?.data === data) cache = undefined; });
-  }
-  return cache.data;
+// 在服务端用匿名权限重新读取当页，只返回搜索卡片需要的公开字段。
+async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex>>["live"]) {
+  if (!ids.length) return [];
+  const params = new URLSearchParams({
+    filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
+    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version",
+  });
+  const response = await fetch(publicBase() + "/api/collections/kits/records?" + params, {
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
+  });
+  if (!response.ok) throw Error();
+  const items = kitSchema.array().parse((await response.json()).items);
+  const rows = new Map(items.map(item => [item.id, item]));
+  return ids.flatMap(id => {
+    const row = rows.get(id);
+    if (!row) return [];
+    const { name, brand, grade, scale, machineCode, productNo, version, localizedName } = withKitTitle(row, live);
+    return [{ id, name, brand, grade, scale, machineCode, productNo, version, localizedName }];
+  });
 }
 
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
-  const query = parsed.data;
-  const live = await liveNotes();
-  if (!needsKitIndex(query.keyword) && !matchesTitle(query.keyword, live)) {
-    return new Response(null, { status: 400 });
-  }
+  const { view, trend, page, ...query } = parsed.data;
+  if (!query.keyword && view !== "library") return new Response(null, { status: 400 });
   try {
-    const { entries, results } = await catalog(live);
-    // 只在本轮公开索引内复用排序后的 ID，翻页共用，不保存原始搜索词。
-    const key = hash(JSON.stringify({ ...query, page: undefined }));
-    let ids = results.get(key);
-    if (!ids) {
-      const matches = kitMatcher(query);
-      const rows = entries.filter(({ kit, text }) =>
-        (!query.brand || kit.brand === query.brand) && matches(kit, text) &&
-        (!query.line || kitLines(kit).includes(query.line))
-      ).map(row => row.kit);
-      orderKits(rows, query);
-      ids = rows.map(kit => kit.id);
-      if (results.size >= 32) results.delete(results.keys().next().value!);
-      results.set(key, ids);
+    if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
+      return new Response(null, { status: 400 });
     }
-    const start = (query.page - 1) * KIT_PAGE_SIZE;
-    return Response.json({ ids: ids.slice(start, start + KIT_PAGE_SIZE), total: ids.length });
+    const { entries, results, live } = await kitIndex();
+    const trends = trend ? new Set(await currentTrends()) : null;
+    const key = hash(JSON.stringify([query, !!view]));
+    let matches = trends ? undefined : results.get(key);
+    const brandRows = query.brand || trends ? entries.filter(({kit}) =>
+      (!query.brand || kit.brand === query.brand) && (!trends || trends.has(kit.id))) : entries;
+    if (!matches) {
+      const eligible = kitMatcher({ ...query, keyword: "" });
+      const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
+      matches = selectKits(pool, query.keyword, !!view);
+      orderKits(matches.rows, query);
+      if (!trends) {
+        if (results.size >= 32) results.delete(results.keys().next().value!);
+        results.set(key, matches);
+      }
+    }
+    const { rows, kind } = matches;
+    if (view === "library") {
+      // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
+      const facets = rows.map(({ id, brand, grade, scale, productType, releaseDate }) =>
+        ({ id, brand, grade, scale, productType, releaseDate }));
+      return Response.json({ facets, kind, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+    }
+    const start = (page - 1) * KIT_PAGE_SIZE;
+    const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);
+    if (view === "summary") return Response.json({ items: await summaries(ids, live), total: rows.length, kind });
+    return Response.json({ ids, total: rows.length });
   } catch {
     return new Response(null, { status: 503 });
   }

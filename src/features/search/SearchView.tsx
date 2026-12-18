@@ -7,7 +7,7 @@ import { savesSearches } from "@/lib/searchPrivacy";
 /**
  * 指南 02 全局搜索容器（/search）
  *
- * 分层：本文件只管状态与取数（防抖 150ms、URL 同步、分区独立分页与竞态），
+ * 分层：本文件只管状态与取数（防抖 65ms、URL 同步、分区独立分页与竞态），
  * 展示拆 SearchTabs / SearchResults；历史读写走 useSearchHistory，
  * URL/历史/客户端过滤的纯函数在 searchUtils（带单测）。
  *
@@ -145,13 +145,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     };
   }, [query, tab, partCategory]);
 
-  /* 输入防抖 150ms → 查询词 */
+  /* 输入防抖 65ms → 查询词 */
   useEffect(() => {
     if (composing) return;
     const timer = setTimeout(() => {
       if (input.trim() !== query) setPartCategory("");
       setQuery(input.trim());
-    }, 150);
+    }, 65);
     return () => clearTimeout(timer);
   }, [input, composing, query]);
 
@@ -465,7 +465,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               ] as const).filter(([key]) => visible(key)).map(([, label, state]) => {
                 return label + " " + (state.query !== query || state.loading ? "搜索中" : state.error && !state.items.length ? "暂不可用" : state.total);
               }).join(" · ")}
-              {visible("models") && <>{tab === "all" && " · "}模型 {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</>}
+              {visible("models") && <>{tab === "all" && " · "}{kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型"} {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</>}
               {visible("models") && filteredModels.length > 0 && ` · 预拼装 ${filteredModels.length}`}
             </p>
             <SearchResults

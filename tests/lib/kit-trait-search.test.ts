@@ -39,4 +39,27 @@ it("模型公开图集标签在分页前命中，排除错版图片，仅返回�
   }
   expect(await (await search("御姐鸡娘", 2)).json()).toEqual({ total: 1, ids: [] });
   expect(fetchRows).toHaveBeenCalledTimes(1);
+  const request = (view: string, brand = "") => POST(new Request("http://localhost/api/search/kits", {
+    method: "POST", body: JSON.stringify({ view, keyword: "御姐鸡娘", page: 1, brand, grade: "", scale: "" }),
+  }));
+  const summary = await (await request("summary")).json();
+  expect(summary).toMatchObject({ kind: "exact", total: 1, items: [{id: rows[0].id}] });
+  expect(summary.items[0]).not.toHaveProperty("sourceUrl");
+  expect(summary.items[0]).not.toHaveProperty("text");
+  expect((await (await request("library","其他厂商")).json()).facets).toEqual([]);
+  // 过期查询仍读上一版，后台分页阻塞不能让用户等待，也不触发并发重建。
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+  let finish!: () => void;
+  fetchRows.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(Response.json({ items: rows, totalItems: rows.length }));
+  }));
+  try {
+    const pages = await Promise.all([search("御姐鸡娘"), search("白发猫耳")]);
+    expect((await pages[0].json()).total).toBe(1);
+    await vi.waitFor(() => expect(fetchRows).toHaveBeenCalledTimes(3));
+  } finally {
+    finish?.();
+    clock.mockRestore();
+  }
 });

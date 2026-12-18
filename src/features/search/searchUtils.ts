@@ -1,10 +1,10 @@
-import { displayKitTitle } from "@/lib/kitText";
-import { matchesGroups, searchGroups } from "@/lib/searchTerms";
+import { rankMatches } from "@/lib/searchRank";
+export { rankSearchKits } from "@/lib/searchRank";
 /**
  * 指南 02 全局搜索的纯函数与常量（无副作用，单测见 tests/lib/search.test.ts）。
  * - 标签与值域、URL 解析、历史合并/清洗、客户端过滤（模型/设计师）
  */
-import type { BuildModelSummary, Kit, ModPart, Post } from "@/lib/types";
+import type { BuildModelSummary,  ModPart, Post } from "@/lib/types";
 import type { ModPartDesigner } from "@/lib/api";
 
 export type SearchTab = "all" | "parts" | "designers" | "notes" | "models";
@@ -59,43 +59,6 @@ export function parseSearchUrl(search: string): { q: string; tab: SearchTab } {
   const rawTab = params.get("tab") ?? "";
   const tab = searchTab(rawTab);
   return { q, tab };
-}
-
-// 只重排当页，保留服务端按别名、适配范围等命中的结果。同分沿用原顺序。
-function normalize(value = "") {
-  return value.normalize("NFKC").trim().toLowerCase();
-}
-
-type Fields = { primary: string[]; secondary?: (string | undefined)[]; description?: string };
-
-function rankMatches<T>(items: T[], keyword: string, fields: (item: T) => Fields, local = false): T[] {
-  const query = normalize(keyword);
-  if (!query) return [];
-  const groups = searchGroups(query);
-  function score({ primary, secondary = [], description }: Fields) {
-    const names = primary.map(normalize);
-    const tags = secondary.map(normalize);
-    const text = normalize(description);
-    if (names.includes(query)) return 6;
-    if (names.some(name => name.startsWith(query))) return 5;
-    if (names.some(name => name.includes(query))) return 4;
-    if (tags.includes(query)) return 3;
-    if (tags.some(tag => tag.includes(query))) return 2;
-    if (text.includes(query)) return 1;
-    const values = [...names, ...tags, text];
-    return matchesGroups(groups, values) ? 0.5 : 0;
-  }
-  return items.map(item => ({ item, score: score(fields(item)) }))
-    .filter(hit => !local || hit.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .map(hit => hit.item);
-}
-
-export function rankSearchKits(kits: Kit[], keyword: string) {
-  return rankMatches(kits, keyword, k => ({
-    primary: [displayKitTitle(k), k.name, k.machineCode ?? "", k.productNo ?? ""],
-    secondary: [k.brand, k.grade, k.scale, k.version],
-  }));
 }
 
 export function rankSearchParts(parts: ModPart[], keyword: string) {

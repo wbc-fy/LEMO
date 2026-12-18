@@ -26,6 +26,17 @@ for (const [path, label, tab] of [["/kits", "模型", "models"], ["/mod-parts", 
   });
 }
 
+test("模型搜索在无精确结果时给出相近型号，切回精确结果时清除提示", async ({ page }) => {
+  await page.goto("/search?tab=models");
+  const input = page.locator(".lm-search-page input");
+  await input.fill("图库测试机架");
+  await expect(page.getByText(/未找到完全匹配的模型/)).toBeVisible();
+  await expect(page.locator('.lm-search-page__kits a[href="/kits/gallerykit00001"]')).toBeVisible();
+  await input.fill("御姐鸡娘");
+  await expect(page.getByText("模型档案", {exact:true})).toBeVisible();
+  await expect(page.getByText(/未找到完全匹配的模型/)).toHaveCount(0);
+});
+
 const DESIGNERS_QUERY = pbRouteMatcher("/api/lemo/designers/query");
 
 test.describe("全局搜索", () => {

@@ -142,7 +142,8 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
   if (!kits.items.length) return null;
   return (
     <section className="lm-search-page__section">
-      <SectionHeader title="模型档案" extra={preview && kits.total > 3 ? (
+      <SectionHeader title={kits.kind === "similar" ? "未找到完全匹配的模型 · 相近型号" :
+        kits.kind === "suggested" ? "未找到相关模型 · 试试这些" : "模型档案"} extra={preview && kits.total > 3 ? (
         <button type="button" className="lm-search-page__more" onClick={onMore}>查看全部 {kits.total} 款 ›</button>
       ) : null} />
       <div className="lm-search-page__kits">

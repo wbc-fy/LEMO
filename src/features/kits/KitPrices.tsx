@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import DealerPrices from "./DealerPrices";
 import PriceChart from "./PriceChart";
 import { pb } from "@/lib/pocketbase";
-import { currentHour, dailyPrices, dateLabel, dayStart, markets, platforms, type Quote } from "@/lib/kitPrices";
+import { currentHour, dailyLowest, dailyPrices, dateLabel, dayStart, markets, platforms, type Quote } from "@/lib/kitPrices";
 import type { Kit } from "@/lib/types";
 
 const money = (cents: number) => cents ? "¥" + (cents / 100).toFixed(2) : "暂无报价";
@@ -23,6 +23,32 @@ export function usePriceWindow() {
     };
   }, []);
   return stamp;
+}
+
+async function readOrder() {
+  const now = currentHour();
+  const quotes = await pb().collection("kit_prices").getFullList<Quote>({
+    filter: "hour >= " + dayStart(now), fields: "kit,hour,jd,taobao,pinduoduo",
+    sort: "id", batch: 1000, requestKey: null, signal: AbortSignal.timeout(12000),
+  });
+  const amounts: Record<string, number> = {};
+  const labels: Record<string, string> = {};
+  for (const [id, { cents, market }] of Object.entries(dailyLowest(quotes, now))) {
+    amounts[id] = cents;
+    labels[id] = money(cents) + " · " + markets[market] + "参考价";
+  }
+  return { amounts, labels };
+}
+
+export function usePriceOrder() {
+  const cached = useRef<{ stamp: number; task: ReturnType<typeof readOrder> } | null>(null);
+  return useCallback((stamp: number) => {
+    if (cached.current?.stamp === stamp) return cached.current.task;
+    const task = readOrder();
+    cached.current = { stamp, task };
+    task.catch(() => { if (cached.current?.task === task) cached.current = null; });
+    return task;
+  }, []);
 }
 
 export function useLatestPrices(rows: Kit[]) {
@@ -51,9 +77,8 @@ export function useLatestPrices(rows: Kit[]) {
         const batch = await db.collection("kit_prices").getFullList<Quote>({
           filter: "hour >= " + dayStart(now) + " && (" + filter + ")", requestKey: null,
         });
-        for (const row of dailyPrices(batch, now)) {
-          const best = platforms.filter(m => row[m]).sort((a, b) => row[a] - row[b])[0];
-          result[row.kit] = money(row[best]) + " · " + markets[best] + "参考价";
+        for (const [id, { cents, market }] of Object.entries(dailyLowest(batch, now))) {
+          result[id] = money(cents) + " · " + markets[market] + "参考价";
         }
       }
       if (active) {
