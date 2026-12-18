@@ -72,6 +72,14 @@
 - **本机附加**：PowerShell 执行策略拦 `npx.ps1`（"未对文件进行数字签名"），worktree 里一律直调二进制：`node node_modules/typescript/bin/tsc --noEmit`、`node node_modules/vitest/vitest.mjs run`、`node node_modules/next/dist/bin/next build`。
 - **2026-12-19 补**：主工作树可能落后 `origin/main`（本次差 7 个提交、`qrcode-generator` 只在远端）→ 从主仓拷 `node_modules` 会缺包。全新 worktree 直接 `npm ci`（用 worktree 自己的锁文件），`worker/node_modules` 再单独补（只读 Junction 够用，**别对主仓 node_modules 跑 install**）。
 - **改文件前读工作树那份**：主仓落后时同路径内容会不同（本次 `/me/page.tsx` 的 `prefetch={false}`），照主仓内容写 patch 必然 hunk 不匹配；`git worktree` 建立后所有 read/patch 都指向工作树。
+- **2026-12-19 追加**：主工作树落后 `origin/main` 时，整棵拷来的 `node_modules` 会缺**新加的直接依赖**（本批 `qrcode-generator`），build 才报 `Can't resolve 'qrcode-generator'`（看着像代码引用错）。判据：`git diff main origin/main -- package.json` 只有依赖差异 → 在 worktree 跑 `npm ci`（`npm.ps1` 被签名策略拦，用 `E:\nodejs\npm.cmd`），别一个个 `--no-save` 补。
+
+### `next dev` 在整站任一页 500：instrumentation 的 `node:crypto` 进不了 edge 编译（2026-12-19 搜索页批实测）
+
+- **症状**：独立工作树（origin/main 基线 + `npm ci` 全新依赖）`next dev -p 3100` 打 `/` 或 `/search` 都是 500；日志 `Module build failed: UnhandledSchemeError: Reading from "node:crypto" is not handled by plugins`，import 链 `node:crypto ← src/lib/knowledge/public-index.ts ← src/lib/kitIndex.server.ts`。同一份代码 `next build` + `next start` 完全正常。
+- **根因**：`src/instrumentation.ts` 的 `await import("./lib/kitIndex.server")` 写在 `NODE_ENV !== "production"` 早退之后；dev 构建保留了这条分支，动态 import 进 edge 的 instrumentation 图，`node:crypto` 在 edge 无 handler。生产构建把整段 DCE 掉，所以 build 永远看不到。
+- **对策**：验证一律起 `next build` + `next start`（独立工作树 + 独立端口）；见到 `UnhandledSchemeError` 先确认是不是 dev-only，别怀疑自己的改动，也别为它改业务源码。
+
 
 ### 跨 chunk 的「模块级变量」不是单例：layout 写、page 读永远是两份（2026-12-01 展柜批实测）
 
@@ -623,6 +631,13 @@ ode_modules` 把 junction 摘掉，再 `git worktree remove --force`**——反�
 ### 可滚动页面的按压反馈要在抬手前验证
 
 Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待 160ms，命中按钮但 `:active` 仍为空。仅测试 click 或鼠标会漏掉按住无反馈。用被动 pointer 监听标记触摸按下，在移动、取消、抬手时清除；分别断言按住时的样式，以及从卡片起滑后仍停在列表。
+
+### 默认的「点按变灰」不是按压反馈：tap-highlight 全局灰 + 白名单漏链接/summary/label（2026-12-19 全站按压批）
+
+- **症状**：按钮与卡片已有缩放反馈，但顶栏导航、消息会话、通知行、搜索历史、折叠标题按住时只有一层灰底，松手后灰块还可能残留。
+- **根因**：① `body` 把 `-webkit-tap-highlight-color` 设成半透明黑，等于把浏览器默认灰罩当兜底；② 按压选择器只白名单了 6 个 `a.lm-*` 类，普通 `a[href]`、`summary`、会触发选择/上传的 `label` 都没进规则；触摸 hook 虽写了 `data-lm-pressed`，CSS 没有对应规则照样不显示。
+- **对策**：按压入口收敛到 `components/buttons.css` 一处，按「原生标签 + 交互 role + summary + `label:has(...)` + `[data-lm-pressable]`」覆盖；`globals.css` 全局关闭 tap highlight；自定义可点 div 必须补 `data-lm-pressable`。
+- **验收**：桌面用 CDP `CSS.forcePseudoState(:active)`（先注入 `transition:none`）逐元素读 computed scale/color/background/opacity；移动端用合成 touch `pointerdown` 走 hook 的 `data-lm-pressed`。断言"缩放或前景色变化"且背景/透明度不变。
 
 ### 截图里的"UI 伪影"可能是测试图内容：判渲染缺陷前先 hit-test（2026-11-24 取景批实证）
 
@@ -1465,6 +1480,13 @@ PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件�
 - 商品页返回 200 且商品名称匹配，仍可能只显示“¥2??”，或跳转到登录页。搜索页也可能只有导航栏。
 - 拼多多登录直接打开 login.html，搜索页可能显示“系统繁忙”。先去掉占位零宽字符，再判断是否应中止本轮。
 - 检查最终地址和可见的完整价格。拒绝问号、起步价和冲突报价，记录跳过原因，不写零价或猜测值。
+
+### 改件市场外链不要指向商品图页（2026-12-19）
+
+- 症状：改件市场点淘宝卡只落到虎窝淘的整页商品图，用户以为外链坏了；换淘宝直链又因未登录统一跳登录。
+- 根因：虎窝淘只给中转编号，拿不到淘宝单品 ID；淘宝、闲鱼对未登录 Web 外链一律拦登录或风控。
+- 对策：用商品页标题 → 虎窝淘搜索 → `publish_info.click_url` 的 302 `Location` 解析数字商品 ID（`tar` 里的 `id=`），卡片直达 `item.taobao.com`；手机端按平台拼 scheme（`taobao://` / `fleamarket://` / `openapp.jdmobile://`），2.5 秒内页面仍可见就回落 m 站。解析失败宁可不展示。
+- 风控：批量请求 `s.click` 会触发 `x5secdata/punish`，之后返回 200 无 Location；慢速（≥1.5s/条）并在命中 captcha 时整轮停止冷却，别把 200 当成成功。
 
 ### 模型导购报价核对（2026-12-16）
 

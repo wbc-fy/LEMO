@@ -50,7 +50,6 @@
 }
 .upload strong { margin-top: 10px; font-size: 17px; }
 .upload span { margin-top: 3px; color: #ffeded; font-size: 12px; }
-.upload:active { filter: brightness(.85); }
 .row {
   width: 100%;
   padding: 0;
@@ -70,7 +69,6 @@
 .row small { margin-left: auto; }
 .row > svg:last-child { color: var(--lemo-text-secondary); }
 .row[aria-expanded=true] > svg, details[open] > .row > svg:last-child { transform: rotate(90deg); }
-.row:active { opacity: .6; }
 .sample { width: 26px; overflow: hidden; border-radius: 5px; }
 .presets { border-bottom: 1px solid var(--lemo-border); }
 .presets[open] { padding-bottom: 12px; }

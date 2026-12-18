@@ -29,7 +29,6 @@
   color: var(--lemo-text-secondary);
   position: relative;
 }
-.titleBar a:active, .action:active, .work:active { opacity: .65; }
 .badges { flex-wrap: wrap; margin-block: var(--lemo-space-2); }
 .badge {
   width: fit-content;

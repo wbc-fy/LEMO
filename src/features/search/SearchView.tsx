@@ -28,6 +28,8 @@ import TopBar from "@/components/ui/TopBar";
 import SearchInput from "@/components/ui/SearchInput";
 import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
+import SearchStart from "@/features/search/SearchStart";
+import SearchSuggest from "@/features/search/SearchSuggest";
 import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
@@ -72,6 +74,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const beforeBack = useSearchExit(initialTab);
   const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
+  /* 联想面板只在用户真的打字时展开：带 ?q= 落地时不弹（否则会盖住结果首屏） */
+  const [suggestOpen, setSuggestOpen] = useState(false);
   // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
   const [{ query, tab, tabs }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
   function setQuery(next: string) {
@@ -101,6 +105,20 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const [partCategory, setPartCategory] = useState("");
 
   const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
+
+  /* 点页面其它地方收起联想：用 click 而不是 blur/pointerdown。
+     面板在文档流里，一收起下面的内容就整体上移；在按下的那一帧收，
+     鼠标抬起时命中的已经不是同一个元素（tab 会点不动、结果链接会点空）。 */
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".lm-search-page__suggest, .lm-search-page__form")) return;
+      setSuggestOpen(false);
+    };
+    document.addEventListener("click", onDocumentClick);
+    return () => document.removeEventListener("click", onDocumentClick);
+  }, [suggestOpen]);
 
   /* 挂载：URL 优先（?q=&tab=），无 URL 时恢复上次会话的滚动位 */
   useEffect(() => {
@@ -283,6 +301,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     if (next !== query) setPartCategory("");
     setQuery(next);
     remember(next);
+    setSuggestOpen(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
@@ -291,6 +310,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     setInput(word);
     setQuery(word);
     remember(word);
+    setSuggestOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function clearAll() {
@@ -407,9 +428,25 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }
 
+  /* 结果摘要：保留旧口径（只统计当前可见的分组），拆成可对齐的小段而不是一行长句 */
+  const summaryItems = ([
+    ["parts", "改件", parts],
+    ["notes", "笔记", notes],
+    ["designers", "设计师", designers],
+  ] as const)
+    .filter(([key]) => visible(key))
+    .map(([, label, state]) => ({
+      label,
+      value: state.query !== query || state.loading
+        ? "搜索中"
+        : state.error && !state.items.length ? "暂不可用" : String(state.total),
+    }));
+  const kitLabel = kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
+
   return (
     <>
-      <TopBar title="搜索" showBack onBeforeBack={beforeBack}>
+      {/* 搜索页自带输入框：顶栏的全局搜索在这里是重复控件（桌面端会出现两个搜索框） */}
+      <TopBar title="搜索" showBack onBeforeBack={beforeBack} hideGlobalSearch>
         <button type="button" className="lm-search-page__submit" onClick={submit}>
           搜索
         </button>
@@ -423,54 +460,62 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             event.preventDefault();
             submit();
           }}
+          onKeyDown={(event) => {
+            /* Esc 收起联想面板，搜索词不动 */
+            if (event.key === "Escape") setSuggestOpen(false);
+          }}
         >
           <SearchInput
             value={input}
-            onChange={setInput}
+            onChange={(value) => {
+              setInput(value);
+              setSuggestOpen(true);
+            }}
             placeholder="搜索改件、设计师、笔记、模型"
             ariaLabel="搜索"
             autoFocus
           />
         </form>
-        {!!suggestions.length && <div className="lm-flow-row lm-flow-scroll" aria-label="搜索建议" role="group">
-          {suggestions.map(word => <button key={word} type="button" onClick={() => pickHistory(word)}>{word}</button>)}
-        </div>}
-        <SearchTabs tab={tab} onChange={setTab} />
+        {/* 分区 tab 在联想块之上：输入时 tab 行不位移、也不会被遮住（点得到、位置稳定） */}
+        <SearchTabs
+          tab={tab}
+          onChange={(next) => {
+            setSuggestOpen(false);
+            setTab(next);
+          }}
+        />
+        {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
+        {suggestOpen && !composing && input.trim() ? (
+          <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory} />
+        ) : null}
 
         {!query ? (
-          <div className="lm-search-page__history">
-            {history.length ? (
-              <>
-                <div className="lm-search-page__history-head">
-                  <h2 className="lm-search-page__section-title">搜索历史</h2>
-                  <button type="button" className="lm-search-page__clear" onClick={clear}>
-                    清空
-                  </button>
-                </div>
-                <div className="lm-search-page__history-list">
-                  {history.map((word) => (
-                    <div key={word} className="lm-flow-history">
-                      <button type="button" onClick={() => pickHistory(word)}>{word}</button>
-                      <button type="button" aria-label={"删除搜索记录 " + word} onClick={() => remove(word)}>×</button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : null}
-          </div>
+          <SearchStart history={history} onPick={pickHistory} onRemove={remove} onClear={clear} />
         ) : (
           /* 点任一结果 = 完成一次搜索：离开前把当前词写进本机历史（提交按钮之外的第二条入口） */
           <div onClickCapture={event => {
             if ((event.target as Element).closest("a[href]")) remember(query);
           }}>
-            <p className="lm-muted lm-flow-wrap" role="status">
-              {([
-                ["parts", "改件", parts], ["notes", "笔记", notes], ["designers", "设计师", designers],
-              ] as const).filter(([key]) => visible(key)).map(([, label, state]) => {
-                return label + " " + (state.query !== query || state.loading ? "搜索中" : state.error && !state.items.length ? "暂不可用" : state.total);
-              }).join(" · ")}
-              {visible("models") && <>{tab === "all" && " · "}{kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型"} {kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</>}
-              {visible("models") && filteredModels.length > 0 && ` · 预拼装 ${filteredModels.length}`}
+            <p className="lm-search-page__summary" role="status">
+              <span className="lm-search-page__summary-item lm-search-page__summary-query">「{query}」</span>
+              {summaryItems.map((item) => (
+                <span key={item.label} className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  {item.label} <b>{item.value}</b>
+                </span>
+              ))}
+              {visible("models") ? (
+                <span className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  {kitLabel} <b>{kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</b>
+                </span>
+              ) : null}
+              {visible("models") && filteredModels.length > 0 ? (
+                <span className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  预拼装 <b>{filteredModels.length}</b>
+                </span>
+              ) : null}
             </p>
             <SearchResults
               tab={tab}

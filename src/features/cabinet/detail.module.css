@@ -89,7 +89,6 @@
   border: none;
   cursor: pointer;
 }
-.supply:active { opacity: .65; }
 .record {
   color: #1c1f26;
   padding-block: 4px;
@@ -134,7 +133,6 @@
 .controls strong { font-size: 15px; }
 .controls span { margin: 0 auto 0 10px; font-size: 12px; color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; }
 .neighbors button { padding: 0; background: none; border: none; color: inherit; cursor: pointer; }
-.neighbors button:active { opacity: .65; }
 .controls button { display: grid; place-items: center; width: 44px; height: 44px; }
 .rail {
   position: relative;
@@ -177,7 +175,7 @@
   border-radius: 8px;
 }
 .actions button:last-child { color: #cc2840; }
-.actions button:hover, .actions button:active { background: var(--lemo-bg); }
+.actions button:hover { background: var(--lemo-bg); }
 
 @media (min-width: 760px) and (min-height: 581px) {
   .full .reading {
@@ -232,8 +230,6 @@
   position: relative;
   margin-right: 56px;
 }
-.stageAction:active { opacity: .65; }
-
 .photo :global(.lm-photo-zoom),
 .photo :global(.lm-photo-zoom):hover {
   top: 0;
