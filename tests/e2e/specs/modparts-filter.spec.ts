@@ -10,7 +10,7 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行）按相同 filter/sort 取全量顺序。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
 
@@ -158,6 +158,7 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
 
   test("品类 × 关键词 × 作品类型 × 排序：组合条件仍走服务端", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await selectCategories(page, [CAT.machine, CAT.figure]);
@@ -177,7 +178,6 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
     expect((sortedBody.items ?? []).map((r: PbRow) => String(r.id))).toEqual(idsOf(expected));
 
     // 关键词：多品类 + "E2E 多品类"
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await expect.poll(() => cardIds(page)).toEqual(idsOf(expected));
 
@@ -272,10 +272,10 @@ test.describe("改件发现页 · 多品类筛选（Batch 02B）", () => {
 
   test("重置只清品类维度；已生效条件可单独移除", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     // 先设置关键词与排序，验证重置不碰它们
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     await page.locator(".lm-discovery__sort").getByRole("button", { name: "最新", exact: true }).click();
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });

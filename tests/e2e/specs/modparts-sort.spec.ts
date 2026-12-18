@@ -13,7 +13,7 @@
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），用同一个 sort 表达式取全量顺序，
  * 与被测 UI 的分页拼接结果对比 —— 这能同时证明「服务端在排」与「分页不重不漏」。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -286,6 +286,7 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
 
   test("排序与关键词、类型组合：仍由服务端排序", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -296,7 +297,6 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     const keywordResp = page.waitForResponse(
       (res) => res.url().includes(LIST) && decodeURIComponent(res.url()).includes(KEYWORD)
     );
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill(KEYWORD);
     await keywordResp;
     await expect(page.locator(".lm-note")).toHaveCount(13);

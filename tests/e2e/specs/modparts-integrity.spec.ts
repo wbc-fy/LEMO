@@ -11,7 +11,7 @@
  *
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），按同一 sort 表达式取全量顺序。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { expect, test } from "../support/fixtures";
 
 test.beforeEach(async ({ page }) => {
@@ -535,6 +535,7 @@ test.describe("改件发现页 · 新条件失败时的旧内容提示", () => {
 test.describe("改件发现页 · 快速混合切换", () => {
   test("排序/关键词/品类/类型连续快切：迟到的旧请求不得污染新结果", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await selectSort(page, "热门", EXPR.hot);
@@ -561,7 +562,6 @@ test.describe("改件发现页 · 快速混合切换", () => {
       }
     );
 
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill(KEYWORD);
     await expect.poll(() => held).toBe(true);
 
