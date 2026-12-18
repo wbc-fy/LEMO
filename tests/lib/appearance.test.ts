@@ -270,3 +270,24 @@ it("常见颜色不挤掉只命中稀有风格的候选，也不能放宽硬性�
     lookMatches(list, undefined, { ...q, exclude: ["骑士"] }).map((r) => r.kit),
   ).not.toContain(rare);
 });
+
+it("产地是硬过滤：国内只留国内品牌，海外只留海外品牌", () => {
+  const domestic = {
+    ...kit("robot 国内", "military"),
+    brand: "酋长大陆",
+    origin: "国内" as const,
+  };
+  const foreign = {
+    ...kit("robot 海外", "military"),
+    brand: "万代",
+    origin: "海外" as const,
+  };
+  const all = [domestic, foreign];
+  const q = { kind: "机甲" as const, traits: [["军事"]] };
+  expect(
+    lookMatches(all, undefined, { ...q, origin: "国内" }).map((r) => r.kit.name),
+  ).toEqual(["robot 国内"]);
+  expect(
+    lookMatches(all, undefined, { ...q, origin: "海外" }).map((r) => r.kit.name),
+  ).toEqual(["robot 海外"]);
+});

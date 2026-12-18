@@ -1,6 +1,7 @@
 import "server-only";
 import { checkedJan, sourceHost } from "./kit-specs";
 import { localizedName } from "./kit-chinese";
+import { brandOrigin, type Origin } from "./origin";
 import { createHash } from "node:crypto";
 
 export const hash = (value: string) =>
@@ -27,6 +28,8 @@ export type Kit = {
   detailKey?: string;
   pendingVerification?: boolean;
   verificationIssue?: string;
+  /** 品牌产地；未登记品牌为 undefined，不参与国内/海外过滤 */
+  origin?: Origin;
   id: string;
   updated: string;
   name: string;
@@ -104,6 +107,7 @@ export function indexKit(row: Row): Kit {
     jan: barcode ? row.jan : undefined,
     zh: zh || undefined,
     brand,
+    origin: brandOrigin(brand),
     grade,
     scale,
     productType: clean(row.productType),

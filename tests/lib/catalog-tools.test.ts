@@ -677,3 +677,108 @@ it("同一份公开摘要里混用方括号或全角括号仍指向同一档案"
   expect(text).not.toContain("款1");
   expect(text.match(/S1/g)).toHaveLength(3);
 });
+
+function originSetup() {
+  const items = [
+    {
+      id: "bandai990000001",
+      updated: "v1",
+      name: "HG 1/144 扎古II",
+      brand: "万代",
+      grade: "HG",
+      scale: "1/144",
+      productType: "拼装",
+      sourceUrl: "https://example.com/products/1",
+    },
+    {
+      id: "cnmodel00000008",
+      updated: "v1",
+      name: "突击型锋狼",
+      brand: "酋长大陆",
+      grade: "other",
+      scale: "1/18",
+      productType: "拼装",
+      sourceUrl: "https://www.hpoi.net/hobby/130970",
+    },
+  ];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: items.length, items })),
+  );
+  return setup();
+}
+
+it("用户说国内时只召回国内品牌，点名款仍按原话核对", async () => {
+  const { run, session } = originSetup();
+  session.setQuestion("国内小比例可动的人形机甲，拼装的");
+  const domestic = (await run("search_models", { groups: [{}] })) as {
+    count: number;
+    rows: string[];
+  }[];
+  expect(domestic[0].count).toBe(1);
+  expect(domestic[0].rows[0]).toContain("酋长大陆");
+  // 用户明确点名万代时，产地条件不能让点名款查不到。
+  expect(
+    await run("search_models", {
+      groups: [{ target: "万代 HG 1/144 扎古II" }],
+    }),
+  ).toMatchObject([{ count: 1 }]);
+});
+
+it("产地条件跨轮继承，问价格不等于限定产地", async () => {
+  const { run, session } = originSetup();
+  session.setQuestion(
+    "要机甲，军事风",
+    "给我推荐一下国内小比例可动人形机甲\n我不是说国内了吗",
+  );
+  expect(await run("search_models", { groups: [{}] })).toMatchObject([
+    { count: 1 },
+  ]);
+  const price = originSetup();
+  price.session.setQuestion("国内价格多少");
+  expect(
+    await price.run("search_models", { groups: [{}], stats: true }),
+  ).toMatchObject([{ count: 2 }]);
+});
+
+it("规划器误把海外款当首选时，按产地限制拦下并清空推荐卡", async () => {
+  const { session } = originSetup();
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "search_models",
+      args: { groups: [{ target: "万代 HG 1/144 扎古II" }] },
+    }),
+    JSON.stringify({
+      action: "compare_models",
+      args: { keys: ["K1"], online: false },
+    }),
+    "PICK=S1\n万代 HG 1/144 扎古II [S1] 推荐这款。",
+  ];
+  const provider = plannedProvider(
+    {
+      async *complete() {
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const e of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "国内小比例机甲，拼装的" },
+    ],
+  }))
+    if (e.type === "text_delta") text += e.text;
+  expect(session.pick).toBe("");
+  expect(text).toContain("没有能确认是国内品牌");
+  expect(text).not.toContain("推荐这款");
+});
+
