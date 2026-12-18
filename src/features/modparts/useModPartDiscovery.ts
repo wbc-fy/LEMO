@@ -1,5 +1,7 @@
 "use client";
 
+import { restoreListScroll } from "@/lib/restoreListScroll";
+
 import { externalOnly, sourceLabels, type PartSource } from "./partSource";
 import { savesSearches } from "@/lib/searchPrivacy";
 
@@ -327,6 +329,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
      摆好，否则默认条件的请求会覆盖快照里的多页结果。 */
   useEffect(() => {
     navPending.current = false;
+    let cancelRestore: (() => void) | undefined;
     const snap = readSnapshot(target);
     const preference = readModPartSortPreference();
     /* 首屏排序优先级：合法快照 > 合法本地偏好 > 默认综合。
@@ -394,8 +397,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
         restoredKey.current = key;
         /* 挂载后的第一次拉取 effect 只看得到默认状态，必须显式跳过（见下方 consume） */
         hydrated.current = true;
-        requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
-        setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+        cancelRestore = restoreListScroll(snap.scroll);
       }
     } else if (initialSort !== DISCOVERY_DEFAULT_SORT) {
       /* 没有返回快照：本地排序偏好生效。用与快照恢复相同的"跳过首帧"机制，
@@ -452,6 +454,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
     };
     window.addEventListener("pagehide", save);
     return () => {
+      cancelRestore?.();
       window.removeEventListener("pagehide", save);
       save();
     };
