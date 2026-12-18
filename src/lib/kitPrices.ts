@@ -51,3 +51,16 @@ export function priceSeries(rows: Quote[], today: number, days: number, market: 
     };
   }).filter(point => point !== null);
 }
+
+// 只标记当前可查看的 90 日窗口中至少有一段连续日线的型号。
+export function trendIds(rows: Quote[], now: number) {
+  const after = dayStart(now) - 89 * 24;
+  const last = new Map<string, number>();
+  const ids = new Set<string>();
+  for (const {kit, hour} of dailyPrices(rows, now)) {
+    if (hour < after) break;
+    if (last.get(kit) === hour + 24) ids.add(kit);
+    last.set(kit, hour);
+  }
+  return [...ids].sort();
+}

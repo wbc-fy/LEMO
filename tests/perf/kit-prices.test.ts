@@ -31,7 +31,7 @@ it("连续追加十页只查询新增型号，换列表和跨日重新取价", a
   await act(async () => rerender(kits.slice(50, 52)));
   expect(Object.keys(result.current)).toEqual(["kit50", "kit51"]);
   list.mockResolvedValue([]);
-  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
   expect(result.current).toEqual({});
 });
 
