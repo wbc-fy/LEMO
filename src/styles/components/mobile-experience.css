@@ -110,3 +110,8 @@ html[data-lemo-quiet] .lm-switch::after {
   transition-duration: 0s !important;
   animation-duration: .01ms !important;
 }
+
+/* 安卓壳页面切换时保留静态占位，避免每个骨架单独创建循环扫光层。 */
+html[data-lemo-android] .lm-skel::after { content: none; }
+html[data-lemo-android] .lm-mascot__img { filter: none; }
+html[data-lemo-android] .lm-feed-panel { animation: none; }

@@ -11,7 +11,7 @@ import ScanCode from "./ScanCode";
 import { kitLines } from "@/lib/kitLines";
 import { modelBrands } from "@/lib/modelSync";
 import { listCover } from "@/lib/listCover";
-import { useKitCover } from "./KitCovers";
+import { useKitCover, warmKitCovers } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
 import { releaseLabel, today } from "@/lib/kitWatch";
 import { purchase } from "@/lib/kitProduct";
@@ -48,7 +48,8 @@ export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, pr
   const preview = useKitCover(kit);
   const original = kit.imageUrl || preview?.image;
   const thumb = preview && original ? listCover(original) : original;
-  const image = broken === original || broken === thumb ? original : thumb;
+  const direct = preview?.thumbnail;
+  const image = broken === original || broken === thumb ? original : direct && direct !== broken ? direct : thumb;
   const art = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -239,7 +240,10 @@ export function Library({ request }: { request?: string }) {
       const { ids, kind, lines, labels } = await cache.current.task;
       if (!active) return;
       setLines(lines);
-      const items = await kitsByIds(ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE));
+      const pageIds = ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
+      // 推荐顺序取决于本机偏好和随机种子。与机体资料并行取本页封面，不阻塞文字。
+      warmKitCovers(pageIds.slice(-KIT_PAGE_SIZE));
+      const items = await kitsByIds(pageIds);
       if (!active) return;
       setRows(old => replace ? items : [...old.slice(0, (page - 1) * KIT_PAGE_SIZE), ...items]);
       if (labels) setOrderedPrices(labels);

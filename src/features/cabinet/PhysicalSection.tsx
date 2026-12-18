@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
 import { useTileActions } from "./TileActions";
 import GalleryTile from "./GalleryTile";
 import s from "./gallery.module.css";
@@ -12,6 +12,7 @@ import type { CabinetDataApi } from "./useCabinetData";
 import { emptyFilters } from "./browse";
 
 interface PhysicalSectionProps {
+  captureLayout: Ref<() => void>;
   data: CabinetDataApi;
   featured: string[];
   onAddPhoto?: (model: OwnedModel) => void;
@@ -21,25 +22,49 @@ interface PhysicalSectionProps {
 }
 
 export default function PhysicalSection({
-  data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd,
+  captureLayout, data, featured, onAddPhoto, mode, onOpenDetail, onOpenAdd,
 }: PhysicalSectionProps) {
   const { filteredModels, layout, totalBoxes, refreshing } = data;
   const { bind, menu } = useTileActions(data, mode === "own" && data.section === "physical");
   const grid = useRef<HTMLDivElement>(null);
   const previous = useRef(new Map<Element, DOMRect>());
   // 布局切换前记录可见卡片，切换后将第一张保留在原高度。
+  // 只在用户切换列数前量取。卸载、筛选或切页时不触发同步布局。
+  useImperativeHandle(captureLayout, () => () => {
+    const node = grid.current;
+    const before = previous.current;
+    before.clear();
+    if (!node || !node.offsetWidth) return;
+    const tools = node.parentElement?.parentElement?.querySelector("[data-browse]");
+    const edge = tools?.getBoundingClientRect().bottom ?? 0;
+    // 网格按行排列，同一行等高。先定位第一行，再只读取可见卡片。
+    const tiles = node.children;
+    let low = 0, high = tiles.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (tiles[mid].getBoundingClientRect().bottom <= edge) low = mid + 1;
+      else high = mid;
+    }
+    const bottom = window.innerHeight;
+    for (let i = low; i < tiles.length; i++) {
+      const rect = tiles[i].getBoundingClientRect();
+      if (rect.top >= bottom) break;
+      if (rect.width) before.set(tiles[i], rect);
+    }
+  }, []);
   useLayoutEffect(() => {
     const node = grid.current;
-    if (!node) return;
     const before = previous.current;
+    if (!node || !before.size) return before.clear();
     const tools = node.parentElement?.parentElement?.querySelector("[data-browse]");
     const anchor = before.keys().next().value;
     if (anchor && node.contains(anchor) && node.offsetWidth) {
       const delta = anchor.getBoundingClientRect().top - before.get(anchor)!.top;
       if (node.getBoundingClientRect().top < (tools?.getBoundingClientRect().bottom ?? 0)) window.scrollBy(0, delta);
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        before.forEach((rect, el) => {
-          const now = el.getBoundingClientRect();
+        const positions = Array.from(before, ([el, rect]) => ({ el, rect, now: el.getBoundingClientRect() }));
+        positions.forEach(({ el, rect, now }) => {
+          if (!now.width) return;
           const transform = `translate(${rect.x - now.x}px,${rect.y - now.y}px) scale(${rect.width / now.width})`;
           el.animate([{ transform, transformOrigin: "top left" }, { transform: "none", transformOrigin: "top left" }],
             { duration: 250, easing: "ease-out" });
@@ -47,14 +72,7 @@ export default function PhysicalSection({
       }
     }
     before.clear();
-    return () => {
-      const edge = tools?.getBoundingClientRect().bottom ?? 0;
-      for (const child of node.children) {
-        const rect = child.getBoundingClientRect();
-        if (rect.width && rect.bottom > edge && rect.top < window.innerHeight) before.set(child, rect);
-      }
-    };
-  }, [layout, !!filteredModels.length]);
+  }, [layout]);
 
   if (refreshing) return <p role="status">正在加载藏品…</p>;
   if (!filteredModels.length) {

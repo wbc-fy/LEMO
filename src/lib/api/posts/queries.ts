@@ -20,7 +20,7 @@ import { mockAdSlots, findPostById, mockPosts } from "../../mock/posts";
 import { findUserById } from "../../mock/users";
 import { isServer, pb, sessionUserId } from "../../pocketbase";
 import type { Row } from "../core";
-import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
+import { FEED_POST_FIELDS, FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
 import { adSlotSchema, parseRow, parseRows, postSchema } from "../../schemas";
 import { getVisibleLocalPosts } from "./local";
 
@@ -268,6 +268,7 @@ export async function searchPostsPaged({
     .getList<Row>(page, perPage, {
       filter: `${PUBLISHED} && isAd=false && ${buildSearchPostFilter(kw)}`,
       sort: "-time,id",
+      ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
       requestKey: rk(),
     });
   const posts = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
@@ -389,6 +390,7 @@ export async function getPlazaFeedPaged(
     .getList<Row>(page, perPage, {
       filter: filters.join(" && "),
       sort: "-time,id",
+      ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
       requestKey: rk(),
     });
   const items = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);

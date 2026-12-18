@@ -127,6 +127,15 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   .lm-mascot__img[data-mood="sleep"] {
     animation: lm-mascot-doze 6s ease-in-out infinite;
   }
+  /* 安卓 WebView 即使只动悬浮层也会持续提交帧。待机和睡眠保持静态，
+     :where 不增加优先级，点击、拖动仍由后面的规则接管。 */
+  :where(html[data-lemo-android]) .lm-mascot__img:is([data-mood="idle"], [data-mood="sleep"]) {
+    animation: none;
+  }
+  :where(html[data-lemo-android]) .lm-mascot__img[data-mood="idle"]::after {
+    content: none;
+    animation: none;
+  }
   .lm-mascot--tap .lm-mascot__img {
     animation: lm-mascot-bounce 220ms ease-out;
   }
