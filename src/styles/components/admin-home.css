@@ -10,6 +10,12 @@
   gap: var(--lemo-space-3);
 }
 
+/* 键盘焦点用品牌色描边，不用浏览器默认黑框（台账入口全部是自定义按钮） */
+.lm-adminhome :is(button, a):focus-visible {
+  outline: 2px solid var(--lemo-primary);
+  outline-offset: 2px;
+}
+
 /* 指标：三列等分，数字大、标签小（概念图） */
 .lm-adminhome__metrics {
   display: grid;
@@ -29,15 +35,78 @@
   line-height: 1.2;
   color: var(--lemo-text);
 }
+.lm-adminhome__num--alert {
+  color: var(--lemo-primary);
+}
 .lm-adminhome__metric-label {
   font-size: var(--lemo-fs-meta);
   color: var(--lemo-text-secondary);
+  text-align: center;
+}
+
+.lm-adminhome__topline {
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .lm-adminhome__title {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
+}
+
+.lm-adminhome__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+}
+.lm-adminhome__clear {
+  color: var(--lemo-success);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 700;
+}
+.lm-adminhome__meta {
+  margin: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.6;
+}
+
+/* 超时提醒：只在有等待满 24 小时的举报时出现，不占常驻空间 */
+.lm-adminhome__alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px var(--lemo-space-3);
+  border: 1px solid #fed7aa;
+  border-radius: var(--lemo-radius-md);
+  background: #fff7ed;
+  color: #9a3412;
+  text-align: left;
+  cursor: pointer;
+}
+.lm-adminhome__alert-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--lemo-warning);
+}
+.lm-adminhome__alert-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.lm-adminhome__alert-text b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.lm-adminhome__alert-text small {
+  color: var(--lemo-warning);
+  font-size: var(--lemo-fs-meta);
 }
 
 .lm-adminhome__error {
@@ -118,6 +187,73 @@
   font-size: var(--lemo-fs-meta);
   font-weight: 700;
   text-align: center;
+}
+
+/* 更多工具：默认折叠；展开后按内容/系统分组，避免十二条入口同时出现 */
+.lm-adminhome__tools-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--lemo-space-3) 0;
+  border: 0;
+  border-top: 1px solid #e1e1e1;
+  border-bottom: 1px solid #e1e1e1;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+/* 小乐在窄屏/平板全屏页抬到右侧中部，给展开箭头留出不被桌宠压住的横向空间
+   （文字仍靠左，只有箭头和下划线区域让位） */
+@media (max-width: 1100px) {
+  .lm-adminhome__tools-toggle {
+    padding-right: 100px;
+  }
+}
+.lm-adminhome__tools-label {
+  color: var(--lemo-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+.lm-adminhome__tools-desc {
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  line-height: 1.5;
+}
+.lm-adminhome__chevron {
+  flex: none;
+  color: var(--lemo-text-secondary);
+  transition: transform 180ms ease;
+}
+.lm-adminhome__tools-toggle[aria-expanded="true"] .lm-adminhome__chevron {
+  transform: rotate(180deg);
+}
+.lm-adminhome__tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+  padding-top: var(--lemo-space-1);
+}
+.lm-adminhome__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lm-adminhome__group-title {
+  margin: 0;
+  padding: var(--lemo-space-1) 0 2px;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 700;
+}
+.lm-adminhome__group .lm-adminhome__row:last-child {
+  border-bottom: 0;
+}
+.lm-adminhome__icon--sm {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--lemo-radius-sm);
 }
 
 .lm-adminhome__note {

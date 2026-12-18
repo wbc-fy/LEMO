@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * /admin 门控与页签骨架（批次7）。
+ * /admin 门控与面板骨架（批次7）。
  *
  * 门控四态（顺序固定）：
  *   ① loggedOut（远程未登录）→ LoginPrompt；
@@ -9,20 +9,19 @@
  *   ③ 探针抛错（离线/网络）   → ErrorBox 可重试（**不误判为非管理员**——离线时
  *      checkAdmin 刻意抛错而非返回 false，见 admin.ts 头注释）；
  *   ④ 探针 false             → 非管理员面板（说明 isAdmin 机制与获取路径）；
- *   ⑤ 探针 true              → 八页签管理面板。
+ *   ⑤ 探针 true              → 值班台（首屏待办 + 可展开的工具分组）。
  *
  * 探针 = checkAdmin()（自读用户记录 isAdmin，服务端权威、读实时 DB、撤权即时
  * 生效——探针 P18 实证）。随会话 uid 变化自动重探（登录/登出/换号）。
  *
- * ⚠️ visited 挂载门：Tabs 传 panels 走 Radix forceMount——**所有面板常驻挂载**
- * （保滚动位置与状态），若不设门，进页即七路并发取数。故用 visited:Set 记录
- * 「激活过的页签」，首次激活才渲染面板真身；回切时因常驻挂载而保留状态。
+ * ⚠️ visited 挂载门：面板只在激活后渲染，但一经渲染就保留在树上（返回台账时
+ * 整个 AdminHome 重挂、面板树卸载）；若不设门，首次进页会并发取数。故用
+ * visited:Set 记录「激活过的页签」，首次激活才渲染面板真身。
  */
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { IconChevronLeft, IconShield } from "@/components/ui/Icons";
 import { ErrorBox, SkeletonRows } from "@/components/ui/States";
-import Tabs from "@/components/ui/Tabs";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { checkAdmin } from "@/lib/api";
@@ -42,24 +41,6 @@ import ReportsPanel from "./ReportsPanel";
 import UsersPanel from "./UsersPanel";
 import WordsPanel from "./WordsPanel";
 
-/** 十二页签（键序 = 展示序：概览居首，公告居末）。稿件处置紧跟内容巡查——
- *  巡查管线上内容（只 published），处置管已下线内容（回收站/待审），动作可逆性不同；
- *  内容编辑紧跟处置（巡查/处置管状态，内容管展示字段）；加工队列跟用户管理（B2 运营显式重试口） */
-const ADMIN_TABS = [
-  { key: "overview", label: "概览" },
-  { key: "reports", label: "举报处理" },
-  { key: "words", label: "敏感词" },
-  { key: "users", label: "用户管理" },
-  { key: "jobs", label: "加工队列" },
-  { key: "shops", label: "店铺外链" },
-  { key: "orgs", label: "组织认领" },
-  { key: "ops", label: "运维观测" },
-  { key: "patrol", label: "内容巡查" },
-  { key: "recycle", label: "稿件处置" },
-  { key: "content", label: "内容" },
-  { key: "announcements", label: "公告" },
-];
-
 type Probe = "loading" | "admin" | "notAdmin" | "error";
 
 export default function AdminLoader() {
@@ -68,7 +49,7 @@ export default function AdminLoader() {
   const uid = ready && !loggedOut ? sessionUserId() : null;
   const [probe, setProbe] = useState<Probe>("loading");
   const [seq, setSeq] = useState(0); // ErrorBox 重试触发器
-  /* null = 台账首屏（指南 35 待办优先）；选中任务后进入该面板 */
+  /* null = 值班台首屏（指南 35 待办优先）；选中任务后进入该面板 */
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [visited, setVisited] = useState<Set<string>>(() => new Set());
 
@@ -82,7 +63,7 @@ export default function AdminLoader() {
     return () => { active = false; };
   }, [ready, loggedOut, uid, seq]);
 
-  /* 台账 → 面板的统一入口（必须在门控 return 之前，否则 hook 顺序会变 → React #310） */
+  /* 值班台 → 面板的统一入口（必须在门控 return 之前，否则 hook 顺序会变 → React #310） */
   const [overdue, setOverdue] = useState(false);
   const [completed, setCompleted] = useState(false);
   const openPanel = useCallback((key: string) => {
@@ -129,7 +110,7 @@ export default function AdminLoader() {
     );
   }
 
-  /* ---- 管理员态：台账首屏（指南 35）→ 点待办进入对应面板 → 「返回台账」 ---- */
+  /* ---- 管理员态：值班台 → 点待办/工具进入对应面板 → 「返回台账」 ---- */
   if (!activeKey) {
     return <AdminHome onOpen={openPanel} />;
   }
