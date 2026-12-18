@@ -1,7 +1,7 @@
 /**
  * 全局搜索（真实 UI + 真实 PB）：
  *   1) /search?q=星尘 命中改件与笔记，tab 切换只保留对应分组；
- *   2) 设计师分组服务端分页：第二页失败保留首屏、同页重试、追加后无重复（复审 P2.2）。
+ *   2) 用户分组服务端分页：第二页失败保留首屏、同页重试、追加后无重复（复审 P2.2）。
  */
 import { expect, test } from "../support/fixtures";
 import { state } from "../support/helpers";
@@ -96,7 +96,7 @@ test("模型搜索在无精确结果时给出相近型号，切回精确结果�
   await expect(page.getByText(/未找到完全匹配的模型/)).toHaveCount(0);
 });
 
-const DESIGNERS_QUERY = pbRouteMatcher("/api/lemo/designers/query");
+const USERS_QUERY = pbRouteMatcher("/api/lemo/users/query");
 
 test.describe("全局搜索", () => {
   test("关键词命中改件与笔记，tab 过滤不串组", async ({ page }) => {
@@ -136,15 +136,15 @@ test.describe("全局搜索", () => {
     await expect(page.locator('a[href="/kits/gallerykit00001"]')).toBeVisible();
   });
 
-  test("设计师分页：第二页失败保留首屏，同页重试后追加无重复", async ({ page }) => {
-    await page.goto(`/search?q=${encodeURIComponent(state.designers.keyword)}&tab=designers`);
+  test("用户分页：第二页失败保留首屏，同页重试后追加无重复", async ({ page }) => {
+    await page.goto(`/search?q=${encodeURIComponent(state.designers.keyword)}&tab=users`);
 
     const rows = page.locator(".lm-search-page__designer");
     const total = state.designers.keywordTotal;
     await expect(rows).toHaveCount(state.designers.pageSize);
 
     let page2Requests = 0;
-    await page.route(DESIGNERS_QUERY, async (route) => {
+    await page.route(USERS_QUERY, async (route) => {
       const body = route.request().postDataJSON() as { page?: number } | null;
       if (body?.page === 2) {
         page2Requests += 1;
@@ -165,10 +165,10 @@ test.describe("全局搜索", () => {
     await expect(more).toBeVisible();
     await more.click();
 
-    // 失败：首屏 20 条保留，只留一个"更多设计师"重试入口
+    // 失败：首屏 20 条保留，只留一个"更多用户"重试入口
     await expect(rows).toHaveCount(state.designers.pageSize);
     const groupError = page.locator(".lm-search-page__group-error");
-    await expect(groupError).toContainText("更多设计师加载失败");
+    await expect(groupError).toContainText("更多用户加载失败");
     expect(page2Requests).toBe(1);
 
     // 同页重试（不再注入失败）→ 追加到全量，且没有重复

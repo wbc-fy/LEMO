@@ -2,7 +2,7 @@
 
 /**
  * 指南 02 搜索结果区（展示层）。
- * 综合 = 分组：模型档案 → 设计师 → 改件作品 → 笔记 → 预拼装；
+ * 综合 = 分组：模型档案 → 用户 → 改件作品 → 笔记 → 预拼装；
  * 单标签 = 该类型完整列表 + 加载更多；空结果保留关键词并给「清除筛选」。
  *
  * V3.1.5 搜索可靠性：
@@ -33,6 +33,7 @@ import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
 import PartCategoryFilter from "@/features/search/PartCategoryFilter";
 import type { SearchTab } from "@/features/search/searchUtils";
 import type { KitResults } from "./useKitResults";
+import { Insignia, Seal } from "@/features/modparts/DesignerBadges";
 
 export interface SearchPartState {
   items: ModPart[];
@@ -59,7 +60,7 @@ export interface SearchNoteState {
   error: boolean;
   query: string;
 }
-export interface SearchDesignerState {
+export interface SearchUserState {
   total: number;
   page: number;
   totalPages: number;
@@ -83,33 +84,45 @@ function GroupError({ what, onRetry }: { what: string; onRetry: () => void }) {
   );
 }
 
-function DesignerRow({ designer }: { designer: ModPartDesigner }) {
-  /* 概念图「详情概览」行：简介第一段 + 作品数（无简介才回落「设计师」） */
-  const intro = (designer.bio ?? "").split("·")[0].trim() || "设计师";
+function UserRow({ user }: { user: ModPartDesigner }) {
+  /* 概念图「详情概览」行：简介第一段 + 作品数（无简介才回落「乐模用户」） */
+  const intro = (user.bio ?? "").split("·")[0].trim() || "乐模用户";
+  const certified = user.codes?.includes("certified") ?? false;
   return (
     <div className="lm-search-page__designer">
-      <AvatarLink handle={designer.handle} name={designer.name} cover={designer.avatar} size={44} artSize={24} />
+      <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={44} artSize={24} />
       <div className="lm-search-page__designer-text">
-        {/* 空 handle（历史账号/异常资料）不渲染主页链接，只显示名称 */}
-        {designer.handle ? (
-          <Link href={`/u/${encodeURIComponent(designer.handle)}`} className="lm-search-page__designer-name lm-ellipsis-1">
-            {designer.name}
-          </Link>
-        ) : (
-          <span className="lm-search-page__designer-name lm-ellipsis-1">{designer.name}</span>
-        )}
+        <span className="lm-search-page__designer-title">
+          {/* 空 handle（历史账号/异常资料）不渲染主页链接，只显示名称 */}
+          {user.handle ? (
+            <Link href={`/u/${encodeURIComponent(user.handle)}`} className="lm-search-page__designer-name lm-ellipsis-1">
+              {user.name}
+            </Link>
+          ) : (
+            <span className="lm-search-page__designer-name lm-ellipsis-1">{user.name}</span>
+          )}
+          {/* 认证位读 designer_grants；official 是旧「官方认证」位，继续显示以兼容存量账号 */}
+          {certified ? (
+            <Insignia code="certified" />
+          ) : user.official ? (
+            <span className="lm-search-page__designer-badge">
+              <Seal size={13} />
+              官方认证
+            </span>
+          ) : null}
+        </span>
         <span className="lm-meta lm-ellipsis-1">
-          {intro} · {designer.worksCount} 件作品
+          {intro} · {user.worksCount > 0 ? `${user.worksCount} 件作品` : "暂无公开作品"}
         </span>
       </div>
       <span className="lm-search-page__designer-follow">
-        <FollowButton profileUserId={designer.id} compact />
+        <FollowButton profileUserId={user.id} compact />
       </span>
     </div>
   );
 }
 
-function DesignerStrip({ works }: { works: ModPart[] }) {
+function UserStrip({ works }: { works: ModPart[] }) {
   if (!works.length) return null;
   return (
     <div className="lm-search-page__strip">
@@ -195,8 +208,8 @@ export default function SearchResults({
   kits,
   parts,
   notes,
-  designers,
-  designerWorks,
+  users,
+  userWorks,
   partCategory,
   onPartCategory,
   onSeeMore,
@@ -204,8 +217,8 @@ export default function SearchResults({
   onLoadMoreNotes,
   onRetryParts,
   onRetryNotes,
-  onLoadMoreDesigners,
-  onRetryDesigners,
+  onLoadMoreUsers,
+  onRetryUsers,
   onClear,
 }: {
   tab: SearchTab;
@@ -214,8 +227,8 @@ export default function SearchResults({
   kits: KitResults;
   parts: SearchPartState;
   notes: SearchNoteState;
-  designers: SearchDesignerState;
-  designerWorks: Record<string, ModPart[]>;
+  users: SearchUserState;
+  userWorks: Record<string, ModPart[]>;
   /** 改件作品分组的品类筛选（概念图「筛选 ⌄」） */
   partCategory: string;
   onPartCategory: (next: string) => void;
@@ -224,14 +237,14 @@ export default function SearchResults({
   onLoadMoreNotes: () => void;
   onRetryParts: () => void;
   onRetryNotes: () => void;
-  onLoadMoreDesigners: () => void;
-  onRetryDesigners: () => void;
+  onLoadMoreUsers: () => void;
+  onRetryUsers: () => void;
   onClear: () => void;
 }) {
   /* 渲染层归属校验：结果不属于当前词/筛选就当作"还没到"，绝不显示旧数据 */
   const partsOwned = parts.query === query && parts.category === partCategory;
   const notesOwned = notes.query === query;
-  const designersOwned = designers.query === query;
+  const usersOwned = users.query === query;
 
   const p: SearchPartState = partsOwned ? parts : {
     items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false,
@@ -240,27 +253,27 @@ export default function SearchResults({
   const n: SearchNoteState = notesOwned ? notes : {
     items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false, query,
   };
-  const d: SearchDesignerState = designersOwned
-    ? designers
+  const d: SearchUserState = usersOwned
+    ? users
     : { items: [], total: 0, page: 0, totalPages: 0, loading: true, loadingMore: false, error: false, query };
 
   const partsError = p.error;
   const notesError = n.error;
-  const designersError = d.error;
+  const usersError = d.error;
 
   const partsPageFailed = partsError && p.items.length > 0;
   const notesPageFailed = notesError && n.items.length > 0;
 
-  const designersPageFailed = designersError && d.items.length > 0;
-  const loadMoreDesigners = (
+  const usersPageFailed = usersError && d.items.length > 0;
+  const loadMoreUsers = (
     <>
-      {!d.loading && !d.loadingMore && !designersPageFailed && d.page < d.totalPages ? (
-        <Button variant="soft" block onClick={onLoadMoreDesigners}>
+      {!d.loading && !d.loadingMore && !usersPageFailed && d.page < d.totalPages ? (
+        <Button variant="soft" block onClick={onLoadMoreUsers}>
           加载更多（{d.items.length}/{d.total}）
         </Button>
       ) : null}
       {d.loadingMore ? <p className="lm-meta">正在加载更多…</p> : null}
-      {designersPageFailed ? <GroupError what="更多设计师" onRetry={onLoadMoreDesigners} /> : null}
+      {usersPageFailed ? <GroupError what="更多用户" onRetry={onLoadMoreUsers} /> : null}
     </>
   );
 
@@ -297,21 +310,21 @@ export default function SearchResults({
         {d.items.length ? (
           <section className="lm-search-page__section lm-search-page__section--designer">
             <SectionHeader
-              title="设计师"
+              title="用户"
               extra={
-                <button type="button" className="lm-search-page__more" onClick={() => onSeeMore("designers")}>
+                <button type="button" className="lm-search-page__more" onClick={() => onSeeMore("users")}>
                   查看更多 ›
                 </button>
               }
             />
-            <DesignerRow designer={d.items[0]} />
-            <DesignerStrip works={designerWorks[d.items[0].id] ?? []} />
-            {d.total > 1 ? <p className="lm-meta">共 {d.total} 位设计师</p> : null}
+            <UserRow user={d.items[0]} />
+            <UserStrip works={userWorks[d.items[0].id] ?? []} />
+            {d.total > 1 ? <p className="lm-meta">共 {d.total} 位用户</p> : null}
           </section>
         ) : null}
 
         {d.loading && !d.items.length ? <SkeletonRows count={2} /> : null}
-        {designersError && !d.items.length ? <GroupError what="设计师" onRetry={onRetryDesigners} /> : null}
+        {usersError && !d.items.length ? <GroupError what="用户" onRetry={onRetryUsers} /> : null}
 
         {/* 改件分组：筛选器与分组头常驻，内部独立展示 loading / error / empty */}
         <section className="lm-search-page__section lm-search-page__section--parts">
@@ -381,18 +394,18 @@ export default function SearchResults({
     );
   }
 
-  if (tab === "designers") {
+  if (tab === "users") {
     return (
       <div className="lm-search-page__designers">
         {d.loading && !d.items.length ? <SkeletonRows count={4} /> : null}
-        {d.items.map((designer) => (
-          <DesignerRow key={designer.id} designer={designer} />
+        {d.items.map((user) => (
+          <UserRow key={user.id} user={user} />
         ))}
-        {designersError && !d.items.length ? <GroupError what="设计师" onRetry={onRetryDesigners} /> : null}
-        {!d.loading && !designersError && !d.items.length ? (
-          <EmptyState text={`没有找到「${query}」相关的设计师`} />
+        {usersError && !d.items.length ? <GroupError what="用户" onRetry={onRetryUsers} /> : null}
+        {!d.loading && !usersError && !d.items.length ? (
+          <EmptyState text={`没有找到「${query}」相关的用户`} />
         ) : null}
-        {loadMoreDesigners}
+        {loadMoreUsers}
       </div>
     );
   }
