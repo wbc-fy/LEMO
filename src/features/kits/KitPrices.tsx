@@ -1,5 +1,6 @@
 "use client";
 
+import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import DealerPrices from "./DealerPrices";
 import PriceChart from "./PriceChart";
@@ -29,7 +30,7 @@ async function readOrder() {
   const now = currentHour();
   const quotes = await pb().collection("kit_prices").getFullList<Quote>({
     filter: "hour >= " + dayStart(now), fields: "kit,hour,jd,taobao,pinduoduo",
-    sort: "id", batch: 1000, requestKey: null, signal: AbortSignal.timeout(12000),
+    sort: "id", batch: 1000, requestKey: null, signal: timeoutSignal(12000),
   });
   const amounts: Record<string, number> = {};
   const labels: Record<string, string> = {};

@@ -200,14 +200,22 @@ export function Library({ request }: { request?: string }) {
   const [trends,setTrends] = useState<string[] | null>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/kits/trends", {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])})
+    // 旧 WebView 缺少 AbortSignal.any。走势超时只影响走势筛选，离开页面则忽略结果。
+    let active = true;
+    const timer = window.setTimeout(() => controller.abort(), 15000);
+    fetch("/api/kits/trends", { signal: controller.signal })
       .then(async res => {
         if (!res.ok) throw Error();
         const ids: string[] = await res.json();
         if (!Array.isArray(ids) || !ids.every(id=>typeof id==="string" && /^[a-z0-9]{15}$/.test(id))) throw Error();
         if (!controller.signal.aborted) setTrends(old=>old && old.join()===ids.join() ? old : ids);
-      }).catch(()=>{ if (!controller.signal.aborted) setTrends(null); });
-    return ()=>controller.abort();
+      }).catch(() => { if (active) setTrends(null); })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   },[stamp,retry]);
   const filteredIds = query.trend ? trends : undefined;
   const priceWindow = pricing ? stamp : 0;

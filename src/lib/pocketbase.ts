@@ -22,6 +22,7 @@
  *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
  *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
+import { timeoutSignal } from "@/lib/timeoutSignal";
 import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore } from "pocketbase";
 import { readWithRetry } from "./network";
@@ -148,7 +149,7 @@ export async function remoteAvailable(force = false): Promise<boolean> {
     // 的根因之一），改 60s fetch 缓存与 revalidate 窗口同寿命；客户端忽略该选项。
     const res = await fetch(`${pb().baseUrl}/api/health`, isServer()
       ? { next: { revalidate: 60 } }
-      : { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      : { cache: "no-store", signal: timeoutSignal(6000) });
     health = res.ok;
   } catch {
     health = false;
