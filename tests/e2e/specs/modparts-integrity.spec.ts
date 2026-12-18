@@ -561,7 +561,7 @@ test.describe("改件发现页 · 快速混合切换", () => {
       }
     );
 
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill(KEYWORD);
     await expect.poll(() => held).toBe(true);
 

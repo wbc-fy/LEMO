@@ -185,7 +185,7 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     const search = page.locator(".lm-discovery__search");
     const sbox = (await search.boundingBox())!;
     expect(sbox.height, "搜索框高度必须 ≥ 44").toBeGreaterThanOrEqual(44);
@@ -318,7 +318,7 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE);
 
     // 搜索（300ms 防抖）：只留命中项
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("星尘");
     await expect(page.locator(CARD)).toHaveCount(1, { timeout: 15_000 });
     await expect(page.locator(CARD).first()).toHaveAttribute("aria-label", new RegExp(state.parts.search.title));
@@ -374,7 +374,7 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await waitFirstPaint(page);
     await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThanOrEqual(600);
     await expect(page.locator(CARD)).toHaveCount(before);
-    await page.getByRole("button", { name: "搜索改件", exact: true }).click();
+    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await expect(page.locator(".lm-search__input")).toHaveValue("");
   });
 });
