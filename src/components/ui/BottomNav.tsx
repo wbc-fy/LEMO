@@ -98,7 +98,7 @@ export default function BottomNav() {
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
   /* 首屏先关预取、load 后（或空闲/兜底 3s）再打开（2026-12-07 首屏性能批）：
-     底部四个一级入口都是静态路由，Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
+     Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
      及对应路由 chunk（实测约 100KB JS），与封面图抢带宽。延后到 load/idle 后
      再预取，点击时导航依旧是热的，只是首帧不再为它付账。 */
   const [limited, setLimited] = useState(true);
@@ -168,7 +168,8 @@ export default function BottomNav() {
               <Link
                 key={item.key}
                 href={item.key === "parts" ? exploreHref : item.href}
-                prefetch={prefetchReady && !limited ? undefined : false}
+                /* 探索两频道读取 searchParams，自动模式可能只预取布局。空闲后预取目标页。 */
+                prefetch={prefetchReady && !limited ? (item.key === "parts" ? true : undefined) : false}
                 onClick={(event) => {
                   if (pathname !== (item.key === "parts" ? exploreHref.split("?")[0] : item.href) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   event.preventDefault();

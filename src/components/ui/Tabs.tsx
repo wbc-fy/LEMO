@@ -12,7 +12,7 @@
  *   HomeTabs 只传标签（Radix 包不进首页 bundle，2026-12-07 首屏性能批）。
  */
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 
 export interface TabItem {
@@ -66,11 +66,10 @@ export default function Tabs({ tabs, activeKey, onChange, className, panels }: T
 }
 
 /** 首页顶部已无滚动空间时由手势或滚轮唤出频道。 */
-export function usePullBar() {
+export function usePullBar(suppressDirUntil: RefObject<number>) {
   const [barShown, setBarShown] = useState(false);
-  /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
-  const suppressDirUntil = useRef(0);
   useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 959px)");
     let lastY = window.scrollY || 0;
     let acc = 0;
     let startX = 0;
@@ -84,7 +83,7 @@ export function usePullBar() {
       const y = window.scrollY || 0;
       const dy = y - lastY;
       lastY = y;
-      if (performance.now() < suppressDirUntil.current) return;
+      if (!mobile.matches || performance.now() < suppressDirUntil.current) return;
       /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
       if (y <= 0) return;
       acc += dy;
@@ -95,7 +94,7 @@ export function usePullBar() {
     };
     /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
     const onWheel = (e: WheelEvent) => {
-      if ((window.scrollY || 0) > 0) return;
+      if (!mobile.matches || (window.scrollY || 0) > 0) return;
       if (e.deltaY < -WHEEL_EPS) setBarShown(true);
     };
     const onTouchStart = (e: TouchEvent) => {
@@ -106,7 +105,7 @@ export function usePullBar() {
     };
     const onTouchMove = (e: TouchEvent) => {
       /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
-      if ((window.scrollY || 0) > 0) return;
+      if (!mobile.matches || (window.scrollY || 0) > 0) return;
       const t = e.touches[0];
       if (!t) return;
       const dy = t.clientY - startY;
@@ -126,7 +125,7 @@ export function usePullBar() {
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
     };
-  }, []);
+  }, [suppressDirUntil]);
 
-  return { barShown, setBarShown, suppressDirUntil };
+  return { barShown, setBarShown };
 }
