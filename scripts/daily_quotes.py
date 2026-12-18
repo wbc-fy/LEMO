@@ -103,30 +103,45 @@ def normalized(title):
     return re.sub(r"[\s·・\-_./]", "", unicodedata.normalize("NFKC", title).upper())
 
 
+def matches(title, groups):
+    return all(any(normalized(w) and normalized(w) in title for w in g.split("|")) for g in groups)
+
+
 def judge(model, offer):
     title = normalized(offer["title"])
     if BLOCK.search(title.replace("全新未拆封", "全新").replace("未拆封", "")) or re.search(r"\d+元起|低至|最低仅", title):
         return "非整盒现货或混售"
     if any(word in title and word not in model["name"] for word in VARIANTS):
         return "其他版本"
-    if not all(any(normalized(word) in title for word in group.split("|"))
-               for group in model["require"]):
+    if not matches(title, model["require"]):
         return "型号未确认"
     if any(normalized(word) in title for word in model.get("exclude", [])):
         return "冲突型号"
     if "grade" in model:
         # HGUC、HGCE 等仍按 HG 处理，MGEX 不与 MG 互认。
-        grades = set(re.findall("MGEX|MGSD|PGU|MG|HG|RG|PG", re.sub("PGUNLEASHED", "PGU", title)))
+        # 保留英文词边界，避免 Freedom Gundam 和 Noir Gundam 拼接出 MG、RG。
+        raw = unicodedata.normalize("NFKC", offer["title"]).upper()
+        tokens = re.sub(r"PG[ -]*UNLEA[ -]*SHED", "PGU", raw)
+        tokens = re.sub(r"RGM[- ]?(?=[0-9])", "吉姆编号", tokens)
+        grades = set()
+        for run in re.findall(r"(?<![A-Z])(?:MGEX|MGSD|PGU|MG|HG|RG|PG)+", tokens):
+            grades.update(re.findall("MGEX|MGSD|PGU|MG|HG|RG|PG", run))
         if grades != {model["grade"]}:
             return "等级混售或错款"
-        raw = unicodedata.normalize("NFKC", offer["title"])
         scales = re.findall(r"1\s*[/∶:]\s*(60|100|144)(?!\d)", raw)
         if any("1/" + size != model["scale"] for size in scales):
             return "比例不符"
     if "figma" in model:
         numbers = set(re.findall(r"(?<!\d)(\d{3})(?!\d)", title))
-        if numbers != {model["figma"]}:
+        # 仅白名单允许缺号，仍要求品牌、作品、角色和版本；错号不能降级匹配。
+        fallback = model.get("without_number")
+        if not numbers and fallback and matches(title, fallback):
+            if not re.search("MAXFACTORY|GSC|GOODSMILE", title) or re.search(r"\d", title):
+                return "无编号且厂商或款式不明确"
+        elif numbers != {model["figma"]}:
             return "编号未确认或多款"
+        if ("DX" in title or "豪华版" in title) and re.search("普通版|标准版|通常版", title):
+            return "版本混售"
         if ("DX" in title or "豪华版" in title) != ("DX" in model["name"]):
             return "版本不符"
     try:

@@ -34,6 +34,27 @@ class DailyTest(unittest.TestCase):
         for title in ["万代 MGEX 自由", "万代 MG HG 自由", "万代 MG 自由1/144", "万代 MG 强袭自由"]:
             self.assertIsInstance(dq.judge(mg, dict(self.offer, title=title)), str)
 
+    def test_english_grade_boundaries(self):
+        for grade, name in [("RG", "Freedom Gundam"), ("MG", "Noir Gundam"), ("MG", "RGM-79")]:
+            model = dict(self.model, grade=grade, scale="1/100", require=["万代", grade])
+            title = "万代 " + grade + " " + name
+            self.assertEqual(dq.judge(model, dict(self.offer, title=title)), 41401)
+            self.assertIsInstance(dq.judge(model, dict(self.offer, title=title+" MGHG")), str)
+        self.assertIsInstance(dq.judge(model, dict(self.offer, title="万代 Freedom Gundam")), str)
+
+        pgu = dict(self.model, grade="PGU", scale="1/60", require=["万代", "PGU"])
+        self.assertEqual(dq.judge(pgu, dict(self.offer, title="万代 PG UNLEA SHED 1/60 PGU")), 41401)
+
+    def test_missing_number(self):
+        fig = dict(self.model, name="figma 658-DX 芙莉莲", figma="658",
+                   require=["figma", "芙莉莲"], without_number=["现货", "DX Edition"])
+        title = "GSC 现货 figma 芙莉莲 DX Edition"
+        self.assertEqual(dq.judge(fig, dict(self.offer, title=title)), 41401)
+        for other in [title+" 普通版", title+" 659", title+" 658 标准版", title[4:], title.replace("现货", "")]:
+            self.assertIsInstance(dq.judge(fig, dict(self.offer, title=other)), str)
+        fig.pop("without_number")
+        self.assertIsInstance(dq.judge(fig, dict(self.offer, title=title)), str)
+
     def test_scale_notation(self):
         hg = dict(self.model, grade="HG", scale="1/144", require=["万代", "地狱死神"])
         for size in ["1:100", "1∶100", "１：６０", "1 / 100", "1/144 1:100"]:
