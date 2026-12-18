@@ -13,6 +13,7 @@ import {
   parseSearchUrl,
   pushSearchHistory,
   SEARCH_HISTORY_LIMIT,
+  splitSearchHighlight,
 } from "../../src/features/search/searchUtils";
 import { buildSearchPostFilter, matchSearchPost } from "../../src/lib/api/posts/queries";
 import type { BuildModelSummary, Post } from "../../src/lib/types";
@@ -66,6 +67,32 @@ describe("URL 解析", () => {
     expect(parseSearchUrl("?q=%20%E9%AB%98%E8%BE%BE%20&tab=designers")).toEqual({ q: "高达", tab: "designers" });
     expect(parseSearchUrl("?tab=unknown")).toEqual({ q: "", tab: "all" });
     expect(parseSearchUrl("")).toEqual({ q: "", tab: "all" });
+  });
+});
+
+describe("联想法高亮切分", () => {
+  it("只切第一处命中，大小写不敏感", () => {
+    expect(splitSearchHighlight("MG 强袭自由高达", "强袭")).toEqual([
+      { text: "MG ", hit: false },
+      { text: "强袭", hit: true },
+      { text: "自由高达", hit: false },
+    ]);
+    expect(splitSearchHighlight("FW GUNDAM CONVERGE", "gundam")).toEqual([
+      { text: "FW ", hit: false },
+      { text: "GUNDAM", hit: true },
+      { text: " CONVERGE", hit: false },
+    ]);
+    expect(splitSearchHighlight("高达 高达", "高达")).toEqual([
+      { text: "高达", hit: true },
+      { text: " 高达", hit: false },
+    ]);
+  });
+
+  it("命中在首尾时不产生空段；空词/未命中原样返回", () => {
+    expect(splitSearchHighlight("机娘", "机")).toEqual([{ text: "机", hit: true }, { text: "娘", hit: false }]);
+    expect(splitSearchHighlight("机娘", "娘")).toEqual([{ text: "机", hit: false }, { text: "娘", hit: true }]);
+    expect(splitSearchHighlight("机娘", "  ")).toEqual([{ text: "机娘", hit: false }]);
+    expect(splitSearchHighlight("机娘", "坦克")).toEqual([{ text: "机娘", hit: false }]);
   });
 });
 

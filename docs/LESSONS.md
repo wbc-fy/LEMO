@@ -70,6 +70,13 @@
 - **根因**：`worker/` 有自己的 `package.json` 与独立 `node_modules`（`@gltf-transform/*` 只装在那里，不在根 `node_modules`），worktree 只拷根那份就缺。
 - **对策**：`robocopy <主仓>\node_modules <worktree>\node_modules /MIR` **外加** `worker\node_modules` 同款拷贝（比 §2.29 的 Junction 安全：不会出现"先删 worktree 再摘链接"把主仓依赖啃掉的风险）；拷完 315 全绿。
 - **本机附加**：PowerShell 执行策略拦 `npx.ps1`（"未对文件进行数字签名"），worktree 里一律直调二进制：`node node_modules/typescript/bin/tsc --noEmit`、`node node_modules/vitest/vitest.mjs run`、`node node_modules/next/dist/bin/next build`。
+- **2026-12-19 追加**：主工作树落后 `origin/main` 时，整棵拷来的 `node_modules` 会缺**新加的直接依赖**（本批 `qrcode-generator`），build 才报 `Can't resolve 'qrcode-generator'`（看着像代码引用错）。判据：`git diff main origin/main -- package.json` 只有依赖差异 → 在 worktree 跑 `npm ci`（`npm.ps1` 被签名策略拦，用 `E:\nodejs\npm.cmd`），别一个个 `--no-save` 补。
+
+### `next dev` 在整站任一页 500：instrumentation 的 `node:crypto` 进不了 edge 编译（2026-12-19 搜索页批实测）
+
+- **症状**：独立工作树（origin/main 基线 + `npm ci` 全新依赖）`next dev -p 3100` 打 `/` 或 `/search` 都是 500；日志 `Module build failed: UnhandledSchemeError: Reading from "node:crypto" is not handled by plugins`，import 链 `node:crypto ← src/lib/knowledge/public-index.ts ← src/lib/kitIndex.server.ts`。同一份代码 `next build` + `next start` 完全正常。
+- **根因**：`src/instrumentation.ts` 的 `await import("./lib/kitIndex.server")` 写在 `NODE_ENV !== "production"` 早退之后；dev 构建保留了这条分支，动态 import 进 edge 的 instrumentation 图，`node:crypto` 在 edge 无 handler。生产构建把整段 DCE 掉，所以 build 永远看不到。
+- **对策**：验证一律起 `next build` + `next start`（独立工作树 + 独立端口）；见到 `UnhandledSchemeError` 先确认是不是 dev-only，别怀疑自己的改动，也别为它改业务源码。
 
 ### 跨 chunk 的「模块级变量」不是单例：layout 写、page 读永远是两份（2026-12-01 展柜批实测）
 
