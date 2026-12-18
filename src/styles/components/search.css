@@ -33,7 +33,6 @@
 /* 本页输入框：灰底胶囊（页面底色是 #fafafa，白底胶囊会消失）。
    全站 `.lm-search` 的白底是给顶栏衔接用的，这里只做本页覆盖。 */
 .lm-search-page__form {
-  position: relative;
   display: block;
 }
 .lm-search-page .lm-search {
@@ -43,13 +42,8 @@
   background: var(--lemo-surface-soft);
 }
 
-/* ---------- 搜索联想（输入中浮出，不占文档流） ---------- */
+/* ---------- 搜索联想（tab 行之下、结果之上的独立块：tab 不位移也不被遮住） ---------- */
 .lm-search-page__suggest {
-  position: absolute;
-  top: calc(100% + var(--lemo-space-1));
-  left: 0;
-  right: 0;
-  z-index: 40;
   max-height: 264px;
   overflow-y: auto;
   padding: var(--lemo-space-1) 0;

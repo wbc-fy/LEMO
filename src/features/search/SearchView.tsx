@@ -106,6 +106,20 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
 
+  /* 点页面其它地方收起联想：用 click 而不是 blur/pointerdown。
+     面板在文档流里，一收起下面的内容就整体上移；在按下的那一帧收，
+     鼠标抬起时命中的已经不是同一个元素（tab 会点不动、结果链接会点空）。 */
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".lm-search-page__suggest, .lm-search-page__form")) return;
+      setSuggestOpen(false);
+    };
+    document.addEventListener("click", onDocumentClick);
+    return () => document.removeEventListener("click", onDocumentClick);
+  }, [suggestOpen]);
+
   /* 挂载：URL 优先（?q=&tab=），无 URL 时恢复上次会话的滚动位 */
   useEffect(() => {
     const { q, tab: urlTab } = parseSearchUrl(window.location.search);
@@ -450,10 +464,6 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             /* Esc 收起联想面板，搜索词不动 */
             if (event.key === "Escape") setSuggestOpen(false);
           }}
-          onBlur={(event) => {
-            /* 焦点整块移出（点空白、Tab 走开）才收起；点面板内部不算 */
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSuggestOpen(false);
-          }}
         >
           <SearchInput
             value={input}
@@ -465,12 +475,19 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             ariaLabel="搜索"
             autoFocus
           />
-          {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
-          {suggestOpen && !composing && input.trim() ? (
-            <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory} />
-          ) : null}
         </form>
-        <SearchTabs tab={tab} onChange={setTab} />
+        {/* 分区 tab 在联想块之上：输入时 tab 行不位移、也不会被遮住（点得到、位置稳定） */}
+        <SearchTabs
+          tab={tab}
+          onChange={(next) => {
+            setSuggestOpen(false);
+            setTab(next);
+          }}
+        />
+        {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
+        {suggestOpen && !composing && input.trim() ? (
+          <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory} />
+        ) : null}
 
         {!query ? (
           <SearchStart history={history} onPick={pickHistory} onRemove={remove} onClear={clear} />
