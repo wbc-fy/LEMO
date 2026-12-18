@@ -17,7 +17,7 @@
  * cover 裁切铺满，全部既有消费点零回归）。
  * 转客户端组件仅为承载 onError 回落态；RSC 页面照常消费（客户端岛渲染）。
  */
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { CoverStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { coverArt } from "./coverArt";
@@ -48,7 +48,7 @@ interface CoverProps {
   onClick?: () => void;
 }
 
-export default function Cover({
+function Cover({
   cover,
   ratio = "4-5",
   height,
@@ -61,7 +61,6 @@ export default function Cover({
   onClick,
 }: CoverProps) {
   const url = cover?.url;
-  const { Art, ink, background } = coverArt(cover);
   /* img 可用态：加载失败置 false 回落占位；url 变化（换记录）时重置重试 */
   const [imgOk, setImgOk] = useState(true);
   useEffect(() => setImgOk(true), [url]);
@@ -72,6 +71,8 @@ export default function Cover({
     return () => window.removeEventListener("online", retry);
   }, [imgOk, url]);
   const showImg = Boolean(url) && imgOk;
+  // 照片正常展示时，无需逐卡解析占位图的颜色、亮度和图形。
+  const placeholder = showImg ? null : coverArt(cover);
   /* 批次14 限高自适应变体：归一化 max-height 值（容器与 img 共用——img 不显式封顶
      会被 .lm-cover 的 overflow:hidden 裁切，反而违背「完整显示」语义） */
   const mh = maxHeight != null ? (typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight) : null;
@@ -85,7 +86,7 @@ export default function Cover({
            照片缺席或 onError 回落 → 同色系**淡染**底（coverArt 的 coverTint，
            13%~22% 透明度，页面底色从底下透上来），既保住破图兜底也不违和。
            连淡染都算不出来（缺色/脏值）时交回 media.css 的 .lm-cover 中性底 */
-        background: showImg ? "transparent" : background,
+        background: showImg ? "transparent" : placeholder?.background,
         ...(height ? { height: typeof height === "number" ? `${height}px` : height } : null),
         ...(mh
           ? {
@@ -132,11 +133,13 @@ export default function Cover({
                     objectPosition: fit === "cover" && cover?.focus ? `${cover.focus[0]}% ${cover.focus[1]}%` : undefined }
           }
         />
-      ) : cover?.emoji ? (
+      ) : placeholder && cover?.emoji ? (
         /* 占位图形：按数据里的语义键查自绘线描（未知键回落 IconSpark，永不留空洞）。
            描边色按渐变亮度定，浅色底上转墨、深色底上留白，避免"图形看不见" */
-        <Art className="lm-cover__art" size={artSize} style={{ color: ink }} />
+        <placeholder.Art className="lm-cover__art" size={artSize} style={{ color: placeholder.ink }} />
       ) : null}
     </div>
   );
 }
+
+export default memo(Cover);
