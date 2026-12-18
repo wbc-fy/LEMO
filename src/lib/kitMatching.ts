@@ -1,5 +1,5 @@
 import { kitCodes } from "./kitProduct";
-import { hasKitTranslation, kitTitle } from "./kitText";
+import { hasKitTranslation, displayKitTitle } from "./kitText";
 import { hasTraits, normalizeSearchTerm, searchGroups } from "./searchTerms";
 import type { Kit } from "./types";
 
@@ -38,7 +38,7 @@ export function needsKitIndex(keyword: string) {
 
 // 分隔字段，避免名称尾字与简介首字拼成一次命中。
 export function kitSearchText(kit: Kit, tags: string[] = []) {
-  return [kitTitle(kit.name), ...fields.map(field => kit[field]), ...tags]
+  return [displayKitTitle(kit), ...fields.map(field => kit[field]), ...tags]
     .map(value => normalizeSearchTerm(value ?? "")).join("\0");
 }
 

@@ -1,3 +1,4 @@
+import { matchesTitle, withKitTitle, type KitTitles } from "../../kitTitles";
 import { kitLines } from "../../kitLines";
 import { pbGroups } from "../../searchTerms";
 import { fields, kitGroups, needsKitIndex, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
@@ -7,6 +8,18 @@ import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 import type { Kit } from "../../types";
+
+let cachedTitles: { until: number; data: Promise<KitTitles> } | undefined;
+function titles(): Promise<KitTitles> {
+  if (typeof window === "undefined") return Promise.resolve({});
+  if (!cachedTitles || Date.now() >= cachedTitles.until) {
+    const data = fetch("/api/kit-titles", { signal: AbortSignal.timeout(2500) })
+      .then(async response => response.ok ? await response.json() ?? {} : {})
+      .catch(() => ({}));
+    cachedTitles = { until: Date.now() + 60_000, data };
+  }
+  return cachedTitles.data;
+}
 
 // PB 的 ~ 遇到 % 时不再自动包裹通配符，用户输入一律按字面量搜索。
 function contains(value: string) {
@@ -37,11 +50,13 @@ export async function searchKits(query: KitQuery, page: number) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     // 纯演示机体仍供改件关系选择，不混进商品资料库。
     const matches = kitMatcher(query);
-    const rows = (await localCatalog()).filter(kit => (!query.catalog || !!kit.sourceUrl) && matches(kit));
+    const live = query.catalog ? await titles() : {};
+    const rows = (await localCatalog()).map(kit => withKitTitle(kit, live)).filter(kit => (!query.catalog || !!kit.sourceUrl) && matches(kit));
     orderKits(rows, query);
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
-  if (query.catalog && needsKitIndex(query.keyword)) {
+  const live = query.catalog ? await titles() : {};
+  if (query.catalog && (needsKitIndex(query.keyword) || matchesTitle(query.keyword, live))) {
     const result = await searchIndexedKits(query, page);
     if (result) return result;
   }
@@ -49,7 +64,7 @@ export async function searchKits(query: KitQuery, page: number) {
     filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
     fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
   });
-  return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
+  return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)).map(kit => withKitTitle(kit, live)), total: result.totalItems };
 }
 
 // 只传查询条件，索引只返回本页公开 ID。档案仍走原 PB 读取和图片派生。
@@ -85,7 +100,8 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
       rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, photos:derivePhotoList(row), imageUrl: derivePhotoUrl(row,"640x0") } : row)));
     }
   }
-  const index = new Map(rows.map(row => [row.id, row]));
+  const live = rows.some(row => row.sourceUrl) ? await titles() : {};
+  const index = new Map(rows.map(row => [row.id, withKitTitle(row, live)]));
   return unique.flatMap(id => index.get(id) ?? []);
 }
 
@@ -98,7 +114,8 @@ export async function brandCatalog(brand:string) {
     : parseRows(kitSchema,await pb().collection("kits").getFullList({
       filter:"brand="+q(brand),fields:["id","sourceUrl","releaseDate",...fields].join(","),sort:"name,id",requestKey:rk(),
     }));
-  return {brand,kits,local};
+  const live = await titles();
+  return {brand,kits:kits.map(kit => withKitTitle(kit, live)),local};
 }
 
 export function filterBrandKits(kits: Kit[], query: KitQuery & { line: string }) {

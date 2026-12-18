@@ -1,0 +1,44 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import notes
+
+
+class TestNotes(unittest.TestCase):
+    def setUp(self):
+        self.key = "auto00000000001"
+        self.row = dict(id=self.key, name="Pilot DX", brand="厂商", sourceUrl="https://example.org/dx")
+        self.rows = {self.key: self.row}
+        self.entry = dict(self.row, title="驾驶员 豪华版", url=self.row["sourceUrl"],
+                          text="驾驶员豪华版配有两顶不同涂装的头盔，驾驶舱旁的折叠梯可用于展示登机前的情景。")
+
+    def test_queue_and_atomic_apply(self):
+        self.assertEqual(list(notes.pending(self.rows, {}, {}, {})), [self.row])
+        live = notes.merge(self.rows, {}, {}, {}, {}, [self.entry])
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "kit-notes.json"
+            notes.publish(target, live)
+            self.assertEqual(notes.load(target), live)
+            self.assertEqual(list(notes.pending(self.rows, {}, {}, live)), [])
+            with self.assertRaises(ValueError):
+                notes.merge(self.rows, {}, {}, {}, live, [self.entry])
+            self.row["name"] = "Pilot Standard"
+            self.assertEqual(list(notes.pending(self.rows, {}, {}, live)), [self.row])
+
+    def test_reject_wrong_identity_and_bad_copy(self):
+        for change in [dict(brand="另一厂"), dict(name="Pilot"), dict(sourceUrl="https://example.org/base"),
+                       dict(text="暂无"), dict(title="Pilot"), dict(url="javascript:void(0)")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                notes.merge(self.rows, {}, {}, {}, {}, [{**self.entry, **change}])
+
+    def test_do_not_reuse_paragraph_or_clobber_manual(self):
+        for text in [self.entry["text"], "另外一款" + self.entry["text"]]:
+            with self.assertRaises(ValueError):
+                notes.merge(self.rows, {}, {"其他/产品": {"text": text}}, {}, {}, [self.entry])
+        self.row.update(name="现有中文", intro="已审校介绍")
+        self.assertEqual(list(notes.pending(self.rows, {}, {}, {})), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
