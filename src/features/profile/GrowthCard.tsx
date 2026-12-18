@@ -29,7 +29,7 @@ export default function GrowthCard({ owner }: { owner: string }) {
       <span className="lm-meta">{data.score} 成长值 · {data.next ?
         "再积累 " + (data.next.min - data.score) + " 点成为" + data.next.name : "已达最高等级"}</span>
     </summary>
-    {data.tasks.map(task => <Link className="lm-growth__line" key={task.key} href={task.href}>
+    {data.tasks.map(task => <Link prefetch={false} className="lm-growth__line" key={task.key} href={task.href}>
       <span>{task.label} · {task.count}<small className="lm-meta">每项 {task.value} 点，最多 {task.limit} 项</small></span>
       <b>{task.points} 点 ›</b>
     </Link>)}

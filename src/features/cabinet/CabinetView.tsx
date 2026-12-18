@@ -75,6 +75,13 @@ function LoadMore({ kind, data }: { kind: "models" | "virtual" | "sets"; data: R
   );
 }
 
+// 第一次使用才挂载，之后保留表单关闭动画和各分区的搜索、列数。
+function useVisited(active: boolean) {
+  const visited = useRef(false);
+  useEffect(() => { if (active) visited.current = true; }, [active]);
+  return active || visited.current;
+}
+
 export default function CabinetView({ references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
   const journal=useJournal(owner.id,mode==="own",!!leavePreview,publicJournal);
   const [preview,setPreview]=useState(false);
@@ -87,6 +94,11 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
   },[preview]);
   const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
+  const captureLayout = useRef<(() => void) | null>(null);
+  const virtualVisited = useVisited(data.section === "virtual");
+  const setsVisited = useVisited(data.section === "sets");
+  const addVisited = useVisited(data.addOpen);
+  const editorVisited = useVisited(data.editorOpen);
   // 柜主在对应内容内直接操作，不改变展柜的陈列状态。
   const [studio, setStudio] = useState("");
   // 访客筛选只修改分页列表，首屏作品及海报始终使用原来的展台。
@@ -194,7 +206,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         leavePreview={leavePreview}
         treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
         toolbar={data.totalBoxes > 0 ? (
-          <BrowseTools data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
+          <BrowseTools beforeLayout={() => captureLayout.current?.()} data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
         ids={ids}
         preferenceKey={preferenceKey}
@@ -216,10 +228,11 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         </dialog>
       )}
 
-      {/* ---------- 分区面板全部常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
+      {/* ---------- 分区面板首次访问后常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       <div className={styles.panel} data-active-panel={data.section === "physical" ? "" : undefined} style={{ display: data.section === "physical" ? "flow-root" : "none" }}>
         {own && data.filters.statuses.includes("stash") && <NextBuild/>}
         <PhysicalSection
+          captureLayout={captureLayout}
           featured={own ? ids : []}
           onAddPhoto={mode === "own" ? data.onEditModel : undefined}
           data={data}
@@ -230,17 +243,16 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         <LoadMore kind="models" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "virtual" ? "" : undefined} style={{ display: data.section === "virtual" ? "flow-root" : "none" }}>
-        <Shelves virtual library={data.section==="virtual" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>
+        {virtualVisited && <Shelves virtual library={data.section==="virtual" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection virtual/> : null}/>}
         <LoadMore kind="virtual" data={data} />
       </div>
       <div className={styles.panel} data-active-panel={data.section === "sets" ? "" : undefined} style={{ display: data.section === "sets" ? "flow-root" : "none" }}>
-        <Shelves library={data.section==="sets" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>
+        {setsVisited && <Shelves library={data.section==="sets" && (own || leavePreview || publicJournal || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock") ? <LibrarySection/> : null}/>}
         <LoadMore kind="sets" data={data} />
       </div>
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
-      <ModelDetailSheet
-        key={data.detailModel ? "open" : "closed"}
+      {data.detailModel && <ModelDetailSheet
         items={data.section === "physical" && data.filteredModels.some(item => item.id === data.detailModel?.id)
           ? data.filteredModels : exhibits}
         onSelect={data.setDetailModel}
@@ -256,11 +268,11 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         onKitUpdated={data.onKitUpdated}
         onEdit={mode === "own" ? data.onEditModel : undefined}
         onDelete={(m) => void data.onDeleted(m)}
-      />
+      />}
 
       {own && <CollectIntent/>}
       {/* 入柜和补照片共用抽屉，保留当前分区。 */}
-      {mode === "own" && (
+      {own && addVisited && (
           <AddItemSheet
             open={data.addOpen}
             onClose={data.closeAdd}
@@ -272,7 +284,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
             onUpdated={data.onUpdated}
           />
       )}
-      {own ? (
+      {own && editorVisited ? (
           <CollectionEditor
             open={data.editorOpen}
             onClose={() => data.setEditorOpen(false)}
