@@ -8,13 +8,11 @@ import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
-import { approveBuyLink, approveShopReview, listAllShops, listPendingBuyLinks, setShopStatus } from "@/lib/api";
-import type { PendingBuyLink } from "@/lib/api";
+import { approveShopReview, listAllShops, setShopStatus } from "@/lib/api";
 import type { DesignerShop } from "@/lib/types";
 
 export default function ShopsPanel() {
   const [shops, setShops] = useState<DesignerShop[] | null>(null);
-  const [buys, setBuys] = useState<PendingBuyLink[] | null>(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const toast = useToast();
@@ -22,13 +20,10 @@ export default function ShopsPanel() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const [shopList, buyList] = await Promise.all([listAllShops(), listPendingBuyLinks()]);
-      setShops(shopList);
-      setBuys(buyList);
+      setShops(await listAllShops());
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载失败");
       setShops(null);
-      setBuys(null);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -55,19 +50,6 @@ export default function ShopsPanel() {
       toast.show("已核准：该外链恢复可点击展示", "success");
     } catch (err) {
       toast.show(err instanceof Error ? err.message : "操作失败", "error", () => void approve(s));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const approvePart = async (part: PendingBuyLink) => {
-    setBusyId(part.id);
-    try {
-      await approveBuyLink(part.id);
-      setBuys((list) => list?.filter((item) => item.id !== part.id) ?? null);
-      toast.show("已核准：作品页的商品链接恢复可点击", "success");
-    } catch (err) {
-      toast.show(err instanceof Error ? err.message : "操作失败", "error", () => void approvePart(part));
     } finally {
       setBusyId(null);
     }
@@ -112,33 +94,6 @@ export default function ShopsPanel() {
         </ul>
       )}
 
-      {error ? null : (
-        <>
-          <h2 className="lm-section-title" style={{ marginTop: 8 }}>作品商品链接（待复核）</h2>
-          <p className="lm-meta" style={{ margin: 0 }}>
-            设计师在发布页为单件作品填写的商品链接；核准后作品页才可点击，改链会重新进入本清单。
-          </p>
-          {!buys ? (
-            <SkeletonRows count={2} />
-          ) : !buys.length ? (
-            <p className="lm-meta" style={{ margin: 0 }}>没有待复核的作品商品链接。</p>
-          ) : (
-            <ul className="lm-col" style={{ gap: 8, listStyle: "none", margin: 0, padding: 0 }}>
-              {buys.map((part) => (
-                <li key={part.id} className="lm-card lm-card--pad lm-row lm-row--between" style={{ gap: 8 }}>
-                  <span className="lm-col" style={{ gap: 2, minWidth: 0 }}>
-                    <b style={{ fontSize: 14 }} className="lm-ellipsis-1">{part.title}</b>
-                    <span className="lm-meta lm-ellipsis-1">{part.buyUrl}</span>
-                  </span>
-                  <Button size="sm" variant="primary" loading={busyId === part.id} disabled={busyId !== null && busyId !== part.id} onClick={() => void approvePart(part)}>
-                    核准外链
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
     </div>
   );
 }

@@ -81,8 +81,6 @@ export default async function ModPartDetailPage({ params }: Props) {
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const hasModel = canPreviewModPart(part);
   const buyLink = (part.buyUrl ?? "").trim();
-  const buyPending = Boolean(buyLink) && Boolean(part.buyNeedsReview);
-  const buyApproved = Boolean(buyLink) && !part.buyNeedsReview;
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
   const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
@@ -152,7 +150,6 @@ export default async function ModPartDetailPage({ params }: Props) {
                 url={buyLink}
                 label={part.buyLabel}
                 host={buyHostOf(buyLink)}
-                pending={buyPending}
               />
             ) : null}
           </div>
@@ -211,7 +208,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           <a href="#lm-comments" className="lm-v31-work-actions__icon" aria-label="查看评论">
             <IconComment size={22} strokeWidth={1.8} aria-hidden />
           </a>
-          {buyApproved ? (
+          {buyLink ? (
             <PartBuyButton partId={part.id} url={buyLink} />
           ) : shops.length ? (
             <a href="#design-shops" className="lm-btn lm-btn--primary">设计师店铺</a>

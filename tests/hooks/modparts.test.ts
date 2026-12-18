@@ -691,8 +691,8 @@ describe("update：B3 旧名历史（titleHistory 改名追加）", () => {
   });
 });
 
-/* 单挂商品链接（迁移 1800012000，R-14 同口径）：https 白名单 + 复核位只由服务端写。 */
-describe("商品链接：https 白名单与复核位", () => {
+/* 单挂商品链接（迁移 1800012000/1800012100）：https 白名单；产品口径立即可点，无复核位。 */
+describe("商品链接：https 白名单（立即可点）", () => {
   const createFn = () => handlerOf(loadHook(f), "onRecordCreateRequest", "mod_parts");
   const updateFn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_parts");
   const appWith = (isAdmin = false) =>
@@ -712,13 +712,13 @@ describe("商品链接：https 白名单与复核位", () => {
       original: { title: "探针", authorId: ME, status: "draft", license: "online", ...original },
     });
 
-  it("作者新建带合法 https → 待复核，链接/说明 trim 后落库", () => {
+  it("作者新建带合法 https → 链接/说明 trim 后落库，不写复核位", () => {
     const rec = createRec({ buyUrl: "  https://shop.example.com/item/1  ", buyLabel: " 淘宝现货 " });
     const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
     createFn()(e);
     expect(rec.getString("buyUrl")).toBe("https://shop.example.com/item/1");
     expect(rec.getString("buyLabel")).toBe("淘宝现货");
-    expect(rec.getBool("buyNeedsReview")).toBe(true);
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
     expect(nextCount()).toBe(1);
   });
 
@@ -735,60 +735,28 @@ describe("商品链接：https 白名单与复核位", () => {
     expect(nextCount()).toBe(0);
   });
 
-  it("管理员新建 → 视为已复核", () => {
+  it("管理员新建同样只校验协议，不写复核位", () => {
     const rec = createRec({ buyUrl: "https://shop.example.com/item" });
     const { e } = makeRecordEvent({ app: appWith(true), record: rec, auth: authOf({ isAdmin: true }, { id: ADMIN_ID }) });
     createFn()(e);
-    expect(rec.getBool("buyNeedsReview")).toBe(false);
+    expect(rec.getString("buyUrl")).toBe("https://shop.example.com/item");
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
   });
 
-  it("作者改链 → 回待复核（客户端自带 false 无效）", () => {
-    const rec = row(
-      { buyUrl: "https://shop.example.com/new", buyNeedsReview: false },
-      { buyUrl: "https://shop.example.com/old", buyNeedsReview: false }
-    );
+  it("作者改链 → 合法即放行（无复核位）", () => {
+    const rec = row({ buyUrl: "https://shop.example.com/new" }, { buyUrl: "https://shop.example.com/old" });
     const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
     updateFn()(e);
-    expect(rec.getBool("buyNeedsReview")).toBe(true);
+    expect(rec.getString("buyUrl")).toBe("https://shop.example.com/new");
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
     expect(nextCount()).toBe(1);
   });
 
-  it("作者只改说明 → 复核位保持原值", () => {
-    const rec = row(
-      { buyUrl: "https://shop.example.com/x", buyLabel: "新说明", buyNeedsReview: true },
-      { buyUrl: "https://shop.example.com/x", buyLabel: "旧", buyNeedsReview: true }
-    );
+  it("作者清空链接 → 放行（详情不再显示入口）", () => {
+    const rec = row({ buyUrl: "" }, { buyUrl: "https://shop.example.com/x" });
     const { e } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
     updateFn()(e);
-    expect(rec.getBool("buyNeedsReview")).toBe(true);
-  });
-
-  it("作者清空链接 → 复核位跟着清掉", () => {
-    const rec = row(
-      { buyUrl: "", buyNeedsReview: true },
-      { buyUrl: "https://shop.example.com/x", buyNeedsReview: true }
-    );
-    const { e } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
-    updateFn()(e);
-    expect(rec.getBool("buyNeedsReview")).toBe(false);
-  });
-
-  it("运营核准（只改复核位）→ false；运营改链 → 已复核", () => {
-    const rec = row(
-      { buyUrl: "https://shop.example.com/x", buyNeedsReview: false },
-      { buyUrl: "https://shop.example.com/x", buyNeedsReview: true }
-    );
-    const { e } = makeRecordEvent({ app: appWith(true), record: rec, auth: authOf({ isAdmin: true }, { id: ADMIN_ID }) });
-    updateFn()(e);
-    expect(rec.getBool("buyNeedsReview")).toBe(false);
-
-    const rec2 = row(
-      { buyUrl: "https://shop.example.com/admin-new", buyNeedsReview: false },
-      { buyUrl: "https://shop.example.com/x", buyNeedsReview: true }
-    );
-    const ev2 = makeRecordEvent({ app: appWith(true), record: rec2, auth: authOf({ isAdmin: true }, { id: ADMIN_ID }) });
-    updateFn()(ev2.e);
-    expect(rec2.getBool("buyNeedsReview")).toBe(false);
+    expect(rec.getString("buyUrl")).toBe("");
   });
 
   it("作者改链为 javascript: → 400 不续链", () => {
