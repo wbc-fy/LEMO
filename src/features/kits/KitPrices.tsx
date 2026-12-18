@@ -9,24 +9,19 @@ import type { Kit } from "@/lib/types";
 
 const money = (cents: number) => cents ? "¥" + (cents / 100).toFixed(2) : "暂无报价";
 
-// 跨日清掉昨天的报价，待采集和导入完成后再刷新。后台标签页重新可见时同步。
-function usePriceWindow() {
-  const read = () => {
-    const start = dayStart(currentHour());
-    return start * 3600000 + (Date.now() >= start * 3600000 + 900000 ? 900000 : 0);
-  };
+// 对齐整五分钟导入，后台恢复时同步。日期仍按北京时间零点聚合。
+export function usePriceWindow() {
+  const read = () => Math.floor(Date.now() / 300000) * 300000;
   const [stamp, setStamp] = useState(read);
   useEffect(() => {
-    const update = () => setStamp(read());
-    const midnight = dayStart(currentHour()) * 3600000;
-    const next = Date.now() < midnight + 900000 ? midnight + 900000 : midnight + 86400000;
-    const timer = setTimeout(update, next - Date.now() + 100);
+    const update = () => { if (!document.hidden) setStamp(read()); };
+    const timer = setInterval(update, 30000);
     document.addEventListener("visibilitychange", update);
     return () => {
-      clearTimeout(timer);
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [stamp]);
+  }, []);
   return stamp;
 }
 
@@ -63,7 +58,7 @@ export default function KitPrices({ id }: { id: string }) {
   const [history, setHistory] = useState(false);
   const [older, setOlder] = useState<Quote[] | null>();
   const stamp = usePriceWindow();
-  const today = Math.floor(stamp / 3600000);
+  const today = dayStart(Math.floor(stamp / 3600000));
   useEffect(() => {
     let active = true;
     const db = pb();

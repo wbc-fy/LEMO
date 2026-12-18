@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { dailyPrices, priceSeries } from "../src/lib/kitPrices";
+import { dailyPrices, priceSeries, trendIds } from "../src/lib/kitPrices";
 
 const quote = (hour:number,jd:number,taobao=0)=>({kit:"a",hour,jd,taobao,pinduoduo:0});
 describe("模型每日最低价",()=>{
+  it("走势按同款连续日判定，排除同日重复、空值、断档及窗口外记录",()=>{
+    const now = 2416;
+    const a = quote(now,100);
+    const b = {...quote(now-24,200),kit:"b"};
+    expect(trendIds([a,b,quote(now-48,150),quote(now-24,0),quote(now+1,50),
+      quote(now-89*24,150),quote(now-90*24,160)],now)).toEqual([]);
+    expect(trendIds([a,a,quote(now-24,0,100),b],now)).toEqual(["a"]);
+  });
   it("北京时间零点换日，旧小时记录按平台取最低，忽略空值与未来报价",()=>{
     const data = [quote(40,300),quote(16,110,90),quote(15,100),quote(14,120),quote(18,80,100),
       quote(41,1),quote(12,0),{...quote(16,1),kit:"b"}];
