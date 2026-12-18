@@ -164,6 +164,11 @@
 - **对策**：`derivePhotoUrl` / `derivePhotoList` / `deriveAvatarUrl` 里 `.webp|.gif` 源文件一律回原图直链（JPEG/PNG 仍走配置档位）；`tests/lib/media-thumb.test.ts` 锁住分派。首屏图片 1.49MB → 0.36MB。
 - **判据**：不要假设「缩略图档位一定更小」。给列表图加档位前先 `HEAD` 比 `原图 Content-Length` vs `thumb Content-Length`；`Content-Type` 变成 image/png 而文件名是 .webp 就是踩到了这条。
 
+### 模型库预载顺序要和实际推荐一致（2026-12-18）
+
+- 服务端按名称预载图片，客户端却按随机种子、收藏和关注排序，预载会抢占真正首屏的带宽。
+- 在确定当前页型号后并行取封面和资料。批量返回的签名仅用于缩略图，长时间停留后可沿用稳定的站内地址重新签发。
+
 ### 1.18 静态 ISR 页的 Promise.all 不向首屏收费，但向「每 60s 的第一个访客」收费（2026-12-07 首屏性能批实证）
 
 - **口径**：首页 `revalidate = 60` 是 `○ Static`（构建表 + `x-nextjs-cache: HIT` 双证）——平时 TTFB 个位数毫秒，RSC 取数只在构建期和每次过期重验证时跑。**所以「首屏慢」的主因通常不是 RSC 取数，而是 bundle/图片/水合**；把 `Promise.all` 里的非首屏数据挪走，收益在「冷缓存/刚过期」与 HTML/RSC payload 上，不在热路径 TTFB。

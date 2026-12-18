@@ -207,7 +207,18 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.reload();
   const tile = page.getByRole("article").filter({ has: page.getByRole("button", { name: "藏品 补图测试" }) });
   await expect(tile.getByLabel("2 张照片")).toBeVisible();
-  await expect(tile.locator("img")).toBeVisible();
+  const image = tile.locator("img");
+  await expect(image).toHaveAttribute("src", /^\/api\/post-cover\/.+\?collection=owned_models$/);
+  await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const path = (await image.getAttribute("src"))!;
+  const small = await page.request.get(path, { maxRedirects: 0 });
+  expect(small.status()).toBe(200);
+  const source = await page.request.get(process.env.E2E_PB_URL + path.split("?")[0].replace("/api/post-cover/", "/api/files/owned_models/"));
+  expect(source.status()).toBe(200);
+  const originalBytes = (await source.body()).length;
+  const previewBytes = (await small.body()).length;
+  expect(previewBytes).toBeLessThan(originalBytes);
+  console.log({ originalBytes, previewBytes });
   const cover = await tile.locator("img").boundingBox();
   expect(cover?.width).toBe(cover?.height);
 

@@ -14,7 +14,11 @@ const readCover=batchReader(async ids=>{
   const response=await fetch("/api/kit-previews?ids="+ids.join(","));
   if(!response.ok)throw Error("封面暂不可用");
   return response.json();
-});
+}, 30_000);
+
+export function warmKitCovers(ids: string[]) {
+  for (const id of ids) if (coverId.test(id)) void readCover(id);
+}
 
 export function useKitCover(kit?: Kit) {
   const covers = useContext(Covers);
