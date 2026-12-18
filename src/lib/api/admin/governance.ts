@@ -116,6 +116,34 @@ export async function approveShopReview(id: string): Promise<void> {
   await pb().collection("shops").update(id, { needsReview: false }, { requestKey: rk() });
 }
 
+export interface PendingBuyLink {
+  id: string;
+  title: string;
+  buyUrl: string;
+  authorId: string;
+}
+
+/** 作品「单挂商品链接」待复核清单（迁移 1800012000，R-14 同口径）。
+ *  管理员 listRule 放行全量；只读标题/链接，核准通道与店铺同款（唯一能清复核位的路径）。 */
+export async function listPendingBuyLinks(): Promise<PendingBuyLink[]> {
+  await requireRemote();
+  const rows = await listRows("mod_parts", "buyNeedsReview = true", "-created");
+  return rows
+    .map((row) => ({
+      id: String(row.id ?? ""),
+      title: String(row.title ?? ""),
+      buyUrl: String(row.buyUrl ?? ""),
+      authorId: String(row.authorId ?? ""),
+    }))
+    .filter((row) => row.id);
+}
+
+/** 核准作品商品链接：店主自己 PATCH false 会被服务端钩子还原，这里是唯一放行口。 */
+export async function approveBuyLink(id: string): Promise<void> {
+  await requireRemote();
+  await pb().collection("mod_parts").update(id, { buyNeedsReview: false }, { requestKey: rk() });
+}
+
 /** B6 组织认领核验（M3 人工认领）：申请列表 + 批准/驳回（联动 orgs 由钩子做） */
 export interface OrgClaimRow {
   id: string;

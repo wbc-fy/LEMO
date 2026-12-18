@@ -128,6 +128,9 @@ export interface ModPartDraftInput {
   fitText?: string;
   fitScopes?: string[];
   displayBody?: ModDisplayBody | "";
+  /** 单挂商品链接（迁移 1800012000；空=不显示） */
+  buyUrl?: string;
+  buyLabel?: string;
   /** 首图取景焦点（迁移 1796300000；不传=居中） */
   coverFocus?: [number, number];
 }
@@ -149,6 +152,8 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       displayBody: input.displayBody ?? "",
       fitText: input.fitText ?? "",
       fitScopes: input.fitScopes ?? [],
+      buyUrl: input.buyUrl ?? "",
+      buyLabel: input.buyLabel ?? "",
       ...(input.coverFocus ? { coverFocus: input.coverFocus } : {}),
     });
     if (input.fitScopes?.length && !Array.isArray(row.fitScopes)) return fail("服务端尚未启用产品线关联，请稍后再试");
@@ -277,6 +282,9 @@ export interface ModPartEditInput {
   fitText?: string;
   fitScopes?: string[];
   displayBody?: ModDisplayBody | "";
+  /** 单挂商品链接（空串=清空；服务端改链自动回「待复核」） */
+  buyUrl?: string;
+  buyLabel?: string;
   /** 首图取景焦点；null=清回居中（json 列清空语义） */
   coverFocus?: [number, number] | null;
 }

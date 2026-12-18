@@ -26,6 +26,8 @@ export {
   listAllShops,
   setShopStatus,
   approveShopReview,
+  listPendingBuyLinks,
+  approveBuyLink,
   listOrgClaims,
   setOrgClaimStatus,
   deleteReportTarget,
@@ -34,6 +36,7 @@ export {
 export type {
   ReportAuditRow,
   OrgClaimRow,
+  PendingBuyLink,
 } from "./admin/governance";
 export {
   listSensitiveWords,

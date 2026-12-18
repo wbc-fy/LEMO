@@ -48,6 +48,42 @@
 /* ---------- 创建：盖身份 + 校验键前缀 ---------- */
 onRecordCreateRequest(
   (e) => {
+    /* 单挂商品链接（迁移 1800012000）：R-14 同口径——只收 https + 可解析 authority，
+       create 恒校验（超管也校验，脏链不该新入库）；复核位只由服务端写。 */
+    const buyUrl = (e.record.getString("buyUrl") || "").trim();
+    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
+    if (buyUrl) {
+      const schemeOk = /^https:\/\//i.test(buyUrl);
+      let hostOk = false;
+      if (schemeOk) {
+        const rest = buyUrl.slice(8);
+        const cut = rest.search(/[\/?#]/);
+        const authority = cut === -1 ? rest : rest.slice(0, cut);
+        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
+        if (hostOk) {
+          const colon = authority.lastIndexOf(":");
+          const host = colon === -1 ? authority : authority.slice(0, colon);
+          const port = colon === -1 ? "" : authority.slice(colon + 1);
+          hostOk = host.length > 0 &&
+            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
+            (colon === -1 || authority.indexOf(":") === colon);
+        }
+      }
+      if (!schemeOk || !hostOk) {
+        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
+      }
+      if (e.record.getString("buyUrl") !== buyUrl) e.record.set("buyUrl", buyUrl);
+    }
+    const buyLabel = (e.record.getString("buyLabel") || "").trim();
+    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
+    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
+    let buyAdmin = !!(e.auth && e.auth.isSuperuser());
+    if (!buyAdmin && e.auth) {
+      try { buyAdmin = e.app.findRecordById("users", e.auth.id).getBool("isAdmin"); } catch (err) { buyAdmin = false; }
+    }
+    const buyReview = buyUrl ? !buyAdmin : false;
+    if (e.record.getBool("buyNeedsReview") !== buyReview) e.record.set("buyNeedsReview", buyReview);
+
     // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
     // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
     if (e.auth && !e.auth.isSuperuser()) {
@@ -100,6 +136,46 @@ onRecordCreateRequest(
 /* ---------- 更新：authorId 不可改 + 键前缀复校 ---------- */
 onRecordUpdateRequest(
   (e) => {
+    /* 单挂商品链接（迁移 1800012000）：只在 buyUrl 真被改动时校验 + 流转复核位；
+       管理员（isAdmin/超管）改链=已复核，普通作者改链=待复核且不能自清。 */
+    const buyUrl = (e.record.getString("buyUrl") || "").trim();
+    const prevBuy = (e.record.original().getString("buyUrl") || "").trim();
+    const buyChanged = buyUrl !== prevBuy;
+    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
+    if (buyChanged && buyUrl) {
+      const schemeOk = /^https:\/\//i.test(buyUrl);
+      let hostOk = false;
+      if (schemeOk) {
+        const rest = buyUrl.slice(8);
+        const cut = rest.search(/[\/?#]/);
+        const authority = cut === -1 ? rest : rest.slice(0, cut);
+        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
+        if (hostOk) {
+          const colon = authority.lastIndexOf(":");
+          const host = colon === -1 ? authority : authority.slice(0, colon);
+          const port = colon === -1 ? "" : authority.slice(colon + 1);
+          hostOk = host.length > 0 &&
+            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
+            (colon === -1 || authority.indexOf(":") === colon);
+        }
+      }
+      if (!schemeOk || !hostOk) {
+        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
+      }
+    }
+    if (buyChanged) e.record.set("buyUrl", buyUrl);
+    const buyLabel = (e.record.getString("buyLabel") || "").trim();
+    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
+    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
+    let buyAdmin = !!(e.auth && e.auth.isSuperuser());
+    if (!buyAdmin && e.auth) {
+      try { buyAdmin = e.app.findRecordById("users", e.auth.id).getBool("isAdmin"); } catch (err) { buyAdmin = false; }
+    }
+    const buyReview = !buyAdmin
+      ? (buyChanged ? !!buyUrl : e.record.original().getBool("buyNeedsReview"))
+      : (buyChanged ? false : e.record.getBool("buyNeedsReview"));
+    if (e.record.getBool("buyNeedsReview") !== buyReview) e.record.set("buyNeedsReview", buyReview);
+
     if (e.auth && !e.auth.isSuperuser()) {
       let banned = false;
       try {

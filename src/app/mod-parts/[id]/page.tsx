@@ -40,8 +40,18 @@ import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
 import { featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
+import { PartBuyButton, PartBuyEntry } from "@/features/modparts/PartBuyEntry";
 
 const loadPart = cache(async (id: string) => getModPartPublic(id));
+
+/** 商品链接的展示域名（解析失败返回空串，副标题回落到「站外购买页」） */
+function buyHostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -70,6 +80,9 @@ export default async function ModPartDetailPage({ params }: Props) {
 
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const hasModel = canPreviewModPart(part);
+  const buyLink = (part.buyUrl ?? "").trim();
+  const buyPending = Boolean(buyLink) && Boolean(part.buyNeedsReview);
+  const buyApproved = Boolean(buyLink) && !part.buyNeedsReview;
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
   const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
@@ -122,7 +135,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || linkedKits.length || part.fitScopes?.length || part.fitText ? (
+        {hasModel || linkedKits.length || part.fitScopes?.length || part.fitText || buyLink ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -133,6 +146,15 @@ export default async function ModPartDetailPage({ params }: Props) {
               />
             ) : null}
             {linkedKits.length || part.fitScopes?.length || part.fitText ? <KitEntries kits={linkedKits} fitScopes={part.fitScopes} fitText={part.fitText} /> : null}
+            {buyLink ? (
+              <PartBuyEntry
+                partId={part.id}
+                url={buyLink}
+                label={part.buyLabel}
+                host={buyHostOf(buyLink)}
+                pending={buyPending}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -189,7 +211,9 @@ export default async function ModPartDetailPage({ params }: Props) {
           <a href="#lm-comments" className="lm-v31-work-actions__icon" aria-label="查看评论">
             <IconComment size={22} strokeWidth={1.8} aria-hidden />
           </a>
-          {shops.length ? (
+          {buyApproved ? (
+            <PartBuyButton partId={part.id} url={buyLink} />
+          ) : shops.length ? (
             <a href="#design-shops" className="lm-btn lm-btn--primary">设计师店铺</a>
           ) : demo ? (
             <Link href="/mod-parts" className="lm-btn lm-btn--primary">更多改件</Link>
