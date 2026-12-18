@@ -37,6 +37,7 @@ import { featureFlags } from "@/lib/config";
 
 export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: string; fitScope?: string }) {
   const target = fitScope || kitId;
+  // 仅在恢复旧版关键词时允许编辑，清空并离开输入框后收起。
   const [searching, setSearching] = useState(false);
   const router = useRouter();
   const owned = useCabinetKits();
@@ -89,15 +90,13 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
 
   return (
     <>
-    <ExploreHeader partsHref={kitUrl(target)} open={searching || !!keyword} toggle={() => {
-      if (keyword) setKeyword("");
-      setSearching(!searching && !keyword);
-    }} />
+    <ExploreHeader partsHref={kitUrl(target)} />
     <div className="lm-page lm-page--discovery">
     <div className="lm-discovery">
       <div className="lm-discovery__head">
         <ModPartDiscoveryFilters
           searchOpen={searching || !!keyword}
+          onSearchBlur={() => setSearching(false)}
           discovery={kitUrl(target)}
           selector={<KitSelector toolbar allowLines label="适配机体" selected={selected} owned={owned} value={target ? [target] : []}
             onChange={ids => router.push(kitUrl(ids[0] ?? ""))} />}

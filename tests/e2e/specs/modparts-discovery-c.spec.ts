@@ -13,7 +13,7 @@
  *  6) 筛选 + 排序 + 搜索组合仍走服务端；快速切换后迟到响应不污染；弱网错误可重试；
  *     全程零 GLB 请求。
  */
-import { applyPartFilters } from "../support/partFilters";
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -208,13 +208,13 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
 test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
   test("只记录明确提交：去重置顶、点击复用、单条删除、全部清除", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     // 首次打开（未聚焦）不得弹历史面板
     await expect(page.locator(".lm-discovery__history")).toHaveCount(0);
     expect(await storedHistory(page)).toBeNull();
 
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     const input = page.locator(".lm-search__input");
     // 只输入不提交：不记录
     await input.fill("E2E 3D");
@@ -262,12 +262,12 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
       window.localStorage.setItem(key, "{{{ 不是 JSON");
     }, HISTORY_KEY);
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
     // 坏数据 → 空历史 → 不渲染空面板；页面照常可用
     await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").click();
     await expect(page.locator(".lm-discovery__history")).toHaveCount(0);
 
@@ -282,6 +282,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
 
   test("弱网：搜索失败给错误态与重试，恢复后结果正确", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -302,7 +303,6 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
       }
     );
 
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("E2E 3D");
     await expect(page.locator(".lm-discovery__error")).toContainText("改件加载失败", { timeout: 20_000 });
     // 旧列表仍在，并明确说明是上一次成功结果（不是伪装成"没有结果"）
@@ -424,12 +424,12 @@ test.describe("改件发现页 · 组合与收尾（Batch 02C）", () => {
       if (/\.glb(\?|$)/i.test(url) || url.includes("/mods/")) glb.push(url);
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
     await applyPartFilters(page, "机娘");
     await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
     await page.locator(".lm-search__input").fill("多品类");
     const expected = await pbRows(page.request, {
       filter: `status="published" && category="机娘" && title~"多品类"`,
@@ -571,10 +571,10 @@ test.describe("改件发现页 · 02C 视觉证据", () => {
 
     // 搜索历史态：两条历史，输入框为空并聚焦
     await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify(["E2E 3D", "多品类"])), HISTORY_KEY);
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.getByRole("button", { name: "页内筛选改件", exact: true }).click();
-    await page.locator(".lm-search__input").click();
+    await page.locator(".lm-search__input").fill("");
     await expect(page.locator(".lm-discovery__history")).toBeVisible();
     const historyMetrics = await page.evaluate(() => ({
       terms: [...document.querySelectorAll(".lm-discovery__history-term")].map((el) => ({
