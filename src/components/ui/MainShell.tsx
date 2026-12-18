@@ -6,7 +6,8 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,13 @@ import { useTouchPress } from "./useTouchPress";
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
+  useEffect(() => {
+    // 只用于选择渲染效果，不参与权限或桥接判定。
+    if (!installedApp(navigator.userAgent)) return;
+    const root = document.documentElement;
+    root.setAttribute("data-lemo-android", "");
+    return () => root.removeAttribute("data-lemo-android");
+  }, []);
   useTouchPress();
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
