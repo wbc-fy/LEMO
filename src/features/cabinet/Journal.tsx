@@ -71,24 +71,44 @@ const blank = (): Journal => ({
   following: ["万代 / RG 高达", "摩动核 / 星甲魂将传"],
   virtual: [],
 });
+
+// 只复用数据库连接，数据仍按后端与账号分键。保存时直接开启事务，避免快速刷新打断异步开库。
+let journalDB: IDBDatabase | undefined;
 function store<T = Journal>(id: string, value?: T) {
   return new Promise<T | undefined>((resolve, reject) => {
+    function run(db: IDBDatabase) {
+      try {
+        const write = value !== undefined;
+        const tx = db.transaction("entries", write ? "readwrite" : "readonly");
+        const table = tx.objectStore("entries");
+        const op = write ? table.put(value, id) : table.get(id);
+        tx.oncomplete = () => resolve(write ? value : op.result);
+        tx.onabort = () => reject(tx.error);
+        if (write) tx.commit?.();
+      } catch (error) {
+        reject(error);
+      }
+    }
+    if (journalDB) return run(journalDB);
     const req = indexedDB.open("lemo.cabinet.journal", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("entries");
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {
-      const db = req.result,
-        tx = db.transaction("entries", value ? "readwrite" : "readonly"),
-        table = tx.objectStore("entries");
-      const op = value ? table.put(value, id) : table.get(id);
-      tx.oncomplete = () => {
+      const db = req.result;
+      if (journalDB) {
         db.close();
-        resolve(value || op.result);
-      };
-      tx.onabort = () => {
+        return run(journalDB);
+      }
+      journalDB = db;
+      const close = () => {
+        if (journalDB === db) journalDB = undefined;
+        window.removeEventListener("pagehide", close);
         db.close();
-        reject(tx.error);
       };
+      db.onversionchange = close;
+      db.onclose = close;
+      window.addEventListener("pagehide", close);
+      run(db);
     };
   });
 }

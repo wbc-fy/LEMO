@@ -208,6 +208,7 @@ export default function CabinetHeader10({
             aria-label={full ? "铺满" : "全图"}
             title={full ? "铺满" : "全图"}
             aria-pressed={!!full}
+            disabled={!!add && !c.ready}
             onClick={toggleFit}
           />
         )}
