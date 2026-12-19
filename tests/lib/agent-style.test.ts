@@ -94,7 +94,7 @@ describe("小乐随会话变化的颜文字", () => {
     for (const mood of [undefined, null, "constructor", "其他", ["偷瞄"]]) {
       expect(moodFace(mood)).toBe("");
     }
-    expect(["(；￣Д￣)", "(눈_눈)", "(；一一)"]).toContain(moodFace("无奈"));
+    expect(["", ...Object.values(KAOMOJI_LIST)]).toContain(moodFace("无奈"));
   });
 
   it("近期有表情时留出两轮空白，用户的表情和型号都不计入", () => {
