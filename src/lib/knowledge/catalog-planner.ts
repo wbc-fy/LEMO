@@ -827,7 +827,6 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
         }
         if (
           action === "chat" &&
-          !step &&
           (reply || typeof args?.reply === "string")
         )
           yield {

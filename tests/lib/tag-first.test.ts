@@ -304,6 +304,9 @@ it("追问不重新联网定标签，选款类问题才走 tag-first", () => {
     "它值得买吗",
     "多少钱",
     "这款怎么样",
+    "今天拼模型拼得有点累",
+    "在吗",
+    "好无聊啊",
   ])
     expect(shouldExtractIntent(question)).toBe(false);
   for (const question of [

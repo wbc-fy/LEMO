@@ -29,6 +29,20 @@ export type WebSnippet = { title: string; url: string; snippet: string };
 export function shouldExtractIntent(question: string): boolean {
   const text = question.trim();
   if (!text) return false;
+  // 明显闲聊/情绪句直接走 chat，不联网定标签。
+  if (
+    /^(?:今天|最近|我|唉|哎|好|在吗|你好|嗨|哈|晚安|早安|谢谢|随便聊|聊聊)/.test(
+      text,
+    ) &&
+    /累|无聊|心情|烦|开心|难过|不想拼|吐槽/.test(text) &&
+    text.length <= 30
+  )
+    return false;
+  if (
+    /^(?:在吗|你好|嗨|哈+|晚安|早安|谢谢|随便聊|聊聊)/.test(text) &&
+    text.length <= 12
+  )
+    return false;
   // 纯指代类短句：这款/这两款/刚才那款/它……（含「怎么样」也不重新选款）
   if (
     /^(?:那|这|它|刚才|上轮|之前|你说的|你推荐的|这两款|这款|这个|这只|这台|这盒)/.test(

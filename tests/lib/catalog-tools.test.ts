@@ -978,6 +978,51 @@ it("tag-first 的 styleMust 进入终稿提示词", async () => {
   expect(finalSystem).toContain("120–260");
 });
 
+it("tag-first 注入检索后规划器返回 chat 也能直接回答", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: 3, items: records })),
+  );
+  const { session } = setup();
+  session.setIntent({
+    ...tagIntent,
+    origin: "不限" as const,
+    productType: [],
+    candidateNames: ["高达"],
+  });
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "chat",
+      reply: "累了就先歇会儿，模型又不会跑。",
+    }),
+  ];
+  const provider = plannedProvider(
+    {
+      async *complete() {
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  let text = "";
+  for await (const event of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "军事风小比例机甲，拼装，适合把玩" },
+    ],
+  })) {
+    if (event.type === "text_delta") text += event.text;
+  }
+  expect(text).toContain("模型又不会跑");
+});
+
 it("tag-first 词表进程级缓存，不重复加载整份快照", async () => {
   resetTagVocabularyCache();
   const fetchSpy = vi.fn(async () =>
