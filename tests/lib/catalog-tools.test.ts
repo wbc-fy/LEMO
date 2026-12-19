@@ -1,6 +1,7 @@
 import { it, expect, vi, afterEach } from "vitest";
 import {
   catalogTools,
+  resetTagVocabularyCache,
   typedTargetMatches,
   editionName,
   softComparison,
@@ -972,4 +973,21 @@ it("tag-first 的 styleMust 进入终稿提示词", async () => {
   }
   expect(finalSystem).toContain('"styleMust":["军事"]');
   expect(finalSystem).toContain('"scalePreferred":["1/144","1/18"]');
+});
+
+it("tag-first 词表进程级缓存，不重复加载整份快照", async () => {
+  resetTagVocabularyCache();
+  const fetchSpy = vi.fn(async () =>
+    Response.json({ totalItems: 0, items: [] }),
+  );
+  vi.stubGlobal("fetch", fetchSpy);
+  const first = setup().session;
+  const v1 = await first.tagVocabulary();
+  expect(v1.length).toBeGreaterThan(10);
+  const calls = fetchSpy.mock.calls.length;
+  const second = setup().session;
+  const v2 = await second.tagVocabulary();
+  expect(fetchSpy.mock.calls.length).toBe(calls);
+  expect(v2).toEqual(v1);
+  resetTagVocabularyCache();
 });

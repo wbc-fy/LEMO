@@ -1,5 +1,11 @@
 # 乐模 LEMO · 成果日志
 
+## 小乐 tag-first 提速（2026-12-19）
+
+- 标签词表和联网搜索改为并行获取，两个失败都回落到空；词表进程级缓存 10 分钟，同一问题标签缓存 30 分钟（最多 50 条），重复提问不再重付搜索和标签调用。
+- 追问/价格/对比类短句（这款多少钱、这两款比一下等）跳过 tag-first，直接用上轮候选和上下文，省掉整次搜索 + 标签模型调用。
+- 目标：首次约 13.3s → 9–10s，追问回到 7–9s；不改变标签逻辑与检索结果。
+
 ## 小乐 tag-first 接入 DeepSeek Search（2026-12-19）
 
 - `searchWeb` 新增 `provider=deepseek`：直接调用 DeepSeek Search API（`POST /v1/tools/search`），复用 `LEMO_AI_API_KEY`，URL/KEY 留空也可用；返回的 `summary` 优先于 snippet 作为标签提取资料，单次最多取 6 条。

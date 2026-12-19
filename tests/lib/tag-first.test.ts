@@ -1,8 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  cachedIntent,
   extractIntent,
   intentSearchArgs,
+  rememberIntent,
+  resetIntentCache,
   searchWeb,
+  shouldExtractIntent,
   tagFirstEnabled,
   type AgentIntent,
 } from "../../src/lib/knowledge/tag-first";
@@ -291,6 +295,75 @@ it("模型没给 tagMap 时，用本地同义/近似对齐兜底", async () => {
     expect.arrayContaining(["军事", "军武"]),
   );
   expect(intent?.tagMap["可动"]).toContain("可动");
+});
+
+it("追问不重新联网定标签，选款类问题才走 tag-first", () => {
+  for (const question of [
+    "这款多少钱",
+    "这两款比一下",
+    "它值得买吗",
+    "多少钱",
+    "这款怎么样",
+  ])
+    expect(shouldExtractIntent(question)).toBe(false);
+  for (const question of [
+    "国产小比例军事风机甲推荐",
+    "要机甲，军事风",
+    "换一款军事风的",
+    "推荐几款适合把玩的国产机甲",
+  ])
+    expect(shouldExtractIntent(question)).toBe(true);
+});
+
+it("标签结果缓存可命中，验证后清空", () => {
+  resetIntentCache();
+  const intent = {
+    category: ["机甲"],
+    origin: "国内",
+    productType: ["拼装"],
+    scalePreferred: ["1/144"],
+    styleMust: ["军事"],
+    playPreferred: ["可动"],
+    exclude: [],
+    candidateNames: ["锋狼"],
+    searchTerms: [],
+    tagMap: {},
+    web: true,
+  } as AgentIntent;
+  expect(cachedIntent("国产军事风机甲")).toBeUndefined();
+  rememberIntent("国产军事风机甲", intent);
+  expect(cachedIntent(" 国产军事风机甲 ")).toBe(intent);
+  resetIntentCache();
+  expect(cachedIntent("国产军事风机甲")).toBeUndefined();
+});
+
+it("传入已取好的摘要时不再自行联网", async () => {
+  const fetchSpy = vi.fn();
+  vi.stubGlobal("fetch", fetchSpy);
+  const provider = {
+    async *complete() {
+      yield {
+        kind: "text",
+        text: JSON.stringify({
+          category: ["机甲"],
+          origin: "国内",
+          productType: ["拼装"],
+          scalePreferred: ["1/144"],
+          styleMust: ["军事"],
+          playPreferred: ["可动"],
+          exclude: [],
+          candidateNames: [],
+          searchTerms: [],
+          tagMap: {},
+        }),
+      };
+    },
+  } as unknown as AgentProvider;
+  const intent = await extractIntent(provider, "q", signal(), {
+    snippets: [],
+  });
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(intent?.web).toBe(false);
 });
 
 it("模型返回自由文本字段时归一，并清洗候选名里的品牌/比例", async () => {

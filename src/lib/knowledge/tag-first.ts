@@ -22,6 +22,64 @@ export const tagFirstEnabled = (env: Record<string, string | undefined> = proces
 
 export type WebSnippet = { title: string; url: string; snippet: string };
 
+/**
+ * 追问/事实型短句不必重新联网定标签：直接用上一轮候选和上下文，
+ * 避免为「这款多少钱」也付一次搜索 + 标签调用。
+ */
+export function shouldExtractIntent(question: string): boolean {
+  const text = question.trim();
+  if (!text) return false;
+  // 纯指代类短句：这款/这两款/刚才那款/它……（含「怎么样」也不重新选款）
+  if (
+    /^(?:那|这|它|刚才|上轮|之前|你说的|你推荐的|这两款|这款|这个|这只|这台|这盒)/.test(
+      text,
+    ) &&
+    text.length <= 30
+  )
+    return false;
+  // 价格/对比/尺寸类追问，且没有新的选款意图
+  if (
+    /^(?:多少钱|价格|贵|便宜|值得|区别|对比|比较|尺寸|比例|多重|多大|怎么样|好不好)/.test(
+      text,
+    ) &&
+    text.length <= 20 &&
+    !/推荐|找|选|挑|换|军事|国|机娘|机甲|拼装|成品/.test(text)
+  )
+    return false;
+  return true;
+}
+
+/** 同一问题的标签结果缓存：30 分钟、最多 50 条，进程内存，不落库。 */
+const INTENT_TTL_MS = 30 * 60_000;
+const INTENT_MAX = 50;
+const intentCache = new Map<string, { at: number; intent: AgentIntent }>();
+const intentKey = (question: string) =>
+  question.normalize("NFKC").trim().toLowerCase();
+
+export function cachedIntent(question: string): AgentIntent | undefined {
+  const key = intentKey(question);
+  const hit = intentCache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > INTENT_TTL_MS) {
+    intentCache.delete(key);
+    return undefined;
+  }
+  return hit.intent;
+}
+
+export function rememberIntent(question: string, intent: AgentIntent) {
+  const key = intentKey(question);
+  if (intentCache.size >= INTENT_MAX && !intentCache.has(key)) {
+    const oldest = [...intentCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+    if (oldest) intentCache.delete(oldest[0]);
+  }
+  intentCache.set(key, { at: Date.now(), intent });
+}
+
+export function resetIntentCache() {
+  intentCache.clear();
+}
+
 export type AgentIntent = {
   category: string[];
   origin: "国内" | "海外" | "不限";
@@ -365,11 +423,14 @@ export async function extractIntent(
     env?: Record<string, string | undefined>;
     onUsage?: (usage: { input: number; output: number }) => void;
     vocabulary?: string[];
+    /** 外部已经并行取好的搜索摘要；传入空数组表示本轮不联网。 */
+    snippets?: WebSnippet[];
   } = {},
 ): Promise<AgentIntent | null> {
   const env = opts.env ?? process.env;
   const vocabulary = opts.vocabulary ?? [];
-  const snippets = await searchWeb(question, signal, env);
+  const snippets =
+    opts.snippets ?? (await searchWeb(question, signal, env));
   const messages: ChatMessage[] = [
     { role: "system", content: "你只输出一个 JSON 对象，不要 Markdown 代码块。" },
     { role: "user", content: intentPrompt(question, snippets, vocabulary) },
