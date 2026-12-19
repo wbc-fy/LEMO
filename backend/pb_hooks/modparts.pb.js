@@ -416,7 +416,8 @@ onRecordAfterUpdateSuccess(
 );
 
 // 对账只修派生计数，避免改动作品或互动历史。每条 UPDATE 自带差异条件与事务快照。
-cronAdd("mod_part_counts_reconcile", "11 4 * * *", () => {
+/* PB 容器时区为 UTC：11 20 UTC = 北京时间次日 04:11（夜间窗口）。 */
+cronAdd("mod_part_counts_reconcile", "11 20 * * *", () => {
   for (const [field, query] of [
     ["likeCount", "SELECT COUNT(*) FROM mod_part_likes WHERE partId = mod_parts.id"],
     ["favoriteCount", "SELECT COUNT(*) FROM mod_part_favorites WHERE partId = mod_parts.id"],

@@ -21,10 +21,10 @@ function statusEvent(app: AppMock, before: string, after: string, extra: Record<
 }
 
 describe("注册面", () => {
-  it("Update AfterSuccess × posts + cron removed_posts_purge(41 3)", () => {
+  it("Update AfterSuccess × posts + cron removed_posts_purge(41 19 UTC = 03:41 北京)", () => {
     const h = loadHook("lifecycle.pb.js");
     expect(h.hooks.map((x) => [x.event, ...x.tags])).toEqual([[UPDATE, "posts"]]);
-    expect(h.crons).toEqual([{ name: "removed_posts_purge", expr: "41 3 * * *", fn: expect.any(Function) }]);
+    expect(h.crons).toEqual([{ name: "removed_posts_purge", expr: "41 19 * * *", fn: expect.any(Function) }]);
   });
 });
 

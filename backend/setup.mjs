@@ -316,7 +316,8 @@ async function main() {
   //    未发小节原样保留）——绝不回发 GET 结果全量：GET 对 smtp.password 脱敏
   //    （types.d.ts Settings.marshalJSON 注释），回发会把已存密码清空。
   const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
-  const BACKUP_CRON = process.env.BACKUP_CRON ?? "17 3 * * *";
+  // PB 容器时区为 UTC：6 19 UTC = 北京时间次日 03:06（夜间资源窗口，错开 03:17 的日清理）。
+  const BACKUP_CRON = process.env.BACKUP_CRON ?? "6 19 * * *";
   const BACKUP_MAX_KEEP = Number(process.env.BACKUP_MAX_KEEP ?? 7);
   const settingsPatch = {
     // 验证邮件模板 {APP_URL} 占位符发信时解析自此（迁移 1792528007 的 /verify 链接）

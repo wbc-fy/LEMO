@@ -2,8 +2,11 @@
 Description=LEMO continuous catalog scan
 
 [Timer]
-OnBootSec=3min
-OnUnitInactiveSec=5min
+# 只在夜间资源窗口内跑：北京时间 03:00–05:55，每 5 分钟一轮。
+# 白天不再唤醒（新目录条目会等到当晚 03:00 批量发布；需要立即发布时手动
+# `systemctl start lemo-catalog.service`）。
+OnCalendar=*-*-* 03..05:0/5:00 Asia/Shanghai
+Persistent=false
 AccuracySec=15s
 
 [Install]

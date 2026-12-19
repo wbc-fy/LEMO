@@ -38,7 +38,7 @@ describe("模型每日最低价",()=>{
     }));
     runInNewContext(readFileSync("backend/pb_hooks/kit-prices.pb.js","utf8"),{
       routerAdd:(method:string,path:string)=>expect([method,path]).toEqual(["GET","/api/lemo/kit-dealers"]),
-      cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_daily"){expect(_time).toBe("5 16 * * *");run();}},
+      cronAdd:(name:string,_time:string,run:()=>void)=>{if(name==="kit_prices_daily"){expect(_time).toBe("5 19 * * *");run();}},
       __hooks:".", require:()=>({merge:(_:unknown,_hour:number,kit:string,prices:object)=>saved.push({kit,...prices})}),
       $os:{getenv:()=>"test"},
       $app:{findRecordsByFilter:()=>sources,findCollectionByNameOrId:()=>({}),save:(r:unknown)=>saved.push(r)},

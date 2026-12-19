@@ -98,7 +98,8 @@ routerAdd("POST", "/api/lemo/posts/view", (e) => {
    在 ~2 天行数，演示规模无压力（findAllRecords 只吃 dbx 表达式，JSVM 层最省事
    的过滤就是遍历，1792441602 同款用法）。整体 try/catch：清理失败只记日志，
    次日 cron 重试，绝不影响主服务。 */
-cronAdd("post_views_cleanup", "17 3 * * *", () => {
+/* PB 容器时区为 UTC：19:17 UTC = 北京时间次日 03:17（夜间窗口）。 */
+cronAdd("post_views_cleanup", "17 19 * * *", () => {
   try {
     const cutoffDay = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
       .toISOString().slice(0, 10);
