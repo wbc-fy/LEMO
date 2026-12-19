@@ -323,6 +323,13 @@ services:
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       LEMO_AI_MAX_OUTPUT_TOKENS: ${LEMO_AI_MAX_OUTPUT_TOKENS:-2048}
       LEMO_AI_TIMEOUT_MS: ${LEMO_AI_TIMEOUT_MS:-60000}
+      # ---- tag-first 实验（2026-12-19；默认关闭）。开启后多一次标签调用；
+      # 联网检索需配 LEMO_WEB_SEARCH_*，留空则只用模型自有知识产候选名。 ----
+      LEMO_AGENT_TAG_FIRST: ${LEMO_AGENT_TAG_FIRST:-0}
+      LEMO_WEB_SEARCH_PROVIDER: ${LEMO_WEB_SEARCH_PROVIDER:-}
+      LEMO_WEB_SEARCH_URL: ${LEMO_WEB_SEARCH_URL:-}
+      LEMO_WEB_SEARCH_KEY: ${LEMO_WEB_SEARCH_KEY:-}
+      LEMO_WEB_SEARCH_TIMEOUT_MS: ${LEMO_WEB_SEARCH_TIMEOUT_MS:-4000}
     depends_on:
       pocketbase:
         condition: service_healthy

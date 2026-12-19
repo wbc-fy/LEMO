@@ -875,3 +875,100 @@ it("普通选款查不到档案时给经验方向，不甩死路也不伪造引�
   expect(text).not.toContain("[S1]");
   expect(session.pick).toBe("");
 });
+
+const tagIntent = {
+  category: ["机甲"],
+  origin: "国内" as const,
+  productType: ["拼装"],
+  scalePreferred: ["1/144", "1/18"],
+  styleMust: ["军事"],
+  playPreferred: ["可动", "耐把玩"],
+  exclude: ["积木"],
+  candidateNames: ["突击型锋狼", "希露德 驭空型"],
+  searchTerms: ["国产 军事 机甲"],
+  web: true,
+};
+
+it("tag-first 先用模型候选名回库，不让规划器从零想检索词", async () => {
+  const { session } = setup();
+  session.setIntent(tagIntent);
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const provider = plannedProvider(
+    {
+      async *complete() {
+        throw new Error("tag-first 首步不应调用模型");
+      },
+    },
+    session,
+  );
+  const events = [];
+  for await (const event of provider.complete(
+    {
+      messages: [
+        { role: "system", content: "SYS" },
+        { role: "user", content: "国产军事风小比例机甲，拼装，适合把玩" },
+      ],
+      tools: session.tools,
+    },
+    AbortSignal.timeout(3000),
+  ))
+    events.push(event);
+  expect(events[0]).toMatchObject({ kind: "tool", name: "search_models" });
+  const args = JSON.parse((events[0] as { args: string }).args);
+  expect(args.groups[0]).toMatchObject({
+    any: ["突击型锋狼", "希露德 驭空型"],
+    origin: "国内",
+    productType: "拼装",
+  });
+  expect(events[1]).toEqual({ kind: "finish" });
+});
+
+it("tag-first 的 styleMust 进入终稿提示词", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ totalItems: 3, items: records })),
+  );
+  const { session } = setup();
+  session.setIntent({
+    ...tagIntent,
+    origin: "不限" as const,
+    productType: [],
+    candidateNames: ["高达"],
+  });
+  const { plannedProvider } = await import(
+    "../../src/lib/knowledge/catalog-planner"
+  );
+  const { runAgent } = await import("../../src/lib/agent/orchestrator");
+  const replies = [
+    JSON.stringify({
+      action: "compare_models",
+      args: { keys: ["K1"], online: false },
+    }),
+    "PICK=S1\n高达 [S1] 可以。",
+  ];
+  let finalSystem = "";
+  const provider = plannedProvider(
+    {
+      async *complete(req) {
+        if (!req.json) finalSystem = req.messages.at(-1)!.content;
+        yield { kind: "text", text: replies.shift()! };
+      },
+    },
+    session,
+  );
+  for await (const _ of runAgent({
+    provider,
+    publicTools: session.tools,
+    signal: AbortSignal.timeout(5000),
+    messages: [
+      { role: "system", content: "SYS" },
+      { role: "user", content: "军事风小比例机甲，拼装，适合把玩" },
+    ],
+  })) {
+    void _;
+  }
+  expect(finalSystem).toContain('"styleMust":["军事"]');
+  expect(finalSystem).toContain('"scalePreferred":["1/144","1/18"]');
+});

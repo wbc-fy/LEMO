@@ -16,9 +16,10 @@ import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
-import { resolveAgentProvider } from "@/lib/agent/providers";
+import { resolveAgentProvider, resolveProvider } from "@/lib/agent/providers";
 import { plannedProvider } from "@/lib/knowledge/catalog-planner";
 import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
+import { extractIntent, tagFirstEnabled } from "@/lib/knowledge/tag-first";
 import { liveEnabled, retrievePublic } from "@/lib/knowledge/live";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
@@ -371,6 +372,9 @@ export async function POST(req: Request) {
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
+        /* tag-first 的标签调用发生在 runAgent 之前，单独累计，最终一并结算。 */
+        let intentInput = 0;
+        let intentOutput = 0;
         /* 是否真的收到过 provider 的 usage 事件：区分"未知用量"与"真实零消耗"。
            异常/中断退出时若没收到过 usage，就不能把它当成 0 消耗记账口径。 */
         let usageState: UsageState = "unknown";
@@ -457,6 +461,34 @@ export async function POST(req: Request) {
               question,
               history.filter((m) => m.role === "user").map((m) => m.content).join("\n"),
             );
+            /* tag-first 实验（默认关闭）：先让模型结合可选联网资料整理标签和候选名，
+               再交给规划器回库核对。失败时 intent 为空，行为与原来完全一致。 */
+            if (tagFirstEnabled()) {
+              const intentChannel = resolveProvider();
+              if (intentChannel.ok && intentChannel.name === "deepseek") {
+                providerStarted = true;
+                const intent = await extractIntent(
+                  intentChannel.provider,
+                  question,
+                  signal,
+                  process.env,
+                  (usage) => {
+                    intentInput += usage.input;
+                    intentOutput += usage.output;
+                  },
+                ).catch(() => null);
+                if (intent) {
+                  catalog.setIntent(intent);
+                  send("knowledge_status", {
+                    mode: "answer",
+                    tagFirst: true,
+                    web: intent.web,
+                    names: intent.candidateNames.length,
+                    styleMust: intent.styleMust.length,
+                  });
+                }
+              }
+            }
             capabilityHint += CATALOG_PROMPT;
           } else if (knowledgeConfig.enabled && !skipForCalculation && liveEnabled()) {
             const started = Date.now();
@@ -823,7 +855,11 @@ export async function POST(req: Request) {
               },
             });
             const settled = await reportUsage(token, requestId, {
-              input, output, status, firstTokenMs, usageState,
+              input: input + intentInput,
+              output: output + intentOutput,
+              status,
+              firstTokenMs,
+              usageState,
               ...(safeMetrics ? { knowledgeMetrics: safeMetrics as unknown as Record<string, unknown> } : {}),
             });
             if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);
