@@ -97,19 +97,22 @@ describe("小乐随会话变化的颜文字", () => {
     expect(["", ...Object.values(KAOMOJI_LIST)]).toContain(moodFace("无奈"));
   });
 
-  it("近期有表情时留出两轮空白，用户的表情和型号都不计入", () => {
+  it("不再限制出现频率，只避免连着两条用同一款", () => {
     const assistant = (content: string) => ({ role: "assistant", content });
-    const history = [assistant("嗯（≧艸≦*）"), { role: "user", content: "(つ≧▽≦)" }];
+    const history = [
+      assistant("嗯（≧艸≦*）"),
+      { role: "user", content: "(つ≧▽≦)" },
+    ];
     const reply = (text: string) => {
       const styler = createReplyStyler(history);
       return styler.push(text) + styler.finish(true);
     };
-    expect(reply("好(✧ω✧)")).toBe("好");
-    history.push(assistant("刚刚组完 (A-12)"));
-    expect(reply("诶(눈_눈)")).toBe("诶");
-    history.push(assistant("好了"), { role: "user", content: "(つ≧▽≦)" });
-    expect(reply("嗯(≧艸≦*)")).toBe("嗯(๑´ლ`๑)");
+    // 上一条有脸，这一条照样可以带脸（不再强制留白）；同款才换。
     expect(reply("好(✧ω✧)")).toBe("好(✧ω✧)");
+    history.push(assistant("刚刚组完 (A-12)"));
+    expect(reply("诶(눈_눈)")).toBe("诶(눈_눈)");
+    history.push(assistant("嗯(≧艸≦*)"));
+    expect(reply("嗯(≧艸≦*)")).toBe("嗯(๑´ლ`๑)");
     expect(reply("好")).toBe("好");
     expect(styleReply("好(≧艸≦*)")).toBe("好(≧艸≦*)");
     const stopped = createReplyStyler(history);
