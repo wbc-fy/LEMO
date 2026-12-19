@@ -50,6 +50,49 @@ it("Serper：解析 organic、去 HTML、按 url 去重", async () => {
   expect((init.headers as Record<string, string>)["X-API-KEY"]).toBe("k");
 });
 
+it("DeepSeek Search：默认地址、key 回落到模型 key、summary 优先", async () => {
+  const fetchSpy = vi.fn(async () =>
+    Response.json({
+      results: [
+        {
+          title: "锋狼",
+          url: "https://a.test",
+          snippet: "短摘要",
+          summary: "长摘要：国产军事拼装",
+          authority: 3,
+          rerank_score: 2,
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", fetchSpy);
+  const rows = await searchWeb("国产军事机甲", signal(), {
+    LEMO_WEB_SEARCH_PROVIDER: "deepseek",
+    LEMO_AI_API_KEY: "model-key",
+  });
+  expect(rows).toEqual([
+    { title: "锋狼", url: "https://a.test", snippet: "长摘要：国产军事拼装" },
+  ]);
+  const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("https://api.deepseek.com/v1/tools/search");
+  expect((init.headers as Record<string, string>).Authorization).toBe(
+    "Bearer model-key",
+  );
+  expect(JSON.parse(String(init.body))).toMatchObject({
+    query: "国产军事机甲",
+    count: 6,
+    ori_question: "国产军事机甲",
+    need_content: false,
+  });
+
+  const noKey = vi.fn();
+  vi.stubGlobal("fetch", noKey);
+  expect(
+    await searchWeb("q", signal(), { LEMO_WEB_SEARCH_PROVIDER: "deepseek" }),
+  ).toEqual([]);
+  expect(noKey).not.toHaveBeenCalled();
+});
+
 it("Tavily 与通用 JSON 都能解析，非 https 地址直接拒绝", async () => {
   vi.stubGlobal(
     "fetch",

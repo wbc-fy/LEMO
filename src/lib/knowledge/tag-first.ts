@@ -61,19 +61,38 @@ const listOf = (value: unknown, max: number, itemLimit: number) =>
       ].slice(0, max)
     : [];
 
-/** 搜索服务：Serper / Tavily / 通用 JSON。只读 env 里的固定地址，不接受请求方传入 URL。 */
+export const DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search";
+
+/**
+ * 搜索服务：DeepSeek Search / Serper / Tavily / 通用 JSON。
+ * 只读 env 里的固定地址，不接受请求方传入 URL；失败一律返回空数组，由调用方回落。
+ */
 export async function searchWeb(
   query: string,
   signal: AbortSignal,
   env: Record<string, string | undefined> = process.env,
 ): Promise<WebSnippet[]> {
-  const url = (env.LEMO_WEB_SEARCH_URL ?? "").trim();
-  if (!/^https:\/\//i.test(url)) return [];
-  const apiKey = (env.LEMO_WEB_SEARCH_KEY ?? "").trim();
+  const configuredUrl = (env.LEMO_WEB_SEARCH_URL ?? "").trim();
   const configured = (env.LEMO_WEB_SEARCH_PROVIDER ?? "").trim().toLowerCase();
   const kind =
     configured ||
-    (/serper/i.test(url) ? "serper" : /tavily/i.test(url) ? "tavily" : "generic");
+    (/serper/i.test(configuredUrl)
+      ? "serper"
+      : /tavily/i.test(configuredUrl)
+        ? "tavily"
+        : /api\.deepseek\.com/i.test(configuredUrl) &&
+            /tools\/search/i.test(configuredUrl)
+          ? "deepseek"
+          : "generic");
+  const url =
+    configuredUrl || (kind === "deepseek" ? DEEPSEEK_SEARCH_URL : "");
+  if (!/^https:\/\//i.test(url)) return [];
+  const apiKey = (
+    kind === "deepseek"
+      ? env.LEMO_WEB_SEARCH_KEY || env.LEMO_AI_API_KEY
+      : env.LEMO_WEB_SEARCH_KEY
+  )?.trim() ?? "";
+  if (kind === "deepseek" && !apiKey) return [];
   const timeoutMs = Math.min(
     10_000,
     Math.max(1_000, Number(env.LEMO_WEB_SEARCH_TIMEOUT_MS ?? 4000) || 4000),
@@ -82,7 +101,24 @@ export async function searchWeb(
 
   try {
     let response: Response;
-    if (kind === "serper") {
+    if (kind === "deepseek") {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + apiKey,
+        },
+        body: JSON.stringify({
+          query,
+          count: 6,
+          ori_question: query,
+          need_content: false,
+        }),
+        signal: timeout,
+        cache: "no-store",
+        redirect: "error",
+      });
+    } else if (kind === "serper") {
       response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(apiKey ? { "X-API-KEY": apiKey } : {}) },
@@ -131,8 +167,8 @@ export async function searchWeb(
       const title = cleanText(row?.title ?? row?.name, 120);
       const link = cleanText(row?.link ?? row?.url ?? row?.href, 500);
       const snippet = cleanText(
-        row?.snippet ?? row?.description ?? row?.content ?? row?.summary,
-        300,
+        row?.summary ?? row?.snippet ?? row?.description ?? row?.content,
+        400,
       );
       if (!title && !snippet) continue;
       if (!/^https?:\/\//i.test(link)) continue;
