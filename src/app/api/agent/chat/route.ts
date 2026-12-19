@@ -466,15 +466,21 @@ export async function POST(req: Request) {
             if (tagFirstEnabled()) {
               const intentChannel = resolveProvider();
               if (intentChannel.ok && intentChannel.name === "deepseek") {
+                const vocabulary = await catalog
+                  .tagVocabulary()
+                  .catch(() => [] as string[]);
                 providerStarted = true;
                 const intent = await extractIntent(
                   intentChannel.provider,
                   question,
                   signal,
-                  process.env,
-                  (usage) => {
-                    intentInput += usage.input;
-                    intentOutput += usage.output;
+                  {
+                    env: process.env,
+                    vocabulary,
+                    onUsage: (usage) => {
+                      intentInput += usage.input;
+                      intentOutput += usage.output;
+                    },
                   },
                 ).catch(() => null);
                 if (intent) {

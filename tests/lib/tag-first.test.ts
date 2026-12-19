@@ -6,6 +6,8 @@ import {
   tagFirstEnabled,
   type AgentIntent,
 } from "../../src/lib/knowledge/tag-first";
+import { alignTags, buildVocabulary } from "../../src/lib/knowledge/tag-align";
+import type { Kit } from "../../src/lib/knowledge/public-index";
 import type { AgentProvider } from "../../src/lib/agent/providers/types";
 
 afterEach(() => {
@@ -137,15 +139,157 @@ it("候选名映射成 search_models 参数，缺名时返回 null", () => {
     exclude: [],
     candidateNames: ["突击型锋狼", "希露德 驭空型"],
     searchTerms: [],
+    tagMap: {},
     web: true,
   };
   expect(intentSearchArgs(base)).toEqual({
     groups: [
       { any: ["突击型锋狼", "希露德 驭空型"], origin: "国内", productType: "拼装" },
+      { any: ["军事", "可动", "1/144"], origin: "国内", productType: "拼装" },
     ],
   });
   expect(
     intentSearchArgs({ ...base, origin: "不限", productType: ["拼装", "成品"] }),
-  ).toEqual({ groups: [{ any: ["突击型锋狼", "希露德 驭空型"] }] });
-  expect(intentSearchArgs({ ...base, candidateNames: [] })).toBeNull();
+  ).toEqual({
+    groups: [
+      { any: ["突击型锋狼", "希露德 驭空型"] },
+      { any: ["军事", "可动", "1/144"] },
+    ],
+  });
+  expect(
+    intentSearchArgs({
+      ...base,
+      candidateNames: [],
+      styleMust: [],
+      playPreferred: [],
+      scalePreferred: [],
+      tagMap: {},
+    }),
+  ).toBeNull();
+});
+
+it("库内词表只收风格/玩法，外部标签能对齐到近似标签", () => {
+  const kit = {
+    visual:
+      "多图一致：战斗、重型、机械、白色、长发。单图线索：动态、军绿",
+  } as unknown as Kit;
+  const vocabulary = buildVocabulary([kit]);
+  expect(vocabulary).toEqual(expect.arrayContaining(["军事", "战斗", "重型", "机械"]));
+  expect(vocabulary).not.toContain("白色");
+  expect(vocabulary).not.toContain("长发");
+
+  const match = alignTags(["军事"], vocabulary)[0];
+  expect(match.exact).toBe(true);
+  expect(match.terms).toEqual(expect.arrayContaining(["军事", "军武"]));
+  expect(alignTags(["军武"], vocabulary)[0].terms).toEqual(
+    expect.arrayContaining(["军事"]),
+  );
+  // 库内没有的词：按字符近似兜底（赛博废土 → 赛博朋克）。
+  expect(alignTags(["赛博废土"], vocabulary)[0].terms).toEqual(
+    expect.arrayContaining(["赛博朋克"]),
+  );
+});
+
+it("标签提示词带上库内词表，tagMap 只保留词表里存在的标签", async () => {
+  let prompt = "";
+  const provider = {
+    async *complete(req: { messages: { content: string }[] }) {
+      prompt = req.messages.at(-1)!.content;
+      yield {
+        kind: "text",
+        text: JSON.stringify({
+          category: ["机甲"],
+          origin: "国内",
+          productType: ["拼装"],
+          scalePreferred: ["1/18"],
+          styleMust: ["军事"],
+          playPreferred: ["耐把玩"],
+          exclude: [],
+          candidateNames: ["锋狼"],
+          searchTerms: [],
+          tagMap: { 军事: ["战斗", "重型", "不存在的标签"], 耐把玩: ["可动"] },
+        }),
+      };
+    },
+  } as unknown as AgentProvider;
+  const intent = await extractIntent(provider, "国产军事风小比例机甲", signal(), {
+    vocabulary: ["战斗", "重型", "可动", "写实"],
+  });
+  expect(prompt).toContain("战斗");
+  expect(intent?.tagMap).toEqual({
+    军事: ["战斗", "重型"],
+    耐把玩: ["可动"],
+  });
+});
+
+it("模型没给 tagMap 时，用本地同义/近似对齐兜底", async () => {
+  const provider = {
+    async *complete() {
+      yield {
+        kind: "text",
+        text: JSON.stringify({
+          category: ["机甲"],
+          origin: "不限",
+          productType: [],
+          scalePreferred: [],
+          styleMust: ["军事"],
+          playPreferred: ["可动"],
+          exclude: [],
+          candidateNames: [],
+          searchTerms: [],
+        }),
+      };
+    },
+  } as unknown as AgentProvider;
+  const intent = await extractIntent(provider, "军事风机甲", signal(), {
+    vocabulary: ["军事", "军武", "战斗", "重型", "可动"],
+  });
+  expect(intent?.tagMap["军事"]).toEqual(
+    expect.arrayContaining(["军事", "军武"]),
+  );
+  expect(intent?.tagMap["可动"]).toContain("可动");
+});
+
+it("模型返回自由文本字段时归一，并清洗候选名里的品牌/比例", async () => {
+  const provider = {
+    async *complete() {
+      yield {
+        kind: "text",
+        text: JSON.stringify({
+          category: ["人形机甲模型", "拼装模型"],
+          origin: "国产",
+          productType: ["拼装模型套件", "可动人形机甲"],
+          scalePreferred: ["1/144"],
+          styleMust: ["军事", "小比例"],
+          playPreferred: ["可动"],
+          exclude: [],
+          candidateNames: [
+            "酋长大陆 1/18 锋狼",
+            "和模线 超限零点 S.A.S",
+            "JOYTOY 暗源 1/25 机甲系列",
+          ],
+          searchTerms: [],
+          tagMap: { 国产: ["机械"], 军事风: ["战斗", "重型"] },
+        }),
+      };
+    },
+  } as unknown as AgentProvider;
+  const intent = await extractIntent(provider, "国产军事风小比例机甲", signal(), {
+    vocabulary: ["军事", "军武", "可动", "机械", "小比例", "战斗", "重型"],
+  });
+  expect(intent).toMatchObject({
+    category: ["机甲"],
+    origin: "国内",
+    productType: ["拼装"],
+    styleMust: ["军事"],
+    candidateNames: ["锋狼", "超限零点 S.A.S"],
+  });
+  expect(intent?.scalePreferred).toEqual(
+    expect.arrayContaining(["1/144", "小比例"]),
+  );
+  // 模型写「军事风」而 styleMust 写「军事」时映射要保留；元字段「国产」不能带进召回。
+  expect(intent?.tagMap["军事风"]).toEqual(["战斗", "重型"]);
+  expect(intent?.tagMap["军事"]).toContain("军事");
+  expect(intent?.tagMap["可动"]).toContain("可动");
+  expect(intent?.tagMap["国产"]).toBeUndefined();
 });

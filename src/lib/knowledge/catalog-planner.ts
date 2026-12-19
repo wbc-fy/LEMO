@@ -372,8 +372,9 @@ export function plannedProvider(
                       styleMust: session.intent.styleMust,
                       playPreferred: session.intent.playPreferred,
                       exclude: session.intent.exclude,
+                      tagMap: session.intent.tagMap,
                     }) +
-                    "。只有能确认满足 styleMust、比例和品类的档案才能作为首选；没有就 PICK=NONE 并说明缺口。\n"
+                    "。styleMust 的原词或 tagMap 里对应的库内标签，命中其一即可视为满足该硬条件；只有能确认满足 styleMust、比例和品类的档案才能作为首选，没有就 PICK=NONE 并说明缺口。\n"
                   : "") +
                 JSON.stringify(
                   session.citations.length

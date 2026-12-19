@@ -886,6 +886,7 @@ const tagIntent = {
   exclude: ["积木"],
   candidateNames: ["突击型锋狼", "希露德 驭空型"],
   searchTerms: ["国产 军事 机甲"],
+  tagMap: {},
   web: true,
 };
 

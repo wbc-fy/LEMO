@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AgentProvider, ChatMessage } from "../agent/providers/types";
 import { brandOrigin } from "./origin";
+import { alignTags } from "./tag-align";
 
 /**
  * Tag-first 实验（2026-12-19，默认关闭，`LEMO_AGENT_TAG_FIRST=1` 开启）。
@@ -31,6 +32,8 @@ export type AgentIntent = {
   exclude: string[];
   candidateNames: string[];
   searchTerms: string[];
+  /** 外部标签 → 库内实际标签的映射（模型选 + 本地兜底）。 */
+  tagMap: Record<string, string[]>;
   gap?: string;
   notes?: string;
   web: boolean;
@@ -145,40 +148,134 @@ export async function searchWeb(
 
 const GENERIC_NAME =
   /^(?:机甲|机娘|模型|拼装|成品|国产|海外|军事|军武|可动|小比例|人形|机器人|机器人模型|手办|套件|推荐|高达|积木)$/;
+const SCALE_WORD = /^(?:小比例|迷你比例|大比例|1\/\d{2,4})$/;
 
-function normalizeIntent(raw: unknown, web: boolean): AgentIntent | null {
+/** 候选名去掉品牌前缀、比例和后缀，只留具体型号/系列名，便于回库 contains 匹配。 */
+function cleanCandidateName(raw: string): string {
+  const parts = raw
+    .normalize("NFKC")
+    .replace(/\b1\s*\/\s*\d{2,4}\b/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  while (
+    parts.length > 1 &&
+    (brandOrigin(parts[0]) || /^暗源$/.test(parts[0]))
+  )
+    parts.shift();
+  return parts
+    .join(" ")
+    .replace(/(?:系列|模型套件|拼装模型|模型|套件|拼装)$/g, "")
+    .trim();
+}
+
+const toCategory = (value: unknown) => [
+  ...new Set(
+    listOf(value, 3, 20).flatMap((item) => {
+      if (/机娘|少女|megami/i.test(item)) return ["机娘"];
+      if (/机甲|机器人|mecha|robot/i.test(item)) return ["机甲"];
+      if (/手办|人偶|其他/.test(item)) return ["其他"];
+      return [];
+    }),
+  ),
+];
+const toOrigin = (value: unknown): AgentIntent["origin"] => {
+  const text = String(value ?? "").trim();
+  if (/国内|国产|中国|国货|国模/.test(text)) return "国内";
+  if (/海外|日本|日系|进口|外国/.test(text)) return "海外";
+  return "不限";
+};
+const toProductType = (value: unknown) => [
+  ...new Set(
+    listOf(value, 4, 20).flatMap((item) => {
+      if (/拼装|组装|模型套件/.test(item)) return ["拼装"];
+      if (/成品|完成品/.test(item)) return ["成品"];
+      return [];
+    }),
+  ),
+];
+
+function normalizeTagMap(
+  raw: unknown,
+  vocabulary: string[],
+  tags: string[],
+): Record<string, string[]> {
+  const map: Record<string, string[]> = {};
+  // 只过滤 origin/productType/预算 这类元字段；风格原词允许和 styleMust 的写法不同
+  // （模型常写「军事风」，styleMust 写「军事」，映射要保留）。
+  const metaKey = /国产|海外|日本|拼装|成品|预算|价格|比例|品牌/i;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      const tag = key.trim();
+      if (!tag || tag.length > 16 || metaKey.test(tag)) continue;
+      const terms = (
+        typeof value === "string" ? [value] : listOf(value, 4, 16)
+      ).filter((term) => !vocabulary.length || vocabulary.includes(term));
+      if (terms.length) map[tag] = terms;
+    }
+  }
+  if (vocabulary.length) {
+    for (const tag of tags) {
+      if (map[tag]?.length) continue;
+      const match = alignTags([tag], vocabulary)[0];
+      if (match?.terms.length) map[tag] = match.terms.slice(0, 4);
+    }
+  }
+  return map;
+}
+
+function normalizeIntent(
+  raw: unknown,
+  web: boolean,
+  vocabulary: string[] = [],
+): AgentIntent | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
-  const category = listOf(value.category, 3, 12).filter((item) =>
-    ["机甲", "机娘", "其他"].includes(item),
-  );
-  const origin =
-    value.origin === "国内" || value.origin === "海外" ? value.origin : "不限";
-  const productType = listOf(value.productType, 2, 6).filter((item) =>
-    ["拼装", "成品"].includes(item),
-  );
-  const candidateNames = listOf(value.candidateNames, 16, 40)
-    .filter((name) => name.length >= 2)
-    .filter((name) => !GENERIC_NAME.test(name))
-    .filter((name) => !brandOrigin(name))
-    .slice(0, 12);
+  const category = toCategory(value.category);
+  const origin = toOrigin(value.origin);
+  const productType = toProductType(value.productType);
+  const candidateNames = [
+    ...new Set(
+      listOf(value.candidateNames, 16, 60)
+        .map(cleanCandidateName)
+        .filter((name) => name.length >= 2)
+        .filter((name) => !GENERIC_NAME.test(name))
+        .filter((name) => !brandOrigin(name)),
+    ),
+  ].slice(0, 12);
+  const scalePreferred = listOf(value.scalePreferred, 6, 12);
+  let styleMust = listOf(value.styleMust, 6, 16);
+  // 模型偶尔把「小比例」放进 styleMust；它属于比例，挪过去，避免污染风格硬条件。
+  for (const tag of [...styleMust]) {
+    if (!SCALE_WORD.test(tag)) continue;
+    if (!scalePreferred.includes(tag)) scalePreferred.push(tag);
+    styleMust = styleMust.filter((item) => item !== tag);
+  }
+  const playPreferred = listOf(value.playPreferred, 6, 16);
   return {
     category,
     origin,
     productType,
-    scalePreferred: listOf(value.scalePreferred, 6, 12),
-    styleMust: listOf(value.styleMust, 6, 16),
-    playPreferred: listOf(value.playPreferred, 6, 16),
+    scalePreferred,
+    styleMust,
+    playPreferred,
     exclude: listOf(value.exclude, 8, 16),
     candidateNames,
     searchTerms: listOf(value.searchTerms, 8, 40),
+    tagMap: normalizeTagMap(value.tagMap, vocabulary, [
+      ...styleMust,
+      ...playPreferred,
+    ]),
     gap: cleanText(value.gap, 200) || undefined,
     notes: cleanText(value.notes, 300) || undefined,
     web,
   };
 }
 
-const intentPrompt = (question: string, snippets: WebSnippet[]) => `你是模玩选购的需求分析器。只做结构化理解，不写推荐文案。
+const intentPrompt = (
+  question: string,
+  snippets: WebSnippet[],
+  vocabulary: string[],
+) => `你是模玩选购的需求分析器。只做结构化理解，不写推荐文案。
 
 用户原话：
 ${question}
@@ -192,6 +289,13 @@ ${snippets
     : "本轮没有联网资料。按你的模玩知识给候选名，不确定的不要编。"
 }
 
+${
+  vocabulary.length
+    ? `模型库现有可用的风格/玩法标签（能对上就从这里选；没有等价词时选最接近的，写进 tagMap）：
+${vocabulary.slice(0, 90).join("、")}`
+    : "本轮没有提供模型库标签表；styleMust/playPreferred 按你的理解写。"
+}
+
 只输出一个 JSON 对象：
 {
   "category": ["机甲" 或 "机娘" 或 "其他"],
@@ -203,12 +307,16 @@ ${snippets
   "exclude": ["用户明确排除或资料明确不相关的类型"],
   "candidateNames": ["从资料或你的知识里提取的、可能存在于模型库的具体型号/系列中文名，最多 12 个"],
   "searchTerms": ["用于模型库检索的中文/英文词"],
+  "tagMap": {"原词": ["模型库里最接近的标签1", "标签2"]},
   "gap": "如果这类产品存在明显缺口，用一句话说明",
   "notes": "对‘小比例’‘人形’‘军事风’的理解；拿不准的写这里"
 }
 要求：
 - 用户明确说的风格是硬条件，不要降级成普通偏好；
 - 「小比例」必须落到具体比例范围；
+- styleMust / playPreferred 尽量使用模型库标签表里的词；原词写进 notes，tagMap 写清每个原词对应哪些库内标签；
+- tagMap 只写风格/玩法原词（如 军事风、适合把玩），不要写 国产、拼装、预算 这类字段；
+- candidateNames 给具体型号名或系列名，去掉品牌前缀和 1/144 这种比例；
 - candidateNames 只给有把握存在的型号/系列，不要编造具体品番；
 - 只输出 JSON。`;
 
@@ -217,13 +325,18 @@ export async function extractIntent(
   provider: AgentProvider,
   question: string,
   signal: AbortSignal,
-  env: Record<string, string | undefined> = process.env,
-  onUsage?: (usage: { input: number; output: number }) => void,
+  opts: {
+    env?: Record<string, string | undefined>;
+    onUsage?: (usage: { input: number; output: number }) => void;
+    vocabulary?: string[];
+  } = {},
 ): Promise<AgentIntent | null> {
+  const env = opts.env ?? process.env;
+  const vocabulary = opts.vocabulary ?? [];
   const snippets = await searchWeb(question, signal, env);
   const messages: ChatMessage[] = [
     { role: "system", content: "你只输出一个 JSON 对象，不要 Markdown 代码块。" },
-    { role: "user", content: intentPrompt(question, snippets) },
+    { role: "user", content: intentPrompt(question, snippets, vocabulary) },
   ];
   let raw = "";
   try {
@@ -232,7 +345,8 @@ export async function extractIntent(
       AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     )) {
       if (event.kind === "text") raw += event.text;
-      else if (event.kind === "usage") onUsage?.({ input: event.input, output: event.output });
+      else if (event.kind === "usage")
+        opts.onUsage?.({ input: event.input, output: event.output });
     }
   } catch {
     return null;
@@ -243,18 +357,49 @@ export async function extractIntent(
     .trim();
   if (!text) return null;
   try {
-    return normalizeIntent(JSON.parse(text), snippets.length > 0);
+    return normalizeIntent(JSON.parse(text), snippets.length > 0, vocabulary);
   } catch {
     return null;
   }
 }
 
-/** 把候选名变成 search_models 的一组检索条件。没有可用名字时返回 null。 */
+/**
+ * 本轮用于回库的词：库内映射标签 + 必选风格/玩法 + 比例。
+ * 不把颜色、角色属性塞进来，避免召回被泛词淹没。
+ */
+export function intentTerms(intent: AgentIntent): string[] {
+  const terms = [
+    ...Object.values(intent.tagMap ?? {}).flat(),
+    ...intent.styleMust,
+    ...intent.playPreferred,
+    ...intent.scalePreferred,
+  ];
+  return [
+    ...new Set(
+      terms
+        .map((term) => term.normalize("NFKC").trim())
+        .filter((term) => term.length >= 2 && term.length <= 16),
+    ),
+  ].slice(0, 24);
+}
+
+/**
+ * 把候选名和库内标签分别变成两组 search_models 条件：
+ * - 第一组按候选名精确召回（联网资料点名的型号）；
+ * - 第二组按库内标签近似召回（原词没有对应标签时的兜底）。
+ * 两组都没有时返回 null，调用方回落到原规划器。
+ */
 export function intentSearchArgs(intent: AgentIntent) {
+  const groups: Record<string, unknown>[] = [];
+  const filter: Record<string, unknown> = {};
+  if (intent.origin !== "不限") filter.origin = intent.origin;
+  if (intent.productType.length === 1) filter.productType = intent.productType[0];
+
   const names = intent.candidateNames.slice(0, 12);
-  if (!names.length) return null;
-  const group: Record<string, unknown> = { any: names };
-  if (intent.origin !== "不限") group.origin = intent.origin;
-  if (intent.productType.length === 1) group.productType = intent.productType[0];
-  return { groups: [group] };
+  if (names.length) groups.push({ any: names, ...filter });
+
+  const terms = intentTerms(intent);
+  if (terms.length) groups.push({ any: terms, ...filter });
+
+  return groups.length ? { groups } : null;
 }
