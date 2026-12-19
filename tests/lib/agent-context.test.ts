@@ -54,6 +54,10 @@ describe("颜文字单一真相源", () => {
   it("聊天风格由原则引导，不嵌入用户问答脚本", () => {
     expect(XIAOLE_VOICE).toContain("女性模友");
     expect(XIAOLE_VOICE).not.toMatch(/玩家说“|玩家问“|小乐答|用户说，/);
+    // 闲聊不再允许只回两三个字；选购默认三句以内。
+    expect(XIAOLE_VOICE).toContain("别只回");
+    expect(XIAOLE_VOICE).toContain("2-4 句");
+    expect(SYSTEM_PROMPT).toContain("选购建议默认三句以内");
   });
 
   it("提示词不再展示整排可模仿的颜文字", () => {
