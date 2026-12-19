@@ -93,8 +93,9 @@ describe("提示词诚实化", () => {
     expect(SYSTEM_PROMPT).toContain("不能替用户保存计划");
   });
 
-  it("颜文字可选，教程支持编号，保留 emoji 限制", () => {
-    expect(SYSTEM_PROMPT).toContain("也可以不用");
+  it("颜文字按情绪自然加、可换款，教程支持编号，保留 emoji 限制", () => {
+    expect(SYSTEM_PROMPT).toContain("换着用不同款");
+    expect(SYSTEM_PROMPT).toContain("不要每句都挂");
     expect(SYSTEM_PROMPT).toContain("允许分段、编号和列表");
     expect(SYSTEM_PROMPT).toContain("全文不能出现任何 emoji");
   });
