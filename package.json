@@ -12,6 +12,7 @@
     "makers:scan": "node --experimental-strip-types scripts/makers.mjs",
     "makers:pack": "node --experimental-strip-types scripts/pack-makers.mjs",
     "makers:import": "npm run models:sync -- --import-makers",
+    "prices:api": "node scripts/market-api.mjs",
     "prices:collect": "node scripts/kit-prices.mjs",
     "prices:watch": "node scripts/kit-prices.mjs --watch",
     "build": "next build",

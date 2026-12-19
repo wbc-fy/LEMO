@@ -45,6 +45,7 @@ it("快照合并同一天多平台最低价，跳过过期和非法报价，重�
   const app={runInTransaction:(fn:(t:typeof tx)=>void)=>fn(tx)};
   const load=runInNewContext(readFileSync("backend/pb_hooks/_kitprices.js","utf8")+"\nmodule.exports.importFeed",{
     module:{},toString:String,$os:{readFile:(path:string)=>{
+      if (path.endsWith("api-16.json")) return JSON.stringify({hour:16,offers:[{kit,platform:"pinduoduo",cents:19000}]});
       if (!path.endsWith("all-16.json")) throw Error();
       return JSON.stringify({hour:16,offers});
     }},
@@ -53,8 +54,8 @@ it("快照合并同一天多平台最低价，跳过过期和非法报价，重�
   expect(writes).toBe(0);
   load(app,".",25);
   load(app,".",26);
-  expect(writes).toBe(1);
-  expect(record).toEqual({kit,hour:16,jd:16000,pinduoduo:19500,taobao:20000});
+  expect(writes).toBe(2);
+  expect(record).toEqual({kit,hour:16,jd:16000,pinduoduo:19000,taobao:20000});
 });
 
 it("经销商只读接口只返回当天同款、合规平台链接和展示字段",()=>{
