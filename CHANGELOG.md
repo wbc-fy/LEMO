@@ -1,4 +1,10 @@
-﻿# 乐模 LEMO · 成果日志
+# 乐模 LEMO · 成果日志
+
+## 小乐 tag-first 接入 DeepSeek Search（2026-12-19）
+
+- `searchWeb` 新增 `provider=deepseek`：直接调用 DeepSeek Search API（`POST /v1/tools/search`），复用 `LEMO_AI_API_KEY`，URL/KEY 留空也可用；返回的 `summary` 优先于 snippet 作为标签提取资料，单次最多取 6 条。
+- 计价 5 元/1000 次成功请求；失败、无结果、超时都返回空数组并回落到只用模型知识。
+- 线上配置只需要 `LEMO_WEB_SEARCH_PROVIDER=deepseek`（URL 默认官方地址），无需再注册 Serper/Tavily。
 
 ## 夜间资源窗口：重负载任务收敛到 03:00–06:00（2026-12-19）
 
