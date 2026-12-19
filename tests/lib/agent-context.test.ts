@@ -58,6 +58,7 @@ describe("颜文字单一真相源", () => {
     expect(XIAOLE_VOICE).toContain("别只回");
     expect(XIAOLE_VOICE).toContain("2-4 句");
     expect(SYSTEM_PROMPT).toContain("选购建议默认三句以内");
+    expect(SYSTEM_PROMPT).toContain("不逐项列缺口");
   });
 
   it("提示词不再展示整排可模仿的颜文字", () => {
