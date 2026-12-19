@@ -977,6 +977,7 @@ it("tag-first 的 styleMust 进入终稿提示词", async () => {
   expect(finalSystem).toContain("【篇幅】");
   expect(finalSystem).toContain("80–200");
   expect(finalSystem).toContain("防御性说明");
+  expect(finalSystem).toContain("别端着");
 });
 
 it("tag-first 注入检索后规划器返回 chat 也能直接回答", async () => {

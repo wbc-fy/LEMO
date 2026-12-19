@@ -61,6 +61,17 @@ describe("颜文字单一真相源", () => {
     expect(SYSTEM_PROMPT).toContain("不逐项列缺口");
   });
 
+  it("去 AI 味：不播报证据链、不用选择题收尾、不堆金句", () => {
+    // 数据库口吻的词不能出现在回答里（判断可以，说出口不行）。
+    expect(XIAOLE_VOICE).toContain("不要提“图库”");
+    expect(XIAOLE_VOICE).toContain("选择题");
+    expect(XIAOLE_VOICE).toContain("对仗");
+    expect(XIAOLE_VOICE).toContain("半截话");
+    // 查档同样不能用证据链口吻。
+    expect(SYSTEM_PROMPT).toContain("不要转述证据");
+    expect(SYSTEM_PROMPT).toContain("像自己看过一样讲感受");
+  });
+
   it("提示词不再展示整排可模仿的颜文字", () => {
     for (const face of KAOMOJI_LIST) expect(SYSTEM_PROMPT).not.toContain(face);
   });
