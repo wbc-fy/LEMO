@@ -130,6 +130,13 @@ export function softComparison(q: string, history = "") {
   );
 }
 
+/* 标签词表是进程级共享的：10 分钟内不重复加载整份公开快照（每轮省 2–3 秒）。 */
+const TAG_VOCABULARY_TTL_MS = 10 * 60_000;
+let tagVocabularyCache: { at: number; terms: string[] } | undefined;
+export function resetTagVocabularyCache() {
+  tagVocabularyCache = undefined;
+}
+
 // 旧引用仅用于消歧。只记用户上一条回答里真正展示过的档案 ID，重新用本轮公开快照核对。
 export function catalogTools(
   signal: AbortSignal,
@@ -813,8 +820,16 @@ export function catalogTools(
     /** tag-first 的库内标签表：静态词库 + 当前快照里的视觉风格标签。失败由调用方兜底。 */
     async tagVocabulary() {
       if (vocabulary) return vocabulary;
+      if (
+        tagVocabularyCache &&
+        Date.now() - tagVocabularyCache.at < TAG_VOCABULARY_TTL_MS
+      ) {
+        vocabulary = tagVocabularyCache.terms;
+        return vocabulary;
+      }
       const { kits } = await currentSnapshot();
       vocabulary = buildVocabulary([...kits.values()]);
+      tagVocabularyCache = { at: Date.now(), terms: vocabulary };
       return vocabulary;
     },
     get budgetCny() {

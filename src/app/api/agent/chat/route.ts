@@ -19,7 +19,14 @@ import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { resolveAgentProvider, resolveProvider } from "@/lib/agent/providers";
 import { plannedProvider } from "@/lib/knowledge/catalog-planner";
 import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
-import { extractIntent, tagFirstEnabled } from "@/lib/knowledge/tag-first";
+import {
+  cachedIntent,
+  extractIntent,
+  rememberIntent,
+  searchWeb,
+  shouldExtractIntent,
+  tagFirstEnabled,
+} from "@/lib/knowledge/tag-first";
 import { liveEnabled, retrievePublic } from "@/lib/knowledge/live";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
@@ -463,35 +470,52 @@ export async function POST(req: Request) {
             );
             /* tag-first 实验（默认关闭）：先让模型结合可选联网资料整理标签和候选名，
                再交给规划器回库核对。失败时 intent 为空，行为与原来完全一致。 */
-            if (tagFirstEnabled()) {
+            if (tagFirstEnabled() && shouldExtractIntent(question)) {
               const intentChannel = resolveProvider();
               if (intentChannel.ok && intentChannel.name === "deepseek") {
-                const vocabulary = await catalog
-                  .tagVocabulary()
-                  .catch(() => [] as string[]);
-                providerStarted = true;
-                const intent = await extractIntent(
-                  intentChannel.provider,
-                  question,
-                  signal,
-                  {
-                    env: process.env,
-                    vocabulary,
-                    onUsage: (usage) => {
-                      intentInput += usage.input;
-                      intentOutput += usage.output;
-                    },
-                  },
-                ).catch(() => null);
-                if (intent) {
-                  catalog.setIntent(intent);
+                const cached = cachedIntent(question);
+                if (cached) {
+                  catalog.setIntent(cached);
                   send("knowledge_status", {
                     mode: "answer",
                     tagFirst: true,
-                    web: intent.web,
-                    names: intent.candidateNames.length,
-                    styleMust: intent.styleMust.length,
+                    cached: true,
+                    web: cached.web,
+                    names: cached.candidateNames.length,
+                    styleMust: cached.styleMust.length,
                   });
+                } else {
+                  /* 词表与联网搜索互不依赖，并行取；两个失败都回落到空。 */
+                  const [vocabulary, snippets] = await Promise.all([
+                    catalog.tagVocabulary().catch(() => [] as string[]),
+                    searchWeb(question, signal).catch(() => []),
+                  ]);
+                  providerStarted = true;
+                  const intent = await extractIntent(
+                    intentChannel.provider,
+                    question,
+                    signal,
+                    {
+                      env: process.env,
+                      vocabulary,
+                      snippets,
+                      onUsage: (usage) => {
+                        intentInput += usage.input;
+                        intentOutput += usage.output;
+                      },
+                    },
+                  ).catch(() => null);
+                  if (intent) {
+                    rememberIntent(question, intent);
+                    catalog.setIntent(intent);
+                    send("knowledge_status", {
+                      mode: "answer",
+                      tagFirst: true,
+                      web: intent.web,
+                      names: intent.candidateNames.length,
+                      styleMust: intent.styleMust.length,
+                    });
+                  }
                 }
               }
             }
