@@ -10,6 +10,7 @@ import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
 import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
+import { intentSearchArgs } from "./tag-first";
 import { z } from "zod";
 import {
   ProviderError,
@@ -316,7 +317,23 @@ export function plannedProvider(
         referenced: reference,
         previousCount,
         originRequired: session.originRequired,
+        intent: session.intent,
       });
+      // tag-first 实验：候选名已由模型联网整理好，先用名字回库精确核对，
+      // 不再让规划器从零想检索词。失败/无候选名时照旧走自由规划。
+      if (!step && !reference.length && session.intent) {
+        const tagArgs = intentSearchArgs(session.intent);
+        if (tagArgs) {
+          yield {
+            kind: "tool",
+            id: "lookup_" + ++step,
+            name: "search_models",
+            args: JSON.stringify(tagArgs),
+          };
+          yield { kind: "finish" };
+          return;
+        }
+      }
       const priorHint = reference.length
         ? "referenced 列出当前指代的全部档案，首步调用 search_models，逐项用代号作 target。只核对这些版本。没有第二款时禁止虚构另一款。"
         : session.previous.size
@@ -345,6 +362,20 @@ export function plannedProvider(
                 (noArchive
                   ? "本轮没有可引用的站内档案（verified=0）。不要声称查过乐模或输出引用编号。可以用经验给方向和取舍，说明这是经验判断、未经乐模档案核实；拿不准就不给具体品番，不要编造价格、库存、货号、评分或玩家原话。用户点名某款时说明档案未收录，建议以厂商页面为准。首行只输出 PICK=NONE。\n"
                   : "你是懂行的模友，不是复读档案的检索器。档案能确认的站内事实照旧引用；档案没写的把玩手感、关节保持、常见毛病、值不值得、搭配取舍，可以直接用你的模玩经验给判断，但要说明这是经验判断、不是档案或厂商事实。经验判断里可以提你熟悉的系列或款式，拿不准具体品番就只说系列或品牌，不要编造参数、价格、库存、零件编号、玩家原话或出处。用户问体验或怎么选时先给结论再讲依据，不要用一串「档案未提供」代替回答。预算、产地、拼装/成品、比例和明确排除项这些硬条件，经验判断也不能放宽。\n") +
+                (session.intent
+                  ? "本轮需求标签（模型联网整理，styleMust 是硬条件）：" +
+                    JSON.stringify({
+                      category: session.intent.category,
+                      origin: session.intent.origin,
+                      productType: session.intent.productType,
+                      scalePreferred: session.intent.scalePreferred,
+                      styleMust: session.intent.styleMust,
+                      playPreferred: session.intent.playPreferred,
+                      exclude: session.intent.exclude,
+                      tagMap: session.intent.tagMap,
+                    }) +
+                    "。styleMust 的原词或 tagMap 里对应的库内标签，命中其一即可视为满足该硬条件；只有能确认满足 styleMust、比例和品类的档案才能作为首选，没有就 PICK=NONE 并说明缺口。\n"
+                  : "") +
                 JSON.stringify(
                   session.citations.length
                     ? {
@@ -412,7 +443,7 @@ export function plannedProvider(
 本轮还没有 K 编号时严禁直接 compare_models。用户点名比较或接着上轮改预算时，首次查询必须 search_models，先搜齐每一款再判断价格。search_models 的 groups 必须每个指定款独立一组，每组填 target（完整型号）、grade（有等级才填）、any（共用机体名及别名）。日元预算填顶层 budgetJpy，人民币填顶层 budgetCny，中文口语只说预算数字或块、元按人民币理解，不得填日元，取消时两个都省略，不在组内设价格上限。即使超预算、未标价也要给 compare_models 传每款的 K 号。已有所有点名款就直接核对，不要因超预算再搜。用户只改预算时保留上一轮对比双方，改换对比对象时不要继续旧组合。明确说取消预算时省略预算，人民币禁止当成日元。
 只问圈内用语、术语辨析、制作技巧或养护常识，不查站内商品时直接用 chat 解释并举实际例子，纯中文口语，不编造词源，不输出星号或 Markdown。回答要保留刀具和溶剂等必要的安全提醒。问黑话同时要推荐时必须查档。品牌昵称用 brand 填规范名，成品手办和拼装套件别混淆。用途和评价只用于比较，禁止把站尸、大力金刚指、素组党等当作型号。通用素组、修水口、拼装和涂装技巧直接用 chat 的 reply 讲具体步骤，提醒操作安全。search_knowledge 只用于乐模网站的功能和规则。
 HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点名！未点名具体款、按外观或特征推荐（含延续偏好的追问）必须选 search_appearance，不要当成指定型号。kind 只填机娘、机甲、其他。明确要拼装或成品才填productType。玩家昵称用 search_models 的 any 保留原称谓并补充正式名，歧义要区分版本。外观玩家用语在 traits 保留原词。幼态风和娇小独立，未成年或幼态角色只讨论非性化外观，不关联胸型。traits 每项为一个独立特征的同义词数组，分别覆盖身材高矮胖瘦、面部和发型、配色、体量、军事科幻风等用户实际提到的偏好，优先使用原话，词库会展开同义词和下位概念，陌生词再补译。不可把相关风格、装备、材质和颜色充当同义词。明确“必须、只要、限定”另将该原词填 must，每项一个词，不要附加上位词。金色电镀用一个概念，不拆成金色和电镀。仅偏好不填must。exclude用原始排除概念，不要扩大排除范围，不要塞入不相关型号。用户说紫色长发、双马尾时拆为紫发、长发、双马尾三个组，不能用紫色机身替代紫发。用户已放宽的上轮偏好不可挤掉本轮偏好。配色拆成独立的颜色组，蓝白为蓝色和白色两组。明确排除项放 exclude。“别把某事当成另一事”只是要求分清证据，不是排除这两项。比例写 scale，身材和成品高度不是一回事。如翅膀可加入 wing、wings、ウイング、ウィング、翼。检索后按 matched 和 preview 上下文线索选两到四款核对，优先核对 coverage 最高且 visual 多项相符的候选，名字里带翼的型号不一定比封面有翅膀标签的更合适，不要因资料不全放弃核对。
-仅在没有上述外观检索需求或点名比较时，其他模型选购、比较、换款、站内统计才使用 search_models，即使用户没说站内。继承未被新要求覆盖的条件，按名称及中英日文别名扩展。品牌使用中文名。档案通常只有商品名，没有作品标签。搜作品时 any 必须额外列出该作品中多个符合需求的具体机体的英文、日文名称词根和型号代号，不要仅搜作品名。每组最多12个词，最多4组。等级 grade，比例 scale。用户说国内、国产、国模，或日本、日系、进口时，产地是硬条件：每组填 origin（国内/海外），不能只放进 any；search_appearance 顶层同名字段。可把不同方向、具体型号、宽搜条件分别放到 groups，任一组可空对象。先尽量多召回，避免同时加太多条件。价格缺失不等于便宜，人民币不能当日元。统计时 stats=true。询问改件适配必须 search_parts，按前文具体型号填 any。操作规则用 search_knowledge。
+仅在没有上述外观检索需求或点名比较时，其他模型选购、比较、换款、站内统计才使用 search_models，即使用户没说站内。继承未被新要求覆盖的条件，按名称及中英日文别名扩展。品牌使用中文名。若 input.intent 存在，candidateNames 是模型联网整理的候选名，优先用 any 回库核对；styleMust 是硬条件，比例按 scalePreferred。档案通常只有商品名，没有作品标签。搜作品时 any 必须额外列出该作品中多个符合需求的具体机体的英文、日文名称词根和型号代号，不要仅搜作品名。每组最多12个词，最多4组。等级 grade，比例 scale。用户说国内、国产、国模，或日本、日系、进口时，产地是硬条件：每组填 origin（国内/海外），不能只放进 any；search_appearance 顶层同名字段。可把不同方向、具体型号、宽搜条件分别放到 groups，任一组可空对象。先尽量多召回，避免同时加太多条件。价格缺失不等于便宜，人民币不能当日元。统计时 stats=true。询问改件适配必须 search_parts，按前文具体型号填 any。操作规则用 search_knowledge。
 用户要求比较两款时，若只有一款全中，在所有硬条件和排除项不变的前提下，选另一款直接命中部分偏好的候选作对照，明确哪些条件不符或未知。不可将偏好全放入 must。imageRank 是图片与中文需求近似排名，越小越接近，可补充未标注款，不可据此断言特征。consensus 是多图支持的条件数。visual 为图库视觉标签，zh 为中文检索别名，均可能有误。下一步有合适候选就用 compare_models 挑最多四款综合比对，包含用户指定款，按偏好和资料完整性选择，换款排除之前推荐，优先核验可联网的商品信息，online=true。无合适结果还可重搜时换词或放宽检索范围，保留最终用户约束。
 选型时即使是极短的追问也要重新查询，不能沿用之前搜索结果。仅闲聊或无需站内事实的常识问题可返回 {"action":"chat","reply":"简短中文回答"}。禁止在 chat 里推荐具体型号或声称查询过。可用工具 JSON：` +
                 JSON.stringify(available) +

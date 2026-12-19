@@ -4,6 +4,8 @@ import { hairTraits } from "./appearance";
 import "server-only";
 import { brandName, sameBrand } from "./hobby";
 import { originRequirement, type Origin } from "./origin";
+import type { AgentIntent } from "./tag-first";
+import { buildVocabulary } from "./tag-align";
 import { offers, type Offer } from "./hobby-prices";
 import { localizedName, foreignTopics } from "./kit-chinese";
 import { textVector } from "./clip";
@@ -171,6 +173,9 @@ export function catalogTools(
     originalQuestion = "";
   // 用户本轮的产地硬条件（国内/海外）。由对话确定，不依赖规划器是否记得填 origin。
   let requiredOrigin: Origin | undefined;
+  // tag-first 实验：模型联网整理出的需求标签与候选名（默认关闭时恒为空）。
+  let intent: AgentIntent | undefined;
+  let vocabulary: string[] | undefined;
   const origins = new Map<string, Origin>();
   const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
@@ -798,6 +803,19 @@ export function catalogTools(
     origins,
     get originRequired() {
       return requiredOrigin;
+    },
+    setIntent(value: AgentIntent) {
+      intent = value;
+    },
+    get intent() {
+      return intent;
+    },
+    /** tag-first 的库内标签表：静态词库 + 当前快照里的视觉风格标签。失败由调用方兜底。 */
+    async tagVocabulary() {
+      if (vocabulary) return vocabulary;
+      const { kits } = await currentSnapshot();
+      vocabulary = buildVocabulary([...kits.values()]);
+      return vocabulary;
     },
     get budgetCny() {
       return cny && budget !== undefined ? budget / 100 : undefined;
