@@ -973,6 +973,9 @@ it("tag-first 的 styleMust 进入终稿提示词", async () => {
   }
   expect(finalSystem).toContain('"styleMust":["军事"]');
   expect(finalSystem).toContain('"scalePreferred":["1/144","1/18"]');
+  // 终稿默认短答：首选 + 一句理由，最多一个备选。
+  expect(finalSystem).toContain("【篇幅】");
+  expect(finalSystem).toContain("120–260");
 });
 
 it("tag-first 词表进程级缓存，不重复加载整份快照", async () => {
