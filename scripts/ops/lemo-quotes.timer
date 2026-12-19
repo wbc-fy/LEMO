@@ -1,7 +1,8 @@
 [Unit]
-Description=LEMO daily model price samples at 02:15 Beijing
+Description=LEMO daily model price samples at 03:10 Beijing
 [Timer]
-OnCalendar=*-*-* 02:15:00 Asia/Shanghai
+# 移入夜间资源窗口（原 02:15），避开白天/傍晚的站点访问高峰。
+OnCalendar=*-*-* 03:10:00 Asia/Shanghai
 Persistent=true
 AccuracySec=1min
 [Install]

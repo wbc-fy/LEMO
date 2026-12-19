@@ -1,5 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
-cronAdd("kit_prices_daily", "5 16 * * *", () => {
+/* PB 容器时区为 UTC：5 19 UTC = 北京时间次日 03:05（跨日后合并当日最低价）。 */
+cronAdd("kit_prices_daily", "5 19 * * *", () => {
   const key = $os.getenv("ONEBOUND_KEY");
   const secret = $os.getenv("ONEBOUND_SECRET");
   if (!key || !secret) return;

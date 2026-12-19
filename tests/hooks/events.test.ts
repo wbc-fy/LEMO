@@ -46,7 +46,7 @@ describe("注册面：events.pb.js 三路由 + 一 cron", () => {
       ["GET", "/api/lemo/mod-magnitude"],
       ["POST", "/api/lemo/mod-stats"],
     ]);
-    expect(h.crons.map((c) => [c.name, c.expr])).toEqual([["mod_event_seen_clean", "23 3 * * *"]]);
+    expect(h.crons.map((c) => [c.name, c.expr])).toEqual([["mod_event_seen_clean", "23 19 * * *"]]);
   });
 });
 

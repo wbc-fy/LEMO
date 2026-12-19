@@ -85,9 +85,9 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 - 一切都在卷 `pb_data`：SQLite（账号/帖子/评论/举报）+ `storage/`（上传照片原件）
   + `backups/`（自动备份落点）。**`docker compose down -v` 的 `-v` 会删卷 = 删全部数据**，
   日常起停用 `docker:down`（不带 -v），永远别顺手加 -v。
-- 自动备份已开（setup.mjs 注入 cron `17 3 * * *`，滚动保留 7 份），
+- 自动备份已开（setup.mjs 注入 cron `6 19 * * *`，PB 容器 UTC = 北京次日 03:06，滚动保留 7 份），
   `/_/` → Settings → Backups 可手动触发/下载。
-- **异地备份已启用（rclone sidecar，2026-10-22 P0-1）**：`backup` 容器每日把
+- **异地备份已启用（rclone sidecar，2026-10-22 P0-1）**：`backup` 容器每日在 **03:00–05:59（北京）** 把
   `backups/*.zip` 增量推到阿里云 OSS（bucket `lemo-backup-hb2`，华北2 内网 endpoint
   零流量费）+ `storage/` 图片同步。生命周期规则：`db/` 30 天滚动删除、`storage/`
   图片本体永久保留（历史版本 30 天清理）。RAM 子账号 `lemo1` 绑最小权限策略
@@ -242,3 +242,43 @@ LEMO_PB_ADMIN_EMAIL=... LEMO_PB_ADMIN_PASSWORD=... \
 - `duplicate-legacy-id` 与 `legacy-id-missing` 表示标识异常。修正前须核查回复、互动等引用的实际归属。
 
 报告供人工核查。工具不写评论、关系或计数，旧写入开关会作为非法参数返回退出码 2。
+
+
+---
+
+## 十一、夜间资源窗口（03:00–06:00）
+
+2026-12-19 起，重负载定时任务统一收敛到北京时间 03:00–06:00，避开白天访问高峰。
+
+| 任务 | 时间（北京） | 说明 |
+| --- | --- | --- |
+| rclone 异地备份（lemo-backup） | 04:00 | 仅 03:00–05:59 内同步；窗口外启动先睡到下一个 04:00；单次 30 分钟超时，失败不在同窗口重试 |
+| PB 原生自动备份 | 03:06 | BACKUP_CRON 按 UTC 写：6 19 * * *（错开 03:17 日清理） |
+| 模型目录持续发布（lemo-catalog） | 03:00–05:55，每 5 分钟 | 白天不再唤醒；需立即发布时 systemctl start lemo-catalog.service |
+| 每日报价采集（lemo-quotes） | 03:10 | 原 02:15 |
+| 镜像保留 / 回滚镜像清理（lemo-images） | 04:35（+≤5 分钟随机） | 原有 |
+| PB 日清理：浏览 / 事件 / 回收站 / 限流 / 改件计数 | 03:17 / 03:23 / 03:41 / 03:43 / 04:11 | 原 11:17–12:11；cron 按 UTC 写 |
+| 报价日合并（kit_prices_daily） | 03:05 | 原 00:05 |
+
+**保持不变（轻量或影响功能时效）**：推送派发每分钟、封禁到期每 5 分钟、报价公开聚合每 5 分钟（保证当天审核的报价当天可见）、媒体配额重算每 10 分钟（负责清理崩溃残留预留，移走会阻塞用户上传）。
+
+系统级任务（apt / logrotate / fstrim / motd / update-notifier / tmpfiles 等）用 systemd drop-in 移入同一窗口，示例：
+
+`ash
+sudo systemctl edit logrotate.timer   # 写入：
+# [Timer]
+# OnCalendar=
+# OnCalendar=*-*-* 03:00:00
+sudo systemctl daemon-reload
+`
+
+**核对命令**
+
+`ash
+systemctl list-timers 'lemo-*' --no-pager
+systemctl cat lemo-catalog.timer lemo-quotes.timer lemo-images.timer
+docker logs lemo-backup --tail 30
+grep -E '^BACKUP_CRON=' /opt/lemo/.env
+`
+
+> PB 容器时区是 UTC：北京 03:00–05:59 = UTC 19:00–21:59（前一天）。改 PB cron 时不要直接写北京时间。

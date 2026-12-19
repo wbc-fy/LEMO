@@ -86,7 +86,8 @@ services:
       # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；空 = 不注入，本机零影响） ----
       LOGS_MAX_DAYS: ${LOGS_MAX_DAYS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
-      BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
+      # ⚠ PB 容器时区是 UTC：6 19 UTC = 北京时间次日 03:06（夜间窗口，错开 03:17 的日清理）。
+      BACKUP_CRON: ${BACKUP_CRON:-"6 19 * * *"}
       BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
       # ---- 批次7：setup.mjs 步骤6 运营管理员标记（/admin 中文后台准入身份） ----
       # 只放 email 不放凭据：管理员是站内普通账号打 isAdmin 标记，超管凭据绝不进 web/浏览器。
@@ -132,7 +133,6 @@ services:
       # 最后一次成功同步的 UTC 时间（失败不写；容器重建后仍可查）
       - backup_state:/state
     environment:
-      BACKUP_SYNC_INTERVAL: ${BACKUP_SYNC_INTERVAL:-86400}
       OSS_BUCKET: ${OSS_BUCKET:-lemo-backup-hb2}
       RCLONE_CONFIG_OSS_TYPE: s3
       RCLONE_CONFIG_OSS_PROVIDER: Alibaba
@@ -154,31 +154,47 @@ services:
       RCLONE_CONFIG_R2_REGION: auto
     # V3.1.1 备份可信化：BACKUP_OK 只在 rclone 全部成功**且**成功时间真的落盘后才打印。
     # 首次启动先让 PocketBase 跑稳 30 分钟；容器崩溃重启时 .started 已在卷里，不再重复干等。
+    # 2026-12-19：备份窗口收敛到北京时间 03:00–05:59（19:00–21:59 UTC）内，
+    # 启动/重启若不在窗口内先睡到下一个 20:00 UTC（04:00 北京）再同步；
+    # 单次同步用 timeout 30 分钟兜底，失败标记 last-attempt 后退出，
+    # 重启也不会在同一窗口内反复重试（避免再次出现整天读盘拖垮站点）。
     command: -c '
       set -u;
       if [ ! -f /state/.started ]; then sleep 1800; touch /state/.started; fi;
       while true; do
+        now=$$(date -u +%s);
+        secday=$$(( now % 86400 ));
+        last=$$(cat /state/.last-attempt 2>/dev/null || echo 0);
+        in_window=0;
+        if [ "$$secday" -ge 68400 ] && [ "$$secday" -lt 79200 ]; then in_window=1; fi;
+        if [ "$$in_window" = "0" ] || [ $$(( now - last )) -lt 43200 ]; then
+          target=$$(( (now / 86400) * 86400 + 20 * 3600 ));
+          if [ "$$target" -le "$$now" ]; then target=$$(( target + 86400 )); fi;
+          echo "[$$(date -u +%FT%TZ)] Backup window closed or already attempted; sleeping $$(( target - now ))s until 20:00 UTC (04:00 Beijing).";
+          sleep $$(( target - now ));
+          continue;
+        fi;
+        date -u +%s > /state/.last-attempt 2>/dev/null || true;
         ok=1;
         echo "[$$(date -u +%FT%TZ)] Syncing backups to OSS...";
-        rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO || ok=0;
-        rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO || ok=0;
+        timeout 1800 rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
+        timeout 1800 rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
         if [ -n "$${R2_BUCKET:-}" ]; then
           echo "[$$(date -u +%FT%TZ)] Syncing cold backups to R2...";
-          rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO || ok=0;
-          rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO || ok=0;
+          timeout 1800 rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
+          timeout 1800 rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
         fi;
         if [ "$$ok" = "1" ]; then
           if date -u +%FT%TZ > /state/.last-success.tmp 2>/dev/null && mv /state/.last-success.tmp /state/last-success; then
-            echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+            echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync at next 20:00 UTC (04:00 Beijing).";
           else
             echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED 无法写入 /state/last-success（卷不可写）" >&2;
             exit 1;
           fi;
         else
-          echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error; 退出由 restart 策略重试，看 docker compose logs backup" >&2;
+          echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error/timeout; 本窗口内不再重试，看 docker compose logs backup" >&2;
           exit 1;
         fi;
-        sleep $${BACKUP_SYNC_INTERVAL};
       done
       '
     depends_on:
