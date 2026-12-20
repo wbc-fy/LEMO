@@ -51,7 +51,8 @@ export function kitFilter(query: KitQuery) {
 }
 
 type SearchPage = { items: Kit[]; total: number; kind?: MatchKind };
-type LibraryPage = { facets: Facet[]; lines: [string, number][]; kind: MatchKind };
+// 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
+type LibraryPage = { facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
 async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
   const response = await fetch("/api/search/kits", {
@@ -100,7 +101,7 @@ export async function libraryCandidates(query: KitQuery & { trend: boolean }, tr
   const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
   const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
   const { rows, kind } = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, true);
-  return { facets: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+  return { facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
 }
 
 export async function searchKits(query: KitQuery, page: number): Promise<SearchPage> {

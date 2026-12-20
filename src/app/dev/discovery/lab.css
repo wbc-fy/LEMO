@@ -4,7 +4,7 @@
 .lm-lab__box + .lm-lab__box, .lm-lab h1 { margin-block: var(--lemo-space-4); }
 .lm-lab h2 { font-size: 1.1rem; }
 .lm-lab p { font-size: .875rem; color: var(--lemo-text-secondary); margin-block: var(--lemo-space-2); overflow-wrap: anywhere; }
-.lm-lab [role=status] { min-height: 4.5em; }
+.lm-lab aside [role=status] { min-height: 4.5em; }
 .lm-lab strong, .lm-lab a { color: var(--lemo-link); }
 .lm-lab label { display: block; padding-block: var(--lemo-space-2); }
 .lm-lab label strong { float: right; font-variant-numeric: tabular-nums; }
