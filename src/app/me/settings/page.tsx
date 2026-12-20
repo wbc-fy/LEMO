@@ -104,6 +104,7 @@ export default function SettingsPage() {
       <section>
         <h2>故障排查</h2>
         <div className="lm-panel">
+          {process.env.NODE_ENV === "development" && <Link className="lm-list-item" href="/dev/discovery">推荐算法调试</Link>}
           {toggle("diagnostics", "本机运行诊断", "仅本机记录耗时和异常，刷新或关闭后清空。")}
           {values?.diagnostics && <>
             <output className="lm-settings__report">{report}</output>

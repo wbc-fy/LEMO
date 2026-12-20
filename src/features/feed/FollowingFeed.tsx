@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { listFollowingIds } from "@/lib/api/discoveryFollows";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -23,16 +24,6 @@ interface Cursor {
 interface FeedPage {
   items: Post[];
   next: Cursor | null;
-}
-
-// 这里只读真实的关注关系。高层用户列表包含离线回落，无法区分空列表与查询失败。
-async function listFollowingIds(userId: string) {
-  const follows = await pb().collection("follows").getFullList<{ targetId: string }>({
-    filter: `ownerId=${q(userId)}`,
-    fields: "targetId",
-    requestKey: rk(),
-  });
-  return [...new Set(follows.map(({ targetId }) => targetId).filter(Boolean))];
 }
 
 interface FollowingFilters {
