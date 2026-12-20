@@ -68,6 +68,15 @@ describe("update：特权字段「改值续行」静默回滚", () => {
     return { rec, next: ev.nextCount };
   }
 
+  it("普通用户和管理员改资料均不能伪造手机核验，未绑定也能正常更新", () => {
+    for (const isAdmin of [false, true]) {
+      const { rec, next } = attempt({ smsReceipt: "fake", bio: "更新资料" }, authOf({ isAdmin }, { id: "u1" }));
+      expect(rec.data.smsReceipt).toBeFalsy();
+      expect(rec.data.bio).toBe("更新资料");
+      expect(next()).toBe(1);
+    }
+  });
+
   it("普通用户自提 isAdmin/official/verified/isBanned/bannedUntil → 全部回滚原值且放行（探针①③④）", () => {
     const { rec, next } = attempt({
       isAdmin: true,
@@ -168,7 +177,7 @@ describe("create：注册压特权字段", () => {
   it("注册自带特权字段 → 压默认值（探针②）", () => {
     const { hook, app } = load();
     const rec = new MockRecord({
-      data: { isAdmin: true, official: true, verified: true, isBanned: true, name: "新人", handle: " newbie" },
+      data: { smsReceipt: "fake", isAdmin: true, official: true, verified: true, isBanned: true, name: "新人", handle: " newbie" },
     });
     const ev = makeRecordEvent({ collection: "users", record: rec, auth: null, app }); // 匿名注册
     handlerOf(hook, CREATE)(ev.e);
@@ -176,6 +185,7 @@ describe("create：注册压特权字段", () => {
     expect(rec.data.official).toBe(false);
     expect(rec.data.verified).toBe(false);
     expect(rec.data.isBanned).toBe(false);
+    expect(rec.data.smsReceipt).toBe("");
     expect(ev.nextCount()).toBe(1);
   });
 

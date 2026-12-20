@@ -152,6 +152,7 @@ onRecordCreateRequest((e) => {
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
+    rec.set("smsReceipt", "");
     rec.set("isAdmin", false);
     rec.set("official", false);
     rec.set("verified", false);   // verified 只经邮件确认流/超管手勾，不由注册请求自带
@@ -209,6 +210,8 @@ onRecordCreateRequest((e) => {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
+  // 只约束启用后的普通新注册，旧账号更新资料、登录和发布均不要求补验。
+  if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
   /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
      文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -237,6 +240,7 @@ onRecordUpdateRequest((e) => {
   try {
     // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
     rec.set("handle", orig.get("handle"));
+    rec.set("smsReceipt", orig.get("smsReceipt"));
     if (!admin) {
       // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）
       rec.set("isAdmin", orig.get("isAdmin"));

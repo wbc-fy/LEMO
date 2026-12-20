@@ -1,0 +1,246 @@
+// 只用随机临时库、合成账号与回环模拟服务。无需超管、.env、云端凭据或真实短信。
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { basename, dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const exe = realpathSync(resolve(process.argv[2] || "backend/pocketbase.exe"));
+mkdirSync("test-results", { recursive: true });
+const temp = realpathSync("test-results");
+assert.equal(dirname(temp), realpathSync(process.cwd()), "演练只能使用本工作区的临时目录");
+const root = mkdtempSync(join(temp, "lemo-sms-drill-"));
+const before = join(root, "before"), upgraded = join(root, "upgraded");
+const migration = "1800012400_sms.js";
+const hooks = resolve("backend/pb_hooks");
+const previousHooks = process.argv[3] ? realpathSync(process.argv[3]) : hooks;
+const data = join(root, "data");
+const clone = join(root, "clone");
+const backup = join(root, "backup");
+const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: root, TMP: root };
+const mockKey = "local-fixture-".repeat(3);
+const password = "offline-fixture-only";
+const phone = "13800000000", code = "123456";
+const users = "collections/users/records";
+const sms = "lemo/sms/";
+let child, origin, sends = 0, checks = 0, challenges = 0;
+const issued = new Map();
+const mock = createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  const input = JSON.parse(raw);
+  let result = { ok: false };
+  if (req.headers["x-lemo-internal-key"] === mockKey) {
+    if (req.url === "/api/turnstile/verify") {
+      challenges++;
+      result = { ok: true, verified: input.token === "mock" };
+    } else if (req.url === "/api/internal/sms") {
+      if (input.action === "send") {
+        sends++;
+        issued.set(input.phoneNumber, input.outId);
+        result = { ok: true };
+      } else if (input.action === "check") {
+        checks++;
+        if (input.verifyCode === code && issued.get(input.phoneNumber) === input.outId)
+          result = { ok: true, receipt: "v1." + "x".repeat(80) };
+      }
+    }
+  }
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(result));
+});
+
+function flags(dir, migrations) {
+  assert.ok(dir === data || dir === clone);
+  return ["--dir=" + dir, "--hooksDir=" + (migrations === before ? previousHooks : hooks), "--migrationsDir=" + migrations,
+    "--publicDir=" + join(root, "public"), "--hooksWatch=false"];
+}
+function migrate(dir, migrations, ...args) {
+  assert.ok(!child);
+  const r = spawnSync(exe, ["migrate", ...args, ...flags(dir, migrations)],
+    { cwd: root, env, windowsHide: true, input: "y\n", encoding: "utf8", timeout: 90000 });
+  if (dir === clone && args[0] === "down") {
+    assert.match(r.stdout + r.stderr, /SMS_RECEIPTS_PRESENT/, "含绑定的库应明确拒绝回退");
+    return;
+  }
+  assert.equal(r.status, 0, "迁移失败 " + args.join(" ") + " " + (r.error?.message || r.stderr.slice(-400)));
+}
+function query(dir, sql) {
+  assert.ok(!child);
+  const db = new DatabaseSync(join(dir, "data.db"), { readOnly: true });
+  try { return db.prepare(sql).all(); } finally { db.close(); }
+}
+function schema(dir, expected) {
+  const field = query(dir, "PRAGMA table_info(users)").some(f => f.name === "smsReceipt");
+  const table = query(dir, "SELECT name FROM sqlite_master WHERE type='table' AND name='lemo_sms'");
+  assert.equal(field, expected, "用户字段");
+  assert.equal(table.length, +expected, "挑战表");
+}
+async function serve(dir, migrations, enabled) {
+  const socket = createServer().listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const addr = "127.0.0.1:" + socket.address().port;
+  await new Promise(done => socket.close(done));
+  origin = "http://" + addr + "/api/";
+  child = spawn(exe, ["serve", "--http=" + addr, ...flags(dir, migrations)], {
+    cwd: root, windowsHide: true, stdio: "ignore", env: {
+      ...env, LEMO_INTERNAL_SECRET: mockKey, TURNSTILE_SECRET: "mock",
+      LEMO_VERIFY_URL: "http://127.0.0.1:" + mock.address().port + "/api/turnstile/verify",
+      ...(enabled === undefined ? {} : { LEMO_SMS_ENABLED: enabled }),
+    },
+  });
+  for (let i = 0; i < 150 && child.exitCode === null; i++) {
+    if (await fetch(origin + "health").then(r => r.ok).catch(() => false)) return;
+    await sleep(120);
+  }
+  throw Error("临时 PocketBase 未就绪");
+}
+async function stop() {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const exited = once(child, "exit");
+    child.kill();
+    await exited;
+  }
+  child = undefined;
+}
+async function api(path, body, token = "", expected = 200, method = body ? "POST" : "GET") {
+  const res = await fetch(origin + path, {
+    method, redirect: "error", headers: { "Content-Type": "application/json", Authorization: token },
+    body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000),
+  });
+  const result = await res.json();
+  assert.equal(res.status, expected, method + " " + path + " HTTP " + res.status +
+    " " + (result.message || "") + " " + Object.keys(result.data || {}).join(","));
+  return result;
+}
+function register(handle, fields = {}, expected = 200) {
+  return api(users, { handle, name: handle, password, passwordConfirm: password, turnstileToken: "mock", ...fields }, "", expected);
+}
+const login = handle => api("collections/users/auth-with-password", { identity: handle, password });
+const status = token => api(sms + "status", undefined, token);
+const send = { smsPhone: phone, turnstileToken: "mock" };
+const verify = { smsPhone: phone, smsCode: code };
+async function legacyAccess(id, token, phase) {
+  const row = await api(users + "/" + id, { bio: phase, smsReceipt: "forged" }, token, 200, "PATCH");
+  assert.equal(row.bio, phase);
+  assert.ok(!("smsReceipt" in row));
+  const post = await api("collections/posts/records", { legacyId: "sms_post_" + phase, authorId: id,
+    title: "展柜记录 " + phase, kind: "text", status: "published" }, token);
+  await api("collections/posts/records/" + post.id, { title: "更新记录 " + phase }, token, 200, "PATCH");
+  const item = await api("collections/owned_models/records", { legacyId: "sms_item_" + phase,
+    ownerId: id, modelName: "演练模型", status: "display" }, token);
+  await api("collections/owned_models/records/" + item.id, { modelName: phase }, token, 200, "PATCH");
+}
+
+try {
+  mock.listen(0, "127.0.0.1");
+  await once(mock, "listening");
+  mkdirSync(before);
+  for (const name of readdirSync("backend/pb_migrations")) {
+    if (name.endsWith(".js") && name < migration)
+      copyFileSync(join("backend/pb_migrations", name), join(before, name));
+  }
+  cpSync(before, upgraded, { recursive: true });
+  copyFileSync(join("backend/pb_migrations", migration), join(upgraded, migration));
+  migrate(data, before, "up");
+  schema(data, false);
+  await serve(data, before);
+  const old = await register("legacyone");
+  const original = await login("legacyone");
+  await stop();
+  console.log("通过：迁移前旧账号注册和登录");
+  migrate(data, upgraded, "up");
+  schema(data, true);
+  await serve(data, upgraded);
+  assert.deepEqual(await status(original.token), { enabled: false, bound: false });
+  await api(sms + "send", send, "", 503);
+  await api(sms + "bind", verify, original.token, 503);
+  await register("defaultoff", { smsReceipt: "fake" });
+  assert.equal(sends + checks, 0);
+  await stop();
+  console.log("通过：升级后默认关闭，旧会话保留，无短信注册");
+  migrate(data, upgraded, "down", "1");
+  schema(data, false);
+  await serve(data, before);
+  assert.equal((await login("legacyone")).record.id, old.id);
+  await login("defaultoff");
+  await stop();
+  migrate(data, upgraded, "up");
+  schema(data, true);
+  console.log("通过：尚无绑定时 down → up，旧用户及关闭期账号均可登录");
+  await serve(data, upgraded, "1");
+  const { token } = await login("legacyone");
+  await legacyAccess(old.id, token, "unbound");
+  assert.deepEqual(await status(token), { enabled: true, bound: false });
+  await register("missingcode", { smsReceipt: "fake" }, 400);
+  await api(sms + "send", { ...send, turnstileToken: "bad" }, "", 400);
+  await api(sms + "send", { ...send, bindAccount: true }, "", 401);
+  assert.equal(sends, 0);
+  await api(sms + "send", send);
+  await api(sms + "send", send, "", 429);
+  await register("badcode", { ...verify, smsCode: "000000" }, 400);
+  const fresh = await register("newmember", { ...verify, isAdmin: true });
+  assert.ok(!fresh.isAdmin && !("smsReceipt" in fresh) && !fresh.verified);
+  await register("replaycode", verify, 400);
+  assert.equal((await status((await login("newmember")).token)).bound, true);
+  console.log("通过：开启后老用户资料、发帖、编辑与入柜，新注册人机校验、限流、错误码及防重放");
+  const binding = { smsPhone: "13900000000", smsCode: code };
+  await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token);
+  await api(sms + "bind", binding, (await login("defaultoff")).token, 400);
+  await register("wrongusage", binding, 400);
+  await api(sms + "bind", binding, token);
+  assert.equal((await status(token)).bound, true);
+  const edited = await api(users + "/" + old.id, { bio: "bound", smsReceipt: "" }, token, 200, "PATCH");
+  assert.ok(!("smsReceipt" in edited) && !edited.verified);
+  assert.equal((await status(token)).bound, true);
+  await api(sms + "bind", binding, token, 400);
+  await api(sms + "send", { ...send, bindAccount: true }, token, 400);
+  assert.equal(sends, 2);
+  assert.equal(checks, 3);
+  await stop();
+  console.log("通过：自愿绑定、跨账号与跨用途隔离、重复绑定拒绝");
+  await serve(data, upgraded, "0");
+  assert.deepEqual(await status(token), { enabled: false, bound: true });
+  await register("switchoff");
+  assert.equal((await status((await login("defaultoff")).token)).bound, false);
+  await api(sms + "send", send, "", 503);
+  await stop();
+  assert.equal(query(data, "SELECT COUNT(*) n FROM users WHERE smsReceipt<>''")[0].n, 2);
+  assert.equal(query(data, "SELECT COUNT(*) n FROM lemo_sms")[0].n, 0);
+  console.log("通过：关闭开关后原绑定保留，新注册恢复");
+  // 停库后复制整个临时目录（包含 SQLite WAL），不复制任何外部数据。
+  cpSync(data, backup, { recursive: true });
+  cpSync(backup, clone, { recursive: true });
+  migrate(clone, upgraded, "down", "1");
+  schema(clone, true);
+  await serve(clone, upgraded, "0");
+  for (const handle of ["legacyone", "newmember", "defaultoff", "switchoff"]) await login(handle);
+  await stop();
+  assert.equal(query(clone, "SELECT COUNT(*) n FROM users WHERE smsReceipt<>''")[0].n, 2);
+  await serve(clone, upgraded, "1");
+  assert.equal((await status((await login("legacyone")).token)).bound, true);
+  assert.equal((await status((await login("newmember")).token)).bound, true);
+  const unbound = await login("defaultoff");
+  assert.equal((await status(unbound.token)).bound, false);
+  await legacyAccess(unbound.record.id, unbound.token, "restored");
+  assert.equal((await status(unbound.token)).bound, false);
+  await stop();
+  await serve(data, upgraded, "1");
+  assert.equal((await status((await login("legacyone")).token)).bound, true);
+  assert.equal((await status((await login("newmember")).token)).bound, true);
+  await stop();
+  console.log("通过：恢复副本拒绝有损回退，四个账号登录和两条绑定均保留");
+  assert.equal(sends, 2);
+  assert.equal(checks, 3);
+  console.log({ sends, checks, challenges });
+} finally {
+  await stop();
+  mock.close();
+  if (dirname(realpathSync(root)) !== temp || !basename(root).startsWith("lemo-sms-drill-"))
+    throw Error("拒绝清理非演练目录");
+  await sleep(300);
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+}
