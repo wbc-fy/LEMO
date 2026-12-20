@@ -79,3 +79,30 @@ test("长按历史词不选字，删除和重搜热区各自独立", async ({ pa
   await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
 });
+
+test("触屏单选菜单按住和滑走不展开，轻触、键盘仍可打开", async ({ page }) => {
+  await page.setViewportSize({ width: 373, height: 779 });
+  await page.goto("/kits");
+  const trigger = page.getByRole("button", { name: /^厂商，/ });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  const box = (await trigger.boundingBox())!;
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: typeof point[]) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [point]);
+  await expect(trigger).toHaveAttribute("data-lm-pressed", "");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await touch("touchMove", [{ ...point, x: point.x + 90 }]);
+  await touch("touchEnd", []);
+  await expect(trigger).not.toHaveAttribute("data-lm-pressed", "");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".lm-catalog-actions a").first()).toBeInViewport();
+  await touch("touchStart", [point]);
+  await touch("touchEnd", []);
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+});

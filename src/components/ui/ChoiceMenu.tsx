@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useBackLayer } from "./useBackLayer";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { IconCheck, IconChevronRight } from "./Icons";
@@ -24,9 +24,19 @@ export default function ChoiceMenu({ label, value, options, onChange, id, errorI
   const items: Exclude<Choice,string>[] = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
   const current = items.find(item => item.value === value)?.label ?? value;
   const [open, setOpen] = useState(false);
+  const touchTrigger = useRef(false);
   useBackLayer(open, () => setOpen(false));
   return <Menu.Root modal={false} open={open} onOpenChange={setOpen}>
     <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
+      onPointerDown={event => {
+        // Radix 默认按下就展开。触屏等浏览器确认点击，滚动和取消不打开菜单。
+        touchTrigger.current = event.pointerType === "touch";
+        if (touchTrigger.current) event.preventDefault();
+      }}
+      onClick={() => {
+        if (touchTrigger.current) setOpen(value => !value);
+        touchTrigger.current = false;
+      }}
       aria-label={label + "，" + current} aria-invalid={!!errorId} aria-describedby={errorId} onBlur={onBlur}>
       <span className="lm-ellipsis-1">{compact && !value ? label : current}</span>
       <IconChevronRight size={16} />
