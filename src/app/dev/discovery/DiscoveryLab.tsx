@@ -1,18 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { defaultTaste, explainBatch } from "@/features/feed/recommend";
 import { addVisit, defaults, kitFeatures, postFeatures, profile, tuning, tuningKey, type Tuning, type Visit } from "@/lib/discovery";
-import { orderLibrary, selectKits } from "@/lib/kitDiscovery";
-import { kitSearchText } from "@/lib/kitMatching";
-import { emptyWatch } from "@/lib/kitWatch";
+import { useLabCatalog } from "./useLabCatalog";
+import { displayKitTitle } from "@/lib/kitText";
+import { apiConfig } from "@/lib/config";
 import type { Kit, Post } from "@/lib/types";
 
 const labels = { interest: "兴趣匹配", heat: "互动热度", freshness: "新鲜度", explore: "探索占比" };
 
-export default function DiscoveryLab({ samples, kits }: { samples: Post[]; kits: Kit[] }) {
+export default function DiscoveryLab({ samples, examples }: { samples: Post[]; examples: Kit[] }) {
   const [weights, setWeights] = useState(defaults);
   const [seed, setSeed] = useState(42);
   const [visits, setVisits] = useState<Visit[]>([]);
@@ -21,16 +21,19 @@ export default function DiscoveryLab({ samples, kits }: { samples: Post[]; kits:
   const [posts, setPosts] = useState(samples);
   const [live, setLive] = useState(false);
   useEffect(() => setWeights(tuning()), []);
-  const interests = profile(visits, 0);
+  const interests = useMemo(() => profile(visits, 0), [visits]);
   const rows = explainBatch(posts, defaultTaste, undefined, undefined, { seed, weights, interests });
-  const matches = query.trim() ? selectKits(kits.map(kit => ({ kit, text: kitSearchText(kit) })), query, true) : null;
-  const models = matches?.rows ?? orderLibrary(kits, "", { seed, watch: emptyWatch, owned: new Set(),
-    interests, interestWeight: weights.interest }).map(row => kits.find(k => k.id === row.id)!);
+  const lib = useLabCatalog(examples, query, interests, weights.interest, seed);
+  const kits = lib.facets;
+  function search(value: string) {
+    setQuery(value);
+    lib.setPage(0);
+  }
   function preset(brand: string) {
     setVisits(kits.filter(k => k.brand === brand).slice(0, 3).map(k => ({
       id: "kit:"+k.id, keys: kitFeatures(k), at: 0,
     })));
-    setQuery("");
+    search("");
     setMessage("已切换为偏好" + brand + "的模拟用户。");
   }
   function simulate(id: string, keys: string[]) {
@@ -44,7 +47,7 @@ export default function DiscoveryLab({ samples, kits }: { samples: Post[]; kits:
         setWeights(defaults);
         setSeed(42);
         setVisits([]);
-        setQuery("");
+        search("");
       } else sessionStorage.setItem(tuningKey, JSON.stringify(weights));
       setMessage(reset ? "已恢复默认参数，模拟记录已清空。" : "已应用到本标签页，重新打开广场或模型库即可查看。");
     } catch { setMessage("浏览器禁止存储，只能在本页预览。"); }
@@ -93,13 +96,30 @@ export default function DiscoveryLab({ samples, kits }: { samples: Post[]; kits:
       </aside>
       <div>
         <section className="lm-lab__box">
-          <h2>模型库 · {kits.length} 个示例</h2>
-          <input className="lm-lab__search" aria-label="搜索示例模型" placeholder="试试品番 PTM-C-005，清空后看推荐" value={query} onChange={e => setQuery(e.target.value)} />
-          <p>{matches ? {exact:"匹配结果", similar:"相近结果", suggested:"没有匹配，以下是推荐"}[matches.kind] : "按模拟兴趣和固定种子排序"}</p>
-          {models.slice(0,4).map(k => <article key={k.id}>
-            <div><b>{k.name}</b><p>{[k.brand,k.grade !== "other" && k.grade,k.productNo,k.scale].filter(Boolean).join(" · ")}</p></div>
+          <div className="lm-lab__actions">
+            <h2>模型库 · {lib.total === undefined ? "待读取" : lib.total + " 个 · " + lib.source}</h2>
+            {apiConfig.backend !== "mock" && <Button size="sm" variant="secondary" onClick={() => {
+              lib.reload(!lib.sample);
+              search("");
+              setVisits([]);
+            }}>{lib.sample ? "读取真实模型库" : "切换示例"}</Button>}
+          </div>
+          <input className="lm-lab__search" aria-label="搜索模型库" placeholder="搜索名称、型号或品番，清空后看推荐"
+            value={query} maxLength={160} onChange={e => search(e.target.value)} />
+          <p role="status">{lib.error || (lib.loading ? "正在读取模型…" : query.trim() && lib.kind ?
+            {exact:"匹配结果", similar:"相近结果", suggested:"没有匹配，以下是推荐"}[lib.kind] + " · " + lib.count + " 个" :
+            "按模拟兴趣和固定种子排序")}</p>
+          {lib.error && <Button size="sm" variant="secondary" onClick={() => lib.reload(lib.sample)}>重新读取</Button>}
+          {!lib.error && lib.models.map((k,i) => <article key={k.id}>
+            <div><b>{lib.current * lib.size + i + 1} · {displayKitTitle(k)}</b>
+              <p>{[k.brand,k.grade !== "other" && k.grade,k.machineCode,k.productNo,k.scale].filter(Boolean).join(" · ")}</p></div>
             <Button variant="soft" size="sm" onClick={() => simulate("kit:"+k.id,kitFeatures(k))}>模拟浏览</Button>
           </article>)}
+          {lib.pages > 1 && !lib.error && <div className="lm-lab__actions">
+            <Button size="sm" variant="secondary" disabled={!lib.current || lib.loading} onClick={() => lib.setPage(lib.current-1)}>上一页</Button>
+            <span>{lib.current+1} / {lib.pages}</span>
+            <Button size="sm" variant="secondary" disabled={lib.current+1 >= lib.pages || lib.loading} onClick={() => lib.setPage(lib.current+1)}>下一页</Button>
+          </div>}
         </section>
         <section className="lm-lab__box">
           <div className="lm-lab__actions"><h2>广场 · {live ? "当前首批" : "示例帖子"}</h2>

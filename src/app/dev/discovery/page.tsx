@@ -8,5 +8,5 @@ export default function Page() {
   if (process.env.NODE_ENV !== "development") notFound();
   const posts = mockPosts.filter(p => !p.isAd && (!p.status || p.status === "published"))
     .sort((a,b) => b.time.localeCompare(a.time)).slice(0,20);
-  return <DiscoveryLab samples={posts} kits={mockKits.slice(0, 100)} />;
+  return <DiscoveryLab samples={posts} examples={mockKits} />;
 }
