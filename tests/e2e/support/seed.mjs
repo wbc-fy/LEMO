@@ -129,6 +129,8 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     return { id: String(row.id), title };
   }
 
+  const tagReviewer = await user("e2e_tags", "标签审核");
+  await api.update("users",tagReviewer.id,{isAdmin:true});
   const alice = await user("e2e_alice", "爱丽丝");
   const bob = await user("e2e_bob", "鲍勃");
   const raceOld = await user("e2e_race_old", "旧世代工作室");
@@ -305,7 +307,7 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
 
   const state = {
     runId,
-    accounts: { alice, bob, raceOld, raceNew },
+    accounts: { tagReviewer, alice, bob, raceOld, raceNew },
     newUser: { handle: "e2e_signup", name: "注册测试", password },
     posts: { alice: alicePost, bob: bobPost, search: searchPost },
     parts: {

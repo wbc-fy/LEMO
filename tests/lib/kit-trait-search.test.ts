@@ -23,7 +23,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it("模型公开图集标签在分页前命中，排除错版图片，仅返回公开 ID 和总数", async () => {
   vi.stubEnv("LEMO_PB_SERVER_URL", "http://localhost:19800");
   const fetchRows = vi.fn(async () => Response.json({ items: rows, totalItems: rows.length }));
-  vi.stubGlobal("fetch", fetchRows);
+  vi.stubGlobal("fetch", (url: string) => url.includes("/kit_tag_decisions/") ? Response.json({ items: [], totalPages: 0 }) : fetchRows());
   const search = (keyword: string, page = 1) => POST(new Request("http://localhost/api/search/kits", {
     method: "POST", body: JSON.stringify({ keyword, page, brand: "", grade: "", scale: "" }),
   }));

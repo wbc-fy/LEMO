@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 /**
  * 运营后台台账（指南 35 首屏）：三指标 + 待办事项 + 全部功能 + 免责句。
@@ -140,6 +141,7 @@ export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void })
       {/* 能力不减：其余既有面板收进「全部功能」 */}
       <h2 className="lm-adminhome__title">全部功能</h2>
       <ul className="lm-adminhome__list lm-adminhome__list--compact">
+        <li><Link className="lm-adminhome__row lm-adminhome__row--compact" href="/admin/kit-tags"><span className="lm-adminhome__text"><span className="lm-adminhome__label">模型标签管理</span><span className="lm-adminhome__desc">核对图片、处理纠错与追溯操作</span></span></Link></li>
         {MORE_ENTRIES.map((entry) => (
           <li key={entry.tab}>
             <button type="button" className="lm-adminhome__row lm-adminhome__row--compact" onClick={() => onOpen(entry.tab)}>

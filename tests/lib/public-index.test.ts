@@ -1,3 +1,4 @@
+import "../fixtures/emptyKitReviews";
 import { afterEach, it, expect, vi } from "vitest";
 import { PublicIndex } from "../../src/lib/knowledge/public-index";
 import {

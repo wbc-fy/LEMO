@@ -1,3 +1,4 @@
+import { readReviews, reviewed } from "../kitTags/review.server";
 import { commentReviews } from "./comment-reviews";
 import { extraIndex, flashEntry, withBrandPage } from "./kit-enrichment";
 import { palettes, withPalette } from "./kit-palette";
@@ -106,7 +107,10 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
     )
       return k;
     const data = entry.views as Rows;
-    const views = files.flatMap((file) => parseView(data[file]) ?? []);
+    const views = files.flatMap((file) => {
+      const view = parseView(data[file]);
+      return view ? [{ ...view, image: coverPath + file }] : [];
+    });
     if (!views.length) return k;
     const votes = new Map<string, number>();
     for (const { tags } of views)
@@ -147,6 +151,7 @@ export function enrich(k: Kit, covers: KitPreviews, rows: Rows): Kit {
   return {
     ...k,
     zh,
+    views: [{ tags }],
     visual,
     search:
       k.search + "|" + compact(visual) + "|" + compact(k.zh ? "" : generated),
@@ -168,6 +173,7 @@ export async function visualCatalog() {
     vectors,
     flash,
     brandPages,
+    decisions,
   ] = await Promise.all([
     refreshCatalog(),
     allCovers(),
@@ -180,6 +186,7 @@ export async function visualCatalog() {
     pictureBank(),
     extraIndex("public-covers/flash-v2.json"),
     extraIndex("brand-pages.json"),
+    readReviews(),
   ]);
 
   const detailed = new Map(
@@ -199,11 +206,16 @@ export async function visualCatalog() {
     ]);
     const cover = covers[id];
     const found = cover && flashEntry(k, cover, flash);
-    const enriched = enrich(k, covers, found ? { [id]: found } : rows);
+    const { result: enriched, snapshot: tags } = reviewed(
+      k,
+      enrich(k, covers, found ? { [id]: found } : rows),
+      decisions,
+    );
     let entry = withPalette(
       withBrandPage(enriched, cover, brandPages),
       cover,
       colors,
+      new Set(tags.tags.filter((t) => !t.weight).map((t) => t.label)),
     );
     if (found) entry = { ...entry, flashChecked: found.checked };
     if (vectors && cover && sameEdition(k, cover.identity)) {
