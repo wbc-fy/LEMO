@@ -44,7 +44,19 @@ import type { Kit } from "@/lib/types";
 const noRows: Kit[] = [];
 const blank = { trend: false, sort: "" as LibrarySort, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
 
-let lastLibrary: (KitPosition & { owner: string; seed: number; generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
+function previousPage(owner: string): Set<string> {
+  if (!savesSearches()) return new Set();
+  try {
+    const ids = JSON.parse(sessionStorage.getItem("lemo.kits.firstPage." + owner) || "[]");
+    return new Set(Array.isArray(ids) ? ids.slice(0, KIT_PAGE_SIZE) : []);
+  } catch { return new Set(); }
+}
+
+function defaultBrowse(q: typeof blank) {
+  return !q.trend && !q.keyword && !q.brand && !q.grade && !q.line && !q.scale && !q.productType && !q.sort;
+}
+
+let lastLibrary: (KitPosition & { order?: string[]; owner: string; seed: number; generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
 
 export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, priority = false, showRelease = true }: { dateOrder?: boolean; trend?: boolean; quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
@@ -118,6 +130,8 @@ export function Library({ request }: { request?: string }) {
   const { watch, key: owner } = useKitWatch();
   const { ids: owned, ready: cabinetReady } = useCabinetKitState();
   const seed = useRef(0);
+  const previousIds = useRef(new Set<string>());
+  const order = useRef<string[] | undefined>(undefined);
   const [kind, setKind] = useState<MatchKind>("exact");
   const [grid,setGrid] = useState(true);
   const restore = useRef<KitPosition | null>(null);
@@ -147,15 +161,24 @@ export function Library({ request }: { request?: string }) {
     restore.current = null;
     if (request !== undefined) return;
     const trend = new URLSearchParams(location.search).get("trend") === "1";
-    const saved = history.state?.lemoLibrary ?? lastLibrary;
+    // 主动进入只轮换默认推荐。切换频道保留手动筛选，后退保留整份顺序。
+    const saved = lastLibrary;
+    const returning = saved && saved.seed === history.state?.lemoLibrary;
+    previousIds.current = previousPage(owner);
+    order.current = undefined;
     if (!saved || saved.owner !== owner || !!saved.query.trend !== trend ||
+        (!returning && defaultBrowse(saved.query)) ||
         (saved.query.keyword && (!savesSearches() || saved.generation !== searchGeneration))) {
+      if (saved?.owner === owner) setGrid(saved.grid);
+      history.replaceState({ ...history.state, lemoLibrary: seed.current }, "");
       setRows([]);
       setPage(1);
       setQuery({...blank,trend});
       return;
     }
     seed.current = saved.seed;
+    if (!returning) history.replaceState({ ...history.state, lemoLibrary: seed.current }, "");
+    order.current = saved.order;
     restore.current = saved;
     setQuery(saved.query);
     setGrid(saved.grid);
@@ -166,7 +189,7 @@ export function Library({ request }: { request?: string }) {
     if (request !== undefined || !owner) return;
     const save = () => {
       if (location.pathname !== "/kits" || restore.current !== null) return;
-      lastLibrary = query.keyword && !savesSearches() ? undefined : { owner, seed: seed.current, generation: searchGeneration, query, page, grid, y: window.scrollY };
+      lastLibrary = query.keyword && !savesSearches() ? undefined : { owner, order: order.current, seed: seed.current, generation: searchGeneration, query, page, grid, y: window.scrollY };
     };
     save();
     window.addEventListener("scroll", save, { passive: true });
@@ -179,9 +202,8 @@ export function Library({ request }: { request?: string }) {
   function remember(event: React.MouseEvent<HTMLDivElement>) {
     const link = (event.target as Element).closest<HTMLAnchorElement>("a.lm-library-open");
     const anchor = link ? { href: link.href, top: link.getBoundingClientRect().top } : undefined;
-    const current = {owner, seed: seed.current, generation:searchGeneration, query, page, grid, y:window.scrollY, anchor};
+    const current = {owner, order: order.current, seed: seed.current, generation:searchGeneration, query, page, grid, y:window.scrollY, anchor};
     lastLibrary = query.keyword && !savesSearches() ? undefined : current;
-    history.replaceState({...history.state, lemoLibrary:query.keyword ? undefined : current}, "");
   }
   function toggleTrend() {
     const trend = !query.trend;
@@ -189,7 +211,7 @@ export function Library({ request }: { request?: string }) {
     if (trend) url.searchParams.set("trend","1");
     else url.searchParams.delete("trend");
     // 仅分享公开筛选项，不把搜索内容写入网址。
-    history.replaceState({lemoLibrary:undefined}, "", url);
+    history.replaceState({lemoLibrary:seed.current}, "", url);
     setPage(1);
     setQuery({...query,trend});
   }
@@ -222,7 +244,7 @@ export function Library({ request }: { request?: string }) {
   useEffect(() => {
     if (request !== undefined) return;
     void kitTitles();
-    if (history.state?.lemoLibrary || lastLibrary || new URLSearchParams(location.search).has("trend")) return;
+    if (restore.current || (lastLibrary && !defaultBrowse(lastLibrary.query)) || new URLSearchParams(location.search).has("trend")) return;
     const task = libraryCandidates(blank);
     firstIndex.current = task;
     void task.catch(() => {
@@ -243,15 +265,21 @@ export function Library({ request }: { request?: string }) {
     async function prepare() {
       const early = firstIndex.current;
       firstIndex.current = null;
-      const initial = !query.trend && !query.keyword && !query.brand && !query.grade && !query.line &&
-        !query.scale && !query.productType && !query.sort;
+      const initial = defaultBrowse(query);
+      const pinned = restoring && !query.sort && !query.keyword ? order.current : undefined;
       const [result, prices] = await Promise.all([
         (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
       const interests = profile(savesSearches() ? visitsFor(sessionUserId()) : [], Date.now());
       const facets = query.keyword && !query.sort ? result.facets
-        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned, interests, interestWeight: tuning().interest }, prices?.amounts);
-      return { labels: prices?.labels, ids: facets.map(item => item.id), kind: result.kind, lines: result.lines };
+        : orderLibrary(result.facets, query.sort, { seed: seed.current, previous: initial ? previousIds.current : undefined, watch, owned, interests, interestWeight: tuning().interest }, prices?.amounts);
+      // 详情浏览会改变兴趣分，返回时保留原顺序，同时剔除下架款、补上新增款。
+      let ids = facets.map(item => item.id);
+      if (pinned) {
+        const available = new Set(ids);
+        ids = pinned.filter(id => available.delete(id)).concat([...available]);
+      }
+      return { labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
       if (query.trend && filteredIds === undefined) return;
@@ -265,6 +293,13 @@ export function Library({ request }: { request?: string }) {
       warmKitCovers(pageIds.slice(-KIT_PAGE_SIZE));
       const items = await kitsByIds(pageIds);
       if (!active) return;
+      order.current = !query.sort && !query.keyword ? ids : undefined;
+      if (lastLibrary?.seed === seed.current) lastLibrary.order = order.current;
+      if (defaultBrowse(query) && replace && items.length && savesSearches()) {
+        try {
+          sessionStorage.setItem("lemo.kits.firstPage." + owner, JSON.stringify(items.slice(0, KIT_PAGE_SIZE).map(k => k.id)));
+        } catch { /* 存储受限仍可按本次种子推荐 */ }
+      }
       setRows(old => replace ? items : [...old.slice(0, (page - 1) * KIT_PAGE_SIZE), ...items]);
       if (labels) setOrderedPrices(labels);
       setKind(kind);
