@@ -1,3 +1,4 @@
+import { affinity as visitAffinity, kitFeatures, randomScore, type Interests } from "./discovery";
 import { rankSearchKits } from "./searchRank";
 import { displayKitTitle } from "./kitText";
 import { kitGroups, kitMatcher } from "./kitMatching";
@@ -18,12 +19,12 @@ export const sortOptions = [
 export type LibrarySort = typeof sortOptions[number]["value"];
 
 // 仅在严格检索为空时放宽文字。厂商、产品线、比例等先由调用方过滤，条码不猜版本。
-export function selectKits(pool: Candidate[], keyword: string, suggest: boolean): { rows: Kit[]; kind: MatchKind } {
+export function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number): { rows: Kit[]; kind: MatchKind } {
   const matches = kitMatcher({ keyword, brand: "", grade: "", scale: "" });
   const rows = pool.filter(({ kit, text }) => matches(kit, text)).map(row => row.kit);
   const groups = kitGroups(keyword).map(group => group.map(normalizeSearchTerm));
   if (rows.length || !suggest || !groups.length || groups.some(([term]) => /^\d{13}$/.test(term))) {
-    return { rows: suggest && keyword.trim() ? rankSearchKits(rows, keyword) : rows, kind: "exact" };
+    return { rows: keyword.trim() ? rankSearchKits(rows, keyword, visual) : rows, kind: "exact" };
   }
   // 完整标签优先，再按标题、品番与别名的相邻字和单字重合度排序。
   const chars = Array.from(normalizeSearchTerm(keyword).replace(/[^\p{L}\p{N}]/gu, "")).slice(0, 32);
@@ -49,15 +50,7 @@ export function selectKits(pool: Candidate[], keyword: string, suggest: boolean)
   return { rows, kind: "suggested" };
 }
 
-function randomScore(seed: number, id: string) {
-  let hash = seed;
-  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-  hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d);
-  hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b);
-  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
-}
-
-export type Taste = { seed: number; watch: Watch; owned: Set<string> };
+export type Taste = { seed: number; watch: Watch; owned: Set<string>; interests?: Interests; interestWeight?: number };
 
 // 每次浏览固定一个种子。只在本机将关注厂商、想买和展柜型号转换为偏好。
 export function orderLibrary(rows: Facet[], sort: LibrarySort, taste: Taste, prices: Record<string, number> = {}) {
@@ -85,13 +78,13 @@ export function orderLibrary(rows: Facet[], sort: LibrarySort, taste: Taste, pri
     });
   }
   return rows.map(kit => {
-    let score = randomScore(seed, kit.id);
+    let score = visitAffinity(kitFeatures(kit), taste.interests);
     if (kit.brand && brands.has(kit.brand)) score += 0.55;
     if (wished.has(kit.id)) score += 0.65;
     if (owned.has(kit.id)) score -= 0.5;
     features(kit).forEach((key, i) => {
       if (key) score += [0.36, 0.2, 0.12, 0.09][i] * Math.min(1, (affinity[i].get(key) ?? 0) / 2);
     });
-    return { kit, score };
+    return { kit, score: randomScore(seed, kit.id) + score * (taste.interestWeight ?? 100) / 100 };
   }).sort((a,b) => b.score - a.score || a.kit.id.localeCompare(b.kit.id)).map(row => row.kit);
 }

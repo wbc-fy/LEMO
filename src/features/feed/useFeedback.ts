@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pb, sessionUserId } from "@/lib/pocketbase";
+import { profile, savesSearches, tuning, visitsFor } from "@/lib/discovery";
+import { getFavoritedPostIds } from "@/lib/api/interactions";
+import type { FeedContext } from "./recommend";
 import { useToast } from "@/components/ui/Toast";
 import { feedbackKey, readFeedback, emptyFeedback, type Feedback } from "./feedback";
 
@@ -30,4 +33,24 @@ export function useFeedback() {
   }
   const previous = state?.key === key ? state.undo : undefined;
   return { data, save, undo: previous ? () => save(previous, false) : undefined };
+}
+
+// 浏览期间冻结偏好与种子，加载下一页不会重排上一页。
+export function useDiscovery() {
+  const owner = useSyncExternalStore(subscribe, sessionUserId, () => null);
+  const [state, setState] = useState<{ owner: string | null; context: FeedContext }>();
+  useEffect(() => {
+    let active = true;
+    const context: FeedContext = {
+      seed: crypto.getRandomValues(new Uint32Array(1))[0], weights: tuning(),
+      interests: profile(savesSearches() ? visitsFor(owner) : [], Date.now()),
+      favorites: new Set(getFavoritedPostIds()),
+    };
+    setState({ owner, context });
+    if (owner) void import("@/lib/api/discoveryFollows").then(api => api.listFollowingIds(owner)).then(ids => {
+      if (active) setState({ owner, context: { ...context, follows: new Set(ids) } });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [owner]);
+  return state?.owner === owner ? state.context : undefined;
 }

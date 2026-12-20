@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { IconMore } from "@/components/ui/Icons";
-import { useFeedback } from "./useFeedback";
+import { useDiscovery, useFeedback } from "./useFeedback";
 import { feedbackChange } from "./feedback";
 import { arrangeFeed, defaultTaste, type FeedTaste } from "./recommend";
 import { useToast } from "@/components/ui/Toast";
@@ -56,7 +56,7 @@ interface PlazaFeedLoaderProps {
   /** 搜索关键词（HomeTabs 三面板共享状态；本组件内防抖消费） */
   keyword: string;
   /** 分类筛选（HomeTabs 渠道条「分类」；config.postCategories 的 key，"" = 全部不筛。
-   *  广场本就先被 featured=true 收窄，再叠分类极易空 → 空态文案点明"精选"这一层） */
+   *  空态按分类提示） */
   category?: string;
   /** 本机发布的帖子（HomeTabs 挂载后读 localStorage 传入；SSR 首帧空数组水合安全） */
   localPosts: Post[];
@@ -82,6 +82,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
   /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
   const [data, setData] = useState<(PlazaPage & { batches?: Post[][]; filterLocal?: (posts: Post[]) => Post[] }) | null>(initial);
   const [target, setTarget] = useState<Post>();
+  const discovery = useDiscovery();
   const { data: feedback, save, undo } = useFeedback();
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -169,10 +170,10 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
      本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
   const items = useMemo<Post[]>(() => {
     const base = data?.items ?? [];
-    const featured = localPosts.filter(p => p.featured);
+    const featured = localPosts.filter(p => p.featured && (!p.status || p.status === "published"));
     const mine = data?.filterLocal ? data.filterLocal(featured) : featured;
-    return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds, feedback);
-  }, [data, localPosts, hideAds, taste, feedback]);
+    return arrangeFeed(mine, data?.batches ?? [base], taste, !!hideAds, feedback, discovery);
+  }, [data, localPosts, hideAds, taste, feedback, discovery]);
   // 话题跟随实际加载的列表，切换查询的骨架阶段保留原栏高。
   useEffect(() => {
     if (data) onFeedItems(data.items);
@@ -232,9 +233,8 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
           kwKey
             ? "没有找到相关内容，换个关键词试试"
             : category
-              ? /* 广场先被 featured 收窄再叠分类，空是常态而非故障——文案必须点明"精选" */
-                `「${category}」分类下还没有精选笔记，切回「全部」可看全部内容`
-              : "广场还没有精选内容"
+              ? `「${category}」分类下还没有笔记，切回「全部」可看全部内容`
+              : "广场还没有内容"
         }
       />
     );
