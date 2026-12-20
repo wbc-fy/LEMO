@@ -52,7 +52,7 @@ routerAdd(
       row.set("owner", owner);
       row.set("version", version + 1);
       row.set("payload", payload);
-      row.set("showcase", showcase);
+      if ($os.getenv("LEMO_SMS_ENABLED") !== "1" || user.getString("smsReceipt")) row.set("showcase", showcase);
       tx.save(row);
     });
     return e.json(200, { owner, version: version + 1 });

@@ -52,5 +52,8 @@ onRecordCreateRequest((e) => {
     throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
   if (banned) throw new BadRequestError("账号已被封禁", null);
+  if (col === "virtual_collectibles" || (col === "collection_sets" && rec.getBool("isPublic"))) {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
+  }
   e.next();
 }, "virtual_collectibles", "collection_sets", "build_sessions");

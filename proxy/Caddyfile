@@ -42,12 +42,12 @@
 #
 # ⚠️ 那段 filter 是**凭据防线，不是可选优化**：实测 2.4.6 会把 Authorization / Cookie 的
 #   **原值**写进日志（新版才默认 REDACTED，本镜像是 2021 年的版本，不认）。PocketBase 的
-#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 183 天的文件里。
+#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 185 天的文件里。
 #   不加 filter → Authorization/Cookie 值原样可见；加上 → 凭据零残留，而
 #   User-Agent / Accept / remote_addr / host / method / uri / status / duration 全部保留
 #   （remote_addr 记的是真实对端，伪造 X-Forwarded-For 改不动它，取证源干净）。
 #
-# 轮转与容量：roll_size 50mb × roll_keep 20 × roll_keep_for 4380h（=183 天 > 六个月），
+# 轮转与容量：roll_size 50mb × roll_keep 20 × roll_keep_for 4440h（=183 天 > 六个月），
 #   单文件上限约 1GB；落独立卷 caddy_logs:/var/log/caddy，不与 caddy_data 证书目录混写。
 #   runtime 日志仍走 stderr（docker compose logs caddy），与访问日志互不干扰。
 #
@@ -60,10 +60,11 @@
 		output file /var/log/caddy/access-main.log {
 			roll_size 50mb
 			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep_for 4440h
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
@@ -88,6 +89,7 @@
 	# （gzip/zstd 双口径复现）；<512B 走 identity 直通是假阴性陷阱。新版 caddy 已修，
 	# 但升级公网入口不搭本批车。普通 HTML/JS/CSS 压缩保留（0.44 MB/s 出口教义）。
 	# 内部投递只允许容器网络调用。外部仅读取公钥与可用状态。
+	respond /api/internal/* 403
 	@pushDelivery {
 		path /api/push/deliver /api/push/deliver/
 		not method GET HEAD
@@ -134,10 +136,11 @@ www.{$LEMO_DOMAIN} {
 		output file /var/log/caddy/access-api.log {
 			roll_size 50mb
 			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep_for 4440h
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete

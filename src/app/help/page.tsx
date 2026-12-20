@@ -5,8 +5,9 @@
  *   桌面端仍由 SiteFooter 常驻（≥960px），两处共用 FilingLinks，号码单一来源
  * - 内容纪律：只写产品当前真有的入口（发布 / 预拼装 / 展柜 / 资料设置 /
  *   举报记录 / 小乐助手），不给"即将上线"的承诺，不做客服邮箱占位
- * - 页面为纯静态服务端组件：无登录要求、无请求，离线也照常渲染
+ * - 页面为纯静态服务端组件：无登录要求、仅在用户提交、查询工单时请求后台
  */
+import { SafetyTickets } from "@/features/reports/SafetyTickets";
 import Link from "next/link";
 import FilingLinks from "@/components/ui/FilingLinks";
 import TopBar from "@/components/ui/TopBar";
@@ -74,6 +75,8 @@ export default function HelpPage() {
             ))}
           </div>
         </section>
+
+        <SafetyTickets />
 
         {/* 桌面上页脚常驻，备案节不再重复一遍；移动端页脚隐藏，本节就是唯一入口 */}
         <section className="lm-col lm-only-mobile" style={{ gap: 8 }}>

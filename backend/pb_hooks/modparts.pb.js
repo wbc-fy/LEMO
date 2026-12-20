@@ -48,6 +48,7 @@
 /* ---------- 创建：盖身份 + 校验键前缀 ---------- */
 onRecordCreateRequest(
   (e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
     /* 单挂商品链接（迁移 1800012000）：只收 https + 可解析 authority，create 恒校验
        （超管也校验，脏链不该新入库）。按产品口径「立即可点」，不设人工复核位。 */
     const buyUrl = (e.record.getString("buyUrl") || "").trim();
@@ -129,6 +130,7 @@ onRecordCreateRequest(
 /* ---------- 更新：authorId 不可改 + 键前缀复校 ---------- */
 onRecordUpdateRequest(
   (e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
     /* 单挂商品链接（迁移 1800012000）：只在 buyUrl 真被改动时校验（立即可点，无复核位）。 */
     const buyUrl = (e.record.getString("buyUrl") || "").trim();
     const prevBuy = (e.record.original().getString("buyUrl") || "").trim();

@@ -11,6 +11,7 @@
  */
 onRecordUpdateRequest(
   (e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1" && e.record.getBool("isPublic")) require(__hooks + "/_sms.js").requireVerified(e);
     if (e.auth && !e.auth.isSuperuser()) {
       let base = "";
       try {
@@ -43,6 +44,7 @@ onRecordUpdateRequest(
 
 onRecordUpdateRequest(
   (e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1" && e.record.getString("status") !== "reserved") require(__hooks + "/_sms.js").requireVerified(e);
     if (e.auth && !e.auth.isSuperuser()) {
       let base = "";
       try {
@@ -78,6 +80,7 @@ onRecordUpdateRequest(
 
 onRecordUpdateRequest(
   (e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
     if (e.auth && !e.auth.isSuperuser()) {
       let base = "";
       try {

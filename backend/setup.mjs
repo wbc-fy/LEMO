@@ -392,14 +392,14 @@ async function main() {
   //   而 logIP=false 等于日志里没有来源地址——留再久也不顶用。
   //   同 §八.19 纪律：这里只取 data.logs，绝不把 GET 回显的 smtp（password 已脱敏）回发。
   const LOGS_MAX_DAYS = Number(process.env.LOGS_MAX_DAYS ?? 0);
-  if (LOGS_MAX_DAYS > 0) {
+  if (LOGS_MAX_DAYS > 0 || process.env.LEMO_SECURITY_STRICT === "1") {
     let currentLogs = {};
     const cur = await req("/api/settings", { token });
     if (cur.ok && cur.data?.logs) currentLogs = cur.data.logs;
     else console.log("· 读取现有 logs 小节失败，按字段最小集注入（minLevel/maxDataSize 将取服务端默认）");
-    settingsPatch.logs = { ...currentLogs, maxDays: LOGS_MAX_DAYS, logIP: true, logAuthId: true };
+    settingsPatch.logs = { ...currentLogs, maxDays: process.env.LEMO_SECURITY_STRICT === "1" ? Math.max(185, Number.isSafeInteger(LOGS_MAX_DAYS) ? LOGS_MAX_DAYS : 0) : LOGS_MAX_DAYS, logIP: true, logAuthId: true };
   } else {
-    console.log("· 未设置 LOGS_MAX_DAYS → 跳过日志留存注入（服务端默认保留期远短于六个月，生产必须设 180）");
+    console.log("· 未设置 LOGS_MAX_DAYS → 跳过日志留存注入（服务端默认保留期远短于六个月，生产建议设 185）");
   }
   const setRes = await req("/api/settings", { method: "PATCH", token, body: settingsPatch });
   if (!setRes.ok) {

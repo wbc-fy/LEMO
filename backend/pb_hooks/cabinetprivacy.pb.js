@@ -19,6 +19,7 @@ onRecordCreateRequest((e) => {
   if (auth && !auth.isSuperuser() && auth.collection().name === "users") {
     /* R-04：owned_models.createRule 已收紧；这里再覆盖一次 ownerId，防规则漂移/
        未来后台放宽。封禁期用户不允许新建展柜内容。 */
+    if (e.record.getString("status") !== "reserved") { if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e); }
     e.record.set("ownerId", auth.id);
     let banned = false;
     try {

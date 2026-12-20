@@ -86,6 +86,7 @@
 
 /* ---------- 创建拦截：posts + comments ---------- */
 onRecordCreateRequest((e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
   const superuser = !!(e.auth && e.auth.isSuperuser());
@@ -359,6 +360,7 @@ onRecordCreateRequest((e) => {
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
 onRecordUpdateRequest((e) => {
+    if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e);
   // 超管豁免（同 create：置于 try 外，下游错误不被吞、不二次 next）
   if (e.auth && e.auth.isSuperuser()) {
     /* R-11：超管/运营改帖不拦配额，但换图时照常结算入账。 */

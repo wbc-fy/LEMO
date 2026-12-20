@@ -8,6 +8,7 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
       throw new BadRequestError("展台最多选择五件不同藏品");
     }
   }
+  if (ids.length) { if ($os.getenv("LEMO_SMS_ENABLED") === "1") require(__hooks + "/_sms.js").requireVerified(e); }
   const owner = e.auth.id;
   e.app.runInTransaction((tx) => {
     const user = tx.findRecordById("users", owner);
