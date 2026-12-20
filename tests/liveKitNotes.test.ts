@@ -1,3 +1,4 @@
+import "./fixtures/emptyKitReviews";
 import { POST } from "../src/app/api/search/kits/route";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -22,6 +22,7 @@ interface SheetProps {
   title?: ReactNode;
   /** 标题右侧操作区（如"完成"按钮） */
   headerExtra?: ReactNode | ((toggle: () => void) => ReactNode);
+  toggleOnGrip?: boolean;
   full?: boolean;
   onFullChange?: (full: boolean) => void;
   children: ReactNode;
@@ -36,7 +37,7 @@ export default function Sheet(props: SheetProps) {
   return visited || props.open ? <MountedSheet {...props} /> : null;
 }
 
-function MountedSheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+function MountedSheet({ toggleOnGrip, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
   const step = useDialogStep(open);
   useBackLayer(open, onClose);
   useBackLayer(!!step, () => step?.finish(null));
@@ -70,7 +71,7 @@ function MountedSheet({ open, onClose, title, headerExtra, children, className, 
           } : undefined}
           aria-label={typeof title === "string" ? undefined : "抽屉面板"}
         >
-          <div className="lm-sheet__handle" data-drawer-grip aria-hidden />
+          <div className="lm-sheet__handle" data-drawer-grip aria-hidden onClick={toggleOnGrip ? motion.toggle : undefined} />
           {(title || headerExtra) && (
             <div className="lm-sheet__header" data-drawer-grip>
               {/* Radix 要求 Title 存在（读屏播报抽屉名称）；无标题时视觉隐藏兜底 */}

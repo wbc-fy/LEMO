@@ -1,0 +1,115 @@
+.stack,
+.panel,
+.layout,
+.grid,
+.card {
+  display: grid;
+  gap: var(--lemo-space-3);
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.panel,
+.card {
+  background: var(--lemo-surface);
+  padding: var(--lemo-space-4);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+}
+.bar,
+.line,
+.choices,
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.bar {
+  justify-content: space-between;
+}
+.line button,
+.choices button,
+.strip button {
+  border: 1px solid transparent;
+  border-radius: var(--lemo-radius-sm);
+  min-height: var(--lemo-touch-min);
+  padding: var(--lemo-space-2) var(--lemo-space-3);
+  background: var(--lemo-surface-soft);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.line button[aria-pressed="true"],
+.choices button[aria-pressed="true"],
+.strip button[aria-pressed="true"] {
+  background: var(--lemo-text);
+  color: var(--lemo-surface);
+  font-weight: 700;
+}
+.line button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.stack small,
+.card small,
+.panel small {
+  color: var(--lemo-text-secondary);
+}
+.choices {
+  max-height: 12rem;
+  overflow: auto;
+  align-content: flex-start;
+}
+.grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.card {
+  padding: var(--lemo-space-2);
+}
+.photo {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  color: var(--lemo-text-secondary);
+  background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-sm);
+}
+.strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.strip button {
+  flex: 0 0 5rem;
+  padding: var(--lemo-space-1);
+}
+.card strong {
+  height: 3em;
+  line-height: 1.5;
+  overflow: hidden;
+}
+.card .line button {
+  flex: 1;
+  padding: var(--lemo-space-1);
+}
+.layout > * {
+  min-width: 0;
+}
+.layout .photo {
+  max-height: 42dvh;
+}
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--lemo-space-6);
+  }
+  .choices {
+    max-height: 14rem;
+  }
+}
