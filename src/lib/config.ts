@@ -360,12 +360,14 @@ export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; max
    gltf-transform 处理是内存密集，2C2G 上给 worker 的额度先按 512MB 设计，
    抬高本上限 = 同时抬高 worker 的 mem_limit，两处一起动才成立。 */
 export const modGlbConfig: {
+  formats: readonly string[];
   maxBytes: number;
   contentType: string;
   putExpiresSec: number;
   readExpiresSec: number;
   keyPrefix: string;
 } = {
+  formats: ["glb", "stl"],
   /** 单文件上限 32MB。**这是测出来的，不是拍的**（2026-11-04 worker/mem-probe.mjs，
    *  真件 234 件 parts.glb 4.35MB）：worker 启动常驻 RSS 68MB，跑一遍 weld+dedup+prune+
    *  resample+draco 峰值 114MB ⇒ 工作集 ≈ 46MB / 4.35MB 输入 ≈ **10.7× 输入**。

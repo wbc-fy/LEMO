@@ -44,6 +44,15 @@ video {
   max-width: 100%;
 }
 
+/* 低优先级兜底，避免未指定外观的按钮出现系统灰底和凸边。 */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
 button,
 input,
 textarea,
@@ -268,3 +277,17 @@ ol {
 .lm-section-title--sm .lm-section-title {
   font-size: 15px;
 }
+
+/* 控件长按不弹系统选词菜单。正文、链接内容和编辑区仍允许复制。 */
+:where(button, summary, [role="button"], [role="tab"], [role="switch"], [role^="menuitem"],
+       [role="option"], [role="radio"], [role="checkbox"], [data-lm-pressable], .lm-list-item,
+       .lm-btn, .lm-icon-btn, .lm-bottomnav__item) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:where(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+:root[data-lemo-quiet] { --lemo-press-scale: 1; }

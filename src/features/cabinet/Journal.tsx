@@ -383,10 +383,10 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
               >
                 藏品详情
               </button>
-              <button onClick={() => pick(items[(pos + 1) % items.length].id)}>
+              {items.length > 1 && <button onClick={() => pick(items[(pos + 1) % items.length].id)}>
                 下一件
                 <IconChevronRight size={16} />
-              </button>
+              </button>}
             </div>
           </div>
         </Sheet>

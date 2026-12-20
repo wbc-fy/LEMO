@@ -69,7 +69,7 @@
   border-top: 1px solid var(--lemo-border);
 }
 .lm-search-page__suggest-row:is(:hover, :focus-visible) {
-  background: var(--lemo-surface-soft);
+  color: var(--lemo-primary);
 }
 .lm-search-page__suggest-icon {
   flex: none;
@@ -401,7 +401,7 @@
   display: inline-flex;
   align-items: center;
   max-width: min(100%, 320px);
-  min-height: 36px;
+  min-height: var(--lemo-touch-min);
   padding: 0 var(--lemo-space-1) 0 var(--lemo-space-3);
   border-radius: var(--lemo-radius-pill);
   background: var(--lemo-bg);
@@ -411,8 +411,8 @@
 .lm-search-page__history-word {
   display: inline-flex;
   align-items: center;
-  min-width: 0;
-  min-height: 36px;
+  min-width: var(--lemo-touch-min);
+  min-height: var(--lemo-touch-min);
   padding: 0;
   border: 0;
   background: none;
@@ -431,20 +431,14 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 32px;
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
   margin-inline-start: 2px;
   border: 0;
   border-radius: var(--lemo-radius-pill);
   background: none;
   color: var(--lemo-text-muted);
   cursor: pointer;
-}
-/* 触控热区补到 44 高（只向上/下扩，不横向侵入关键词按钮） */
-.lm-search-page__history-x::after {
-  content: "";
-  position: absolute;
-  inset: -6px -2px;
 }
 .lm-search-page__history-x:is(:hover, :focus-visible) {
   color: var(--lemo-text);

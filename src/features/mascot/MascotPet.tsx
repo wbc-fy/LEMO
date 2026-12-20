@@ -339,10 +339,6 @@ export default function MascotPet() {
 
   const openChat = () => {
     setBubble(null);
-    if (pathname === "/agent") {
-      document.querySelector<HTMLTextAreaElement>(".lm-agentcomposer__input")?.focus();
-      return;
-    }
     /* 交接入口页：/agent 是全屏路由，进去后读不到「从哪来」。只记路径，
        文案和资源名都由服务端白名单重查（路线图 D1）。 */
     try {
@@ -375,7 +371,53 @@ export default function MascotPet() {
     armSleep();
   };
 
-  if (!featureFlags.mascot || !mounted || keyboardOpen) return null;
+  // 表单和个人中心按可见控件让位，不改用户保存的停靠位置。
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || dragging || !enabled || keyboardOpen ||
+        !/^\/(me|kits|publish|messages|search|u)(\/|$)/.test(pathname)) return;
+    let frame = 0;
+    let shift = 0;
+    function avoid() {
+      if (!root || dragRef.current || root.querySelector(".lm-mascot__bubble")) return;
+      const rect = root.getBoundingClientRect();
+      const original = rect.top - shift;
+      const controls = document.querySelectorAll<HTMLElement>(
+        "main :is(button,input,textarea,summary,[role=button],a:not(.lm-library-open,.lm-note,.lm-card))"
+      );
+      const blocked = Array.from(controls, el => el.getBoundingClientRect()).filter(r =>
+        r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.left < rect.right && r.right > rect.left);
+      const top = document.querySelector(".lm-topbar")?.getBoundingClientRect().bottom ?? 0;
+      const bottom = document.querySelector(".lm-bottomnav")?.getBoundingClientRect().top || innerHeight;
+      const targets = [original, ...blocked.flatMap(r => [r.top - rect.height - 4, r.bottom + 4])];
+      const y = targets.sort((a,b) => Math.abs(a-original) - Math.abs(b-original))
+        .find(y => y >= top && y + rect.height <= bottom &&
+          !blocked.some(r => r.bottom > y && r.top < y + rect.height));
+      shift = y == null ? 0 : y - original;
+      root.style.translate = "0 " + shift + "px";
+      root.style.visibility = y == null ? "hidden" : "";
+    }
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(avoid);
+    }
+    avoid();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.body);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      root.style.translate = root.style.visibility = "";
+    };
+  }, [pathname, mounted, enabled, keyboardOpen, dragging, pos]);
+
+  // 全屏工作台、对话不重复展示桌宠。
+  if (!featureFlags.mascot || !mounted || keyboardOpen || pathname === "/agent" ||
+      pathname.startsWith("/build/")) return null;
 
   /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
      /me「小乐与工具」也保留稳定入口 */

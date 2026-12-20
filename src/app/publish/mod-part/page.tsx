@@ -384,7 +384,7 @@ export default function ModPartUploadPage() {
                     event.target.value = "";
                   }} />
                 </label>
-                <p className="lm-meta">支持 .glb 和 .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。可在作品发布后补传。</p>
+                <p className="lm-meta">支持 {modGlbConfig.formats.map(ext => "." + ext).join(" 和 ")}，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。可在作品发布后补传。</p>
                 {glb ? (
                   <>
                     <span className="lm-mod-publish__filename">{glb.name}</span>

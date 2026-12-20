@@ -26,8 +26,8 @@
   color: var(--lemo-text-secondary);
   pointer-events: none;
 }
-.order:has(.drag:active) {
-  background: var(--lemo-bg-page);
+.drag:active svg {
+  color: var(--lemo-primary);
 }
 .crop {
   overflow: hidden;

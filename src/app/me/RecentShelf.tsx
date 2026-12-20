@@ -28,7 +28,7 @@ export default function RecentShelf({ownerId,handle}:{ownerId:string;handle:stri
       </Link>
     </header>
     {!items ? <div className="lm-me__tiles" aria-label="加载藏品" role="status">
-      {[1,2,3].map(i=><span className="lm-skel" key={i} />)}
+      {[1,2,3].map(i=><div key={i}><div className="lm-skel" /><span className="lm-ellipsis-1" aria-hidden>　</span></div>)}
     </div> : items.length ? <div className="lm-me__tiles">
       {items.map(model=><Link key={model.id} href={"/cabinet#item="+encodeURIComponent(model.id)}>
         <Cover cover={model.cover} ratio="1-1" artSize={28} rounded />

@@ -387,7 +387,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
                 <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => setTaste({ ...taste, tag })}
                   options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
-                    .map(tag => ({ value: tag, label: "#" + tag }))]} />
+                    .map(tag => ({ value: tag, label: "优先看 #" + tag }))]} />
               )}
             </div>
           )}

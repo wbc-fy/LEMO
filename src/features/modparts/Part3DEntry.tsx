@@ -9,12 +9,12 @@
  */
 import dynamic from "next/dynamic";
 import { IconBuild, IconChevronRight } from "@/components/ui/Icons";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ModDisplayBody, ModPlacement } from "@/lib/types";
 
 const ModPartViewer = dynamic(() => import("@/features/modparts/ModPartViewer"), {
   ssr: false,
-  loading: () => <p className="lm-meta">3D 预览加载中…</p>,
+  loading: () => <><div className="lm-work__placeholder lm-skel" /><p className="lm-moddetail__foot" role="status">3D 预览加载中…</p></>,
 });
 
 export default function Part3DEntry({
@@ -29,9 +29,19 @@ export default function Part3DEntry({
   poster?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const entry = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open || !entry.current) return;
+    const rect = entry.current.getBoundingClientRect();
+    const bar = document.querySelector(".lm-v31-work-actions");
+    const bottom = bar && getComputedStyle(bar).position === "fixed" ? bar.getBoundingClientRect().top : innerHeight;
+    const top = document.querySelector(".lm-work-bar")?.getBoundingClientRect().bottom ?? 0;
+    const distance = Math.min(rect.bottom - bottom, rect.top - top);
+    if (distance > 0) window.scrollBy({ top: distance, behavior: "instant" });
+  }, [open]);
 
   return (
-    <div className="lm-work__3d">
+    <div ref={entry} className="lm-work__3d">
       <button
         type="button"
         className="lm-work__entry"

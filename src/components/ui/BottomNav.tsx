@@ -32,7 +32,7 @@ import {
   IconWrench,
   type IconProps,
 } from "@/components/ui/Icons";
-import { featureFlags, isFullscreenRoute, navItems } from "@/lib/config";
+import { featureFlags, isFullscreenRoute, modGlbConfig, navItems } from "@/lib/config";
 import { requestCabinetAdd } from "@/lib/cabinetAddIntent";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +72,7 @@ const UPLOAD_OPTIONS: UploadOption[] = [
         {
           key: "mod",
           title: "上传改件",
-          desc: "3D 改件 .glb，在线预览与授权",
+          desc: "图文或 3D 作品，支持 " + modGlbConfig.formats.join("、").toUpperCase(),
           href: "/publish/mod-part",
           icon: IconWrench,
         },

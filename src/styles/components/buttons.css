@@ -98,7 +98,7 @@
    .lm-note / .lm-card 由 feed.css 走「先区分滚动再反馈」的触控路径；
    .lm-bottomnav__item 由 nav.css 单独给图标反馈——两者不在此处接管。 */
 :where(
-  button,
+  button, input[type="button"], input[type="submit"], input[type="reset"],
   [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"],
   [role="menuitemcheckbox"], [role="option"], [role="switch"],
   [role="checkbox"], [role="radio"],
@@ -116,12 +116,12 @@ label:has(input[type="checkbox"], input[type="radio"], input[type="file"]):not(.
   transition: scale var(--lemo-press-release), color var(--lemo-press-release);
 }
 
-:is(.lm-btn--primary, .lm-fab, .lm-topnav__publish) {
+:is(.lm-btn--primary, .lm-fab, .lm-topnav__publish, .lm-agentcomposer__send, .lm-mascot__bubblebtn--primary) {
   --lemo-press-foreground: var(--lemo-primary-soft);
 }
 
 :where(
-  button,
+  button, input[type="button"], input[type="submit"], input[type="reset"],
   [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"],
   [role="menuitemcheckbox"], [role="option"], [role="switch"],
   [role="checkbox"], [role="radio"],
@@ -144,21 +144,10 @@ label:has(input[type="checkbox"], input[type="radio"], input[type="file"]):not(.
   :is(.lm-icon-btn, .lm-chip, .lm-tab, .lm-fab, .lm-btn, .lm-list-item__arrow, .lm-list-item__icon) {
     transition: scale var(--lemo-tap-return), translate var(--lemo-tap-return), color var(--lemo-press-release);
   }
-  :is(.lm-icon-btn, .lm-chip, .lm-tab, .lm-fab, .lm-btn--sm):not(:disabled, [aria-disabled="true"]):is(:active, [data-lm-pressed]) {
-    scale: var(--lemo-tap-scale);
-    transition-duration: 65ms;
-  }
-  .lm-list-item:is(:active, [data-lm-pressed]) .lm-list-item__icon {
-    background: var(--lemo-primary-soft);
+  .lm-list-item:not(:disabled, [aria-disabled="true"]):is(:active, [data-lm-pressed])
+    :is(.lm-list-item__icon, .lm-list-item__arrow) {
     color: var(--lemo-primary);
   }
-  .lm-list-item:is(:active, [data-lm-pressed]) .lm-list-item__arrow {
-    color: var(--lemo-primary);
-  }
-}
-@media (max-width: 959px) and (prefers-reduced-motion: no-preference) {
-  .lm-list-item:is(:active, [data-lm-pressed]) .lm-list-item__arrow { translate: var(--lemo-space-1) 0; }
-  .lm-btn--primary:is(:active, [data-lm-pressed]):enabled { translate: 0 2px; }
 }
 
 /* 互动数字共用同一尺寸，空数字也预留位置。 */

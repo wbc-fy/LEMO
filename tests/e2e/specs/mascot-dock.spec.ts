@@ -37,7 +37,7 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
 });
 
 for (const width of [390, 1280]) {
-  test(`小乐全站显示，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
+  test(`小乐避开对话页，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const pet = page.locator(".lm-mascot__pet");
@@ -49,22 +49,21 @@ for (const width of [390, 1280]) {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), enabled: true } });
     });
-    for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish", "/agent"]) {
+    for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish"]) {
       await page.goto(path);
       expect(new URL(page.url()).pathname).toBe(path);
       await expect(pet).toBeInViewport();
       await pet.click({ trial: true });
     }
-    const composer = page.locator(".lm-agentcomposer__input");
-    await expect(composer).toBeVisible();
-    const box = (await pet.boundingBox())!;
-    expect(box.y + box.height).toBeLessThan((await composer.boundingBox())!.y);
-    await pet.click();
-    await page.getByRole("button", { name: "聊两句", exact: true }).click();
-    await expect(composer).toBeFocused();
+    await page.goto("/agent");
+    await expect(page.locator(".lm-agentcomposer__input")).toBeVisible();
+    await expect(pet).toHaveCount(0);
+    await page.goto("/about");
     await pet.click();
     await page.getByRole("button", { name: "收起小乐", exact: true }).click();
     await expect(pet).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "唤回小乐" })).toBeVisible();
+    await page.goto("/agent");
     await expect(page.getByRole("button", { name: "唤回桌宠" })).toBeVisible();
     await page.goto("/me/settings");
     const toggle = page.getByRole("switch", { name: /小乐悬浮入口/ });
