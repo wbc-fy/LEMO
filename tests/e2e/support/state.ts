@@ -24,6 +24,7 @@ export interface E2EPart {
 export interface E2EState {
   runId: string;
   accounts: {
+    tagReviewer: E2EAccount;
     alice: E2EAccount;
     bob: E2EAccount;
     raceOld: E2EAccount;

@@ -11,6 +11,7 @@ const fields =
 type Row = Record<string, string>;
 export type Kit = {
   identityHash?: string;
+  tagEdition?: string;
   zh?: string;
   visual?: string;
   pageNote?: string;
@@ -99,6 +100,8 @@ export function indexKit(row: Row): Kit {
             ]),
           )
         : undefined,
+    // 与 kit_tags.pb.js 对齐，换版失效，改价、修文案或重新跑图不影响结论。
+    tagEdition: hash(JSON.stringify([row.id,row.name,row.brand,row.productNo||"",row.version||""])),
     identityHash: hash(
       JSON.stringify([row.id, row.name, row.brand, row.productNo ?? ""]),
     ),

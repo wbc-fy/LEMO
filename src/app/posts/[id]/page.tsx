@@ -20,6 +20,7 @@ import { readSelection } from "@/lib/siteTags";
 import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
 import PostHead from "@/features/feed/PostHead";
+import { postFeatures } from "@/lib/discovery";
 import PostViewTracker from "@/features/feed/PostViewTracker";
 import { cache, Suspense } from "react";
 import AuthorNotes from "@/features/feed/AuthorNotes";
@@ -133,7 +134,7 @@ export default async function PostPage({ params }: Props) {
         </ThreadSection>
 
         {/* 浏览上报（批次4：views 服务端计数，无渲染输出；mock 帖/未登录自动跳过） */}
-        <PostViewTracker postId={post.id} />
+        <PostViewTracker postId={post.id} features={post.isAd ? [] : postFeatures(post)} />
       </div>
     </>
   );

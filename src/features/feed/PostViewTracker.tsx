@@ -9,9 +9,11 @@
  * StrictMode 双挂载安全：第二次挂载被 sessionStorage 去重挡下。
  */
 import { useEffect } from "react";
+import { useVisit } from "./useVisit";
 import { recordPostView } from "@/lib/api";
 
-export default function PostViewTracker({ postId }: { postId: string }) {
+export default function PostViewTracker({ postId, features }: { postId: string; features: string[] }) {
+  useVisit(features.length ? "post:"+postId : undefined, features);
   useEffect(() => {
     recordPostView(postId);
   }, [postId]);
