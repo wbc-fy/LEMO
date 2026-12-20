@@ -446,7 +446,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   return (
     <>
       {/* 搜索页自带输入框：顶栏的全局搜索在这里是重复控件（桌面端会出现两个搜索框） */}
-      <TopBar title="搜索" showBack onBeforeBack={beforeBack} hideGlobalSearch>
+      <TopBar className="lm-search-header" title="搜索" showBack onBeforeBack={beforeBack} hideGlobalSearch>
         <button type="button" className="lm-search-page__submit" onClick={submit}>
           搜索
         </button>

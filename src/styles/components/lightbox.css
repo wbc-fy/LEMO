@@ -87,7 +87,7 @@
   inset: -12px;
 }
 .lm-mpp-del:hover {
-  background: rgba(0, 0, 0, 0.75);
+  color: var(--lemo-primary-soft);
 }
 .lm-mpp-add {
   display: flex;
@@ -175,5 +175,5 @@ label:has(> .lm-mpp-file-input:focus-visible) {
   cursor: pointer;
 }
 .lm-photo-zoom:hover {
-  background: rgba(8, 10, 14, 0.68);
+  color: var(--lemo-primary-soft);
 }

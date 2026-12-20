@@ -64,6 +64,12 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
 .lm-mascot[data-edge="right"] .lm-mascot__pose { transform: rotate(-34deg); }
 .lm-mascot[data-edge="left"] .lm-mascot__pet { transform: translateX(-27%); }
 .lm-mascot[data-edge="left"] .lm-mascot__pose { transform: rotate(58deg); }
+/* 设置页整行都是开关，分组间仅约 60px。保留至少 44px 的可点宽度。 */
+@media (max-width: 959.98px) {
+  .lm-mascot--settings { --pet-size: calc(var(--lemo-touch-min) + var(--lemo-space-2)); }
+  .lm-mascot--settings[data-edge="right"] .lm-mascot__pet { transform: translateX(var(--lemo-space-2)); }
+  .lm-mascot--settings[data-edge="left"] .lm-mascot__pet { transform: translateX(calc(-1 * var(--lemo-space-2))); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .lm-mascot__pet, .lm-mascot__pose { transition: transform 180ms ease-out; }
 }

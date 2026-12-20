@@ -30,6 +30,22 @@ test("首页搜索返回按钮和手机返回都能退出，模型卡片使用�
   await expect(page).toHaveURL("/");
 });
 
+test("移动端反复进入搜索，输入后轻点左上边缘仍能返回来源页", async ({ page }) => {
+  await page.setViewportSize({ width: 373, height: 779 });
+  const cdp = await page.context().newCDPSession(page);
+  for (const [path, name] of [["/", "搜索"], ["/kits", "搜索模型"], ["/mod-parts", "搜索改件"]]) {
+    await page.goto(path);
+    for (const x of [7, 38]) {
+      await page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+      await page.locator(".lm-search-page input").fill("星尘");
+      await expect(page).toHaveURL(/search\?q=/);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: 24 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    }
+  }
+});
+
 test("直接打开搜索，没有来源页时系统返回可以回首页", async ({ page }) => {
   await page.goto("/search");
   await expect.poll(() => page.evaluate(() => history.state?.lemoSearchRoot)).toBe(true);

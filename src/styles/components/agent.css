@@ -1012,7 +1012,7 @@
   inset: 0;
   padding: 0;
   border: 0;
-  background: var(--lemo-press-overlay);
+  background: var(--lemo-drawer-overlay);
   cursor: pointer;
 }
 .lm-agentdrawer__panel {

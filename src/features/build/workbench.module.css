@@ -553,3 +553,13 @@
     overflow-x: visible;
   }
 }
+
+.locate {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--lemo-touch-min);
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  border: 0;
+}

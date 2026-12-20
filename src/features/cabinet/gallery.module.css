@@ -745,7 +745,7 @@
   transition: none;
   transform: none;
 }
-:global(html[data-lemo-android]) .tile:has(.openTile:is(:hover, :active)) img {
+:global(html[data-lemo-android]) .tile:has(.openTile:hover) img {
   transform: none;
 }
 :global(html[data-lemo-android]) :is(.pin, .photoCount) {

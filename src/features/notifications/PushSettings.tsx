@@ -101,8 +101,12 @@ function Device({ owner }: { owner: string }) {
     } finally { setBusy(false); }
   }
 
+  const status = !hint ? "" : hint.startsWith("正在") ? "检查中" :
+    hint.includes("允许") ? "需要通知权限" : "当前不可用";
   return <section>
-    <h2>{android ? "Android 系统推送" : "浏览器推送"}</h2>
+    <h2>{android ? "Android 系统推送" : "浏览器推送"}{status && <span className="lm-meta"> · {status}</span>}</h2>
+    {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
+      {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
     <div className="lm-panel">
       {(["inbox", "activity"] as const).map(field =>
         <button key={field} className="lm-list-item" role="switch" aria-checked={channels[field]}
@@ -112,8 +116,6 @@ function Device({ owner }: { owner: string }) {
           <span className="lm-switch" aria-hidden />
         </button>)}
     </div>
-    {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
-      {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
     <p className="lm-meta">开启后通过{android ? " Google Firebase " : "浏览器推送服务"}发送通用提醒，不展示正文。仅此设备生效，订阅有效期 90 天。</p>
   </section>;
 }

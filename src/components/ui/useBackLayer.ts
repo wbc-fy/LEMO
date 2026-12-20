@@ -32,7 +32,8 @@ export function navigateFromLayer(href: string, router?: { push(url: string): vo
   else window.location.assign(href);
 }
 
-export function useBackLayer(open: boolean, onBack: () => void) {
+// 同一抽屉内换步时复用当前记录，系统返回消费后再为上一步登记。
+export function useBackLayer(open: boolean, onBack: () => void, step = false) {
   const callback = useRef(onBack);
   useLayoutEffect(() => { callback.current = onBack; }, [onBack]);
   useLayoutEffect(() => {
@@ -66,5 +67,5 @@ export function useBackLayer(open: boolean, onBack: () => void) {
             !layers.some(active => active.id === id)) history.back();
       });
     };
-  }, [open]);
+  }, [open, step]);
 }
