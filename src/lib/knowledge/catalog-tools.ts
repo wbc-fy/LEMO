@@ -10,12 +10,14 @@ import { buildVocabulary } from "./tag-align";
 import { offers, type Offer } from "./hobby-prices";
 import { localizedName, foreignTopics } from "./kit-chinese";
 import { textVector } from "./clip";
-import { visualCatalog } from "./visual-index";
+import { allCovers } from "../makerCovers";
+import { details } from "./kit-detail";
+import { visualCatalog, withSpecs } from "./visual-index";
 import { z } from "zod";
 import { appearanceInput, lookMatches } from "./appearance";
 import { schemaOf, type RegisteredTool } from "../agent/registry";
 import { catalog, helpSearch, kitSource, partList, partSource } from "./live";
-import { compact, hash, publishedParts, type Kit } from "./public-index";
+import { compact, hash, publishedParts, refreshCatalog, type Kit } from "./public-index";
 import { hasOfficial, officialSummary, seriesIndex } from "./official-model";
 import { MAX_CITATIONS } from "./citation-types";
 import type { AuditCitation } from "./citation-metadata";
@@ -798,14 +800,20 @@ export function catalogTools(
       return rankApplied;
     },
     pick: "",
-    // 仅由 DeepSeek 规划器注册。工具参数不能自行指定网页名称或站内 ID。
-    enableWebLookup(getPick: () => WebPick | undefined) {
+    async webCandidate(pick: WebPick) {
+      // 身份核对只读取公开商品字段与同版规格，不加载标签、图片向量或评论。
+      const { kits } = await refreshCatalog();
+      const kit = matchWebKit(pick, kits.values());
+      if (!kit || (requiredOrigin && kit.origin !== requiredOrigin)) return;
+      const [covers, rows] = await Promise.all([allCovers(), details()]);
+      const checked = withSpecs(kit, covers, rows);
+      if (!checked.pendingVerification) return checked;
+    },
+    // 仅允许发布本轮快照中核验过的档案。模型不能传入 ID 或引用内容。
+    enableWebLookup(getConfirmed: () => Kit | undefined) {
       register("lookup_web_kit", "核对联网选出的单款", z.strictObject({}), async () => {
-        const pick = getPick();
-        if (!pick) return { error: "没有已核对的网页候选" };
-        const { kits } = await currentSnapshot();
-        const kit = matchWebKit(pick, kits.values());
-        if (!kit || (requiredOrigin && kit.origin !== requiredOrigin)) return { hits: 0 };
+        const kit = getConfirmed();
+        if (!kit) return { hits: 0 };
         return cite(kitSource(kit), "模型档案", kit.text);
       });
     },

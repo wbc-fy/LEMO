@@ -10,7 +10,7 @@ import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
 import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
-import { selectWebKit, webPickEnabled, type WebPick } from "./web-pick";
+import { webFullName, singleSelection, confirmWebKit, selectWebKit, webPickEnabled, type WebPick } from "./web-pick";
 import { intentSearchArgs } from "./tag-first";
 import { z } from "zod";
 import {
@@ -181,7 +181,8 @@ export function plannedProvider(
   let step = 0;
   let webPick: WebPick | undefined;
   const useWeb = webPickEnabled();
-  if (useWeb) session.enableWebLookup(() => webPick);
+  let confirmed: Awaited<ReturnType<typeof session.webCandidate>>;
+  if (useWeb) session.enableWebLookup(() => confirmed);
   let anchored = false;
   const results: unknown[] = [];
   let conversation: ChatMessage[] = [];
@@ -229,7 +230,9 @@ export function plannedProvider(
       if (previous?.role === "tool") results.push(JSON.parse(previous.content));
       if (lastAction === "lookup_web_kit" && webPick) {
         const source = session.citations[0];
-        const fullName = webPick.brand + " " + webPick.name;
+        const fullName = source && confirmed
+          ? confirmed.brand + " " + confirmed.name
+          : webFullName(webPick);
         if (source) session.pick = source.marker;
         const result = results.at(-1);
         const failed = result && typeof result === "object" && "error" in result;
@@ -320,12 +323,31 @@ export function plannedProvider(
           t.name === "search_appearance" ||
           t.name === "search_models",
       );
+      const currentQuestion = conversation.at(-1)?.content ?? "";
+      const reference = referencedModels(session.previous, currentQuestion);
+      if (useWeb && !step && !reference.length && singleSelection(currentQuestion)) {
+        webPick = yield* selectWebKit(provider, conversation, session.originRequired, signal);
+        if (!webPick) {
+          yield { kind: "text", text: "这次联网没能核实一款符合要求的商品全称，能再给我一个品牌或系列吗？" };
+        } else {
+          try {
+            const candidate = await session.webCandidate(webPick);
+            if (candidate && (yield* confirmWebKit(provider, webPick, candidate, signal))) {
+              confirmed = candidate;
+            }
+            yield { kind: "tool", id: "lookup_" + ++step, name: "lookup_web_kit", args: "{}" };
+          } catch {
+            signal.throwIfAborted();
+            yield { kind: "text", text: webFullName(webPick) + "（这次没能核对模型库）" };
+          }
+        }
+        yield { kind: "finish" };
+        return;
+      }
       const domain = hobbyContext(
         conversation.filter((m) => m.role === "user").map((m) => m.content),
       );
 
-      const currentQuestion = conversation.at(-1)?.content ?? "";
-      const reference = referencedModels(session.previous, currentQuestion);
       const previousCount = new Set(session.previous.values()).size;
       const hints = conceptHints(conversation.at(-1)?.content ?? "");
       const input = JSON.stringify({
@@ -480,12 +502,6 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
             },
             { role: "user", content: input },
           ];
-      const canPick = useWeb && !step && !finalize && !reference.length &&
-        request.tools.some(t => t.name === "lookup_web_kit");
-      if (canPick) {
-        messages[0].content +=
-          '\n优先规则：用户按需求找一款、求推荐或换一款实体模型时，优先于上面的外观和选购规则，直接输出 {"action":"web_pick","args":{"query":"公开搜索关键词"}}。结合上下文生成精简搜索词，保留硬条件，禁止提交个人信息、对话原文或站内数据。不切标签。已有指定型号的查询、追问、比较、要求多款、限定站内、统计和闲聊仍按原规则。';
-      }
       let raw = "";
       for (let attempt = 0; attempt < 2; attempt++) {
         raw = "";
@@ -497,34 +513,14 @@ HG、RG、MG等只是等级，1/144等只是比例，仅指定这些仍算未点
           else if (ev.kind === "usage" || ev.kind === "timing") yield ev;
         }
         // 追问有时直接复用上一轮的比较动作。未取到本轮档案时只纠正一次，不执行历史编号。
-        if (finalize) break;
+        if (finalize || attempt) break;
         let first: unknown;
         try {
           first = JSON.parse(raw);
         } catch {
           first = null;
         }
-        const firstPlan = plan.safeParse(first).data;
-        const firstAction = firstPlan?.action;
-        if (attempt && firstAction === "web_pick" && canPick) {
-          yield { kind: "text", text: "这次没查到能确认全称的款式，能再给我一个品牌或系列吗？" };
-          yield { kind: "finish" };
-          return;
-        }
-        if (attempt) break;
-        if (canPick && firstAction === "web_pick") {
-          webPick = yield* selectWebKit(
-            provider, firstPlan?.args?.query, conversation, session.originRequired, signal,
-          );
-          if (webPick) {
-            yield { kind: "tool", id: "lookup_" + ++step, name: "lookup_web_kit", args: "{}" };
-            yield { kind: "finish" };
-            return;
-          }
-          signal.throwIfAborted();
-          messages.push({ role: "system", content: "本轮联网没有可靠候选，禁止再用 web_pick。按原规则查站内资料。" });
-          continue;
-        }
+        const firstAction = plan.safeParse(first).data?.action;
         if (!firstAction) {
           messages.push({
             role: "system",

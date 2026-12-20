@@ -427,8 +427,10 @@ it("联网单款走真实编排和 SSE，只把已核对的模型库档案发为
   )));
   const deepseek = await import("@/lib/agent/providers/deepseek");
   const replies = [
-    { action: "web_pick", args: { query: "入门拼装模型" } },
+    { query: "入门拼装模型" },
     { source: 1, brand: kit.brand, name: kit.name },
+    { fits: true },
+    { same: true },
   ];
   const mock = vi.spyOn(deepseek, "createDeepSeekProvider").mockReturnValue({
     async *complete() {
