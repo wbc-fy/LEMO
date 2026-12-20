@@ -24,18 +24,29 @@ export default function ChoiceMenu({ label, value, options, onChange, id, errorI
   const items: Exclude<Choice,string>[] = options.map(item => typeof item === "string" ? { value:item, label:item } : item);
   const current = items.find(item => item.value === value)?.label ?? value;
   const [open, setOpen] = useState(false);
-  const touchTrigger = useRef(false);
+  const touch = useRef<{ id: number; x: number; y: number } | null>(null);
   useBackLayer(open, () => setOpen(false));
   return <Menu.Root modal={false} open={open} onOpenChange={setOpen}>
     <Menu.Trigger id={id} type="button" className="lm-input lm-choice" data-active={active || undefined}
       onPointerDown={event => {
-        // Radix 默认按下就展开。触屏等浏览器确认点击，滚动和取消不打开菜单。
-        touchTrigger.current = event.pointerType === "touch";
-        if (touchTrigger.current) event.preventDefault();
+        // 跳过 Radix 的按下即展开。快速滑动后的首次轻触可能没有 click。
+        if (event.pointerType !== "touch") return;
+        event.preventDefault();
+        touch.current = event.isPrimary ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
       }}
-      onClick={() => {
-        if (touchTrigger.current) setOpen(value => !value);
-        touchTrigger.current = false;
+      onPointerMove={event => {
+        const start = touch.current;
+        if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
+          touch.current = null;
+        }
+      }}
+      onPointerCancel={() => { touch.current = null; }}
+      onPointerUp={event => {
+        const start = touch.current;
+        touch.current = null;
+        if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 8) {
+          setOpen(value => !value);
+        }
       }}
       aria-label={label + "，" + current} aria-invalid={!!errorId} aria-describedby={errorId} onBlur={onBlur}>
       <span className="lm-ellipsis-1">{compact && !value ? label : current}</span>
