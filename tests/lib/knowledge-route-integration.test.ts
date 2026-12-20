@@ -1,3 +1,4 @@
+import "../fixtures/emptyKitReviews";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**

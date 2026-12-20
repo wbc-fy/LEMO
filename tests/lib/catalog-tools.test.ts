@@ -1,3 +1,4 @@
+import "../fixtures/emptyKitReviews";
 import { it, expect, vi, afterEach } from "vitest";
 import {
   catalogTools,

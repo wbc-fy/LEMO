@@ -30,6 +30,7 @@ export function withPalette(
   k: Kit,
   cover: KitPreview | undefined,
   index: Index,
+  excluded: ReadonlySet<string> = new Set(),
 ): Kit {
   if (!cover || !sameEdition(k, cover.identity) || k.pendingVerification)
     return k;
@@ -49,7 +50,7 @@ export function withPalette(
     )
       continue;
     checked.add(file);
-    for (const c of new Set(colors)) votes.set(c, 1 + (votes.get(c) || 0));
+    for (const c of new Set(colors)) if(!excluded.has(c))votes.set(c, 1 + (votes.get(c) || 0));
   }
   if (!checked.size) return k;
   const hits = [...votes]

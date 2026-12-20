@@ -1,3 +1,4 @@
+import "../fixtures/emptyKitReviews";
 import { it, expect, vi } from "vitest";
 import {
   focusedExcerpt,

@@ -1,3 +1,4 @@
+import "../fixtures/emptyKitReviews";
 import { it, expect, vi } from "vitest";
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
