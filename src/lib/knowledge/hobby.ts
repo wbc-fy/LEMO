@@ -39,8 +39,9 @@ const canonical = new Map(
 export function brandName(value: string) {
   return canonical.get(norm(value)) ?? value;
 }
+export function brandKey(value: string) { return norm(brandName(value)); }
 export function sameBrand(a: string, b: string) {
-  return norm(brandName(a)) === norm(brandName(b));
+  return brandKey(a) === brandKey(b);
 }
 
 // 同一短词可有多种解释，保留原话与否定关系交给规划器判断。

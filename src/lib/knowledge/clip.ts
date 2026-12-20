@@ -96,17 +96,45 @@ export async function textVector(traits: string[][], signal: AbortSignal) {
 
 let pictureCache: { version: string; vectors: Map<string, Vector> } | undefined;
 // 向量只参与相似检索，不充当规格或视觉标签证据。按已审核的内容摘要读取。
-export async function pictureBank() {
+export async function pictureStamp() {
+  try {
+    const path = join(
+      process.env.LEMO_SYNC_DIR || ".model-sync",
+      "public-covers",
+      "clip-images.json",
+    );
+    const info = await stat(path);
+    if (info.size <= 96_000_000)
+      return [path, info.ino, info.size, info.mtimeMs].join("|");
+  } catch {
+    /* 没有部署图库向量时仍使用已核验的特征 */
+  }
+  return "";
+}
+let loading:
+  | { version: string; task: Promise<Map<string, Vector> | undefined> }
+  | undefined;
+export async function pictureBank(stamp?: string) {
+  const version = stamp ?? (await pictureStamp());
+  if (!version) return;
+  if (pictureCache?.version === version) return pictureCache.vectors;
+  if (loading?.version === version) return loading.task;
+  const task = loadPictures(version);
+  loading = { version, task };
+  try {
+    return await task;
+  } finally {
+    if (loading?.task === task) loading = undefined;
+  }
+}
+async function loadPictures(version: string) {
   const path = join(
     process.env.LEMO_SYNC_DIR || ".model-sync",
     "public-covers",
     "clip-images.json",
   );
   try {
-    const info = await stat(path);
-    if (info.size > 96_000_000) return;
-    const version = [path, info.ino, info.size, info.mtimeMs].join("|");
-    if (pictureCache?.version === version) return pictureCache.vectors;
+    // 读完后再次核对版本，避免文件在加载期间换批。
     const data = JSON.parse(await readFile(path, "utf8"));
     if (data.model !== revision) return;
     const vectors = new Map<string, Vector>();
@@ -114,6 +142,7 @@ export async function pictureBank() {
       const v = decodeVector(raw);
       if (v) vectors.set(file, v);
     }
+    if ((await pictureStamp()) !== version) return;
     pictureCache = { version, vectors };
     return vectors;
   } catch {

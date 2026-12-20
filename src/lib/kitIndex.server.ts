@@ -1,3 +1,8 @@
+import { hash } from "./knowledge/public-index";
+import { sameEdition } from "./knowledge/kit-specs";
+import { category, accessory } from "./knowledge/appearanceKind";
+import { displayKitTitle } from "./kitText";
+import { lookFiles, thumb, type Appearance } from "./kitLooks.server";
 import { derivePhotoList } from "./api/core/media";
 import { readReviews, reviewed } from "./kitTags/review.server";
 import { type KitTagSnapshot } from "./kitTags/model";
@@ -21,6 +26,7 @@ import type { Candidate, selectKits } from "./kitDiscovery";
 // 仅用匿名公开档案。按型号和图片版本核对标签，不加载向量库、评论或聊天记录。
 type Live = Awaited<ReturnType<typeof liveNotes>>;
 type Snapshot = {
+  looks: Map<string, Appearance>;
   photos: Map<string, string[]>;
   snapshots: Map<string, KitTagSnapshot>;
   reviewVersion: string;
@@ -71,11 +77,13 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
       "sourceUrl",
       "releaseDate",
       "photo",
+      "photoCredit",
       "collectionId",
       "collectionName",
       ...fields,
     ].join(","),
   );
+  const looks = new Map<string, Appearance>();
   const photos = new Map<string, string[]>();
   const snapshots = new Map<string, KitTagSnapshot>();
   const entries: Candidate[] = [];
@@ -102,6 +110,30 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
           reviews,
         );
         snapshots.set(kit.id, effective);
+        if (
+          !accessory.test(record.name) &&
+          (!record.productType || ["拼装", "成品"].includes(record.productType))
+        ) {
+          const approved = cover && sameEdition(record, cover.identity);
+          const files = approved
+            ? lookFiles(kit.id, [cover.image, ...(cover.gallery || [])])
+            : [];
+          const kind = category(record, row.intro || "");
+          looks.set(kit.id, {
+            id: kit.id,
+            brand: record.brand,
+            name: displayKitTitle(kit),
+            kind: kind === "其他" ? "" : kind,
+            files,
+            key: hash(JSON.stringify([effective.revision, files, kind])).slice(
+              0,
+              16,
+            ),
+            tags: effective,
+            image: thumb(files) || photos.get(kit.id)?.[0],
+            credit: files.length ? cover.site : row.photoCredit,
+          });
+        }
         if (result.visual) tags.push(result.visual);
         if (result.zh) tags.push(result.zh);
       }
@@ -113,6 +145,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
       a.kit.name.localeCompare(b.kit.name) || a.kit.id.localeCompare(b.kit.id),
   );
   return {
+    looks,
     photos,
     snapshots,
     reviewVersion: reviews.version,

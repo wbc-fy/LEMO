@@ -30,6 +30,8 @@ import { useCabinetKits, useCabinetKitState } from "@/features/modparts/KitMarke
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { useKitWatch } from "./useKitWatch";
+import {lookBoosts} from "@/lib/kitLooks";
+import {SimilarKits,useSimilarKits} from "./SimilarKits";
 import { useVisit } from "@/features/feed/useVisit";
 import { kitFeatures, profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
@@ -248,9 +250,12 @@ export function Library({ request }: { request?: string }) {
       const [result, prices] = await Promise.all([
         (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
-      const interests = profile(savesSearches() ? visitsFor(sessionUserId()) : [], Date.now());
+      const visits=savesSearches()?visitsFor(sessionUserId()):[];
+      const now=Date.now();
+      const interests=profile(visits,now);
+      const looks=!query.keyword&&!query.sort&&!query.trend?lookBoosts(result.facets,visits,result.bank,now):undefined;
       const facets = query.keyword && !query.sort ? result.facets
-        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned, interests, interestWeight: tuning().interest }, prices?.amounts);
+        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned, interests, looks, interestWeight: tuning().interest }, prices?.amounts);
       return { labels: prices?.labels, ids: facets.map(item => item.id), kind: result.kind, lines: result.lines };
     }
     async function load() {
@@ -344,7 +349,8 @@ export function Library({ request }: { request?: string }) {
 
 export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
-  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : []);
+  const similar=useSimilarKits(kit?.id===id?id:undefined);
+  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [open, setOpen] = useState(false);
@@ -426,6 +432,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
         </div>
         {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
       </section>
+      <SimilarKits key={id} items={similar?.items}/>
       <KitCommunity id={id} />
       </div>
       <div className="lm-product-column">

@@ -52,7 +52,7 @@ export function kitFilter(query: KitQuery) {
 
 type SearchPage = { items: Kit[]; total: number; kind?: MatchKind };
 // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
-type LibraryPage = { facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
+type LibraryPage = { bank?: string; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
 async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
   const response = await fetch("/api/search/kits", {

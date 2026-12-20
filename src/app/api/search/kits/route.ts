@@ -1,3 +1,4 @@
+import {pictureStamp} from "@/lib/knowledge/clip";
 import { z } from "zod";
 import { liveNotes } from "@/lib/liveNotes.server";
 import { visualTieBreak } from "@/lib/discoveryTags";
@@ -78,8 +79,8 @@ export async function POST(request: Request) {
     if (view === "library") {
       // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
       const facets = rows.map(({ id, brand, grade, scale, productType, releaseDate }) =>
-        ({ id, brand, grade, scale, productType, releaseDate }));
-      return Response.json({ facets, kind, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+        ({ id, brand, grade, scale, productType, releaseDate, lookKey: query.keyword || trend ? undefined : index.looks.get(id)?.key }));
+      return Response.json({ facets, bank: query.keyword || trend ? undefined : hash(await pictureStamp()).slice(0,16), kind, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
     }
     const start = (page - 1) * KIT_PAGE_SIZE;
     const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);
