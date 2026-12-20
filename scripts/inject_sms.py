@@ -21,6 +21,7 @@ def prepare(data):
     """Accept only unambiguous single-line dotenv assignments."""
     text = data.decode("utf-8")
     require("\0" not in text and "\r" not in text.replace("\r\n", ""))
+    require(not re.search(r"[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", text))
     kept = []
     seen = set()
     for line in text.splitlines(keepends=True):
@@ -31,6 +32,7 @@ def prepare(data):
         match = re.fullmatch(r"([A-Za-z_][A-Za-z_0-9]*)[ \t]*=[ \t]*(.*)", raw)
         require(match)
         name, value = match.groups()
+        require("`" not in value)
         require(re.fullmatch(r"""(?:'[^'\\]*'|"[^"\\]*"|[^'"\\]*)(?:[ \t]+#.*)?""", value))
         if name not in FIELDS:
             require(not any(field in value for field in FIELDS))

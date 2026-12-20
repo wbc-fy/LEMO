@@ -24,10 +24,21 @@ class InputTest(unittest.TestCase):
             install.assert_not_called()
         self.assertNotIn(SECRET, out.getvalue())
 
+    def test_no_pipe(self):
+        with patch.object(sms, "install") as install, redirect_stderr(StringIO()), \
+                patch.object(sms.sys, "argv", ["script", "--apply"]), \
+                patch.object(sms.sys, "stdin", StringIO(SECRET)), \
+                patch.object(sms.sys, "platform", "linux"), \
+                patch.object(sms.os, "geteuid", return_value=0, create=True), \
+                patch.object(sms.os, "getegid", return_value=0, create=True):
+            self.assertEqual(sms.main(), 1)
+            install.assert_not_called()
+
     def test_reject_ambiguous_or_populated(self):
         for line in ("LEMO_SMS_ENABLED=1", "LEMO_SMS_ENABLED=$FLAG",
                      "LEMO_SMS_SECRET=existing", "LEMO_SMS_ID=existing",
                      "LEMO_SMS_ID=\nLEMO_SMS_ID=", "export LEMO_SMS_SECRET=",
+                     "OTHER=`ambiguous`", "OTHER=x\vLEMO_SMS_ID=",
                      "OTHER=$LEMO_SMS_SECRET", "OTHER='multi\nline'", "OTHER=x\\"):
             with self.assertRaises(ValueError):
                 sms.prepare(line.encode())

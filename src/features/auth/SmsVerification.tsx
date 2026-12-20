@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Turnstile from "@/components/ui/Turnstile";
 import { pb } from "@/lib/pocketbase";
@@ -20,6 +20,9 @@ export function SmsVerification({ register }: { register?: Props }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const change = register?.change;
+  // 撤回同意或离开页面时，旧请求不能回填手机号或重置下一轮人机验证。
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     let active = true;
     pb().send<{ enabled: boolean; bound: boolean }>("/api/lemo/sms/status", { method: "GET", requestKey: null })
@@ -43,24 +46,29 @@ export function SmsVerification({ register }: { register?: Props }) {
     if (busy) return;
     const turnstileToken = register?.token ?? token;
     if (!bind && !turnstileToken) return setError("请先完成人机验证");
+    const controller = new AbortController();
+    pending.current = controller;
+    const signal = controller.signal;
     setBusy(true);
     setError("");
     try {
       if (bind) {
-        await pb().send("/api/lemo/sms/bind", { method: "POST", body: { smsPhone, smsCode } });
+        await pb().send("/api/lemo/sms/bind", { method: "POST", signal, requestKey: null, body: { smsPhone, smsCode } });
+        if (signal.aborted) return;
         phone(""); code(""); setStatus({ enabled: true, bound: true });
       } else {
-        await pb().send("/api/lemo/sms/send", { method: "POST", body: { smsPhone, turnstileToken, bindAccount: !register } });
+        await pb().send("/api/lemo/sms/send", { method: "POST", signal, requestKey: null, body: { smsPhone, turnstileToken, bindAccount: !register } });
+        if (signal.aborted) return;
         wait(60); setSent(true); code(""); register?.change({ smsPhone, smsCode: "" });
       }
     } catch (err) {
-      setError(authErrorMessage(err, "请检查手机号和验证码后重试"));
+      if (!signal.aborted) setError(authErrorMessage(err, "请检查手机号和验证码后重试"));
     } finally {
-      if (!bind) {
+      if (!signal.aborted && !bind) {
         register?.reset();
         setToken(""); setRound(n => n + 1);
       }
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   return <div className="lm-auth__field">
