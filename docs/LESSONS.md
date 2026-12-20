@@ -1299,6 +1299,11 @@ siteverify 校验过一次（无论 success 与否）之后，同一个 token �
 ## 九、云上运维（OSS / RAM / rclone，2026-10-31 直链并发试验实证）
 PostObject 报 403、EC 0006-00000227 时先核对 XML 中失败的策略条件。生产对照实测：GLB 文件分段 MIME 为空时 Content-Type 条件失败，同字节指定 model/gltf-binary 后返回 204。表单最后追加文件时要按票据构造带类型的 Blob，并显式传回原文件名。
 
+### Android 安装包 CDN 分发
+
+- 老客户端只信任主站更新地址。保留版本清单的官网链接，按版本核对 CDN 完整文件并写标记后才临时跳转，避免旧客户端丢失更新入口。
+- 编辑 .gitattributes 时原注释含裸回车，写回后 Git 把多条规则当作一行。注释使用纯文本，检查 git check-attr eol。
+
 ### 9.1 rclone copyto 报 403 "The bucket you access does not belong to you" = 预检查被拒，不是 PutObject 权限问题
 
 - **症状**：`rclone copyto` 写小文件到桶内任意前缀（含 Condition 已放行的前缀）一律 403 AccessDenied「The bucket you access does not belong to you」；同一凭据的 `rclone copy` 目录形同步同桶写正常（当晚 Copied 22.9 MB 新备份）、GetObject/ListObjects 全正常。极易误诊成「RAM 策略坏了 / 跨账号 / 桶不存在」。

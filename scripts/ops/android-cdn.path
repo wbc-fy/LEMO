@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch signed LEMO APK releases
+
+[Path]
+PathChanged=/opt/lemo-releases/android/downloads
+
+[Install]
+WantedBy=multi-user.target

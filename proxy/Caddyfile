@@ -104,9 +104,17 @@
 	}
 	handle @androidAPK {
 		root * /srv/lemo-android
-		header Content-Type application/vnd.android.package-archive
-		header Content-Disposition attachment
-		file_server
+		# 老客户端只允许官网地址。校验成功的版本才跳转，移走标记即可回源。
+		@apkReady file /cdn{path}.sha256
+		handle @apkReady {
+			header Cache-Control "no-store"
+			redir https://assets.lemo67.com{path} 302
+		}
+		handle {
+			header Content-Type application/vnd.android.package-archive
+			header Content-Disposition attachment
+			file_server
+		}
 	}
 	# 2.4.6 的 zstd 大响应偶发分块损坏。模型索引只用 gzip，避免整库读取失败。
 	@kitIndex path /api/search/kits /api/search/kits/
