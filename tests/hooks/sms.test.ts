@@ -1,0 +1,149 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { afterEach, expect, it, vi } from "vitest";
+import { authOf, handlerOf, loadHook, makeApp, makeRecordEvent, makeRouteEvent, MockRecord } from "./_harness";
+
+// 原始钩子 + 实际 SQLite 条件更新。仅模拟 JSVM、时钟和两条内部 HTTP 路由。
+const phone = "13800000000";
+const body = { smsPhone: phone, smsCode: "123456", turnstileToken: "mock" };
+const receipt = "v1." + "x".repeat(80);
+const databases: DatabaseSync[] = [];
+afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.useRealTimers(); });
+
+function setup(enabled = "1", limit = "100") {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 1, 1, 10));
+  const db = new DatabaseSync(":memory:");
+  databases.push(db);
+  const migration = readFileSync("backend/pb_migrations/1800012400_sms.js", "utf8");
+  db.exec(migration.match(/CREATE TABLE lemo_sms [^"]+/)![0]);
+  db.exec("CREATE TABLE rate_counters(id,bucket,windowStart,count,created,updated,UNIQUE(bucket,windowStart));" +
+    "CREATE TABLE users(id,smsReceipt); INSERT INTO users VALUES('legacy','')");
+  const stmt = (sql: string) => db.prepare(sql.replace(/\{:(\w+)\}/g, ":$1"));
+  const app = makeApp({
+    rowsAffected: (sql, args) => Number(stmt(sql).run(args as Record<string, SQLInputValue>).changes),
+    queryAll: (sql, args) => stmt(sql).all(args as Record<string, SQLInputValue>),
+  });
+  app.runInTransaction = fn => {
+    db.exec("BEGIN");
+    try { fn(app); db.exec("COMMIT"); } catch (err) { db.exec("ROLLBACK"); throw err; }
+  };
+  const transport = vi.fn(({ url, body }: { url: string; body: string }) => {
+    const input = JSON.parse(body);
+    if (url === "http://mock/api/turnstile/verify")
+      return { statusCode: 200, json: { ok: true, verified: input.token === "mock" } };
+    if (url !== "http://mock/api/internal/sms") throw Error("意外请求");
+    if (input.action === "send") return { statusCode: 200, json: { ok: true } };
+    return { statusCode: 200, json: { ok: input.verifyCode === "123456", receipt } };
+  });
+  const opts = { clock: Date, httpSend: transport, env: {
+    LEMO_SMS_ENABLED: enabled, LEMO_INTERNAL_SECRET: "t".repeat(32), TURNSTILE_SECRET: "mock",
+    LEMO_VERIFY_URL: "http://mock/api/turnstile/verify", LEMO_SMS_DAILY_LIMIT: limit,
+  } };
+  const routes = loadHook("sms.pb.js", opts).routes;
+  const guard = loadHook("guard.pb.js", opts);
+  function route(path: string, fields = {}, id = "", ip = "192.0.2.1") {
+    const e = makeRouteEvent({ app, realIP: ip, body: { ...body, ...fields } });
+    if (id) e.auth = { id, collection: () => ({ name: "users" }), getString: () => "" };
+    return routes.find(r => r.path.endsWith("/" + path))!.fn(e);
+  }
+  function register(fields = {}) {
+    const record = new MockRecord({ data: { handle: "player1", smsReceipt: "fake" } });
+    const { e, nextCount } = makeRecordEvent({ collection: "users", record, app, body: { ...body, ...fields } });
+    e.realIP = () => "192.0.2.1";
+    handlerOf(guard, "onRecordCreateRequest")(e);
+    expect(nextCount()).toBe(1);
+    return record.getString("smsReceipt");
+  }
+  return { route, register, app, guard, transport, db };
+}
+
+it("默认关闭的发送入口拒绝请求，原注册不强制手机", () => {
+  const { route, register, transport } = setup("");
+  expect(() => route("send")).toThrow(/尚未配置/);
+  expect(register({ smsPhone: "", smsCode: "" })).toBe("");
+  expect(transport).toHaveBeenCalledTimes(1); // 原有注册人机验证
+});
+
+it("开关开启后老用户仍能修改资料，不能直接伪造绑定", () => {
+  const { app, guard, transport } = setup();
+  const record = new MockRecord({ data: { name: "新昵称", smsReceipt: "fake" }, original: { smsReceipt: "" } });
+  const ev = makeRecordEvent({ collection: "users", record, auth: authOf(), app });
+  handlerOf(guard, "onRecordUpdateRequest")(ev.e);
+  expect(ev.nextCount()).toBe(1);
+  expect(record.getString("smsReceipt")).toBe("");
+  expect(record.getString("name")).toBe("新昵称");
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it("须通过人机校验，注册仅消费一次，挑战和计数器均不存明文", () => {
+  const { route, register, db } = setup();
+  expect(() => register()).toThrow(/验证码/);
+  expect(() => route("send", { turnstileToken: "bad" })).toThrow(/人机/);
+  expect(() => route("send", { smsPhone: "123" })).toThrow(/手机号/);
+  route("send");
+  for (const table of ["lemo_sms", "rate_counters"]) {
+    const saved = JSON.stringify(db.prepare("SELECT * FROM " + table).all());
+    expect(saved).not.toContain(phone);
+    expect(saved).not.toContain('"123456"');
+  }
+  expect(() => register({ smsCode: "000000" })).toThrow(/验证码/);
+  expect(register()).toBe(receipt);
+  expect(() => register()).toThrow(/验证码/);
+});
+
+it("绑定必须登录，注册和不同账号不能共用挑战，绑定后不可重放", () => {
+  const { route, register, db } = setup();
+  expect(() => route("send", { bindAccount: true })).toThrow();
+  route("send", { bindAccount: true }, "legacy");
+  expect(() => register()).toThrow(/验证码/);
+  expect(() => route("bind", {}, "someone")).toThrow(/验证码/);
+  expect(route("bind", {}, "legacy")).toEqual({ status: 200, data: { ok: true } });
+  expect(db.prepare("SELECT smsReceipt FROM users").get()?.smsReceipt).toBe(receipt);
+  expect(() => route("bind", {}, "legacy")).toThrow(/验证码/);
+});
+
+it("五次错误或五分钟到期后，即使验证码正确也拒绝", () => {
+  const { route, register } = setup();
+  route("send");
+  for (let i = 0; i < 5; i++) expect(() => register({ smsCode: "000000" })).toThrow(/验证码/);
+  expect(() => register()).toThrow(/验证码/);
+  vi.setSystemTime(Date.now() + 60000);
+  route("send");
+  vi.setSystemTime(Date.now() + 300000);
+  expect(() => register()).toThrow(/验证码/);
+});
+
+it("发送失败也占用额度，但不产生可校验的挑战", () => {
+  const { route, register, transport } = setup("1", "2");
+  transport.mockImplementationOnce(() => ({ statusCode: 200, json: { ok: true, verified: true } }))
+    .mockImplementationOnce(() => { throw Error("模拟离线"); });
+  expect(() => route("send")).toThrow(/暂不可用/);
+  expect(() => register()).toThrow(/验证码/);
+  expect(() => route("send")).toThrow(/过多/);
+  route("send", { smsPhone: "13900000000" });
+  expect(() => route("send", { smsPhone: "13700000000" })).toThrow(/过多/);
+});
+
+it("按号每日五条，跨用途重发使旧挑战失效", () => {
+  const { route, register } = setup();
+  route("send");
+  for (let i = 1; i <= 4; i++) {
+    vi.setSystemTime(Date.now() + 60000);
+    route("send", { bindAccount: true }, "legacy");
+  }
+  expect(() => register()).toThrow(/验证码/);
+  vi.setSystemTime(Date.now() + 60000);
+  expect(() => route("send")).toThrow(/过多/);
+});
+
+it("同一 IP 每小时最多十五次，换号不能突破，其他 IP 独立计数", () => {
+  const { route } = setup();
+  for (let i = 0; i < 15; i++) {
+    vi.setSystemTime(Date.now() + 60000);
+    route("send", { smsPhone: String(13800000000 + i) });
+  }
+  const fresh = { smsPhone: "13900000000" };
+  expect(() => route("send", fresh)).toThrow(/过多/);
+  expect(route("send", fresh, "", "192.0.2.2")).toMatchObject({ status: 200 });
+});

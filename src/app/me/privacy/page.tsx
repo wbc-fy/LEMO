@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
+import { SmsVerification } from "@/features/auth/SmsVerification";
 import Policies from "@/components/ui/Policies";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -91,6 +92,7 @@ export default function PrivacyPage() {
       </section>}
       <section>
         <h2>账号与服务</h2>
+        {account && <SmsVerification key={account.id} />}
         <div className="lm-panel">
           <Policies />
           {account ? <Row href="/me/privacy/close" label="注销账号" /> :

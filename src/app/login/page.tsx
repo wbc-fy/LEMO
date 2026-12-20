@@ -21,6 +21,7 @@ import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Policies from "@/components/ui/Policies";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import { SmsVerification, type SmsInput } from "@/features/auth/SmsVerification";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { authErrorMessage, safeReturnPath } from "@/features/auth/authFlow";
@@ -197,6 +198,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
+  const [sms, setSms] = useState<SmsInput>();
   const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
   /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
@@ -221,11 +223,16 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         setServerError("请先阅读并同意隐私政策与用户协议");
         return;
       }
+      if (sms && sms.smsCode.length !== 6) {
+        setServerError("请获取并填写 6 位短信验证码");
+        return;
+      }
       const token = tsToken;
       setTsToken("");
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
+          ...sms,
           turnstileToken: token,
           email: data.email,
           password: data.password,
@@ -302,12 +309,15 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       <div className="lm-consent">
         <label><input type="checkbox" checked={accepted} onChange={event => {
           setAccepted(event.target.checked);
-          if (!event.target.checked) setTsToken("");
+          if (!event.target.checked) { setTsToken(""); setSms(undefined); }
           setServerError("");
         }} />我已阅读并同意</label>
         <Policies inline />
       </div>
-      {accepted && <Turnstile onToken={setTsToken} resetKey={tsRound} />}
+      {accepted && <>
+        <Turnstile onToken={setTsToken} resetKey={tsRound} />
+        <SmsVerification register={{ token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />
+      </>}
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
