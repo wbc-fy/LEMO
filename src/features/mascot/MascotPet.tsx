@@ -451,6 +451,7 @@ export default function MascotPet() {
       ref={rootRef}
       className={cn(
         "lm-mascot",
+        pathname === "/me/settings" && "lm-mascot--settings",
         raised && "lm-mascot--raised",
         placed && "lm-mascot--placed",
         left && "lm-mascot--left",

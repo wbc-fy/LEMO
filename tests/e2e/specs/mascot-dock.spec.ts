@@ -71,6 +71,11 @@ for (const width of [390, 1280]) {
     await expect(pet).toHaveCount(0);
     await toggle.click();
     await expect(pet).toBeVisible();
+    await pet.click({ trial: true });
+    await expect.poll(() => pet.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return Math.min(innerWidth, r.right) - Math.max(0, r.left);
+    })).toBeGreaterThanOrEqual(44);
     await page.goto("/about");
     await expect(pet).toBeVisible();
   });
