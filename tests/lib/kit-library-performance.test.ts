@@ -6,7 +6,8 @@ vi.mock("@/lib/config", async importOriginal => {
   return { ...config, apiConfig: { ...config.apiConfig, backend: "auto" } };
 });
 const getList = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ collection: () => ({ getList }) }) }));
+const getFullList = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ collection: () => ({ getList, getFullList }) }) }));
 vi.mock("@/lib/api/core", () => ({
   remoteBoot: async () => true, rk: () => "", q: JSON.stringify,
 }));
@@ -63,4 +64,16 @@ it("长列表限制并发、去重并按原顺序恢复", async () => {
   expect(rows.map(row => row.id)).toEqual(ids);
   expect(getList).toHaveBeenCalledTimes(5);
   expect(peak).toBe(3);
+});
+
+it("索引未配置时调试面板可复用全库资料，保留第 100 条之后的型号与别名", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+  getFullList.mockResolvedValueOnce(Array.from({ length: 128 }, (_, i) => ({
+    id: String(i), name: "模型"+i, productNo: "N-"+i, aliases: "别名"+i,
+  })));
+  const catalog = await libraryCandidates({ ...blank, line: "" });
+  expect(catalog.facets).toHaveLength(128);
+  expect(catalog.catalogRows).toBe(catalog.facets);
+  expect(catalog.catalogRows?.find(k => k.id === "127")).toMatchObject({ productNo:"N-127", aliases:"别名127" });
+  expect(getFullList).toHaveBeenCalledTimes(1);
 });
