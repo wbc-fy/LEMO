@@ -34,12 +34,12 @@ export default function PrivacyPage() {
   }, []);
 
   async function changeHistory(action: "clear" | "pause" | "resume") {
-    if (action !== "resume" && !await confirmAction(action === "clear" ? "清空搜索记录" : "关闭并清空记录",
-      "将清除这台设备上乐模搜索和改件搜索的历史，其他账号在本机的搜索记录也会清除。草稿和藏品不受影响。")) return;
+    if (action !== "resume" && !await confirmAction(action === "clear" ? "清空搜索与浏览偏好" : "关闭并清空记录",
+      "将清除本机所有账号的搜索历史和用于推荐的浏览偏好。草稿和藏品不受影响。")) return;
     try {
       if (action === "clear") clearSearches();
       else setSearchSaving(action === "resume");
-      toast.show(action === "resume" ? "已开启记录" : "已清空本机搜索记录", "success");
+      toast.show(action === "resume" ? "已开启记录" : "已清空本机记录", "success");
     } catch {
       toast.show("无法修改本机存储，请检查浏览器设置", "error");
     }
@@ -68,12 +68,12 @@ export default function PrivacyPage() {
         <div className="lm-panel">
           <button className="lm-list-item" role="switch" aria-checked={!!saving} disabled={saving === undefined}
             onClick={() => void changeHistory(saving ? "pause" : "resume")}>
-            <span className="lm-list-item__main">保存搜索记录</span>
+            <span className="lm-list-item__main">保存搜索与浏览偏好</span>
             <span className="lm-switch" aria-hidden />
           </button>
-          <button className="lm-list-item" onClick={() => void changeHistory("clear")}>清空搜索记录</button>
+          <button className="lm-list-item" onClick={() => void changeHistory("clear")}>清空搜索与浏览偏好</button>
         </div>
-        <p className="lm-meta">含全站和改件搜索，不含浏览器历史。</p>
+        <p className="lm-meta">含全站和改件搜索。最近浏览的模型和帖子仅在本机用于推荐，最多保留 100 条。</p>
       </section>
       {account && <section>
         <h2>公开资料与互动</h2>

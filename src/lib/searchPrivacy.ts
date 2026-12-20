@@ -2,19 +2,17 @@ import { storageKeys } from "./config";
 import { SEARCH_HISTORY_KEY, SEARCH_STATE_KEY } from "@/features/search/searchUtils";
 import { MODPART_SEARCH_HISTORY_KEY } from "@/features/modparts/modPartSearchHistoryStore";
 
-export function savesSearches() {
-  try {
-    return window.localStorage.getItem(storageKeys.searchPaused) !== "1";
-  } catch {
-    return false;
-  }
-}
+export { savesSearches } from "./discovery";
 
 // 清除后，返回旧页面也不能恢复之前的关键词。
 export let searchGeneration = 0;
 
 export function clearSearches() {
   searchGeneration++;
+  for (let i = window.localStorage.length - 1; i >= 0; i--) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith("lemo.discovery.views.v1.")) window.localStorage.removeItem(key);
+  }
   window.localStorage.removeItem(SEARCH_HISTORY_KEY);
   window.localStorage.removeItem(MODPART_SEARCH_HISTORY_KEY);
   window.sessionStorage.removeItem(SEARCH_STATE_KEY);

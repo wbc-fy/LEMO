@@ -2,6 +2,7 @@ import { timeoutSignal } from "@/lib/timeoutSignal";
 import { withKitTitle, type KitTitles } from "../../kitTitles";
 import { apiConfig } from "../../config";
 import { selectKits, type MatchKind, type Facet } from "../../kitDiscovery";
+import { rankSearchKits } from "../../searchRank";
 import { kitSearchText } from "../../kitMatching";
 import { lineCounts, kitLines } from "../../kitLines";
 import { pbGroups } from "../../searchTerms";
@@ -118,13 +119,14 @@ export async function searchKits(query: KitQuery, page: number): Promise<SearchP
     const matches = kitMatcher(query);
     const live = query.catalog ? await kitTitles() : {};
     const rows = (await localCatalog()).map(kit => withKitTitle(kit, live)).filter(kit => (!query.catalog || !!kit.sourceUrl) && matches(kit));
+    if (query.keyword && !query.newest) return { items: rankSearchKits(rows, query.keyword).slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
     orderKits(rows, query);
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const live = query.catalog ? await kitTitles() : {};
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
     filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
-    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
+    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version,aliases,englishName,jan,extraBarcodes",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)).map(kit => withKitTitle(kit, live)), total: result.totalItems };
 }

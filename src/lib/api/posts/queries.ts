@@ -292,30 +292,28 @@ export function sortPosts(posts: Post[], sort: string): Post[] {
   return [...posts].sort((a, b) => ((a[key] ?? "") < (b[key] ?? "") ? 1 : -1));
 }
 
-/**
- * 广场推荐流：精选帖 + 广告位（批次5① 真实化：featured 帖远程优先 + ad_slots
- * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock。批次8：
- * mock 垫底仅离线回落/本地演示放行（保离线不空窗）——生产远程只出真实行）。
- * 广告位查询内联本域——域间禁止互 import（防循环规则②），
- * 广告只随广场流消费，orgs.ts 不设独立导出。
- */
+// 普通帖需已发布，广告保持原精选门槛。两种分页方式共用同一范围。
+const plazaScope = "(isAd=false || featured=true)";
+export function plazaEligible(post: Post) {
+  return (!post.status || post.status === "published") && (!post.isAd || !!post.featured);
+}
 export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> {
   const mockFeed = () => ({
-    posts: mockPosts.filter((p) => p.featured),
+    posts: mockPosts.filter(plazaEligible),
     ads: mockAdSlots,
   });
   const remote = await remoteBoot();
   if (remote) {
-    let featured: Post[] = [];
+    let published: Post[] = [];
     try {
-      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-time");
-      featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
-    } catch { featured = []; }
+      const rows = await listRows("posts", `${PUBLISHED} && ${plazaScope}`, "-time");
+      published = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
+    } catch { published = []; }
     const ads = await getPlazaAds();
-    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实精选帖/广告行）
+    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实已发布帖/广告行）
     const base = demoLocal() ? mockFeed() : { posts: [], ads: [] };
     return result(
-      { posts: mergeById(featured, base.posts), ads: mergeById(ads, base.ads) },
+      { posts: mergeById(published, base.posts), ads: mergeById(ads, base.ads) },
       remote
     );
   }
@@ -355,17 +353,7 @@ export interface PlazaPage {
 }
 
 /**
- * 广场精选流分页查询（批次13③ 用户拍板 Q1：图片数据流+广场真分页都做——
- * 一次 200 行全量渲染是「页面卡顿」的另一半根因）。getPostsPaged 五细节同款：
- * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
- *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
- *   + keyword 服务端 title~/authorName~（细节②同款）+ category（分类筛选，同
- *   getPostsPaged 的 categoryFilter）；sort=-time（11-19 由 -created 改：显示时间
- *   语义与论坛对齐；created 是 autodate 系统字段外部不可写，真实帖优先的种子
- *   基底策略只能靠 time 承载排序）；
- *   **注意广场叠分类很容易空**：本流已经先被 featured=true 收窄过，再加分类
- *   通常只剩个位数甚至 0 条（探针实测 6 → 1），故空态文案必须点明"精选"这一层，
- *   否则用户会以为分类筛选坏了（PlazaFeedLoader 已按此措辞）；
+ * 按发布时间与 ID 稳定分页，推荐和探索仅调整当前批次。
  * - 回落路径（离线/demoLocal/开关关）：整段退回 getPlazaFeed().posts +
  *   filterByKeyword/matchCategory 客户端过滤，paged=false——读取教义不动（细节④⑤）；
  * - 真分页查询失败**抛错上抛**（loader ErrorBox 诚实展示；RSC 首屏调用方自行
@@ -383,7 +371,7 @@ export async function getPlazaFeedPaged(
     const items = filterByKeyword(feed.posts, keyword).filter((p) => matchCategory(p, category));
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, "featured=true"];
+  const filters = [PUBLISHED, plazaScope];
   filters.push(...postFeedFilters(keyword, category));
   const res = await pb()
     .collection("posts")

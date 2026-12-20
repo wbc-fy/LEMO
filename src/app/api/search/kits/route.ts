@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { liveNotes } from "@/lib/liveNotes.server";
+import { visualTieBreak } from "@/lib/discoveryTags";
 import { kitIndex } from "@/lib/kitIndex.server";
 import { currentTrends } from "@/lib/kitTrends.server";
 import { kitLines, lineCounts } from "@/lib/kitLines";
@@ -56,7 +57,8 @@ export async function POST(request: Request) {
     if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
       return new Response(null, { status: 400 });
     }
-    const { entries, results, live } = await kitIndex();
+    const index = await kitIndex();
+    const { entries, results, live } = index;
     const trends = trend ? new Set(await currentTrends()) : null;
     const key = hash(JSON.stringify([query, !!view]));
     let matches = trends ? undefined : results.get(key);
@@ -65,7 +67,7 @@ export async function POST(request: Request) {
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
-      matches = selectKits(pool, query.keyword, !!view);
+      matches = selectKits(pool, query.keyword, !!view, visualTieBreak(index, query.keyword));
       orderKits(matches.rows, query);
       if (!trends) {
         if (results.size >= 32) results.delete(results.keys().next().value!);

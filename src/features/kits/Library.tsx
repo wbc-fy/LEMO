@@ -30,6 +30,9 @@ import { useCabinetKits, useCabinetKitState } from "@/features/modparts/KitMarke
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { useKitWatch } from "./useKitWatch";
+import { useVisit } from "@/features/feed/useVisit";
+import { kitFeatures, profile, tuning, visitsFor } from "@/lib/discovery";
+import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
 import { kitTitles, libraryCandidates, kitsByIds, searchKits, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
 import { WishButton } from "./WatchActions";
@@ -245,8 +248,9 @@ export function Library({ request }: { request?: string }) {
       const [result, prices] = await Promise.all([
         (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
+      const interests = profile(savesSearches() ? visitsFor(sessionUserId()) : [], Date.now());
       const facets = query.keyword && !query.sort ? result.facets
-        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned }, prices?.amounts);
+        : orderLibrary(result.facets, query.sort, { seed: seed.current, watch, owned, interests, interestWeight: tuning().interest }, prices?.amounts);
       return { labels: prices?.labels, ids: facets.map(item => item.id), kind: result.kind, lines: result.lines };
     }
     async function load() {
@@ -340,6 +344,7 @@ export function Library({ request }: { request?: string }) {
 
 export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
+  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : []);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [open, setOpen] = useState(false);
@@ -388,7 +393,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
   return <main className="lm-page lm-library lm-product">
-    <QuoteReview id={id} name={kit.name} key={id} />
+    <QuoteReview id={id} name={kit.name} key={"quote:"+id} />
     <div className="lm-product-layout">
       <div className="lm-product-column">
       <section className="lm-product-summary">
