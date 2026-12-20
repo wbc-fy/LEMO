@@ -409,3 +409,44 @@ it("推荐经模型主动筛选，模型指定并实际引用的档案决定卡�
     expect(events.find(e=>e.event==="citations")?.data).toMatchObject({citations:[{href:"/kits/"+hg.id,section:"对比款"},{href:"/kits/"+items[1].id,section:"小乐推荐"}]});
   } finally {mock.mockRestore();vi.unstubAllGlobals();vi.unstubAllEnvs();}
 });
+
+it("联网单款走真实编排和 SSE，只把已核对的模型库档案发为小乐推荐", async () => {
+  vi.stubEnv("LEMO_KNOWLEDGE_ENABLED", "true");
+  vi.stubEnv("LEMO_KNOWLEDGE_MODE", "answer");
+  vi.stubEnv("LEMO_KNOWLEDGE_BACKEND", "public");
+  vi.stubEnv("LEMO_PB_SERVER_URL", "http://pb.test");
+  vi.stubEnv("LEMO_AI_PROVIDER", "deepseek");
+  vi.stubEnv("LEMO_AGENT_TAG_FIRST", "1");
+  vi.stubEnv("LEMO_WEB_SEARCH_URL", "https://search.test/query");
+  const kit = { id: "bandai002304000", brand: "万代", name: "HG 扎古", updated: "v1" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
+    url.startsWith("https://search.test")
+      ? { results: [{ title: "万代 HG 扎古", url: "https://example.org/product" }] }
+      : { items: [kit], totalItems: 1 },
+  )));
+  const deepseek = await import("@/lib/agent/providers/deepseek");
+  const replies = [
+    { action: "web_pick", args: { query: "入门拼装模型" } },
+    { source: 1, brand: kit.brand, name: kit.name },
+  ];
+  const mock = vi.spyOn(deepseek, "createDeepSeekProvider").mockReturnValue({
+    async *complete() {
+      yield { kind: "text", text: JSON.stringify(replies.shift()) };
+      yield { kind: "finish" };
+    },
+  });
+  const actual = await vi.importActual<typeof import("@/lib/agent/orchestrator")>("@/lib/agent/orchestrator");
+  mocks.run.mockImplementationOnce(actual.runAgent);
+  try {
+    const { text, events } = await invoke({ message: "推荐一款入门拼装模型" });
+    expect(text).toBe("万代 HG 扎古 [S1]");
+    expect(events.find(e => e.event === "citations")?.data).toMatchObject({
+      citations: [{ href: "/kits/" + kit.id, section: "小乐推荐" }],
+    });
+    expect(JSON.stringify(events)).not.toContain("example.org");
+  } finally {
+    mock.mockRestore();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,3 +1,4 @@
+import { matchWebKit, type WebPick } from "./web-pick";
 import { rerank } from "./rerank";
 import { conceptHints, exclusionsFor, queryGroups } from "./player-semantics";
 import { hairTraits } from "./appearance";
@@ -797,6 +798,17 @@ export function catalogTools(
       return rankApplied;
     },
     pick: "",
+    // 仅由 DeepSeek 规划器注册。工具参数不能自行指定网页名称或站内 ID。
+    enableWebLookup(getPick: () => WebPick | undefined) {
+      register("lookup_web_kit", "核对联网选出的单款", z.strictObject({}), async () => {
+        const pick = getPick();
+        if (!pick) return { error: "没有已核对的网页候选" };
+        const { kits } = await currentSnapshot();
+        const kit = matchWebKit(pick, kits.values());
+        if (!kit || (requiredOrigin && kit.origin !== requiredOrigin)) return { hits: 0 };
+        return cite(kitSource(kit), "模型档案", kit.text);
+      });
+    },
     conflicts,
     setQuestion(value: string, history = "") {
       preferenceHistory = history;

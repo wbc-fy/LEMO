@@ -325,6 +325,7 @@ services:
       LEMO_AI_TIMEOUT_MS: ${LEMO_AI_TIMEOUT_MS:-60000}
       # ---- tag-first 实验（2026-12-19；默认关闭）。开启后多一次标签调用；
       # 联网检索需配 LEMO_WEB_SEARCH_*，留空则只用模型自有知识产候选名。 ----
+      LEMO_AGENT_WEB_PICK: ${LEMO_AGENT_WEB_PICK:-1}
       LEMO_AGENT_TAG_FIRST: ${LEMO_AGENT_TAG_FIRST:-0}
       LEMO_WEB_SEARCH_PROVIDER: ${LEMO_WEB_SEARCH_PROVIDER:-}
       LEMO_WEB_SEARCH_URL: ${LEMO_WEB_SEARCH_URL:-}
