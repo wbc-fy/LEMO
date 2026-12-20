@@ -34,6 +34,10 @@ test("模型标签闭环：玩家补充、管理员采纳、搜索生效、撤�
   await dialog.getByLabel("补充说明").fill("核对参考图");
   await dialog.locator(".lm-sheet__handle").click();
   await expect(dialog).toHaveAttribute("data-full", "true");
+  // 全屏标记可能先于布局更新，等抽屉到顶再读取手柄坐标。
+  await expect
+    .poll(() => dialog.evaluate((el) => Math.abs(el.getBoundingClientRect().top)))
+    .toBeLessThan(1);
   const grip = dialog.locator(".lm-sheet__handle");
   const rect = (await grip.boundingBox())!;
   await page.mouse.move(rect.x + 12, rect.y + 2);

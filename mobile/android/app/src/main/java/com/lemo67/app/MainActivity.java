@@ -201,7 +201,8 @@ public class MainActivity extends BridgeActivity {
      * 网络失败静默忽略，不阻塞首屏、不弹错误。
      */
     private void checkVersionOnce() {
-        if (versionCheckStarted || isFinishing() || isDestroyed()) return;
+        // 独立调试包使用本地构建号，不能和正式版清单比较。
+        if (BuildConfig.DEBUG || versionCheckStarted || isFinishing() || isDestroyed()) return;
         versionCheckStarted = true;
         Thread worker = new Thread(() -> {
             LemoVersionCheck.Manifest manifest = LemoVersionCheck.fetch();

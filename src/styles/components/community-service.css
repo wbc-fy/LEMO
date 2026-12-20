@@ -19,7 +19,7 @@
   border-top: 1px solid var(--lemo-border);
   min-height: var(--lemo-touch-min);
 }
-.lm-growth summary b { font-size: var(--lemo-fs-h2); }
+.lm-growth .lm-growth__line b { font-size: var(--lemo-fs-h2); }
 .lm-growth summary .lm-growth__line > span {
   font-size: var(--lemo-fs-aux);
   font-weight: 600;

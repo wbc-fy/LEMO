@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useState, useRef } from "react";
+import { useContext, useLayoutEffect, useState, useRef } from "react";
 import type { OwnedModel } from "@/lib/types";
 import { addOwnedModel } from "@/lib/api";
 
@@ -100,6 +100,14 @@ export function LibrarySection({
   const missing = pool.filter((k) => !owned.has(k.id));
   const plans = kits.filter((k) => state.plans[k.id] && !owned.has(k.id));
   const rank = ["优先购入", "很想要", "再看看"];
+  const picker = useRef<HTMLDivElement>(null);
+  const beforeReview = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const body = picker.current?.closest(".lm-sheet__body");
+    if (!body || beforeReview.current === null) return;
+    body.scrollTop = mode === "review" ? 0 : beforeReview.current;
+    if (mode !== "review") beforeReview.current = null;
+  }, [mode]);
   function move(next: Mode | null, ids: string[] = []) {
     view(next);
     more(30);
@@ -158,7 +166,7 @@ export function LibrarySection({
               : mode === "review"
                 ? kits.filter((k) => selectedSet.has(k.id))
                 : kits;
-  const rows = mode ? source.filter(match) : [];
+  const rows = mode === "review" ? source : mode ? source.filter(match) : [];
   if (sort === "最新发售" || sort === "最早发售")
     rows.sort(
       (a, b) =>
@@ -238,8 +246,9 @@ export function LibrarySection({
       narrow("心愿");
     } else if (mode === "review") void add(selected);
     else if (mode) {
+      beforeReview.current = picker.current?.closest(".lm-sheet__body")?.scrollTop ?? 0;
       remember(mode);
-      move("review", selected);
+      view("review");
     }
   }
   function facet(
@@ -345,6 +354,7 @@ export function LibrarySection({
         <Sheet
           open
           onClose={dismiss}
+          onStepBack={mode === "review" ? () => view(previous) : undefined}
           title={titles[mode]}
           headerExtra={
             mode === "series" && c.own ? (
@@ -366,7 +376,7 @@ export function LibrarySection({
             ) : null
           }
         >
-          <div className={s.body}>
+          <div ref={picker} className={s.body}>
             {mode === "series" && guide && (
               <>
                 {stats(guide)}
@@ -550,6 +560,7 @@ export function LibrarySection({
                       <div key={k.id}>
                         <button
                           className={s.tile}
+                          aria-label={k.name}
                           aria-pressed={picking && selectedSet.has(k.id)}
                           disabled={picking && disabled(k)}
                           onClick={() => (picking ? mark(k) : details(k))}
@@ -586,7 +597,7 @@ export function LibrarySection({
             {picking && (
               <div className={s.sticky}>
                 {mode === "review" || (guide && mode !== "catalog") ? (
-                  <button onClick={() => (mode === "review" ? move(previous, selected) : move("series"))}>
+                  <button onClick={() => (mode === "review" ? view(previous) : move("series"))}>
                     返回
                   </button>
                 ) : (

@@ -115,3 +115,5 @@ html[data-lemo-quiet] .lm-switch::after {
 html[data-lemo-android] .lm-skel::after { content: none; }
 html[data-lemo-android] .lm-mascot__img { filter: none; }
 html[data-lemo-android] .lm-feed-panel { animation: none; }
+
+.lm-settings [role="switch"]:disabled .lm-switch { opacity: .45; }

@@ -28,7 +28,7 @@
  *   - 列表子树用 memo 与抽屉自身 UI 态（换档/切标签）隔离渲染边界。
  *   - 与全站共用拖动判定，取消或失焦时回到原高度。
  */
-import { Fragment, memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/components/ui/Icons";
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -211,8 +211,19 @@ function StepsPanel({
   onGoStep: (index: number) => void;
   groupOf?: (s: AssemblyStep) => string;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  function locate() {
+    const row = list.current?.querySelector('[aria-current="step"]');
+    const panel = list.current?.parentElement;
+    if (!row || !panel) return;
+    panel.scrollTop += row.getBoundingClientRect().top - panel.getBoundingClientRect().top
+      - (panel.clientHeight - row.clientHeight) / 2;
+  }
+  // 仅在面板打开时定位，后续播放不打断用户翻阅。
+  useLayoutEffect(locate, []);
   return (
-    <div className="lm-col" style={{ gap: 2 }}>
+    <div ref={list} className="lm-col" style={{ gap: 2 }}>
+      {!completed && <button type="button" className={styles.locate} onClick={locate}>定位当前步骤</button>}
       {steps.map((s, i) => {
         /* 完成后（completed）不再有"当前步"高亮，全部步骤归入已完成态 */
         const done = i < stepIndex;

@@ -223,7 +223,7 @@
   white-space: nowrap;
 }
 .lm-topnav__item:hover {
-  background: var(--lemo-bg);
+  color: var(--lemo-primary);
 }
 /* 选中项：黑灰语言（与其余导航同色），仅靠加粗 + 下划线区分 */
 .lm-topnav__item--active {
@@ -302,8 +302,7 @@
   flex: none;
 }
 .lm-topnav__publish:hover {
-  opacity: 0.92;
-  color: #fff;
+  color: var(--lemo-primary-soft);
 }
 /* 头像：B 站式圆形头像位 */
 .lm-topnav__avatar {
@@ -476,7 +475,7 @@
   transition: scale var(--lemo-tap-return), color var(--lemo-press-release);
 }
 .lm-bottomnav__item:is(:active, [data-lm-pressed]) > :first-child {
-  scale: var(--lemo-tap-scale);
+  scale: var(--lemo-press-scale);
   color: var(--lemo-primary);
   transition-duration: 65ms;
 }

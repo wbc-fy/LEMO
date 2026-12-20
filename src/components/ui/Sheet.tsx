@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 interface SheetProps {
   open: boolean;
   onClose: () => void;
+  /** 多步表单的系统返回只退一步，显式关闭仍退出抽屉。 */
+  onStepBack?: () => void;
   title?: ReactNode;
   /** 标题右侧操作区（如"完成"按钮） */
   headerExtra?: ReactNode | ((toggle: () => void) => ReactNode);
@@ -37,9 +39,9 @@ export default function Sheet(props: SheetProps) {
   return visited || props.open ? <MountedSheet {...props} /> : null;
 }
 
-function MountedSheet({ toggleOnGrip, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+function MountedSheet({ toggleOnGrip = true, onStepBack, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
   const step = useDialogStep(open);
-  useBackLayer(open, onClose);
+  useBackLayer(open, onStepBack ?? onClose, !!onStepBack);
   useBackLayer(!!step, () => step?.finish(null));
   if (step) {
     title = step.title;

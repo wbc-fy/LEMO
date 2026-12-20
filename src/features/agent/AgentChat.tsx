@@ -122,6 +122,7 @@ export default function AgentChat() {
                   className={cn("lm-agenthead__pet", !mascotEnabled && "lm-agenthead__pet--off")}
                   aria-label={mascotEnabled ? "收起桌宠" : "唤回桌宠"}
                   aria-pressed={mascotEnabled}
+                  title="控制其他页面的小乐悬浮入口，对话页自动收起"
                   onClick={() => setMascotEnabled(!mascotEnabled)}
                 >
                   <IconSpark size={16} strokeWidth={1.9} />
