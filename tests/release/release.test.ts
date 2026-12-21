@@ -25,6 +25,10 @@ it("部署前最后一次 SSH 探测失败即停止", () => {
   expect(r.status).toBe(1);
   expect(r.stdout).not.toContain("MOCK_DEPLOY");
 });
+it("后端日志不足 200 天时拒绝通过", () => {
+  expect(run(["--only", "4"], "short").status).toBe(1);
+});
+
 it("缺少 Caddy 证据导致验收失败", () => {
   expect(run(["--only", "4"], "missing").status).toBe(1);
 });
