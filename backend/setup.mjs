@@ -1,3 +1,4 @@
+import { retentionDays, logSettings, verifyLogs } from "./log-retention.mjs";
 /**
  * ============================================================
  * 乐模 LEMO —— PocketBase 引导脚本（本地演示环境）
@@ -385,26 +386,19 @@ async function main() {
   } else {
     console.log("· 未设置 TRUSTED_PROXY_HEADERS → 跳过 trustedProxy 注入（站点在反代后面时，匿名浏览量会全员折叠成反代 IP）");
   }
-  // 阶段2 日志留存：PB 0.40 的 logs 是常开落 auxiliary.db，留存期只由 maxDays 决定
-  //（默认多为 7 天，远达不到《网络安全法》21 条要求的"不少于六个月"）。
-  // ⚠️ 必须先 GET 读回当前 logs 小节再按字段合并：settings PATCH 的合并粒度是"小节级"还是
-  //   "字段级"没有实测证据，若整小节替换，只发 maxDays 会把 minLevel/maxDataSize/logIP 归零，
-  //   而 logIP=false 等于日志里没有来源地址——留再久也不顶用。
-  //   同 §八.19 纪律：这里只取 data.logs，绝不把 GET 回显的 smtp（password 已脱敏）回发。
-  const LOGS_MAX_DAYS = Number(process.env.LOGS_MAX_DAYS ?? 0);
-  if (LOGS_MAX_DAYS > 0) {
-    let currentLogs = {};
+  const days = retentionDays(process.env.LOGS_MAX_DAYS, STRICT);
+  if (days) {
     const cur = await req("/api/settings", { token });
-    if (cur.ok && cur.data?.logs) currentLogs = cur.data.logs;
-    else console.log("· 读取现有 logs 小节失败，按字段最小集注入（minLevel/maxDataSize 将取服务端默认）");
-    settingsPatch.logs = { ...currentLogs, maxDays: LOGS_MAX_DAYS, logIP: true, logAuthId: true };
-  } else {
-    console.log("· 未设置 LOGS_MAX_DAYS → 跳过日志留存注入（服务端默认保留期远短于六个月，生产必须设 180）");
+    settingsPatch.logs = logSettings(cur.ok && cur.data?.logs, days);
   }
   const setRes = await req("/api/settings", { method: "PATCH", token, body: settingsPatch });
   if (!setRes.ok) {
-    console.error("✗ 设置注入失败：", JSON.stringify(setRes.data));
+    console.error("✗ 设置注入失败 HTTP", setRes.status);
     process.exit(1);
+  }
+  if (days) {
+    const saved = await req("/api/settings", { token });
+    verifyLogs(saved.ok && saved.data?.logs, settingsPatch.logs.maxDays);
   }
   console.log(
     `✓ 设置注入：appURL=${APP_URL} · 自动备份 cron="${BACKUP_CRON}"（保留 ${BACKUP_MAX_KEEP} 份）` +
