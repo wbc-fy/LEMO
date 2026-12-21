@@ -144,7 +144,7 @@ def revision(row):
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:20]
 
 
-def materialize(db, rows, target=OUTPUT, work=WORK, pending=()):
+def materialize(db, rows, target=OUTPUT, work=WORK):
     if not rows or len(set(r["id"] for r in rows)) != len(rows):
         raise ValueError("目录为空或 ID 重复")
     records, evidence, review = {}, {}, []
@@ -157,8 +157,6 @@ def materialize(db, rows, target=OUTPUT, work=WORK, pending=()):
         records[key] = {**identity(row), **groups}
         # 目录身份不变但简介或词表有修订时可免费重算。
         records[key]["revision"] = revision(row)
-        if key in pending and not result:
-            records[key]["pending"] = True
         totals["rows"] += 1
         totals[status] += 1
         totals["titleWithChinese"] += bool(re.search("[一-龥]", row["title"].replace("版", "")))
@@ -187,7 +185,13 @@ def main():
     p.add_argument("--ssh")
     p.add_argument("--cap", type=int, default=0)
     p.add_argument("--limit", type=int, default=8)
+    p.add_argument("--approved-calls", type=int, default=0,
+                   help="仅在用户明确同意本次付费后填写其批准的最高请求次数")
     args = p.parse_args()
+    if args.automatic and (args.cap or args.approved_calls):
+        p.error("定时任务只允许免费处理")
+    if args.approved_calls < 0 or (args.cap and not 0 < args.limit <= args.approved_calls):
+        p.error("需要本次用户明确授权的请求次数，累计预算不能代替同意")
     os.umask(0o077)
     WORK.mkdir(parents=True, exist_ok=True)
     if args.automatic:
@@ -202,22 +206,14 @@ def main():
     db = ledger(WORK / "tag-search.sqlite")
     try:
         if args.automatic:
-            # 只允许已回填的账本消费余量。首次安装、丢失账本都不自动付费。
-            calls = db.execute("SELECT count(*) FROM calls").fetchone()[0]
-            args.cap = 1000 if OUTPUT.exists() and 950 <= calls < 1000 else 0
             previous = load(OUTPUT)["rows"] if OUTPUT.exists() else {}
-            queue = [r for r in rows if identity(r) != identity(previous.get(r["id"], {}))
-                     or (args.cap and previous[r["id"]].get("pending"))]
-            if not queue and len(previous) == len(rows) and all(
+            if len(previous) == len(rows) and all(
+                    identity(r) == identity(previous.get(r["id"], {})) and
                     previous[r["id"]].get("revision") == revision(r) for r in rows):
                 return
-        else:
-            queue = rows
-        try:
-            enrich(db, queue, args.cap, args.limit, args.ssh)
-        finally:
-            pending = {r["id"] for r in queue} if args.automatic and args.cap else set()
-            print(materialize(db, rows, pending=pending))
+        elif args.cap:
+            enrich(db, rows, args.cap, args.limit, args.ssh)
+        print(materialize(db, rows))
     finally:
         db.close()
 

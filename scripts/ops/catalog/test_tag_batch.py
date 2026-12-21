@@ -63,7 +63,17 @@ class TestBatch(unittest.TestCase):
             finally:
                 db.close()
 
-    def test_incremental_budget(self):
+    def test_paid_cli_requires_current_approval(self):
+        for flags in (["--cap", "950"],
+                      ["--cap", "950", "--limit", "3", "--approved-calls", "2"],
+                      ["--automatic", "--cap", "950", "--approved-calls", "10"]):
+            with self.subTest(flags=flags), patch("sys.argv", ["tag_batch.py", *flags]), \
+                 patch.object(batch, "search") as search, patch("sys.stderr"):
+                with self.assertRaises(SystemExit):
+                    batch.main()
+                search.assert_not_called()
+
+    def test_automatic_never_spends_remaining_budget(self):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             target = work / "out.json"
@@ -82,7 +92,7 @@ class TestBatch(unittest.TestCase):
                 batch.main()
                 row["version"] = "新款"
                 batch.main()
-                self.assertEqual(search.call_count, 1)
+                search.assert_not_called()
                 self.assertEqual(json.loads(target.read_text("utf8"))["rows"][row["id"]]["version"], "新款")
 
     def test_auto_no_repeat(self):
