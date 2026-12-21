@@ -19,7 +19,7 @@ import { conserveData } from "@/lib/experience";
  *   - 输出 ≥ 原大小用原文件（防负优化——已高压缩的 webp/avif 再编码可能变大）；
  *   - 任何异常（解码失败/无 canvas/SSR）直通原文件：压缩是优化不是闸门，
  *     服务端 maxSize/mime 白名单仍守底（uploadConfig 两处同步纪律不变）。
- * UI 层的 5MB/mime 先拦（4 份 onPickPhoto 复制）保留：省 FileReader 预览内存爆。
+ * 展柜选图时提前压缩，预览和上传使用同一份文件。其他入口继续在提交时压缩。
  */
 
 /** 长边像素上限（超过等比缩到此值；只缩不放） */
@@ -35,7 +35,10 @@ const OUTPUT_MIME = "image/webp";
  * 压缩单个上传文件；不适用/失败一律返回原文件（直通教义见头注释）。
  * 仅浏览器端有意义（SSR 无 createImageBitmap/canvas → 直通）。
  */
-export async function compressImageFile(file: File): Promise<File> {
+const prepared = new WeakSet<File>();
+
+export async function compressImageFile(file: File, limit = Infinity): Promise<File> {
+  if (prepared.has(file) && file.size <= limit) return file;
   try {
     if (!file || typeof file.type !== "string" || !file.type.startsWith("image/")) return file;
     if (file.type === "image/gif") return file; // 保动画
@@ -43,35 +46,42 @@ export async function compressImageFile(file: File): Promise<File> {
     if (typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
 
     const bitmap = await createImageBitmap(file);
-    const { width, height } = bitmap;
-    if (!width || !height) {
-      bitmap.close?.();
-      return file;
-    }
-    const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
-    const w = Math.max(1, Math.round(width * scale));
-    const h = Math.max(1, Math.round(height * scale));
-
     const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      bitmap.close?.();
+    try {
+      const { width, height } = bitmap;
+      if (!width || !height) return file;
+      // 仅超限时逐档降低尺寸和质量。复用一次解码结果，避免反复有损转码。
+      for (const [edge, quality] of [[MAX_EDGE, QUALITY], [2048, 0.8], [1600, 0.76], [1280, 0.72]]) {
+        const scale = Math.min(1, edge / Math.max(width, height));
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return file;
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, OUTPUT_MIME, quality));
+        if (!blob || blob.size > limit) continue;
+        if (blob.size >= file.size) return file;
+        // 部分浏览器不支持 WebP 编码，会实际返回 PNG。
+        const ext = blob.type === OUTPUT_MIME ? ".webp" : blob.type === "image/png" ? ".png" : "";
+        if (!ext) return file;
+        const name = (file.name || `photo_${Date.now()}`).replace(/\.[^.]+$/, "") + ext;
+        return new File([blob], name, { type: blob.type, lastModified: file.lastModified });
+      }
       return file;
+    } finally {
+      bitmap.close?.();
+      canvas.width = canvas.height = 0;
     }
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close?.();
-
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), OUTPUT_MIME, QUALITY)
-    );
-    if (!blob || blob.size >= file.size) return file; // 失败/负优化 → 原文件
-    const name = (file.name || `photo_${Date.now()}`).replace(/\.[^.]+$/, "") + ".webp";
-    return new File([blob], name, { type: OUTPUT_MIME, lastModified: Date.now() });
   } catch {
     return file; // 解码失败（损坏文件/不支持格式）：直通，交服务端白名单守底
   }
+}
+
+/** 展柜在选图时处理，保存时跳过二次编码。弱引用不会延长照片生命周期。 */
+export async function prepareCabinetPhoto(file: File, limit: number): Promise<File> {
+  const result = await compressImageFile(file, limit);
+  if (result.size <= limit) prepared.add(result);
+  return result;
 }
 
 /**

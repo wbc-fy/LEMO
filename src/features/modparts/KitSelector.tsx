@@ -1,16 +1,18 @@
 "use client";
 
 import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
+import { useKitCover } from "@/features/kits/KitCovers";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import Button from "@/components/ui/Button";
 import SearchInput from "@/components/ui/SearchInput";
 import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSliders } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
-import { KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/modparts/kitSearch";
+import { kitLines } from "@/lib/kitLines";
+import { brandCatalog, brandResults, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/modparts/kitSearch";
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
@@ -44,6 +46,19 @@ interface Props {
   multiple?: boolean;
   allowLines?: boolean;
   selected?: Kit;
+  library?: boolean;
+  triggerRef?: Ref<HTMLButtonElement>;
+  hint?: string;
+  onOpenLibrary?: () => void;
+}
+
+function LibraryImage({ kit }: { kit: Kit }) {
+  const preview = useKitCover(kit);
+  const src = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
+  const [broken, setBroken] = useState(false);
+  return src && !broken
+    ? <img className="lm-kit-grade" src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
+    : <span className="lm-kit-grade">暂无图</span>;
 }
 
 export default function KitSelector(props: Props) {
@@ -53,10 +68,10 @@ export default function KitSelector(props: Props) {
   const name = first ? first + (value.length > 1 ? " 等 " + value.length + " 项" : "")
     : multiple ? "已选 " + value.length + " 款" : selected ? selected.name : value.length ? "查看已选机体" : "搜索机体";
   return (
-    <div className="lm-kit-trigger">
-      <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <div className="lm-kit-trigger" data-library={props.library || undefined}>
+      <button ref={props.triggerRef} type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={props.onOpenLibrary ?? (() => setOpen(true))}>
         <IconBuild size={18} /><strong>{label}</strong>
-        <span className="lm-ellipsis-1">{name}</span>
+        <span className="lm-ellipsis-1">{props.hint || name}</span>
         {!value.length || multiple ? <IconChevronRight size={16} /> : null}
       </button>
       {!!value.length && !multiple && (
@@ -65,15 +80,26 @@ export default function KitSelector(props: Props) {
           <IconClose size={16} />
         </button>
       )}
-      <Sheet className="lm-kit-sheet" title={multiple ? "选择适配机体" : "选择机体"} open={open} onClose={() => setOpen(false)}>
+      <Sheet className="lm-kit-sheet"
+        title={props.library ? "从模型库选择" : multiple ? "选择适配机体" : "选择机体"} open={open} onClose={() => setOpen(false)}>
         {open && <Picker {...props} close={() => setOpen(false)} />}
       </Sheet>
     </div>
   );
 }
 
-function Picker({ allowLines, value, onChange, owned, multiple, close }: Props & { close: () => void }) {
+type PickerProps = Pick<Props, "owned" | "value" | "library" | "allowLines" | "multiple"> & {
+  close?: () => void;
+  onChange?: Props["onChange"];
+  category?: { brand: string; line: string };
+  onPickKit?: (kit: Kit) => void;
+};
+
+export function Picker({ onPickKit, library, category, allowLines, value, onChange, owned, multiple, close }: PickerProps) {
   const { user } = useAuth();
+  const brand = category?.brand ?? "";
+  const line = category?.line ?? "";
+  const catalog = useRef<Awaited<ReturnType<typeof brandCatalog>> | null>(null);
   const recentKey = "lemo.kit.recents." + (user?.id ?? "guest");
   const [scope, setScope] = useState<typeof scopes[number]>(allowLines && isFitScope(value[0]) ? "产品线" : "全部机体");
   const [draft, setDraft] = useState(value);
@@ -101,19 +127,33 @@ function Picker({ allowLines, value, onChange, owned, multiple, close }: Props &
     if (page === 1) setRows([]);
     const timer = setTimeout(async () => {
       try {
-        const result = scope === "全部机体" ? await searchKits(query, page) : await (async () => {
+        const filters = brand ? { ...query, brand } : query;
+        const result = await (async () => {
+          if (scope === "全部机体") {
+            if (!line) return searchKits(filters, page);
+            if (catalog.current?.brand !== brand) {
+              const data = await brandCatalog(brand);
+              if (!active) return { items: [], total: 0 };
+              catalog.current = data;
+            }
+            const hits = brandResults(catalog.current.kits, { ...filters, line }, page);
+            return { items: await kitsByIds(hits.items.map(k => k.id)), total: hits.total };
+          }
           const ids = scope === "最近使用" ? recentIds(recentKey) : JSON.parse(source);
-          const matches = (await kitsByIds(ids)).filter(kit => matchesKit(kit, query));
+          const matches = (await kitsByIds(ids)).filter(kit => matchesKit(kit, filters) && (!line || kitLines(kit).includes(line)));
           return { items: matches.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: matches.length };
         })();
         if (!active) return;
-        setRows(old => page === 1 ? result.items : [...old, ...result.items]);
+        const items = library && !query.keyword
+          ? [...result.items].sort((a, b) => Number(!!b.imageUrl) - Number(!!a.imageUrl))
+          : result.items;
+        setRows(old => page === 1 ? items : [...old, ...items]);
         setTotal(result.total);
         setState("ready");
       } catch { if (active) setState("error"); }
     }, page === 1 ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [scope, query, page, source, recentKey, retry]);
+  }, [scope, query, page, source, recentKey, retry, library, brand, line]);
 
   function change(patch: Partial<typeof blank>) {
     setPage(1);
@@ -125,8 +165,10 @@ function Picker({ allowLines, value, onChange, owned, multiple, close }: Props &
       const latest = [...new Set([...ids.filter(id => !isFitScope(id)), ...recentIds(recentKey)])].slice(0, 20);
       localStorage.setItem(recentKey, JSON.stringify(latest));
     } catch { /* 隐私模式仍可选择 */ }
-    close();
-    onChange(ids);
+    close?.();
+    const chosen = rows.find(row => row.id === ids[0]);
+    if (chosen && onPickKit) onPickKit(chosen);
+    else onChange?.(ids);
   }
 
   function toggle(id: string) {
@@ -140,7 +182,7 @@ function Picker({ allowLines, value, onChange, owned, multiple, close }: Props &
   return (
     <div className="lm-kit-panel">
       <div className="lm-kit-tools">
-        <SearchInput ariaLabel="搜索机体" placeholder={byLine ? "搜索品牌、产品线或样式" : "搜索名称、型号或别名"} value={query.keyword}
+        <SearchInput ariaLabel={category ? "搜索具体型号" : "搜索机体"} placeholder={byLine ? "搜索品牌、产品线或样式" : "搜索名称、型号或别名"} value={query.keyword}
           onChange={text => change({ keyword: text.slice(0, 60) })} />
         {!byLine && <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
           onClick={() => setExpanded(v => !v)}>
@@ -150,19 +192,19 @@ function Picker({ allowLines, value, onChange, owned, multiple, close }: Props &
       {!byLine && <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />}
       {!byLine && expanded && (
         <div className="lm-kit-facets">
-          <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>
+          {!brand && <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>}
           <label>等级<ChoiceMenu label="等级" value={query.grade}
             options={[{value:"",label:"不限"},"MG","HG","RG","PG","MGEX",{value:"other",label:"其他"}]}
             onChange={grade => change({ grade })} /></label>
           <label>比例<input className="lm-input" aria-label="比例" placeholder="如 1/100" maxLength={16} value={query.scale} onChange={e => change({ scale: e.target.value.trim().replace(":", "/") })} /></label>
         </div>
       )}
-      <div className="lm-discovery__tabs">
+      {(!category || expanded || scope !== "全部机体") && <div className="lm-discovery__tabs">
         {scopes.filter(s => (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
           <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
             aria-pressed={scope === s} onClick={() => { if (s === "产品线") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
             {allowLines && multiple ? ({ "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}
-      </div>
+      </div>}
       <div className="lm-kit-status" role="status">
         <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
         {filtered && <button type="button" className="lm-kit-reset" onClick={() => change(blank)}>重置筛选</button>}
@@ -188,7 +230,7 @@ function Picker({ allowLines, value, onChange, owned, multiple, close }: Props &
           const grade = k.grade && k.grade !== "other" ? k.grade : "";
           return (
             <button key={k.id} type="button" className="lm-kit-result" aria-pressed={checked} onClick={() => toggle(k.id)}>
-              <span className="lm-kit-grade" data-grade={grade}>{grade || <IconBuild size={22} />}</span>
+              {library ? <LibraryImage kit={k} /> : <span className="lm-kit-grade" data-grade={grade}>{grade || <IconBuild size={22} />}</span>}
               <span className="lm-kit-copy">
                 <strong>{k.name}</strong>
                 <small>{[k.brand, k.scale, k.productNo].filter(Boolean).join(" · ")}{owned.has(k.id) && <em>展柜已关联</em>}</small>

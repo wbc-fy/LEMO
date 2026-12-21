@@ -225,11 +225,16 @@ export async function applyPhotoEdit(
     if (edit.add.length) {
       if (edit.keep.length) {
         const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
-        for (const name of edit.keep) {
-          // getURL 第三参是 FileOptions({thumb?})；文件直链路径与字段名无关，不传
-          const res = await fetch(pb().files.getURL(row, name));
-          if (!res.ok) return null; // kept 拉取失败：整体放弃（不静默丢图）
-          fd.append(fieldKey, await res.blob(), name);
+        // 展柜补图按三张一组并发取回旧图，仍按原顺序提交，任一失败则取消整批替换。
+        const size = collection === "owned_models" || collection === "virtual_collectibles" ? 3 : 1;
+        for (let i = 0; i < edit.keep.length; i += size) {
+          const names = edit.keep.slice(i, i + size);
+          const blobs = await Promise.all(names.map(async name => {
+            const res = await fetch(pb().files.getURL(row, name));
+            if (!res.ok) throw new Error("原图片读取失败");
+            return res.blob();
+          }));
+          blobs.forEach((blob, index) => fd.append(fieldKey, blob, names[index]));
         }
       }
       for (const f of edit.add) {

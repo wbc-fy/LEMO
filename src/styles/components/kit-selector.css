@@ -139,3 +139,11 @@
     .lm-kit-open:hover, .lm-kit-reset:hover, .lm-kit-refine:hover { color: var(--lemo-primary); }
   }
 }
+
+.lm-kit-trigger[data-library] { margin-top: var(--lemo-space-3); }
+.lm-kit-result img.lm-kit-grade {
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  object-fit: contain;
+  border-radius: var(--lemo-radius-sm);
+}

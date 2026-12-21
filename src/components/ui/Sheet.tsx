@@ -25,6 +25,7 @@ interface SheetProps {
   /** 标题右侧操作区（如"完成"按钮） */
   headerExtra?: ReactNode | ((toggle: () => void) => ReactNode);
   toggleOnGrip?: boolean;
+  hideClose?: boolean;
   full?: boolean;
   onFullChange?: (full: boolean) => void;
   children: ReactNode;
@@ -39,7 +40,7 @@ export default function Sheet(props: SheetProps) {
   return visited || props.open ? <MountedSheet {...props} /> : null;
 }
 
-function MountedSheet({ toggleOnGrip = true, onStepBack, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+function MountedSheet({ hideClose, toggleOnGrip = true, onStepBack, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
   const step = useDialogStep(open);
   useBackLayer(open, onStepBack ?? onClose, !!onStepBack);
   useBackLayer(!!step, () => step?.finish(null));
@@ -85,7 +86,7 @@ function MountedSheet({ toggleOnGrip = true, onStepBack, open, onClose, title, h
               </Dialog.Description>
               <div className="lm-row">
                 {typeof headerExtra === "function" ? headerExtra(motion.toggle) : headerExtra}
-                <Dialog.Close asChild>
+                {(!hideClose || step) && <Dialog.Close asChild>
                   <button
                     type="button"
                     className="lm-icon-btn"
@@ -94,7 +95,7 @@ function MountedSheet({ toggleOnGrip = true, onStepBack, open, onClose, title, h
                   >
                     <IconClose size={17} strokeWidth={2} />
                   </button>
-                </Dialog.Close>
+                </Dialog.Close>}
               </div>
             </div>
           )}
