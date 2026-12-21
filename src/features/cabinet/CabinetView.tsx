@@ -28,7 +28,7 @@ import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
-import { CABINET_ADD_EVENT } from "@/lib/config";
+import { CABINET_ADD_EVENT, featureFlags } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import { saveCabinetStage } from "@/lib/api";
@@ -204,7 +204,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         preview={own?()=>{if(journal.status!=="local"){navigateFromLayer("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
         leavePreview={leavePreview}
-        treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
+        treasures={featureFlags.cabinetTreasures && <Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
         toolbar={data.totalBoxes > 0 ? (
           <BrowseTools beforeLayout={() => captureLayout.current?.()} data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
@@ -253,9 +253,6 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       {data.detailModel && <ModelDetailSheet
-        items={data.section === "physical" && data.filteredModels.some(item => item.id === data.detailModel?.id)
-          ? data.filteredModels : exhibits}
-        onSelect={data.setDetailModel}
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
         canEdit={own}

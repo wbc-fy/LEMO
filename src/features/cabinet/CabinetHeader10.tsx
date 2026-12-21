@@ -1,4 +1,5 @@
 "use client";
+import { featureFlags } from "@/lib/config";
 
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 
@@ -156,17 +157,17 @@ export default function CabinetHeader10({
             <button type="button" disabled={blocked} onClick={() => { setSharing(false); void onShare(); }}>
               <IconForward size={19} />复制展柜链接
             </button>
-            {current && (
+            {featureFlags.cabinetPosters && current && (
               <button type="button" onClick={() => { setSharing(false); onStudio(current); }}>
                 <IconGallery size={19} />海报工坊
               </button>
             )}
-            {add&&<>
+            {featureFlags.cabinetPosters && add && <>
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("three")}}><IconGallery size={19}/>人生三柜海报</button>
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("wall")}}><IconGallery size={19}/>全柜合影</button>
             </>}
             {add&&<ShareExtras c={c} current={current} photos={photos}/>}
-            {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}入手价、私人备注和私密日志仅自己可见。</p>}
+            {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}公开心得会随藏品展示。入手价、私人心得和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
         </div>

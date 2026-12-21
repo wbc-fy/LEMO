@@ -19,7 +19,7 @@ test("小乐气泡不改变展柜与详情布局", async ({ page }) => {
   await page.goto("/cabinet");
   await page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first().click();
   await page.locator("#item-name").fill("拼装抽签测试");
-  await page.getByRole("button", { name: /更多属性/ }).click();
+  await page.getByRole("button", { name: "仅自己可见", exact: true }).click();
   await page.locator("#item-note").fill("不要转述这段话");
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
   const bubble = page.locator(".lm-mascot__bubble--hint");

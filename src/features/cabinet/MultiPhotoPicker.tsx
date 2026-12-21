@@ -18,7 +18,7 @@
  */
 import Cover from "@/components/ui/Cover";
 import styles from "./entry.module.css";
-import { IconCamera, IconGallery, IconChevronRight } from "@/components/ui/Icons";
+import { IconCamera, IconGallery } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 import type { PhotoEntry } from "./usePhotoEditState";
 
@@ -38,6 +38,7 @@ interface MultiPhotoPickerProps {
    *  本 Sheet 只编图片，不放预设入口防「选了预设却没保存」的误导） */
   showPresets?: boolean;
   cabinet?: boolean;
+  libraryImage?: string;
   compact?: boolean;
   busy?: boolean;
   onAddFiles: (files: File[]) => void;
@@ -56,6 +57,7 @@ export default function MultiPhotoPicker({
   label = "① 照片",
   showPresets = true,
   cabinet = false,
+  libraryImage,
   compact = false,
   busy = false,
   onAddFiles,
@@ -103,21 +105,21 @@ export default function MultiPhotoPicker({
   if (cabinet && !hasEntries) {
     return (
       <section>
-        <label className={styles.upload}>
-          <IconGallery size={23} />
-          <strong>添加藏品照片</strong>
-          <span>从相册选择 · 最多 {maxFiles} 张</span>
+        <label className={libraryImage ? styles.libraryCover : styles.upload}>
+          {libraryImage ? (
+            <>
+              <img src={libraryImage} alt="模型库封面" />
+              <span><IconGallery size={16} />换成自己的照片</span>
+            </>
+          ) : (
+            <>
+              <IconGallery size={23} />
+              <strong>添加藏品照片</strong>
+              <span>最多 {maxFiles} 张 · 大图自动压缩</span>
+            </>
+          )}
           {fileInput}
         </label>
-        <details className={styles.presets}>
-          <summary className={styles.row}>
-            <span className={styles.sample}>
-              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" artSize={15} />
-            </span>
-            预设封面 <small>暂无照片时使用</small><IconChevronRight size={16} />
-          </summary>
-          {presetGrid}
-        </details>
       </section>
     );
   }
