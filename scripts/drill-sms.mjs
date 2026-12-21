@@ -122,10 +122,17 @@ async function stop() {
   }
   child = undefined;
 }
+// 两次请求必须落在同一个 UTC 分钟桶中。给每次请求各留足一个超时周期，
+// 避免找回接口的防枚举延时使第二次请求进入下一个合法窗口。
+const requestTimeout = 10000;
+async function waitForMinuteBudget() {
+  const remaining = 60000 - Date.now() % 60000;
+  if (remaining <= 2 * requestTimeout) await sleep(remaining + 100);
+}
 async function api(path, body, token = "", expected = 200, method = body ? "POST" : "GET") {
   const res = await fetch(origin + path, {
     method, redirect: "error", headers: { "Content-Type": "application/json", Authorization: token },
-    body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    body: body && JSON.stringify(body), signal: AbortSignal.timeout(requestTimeout),
   });
   const result = await res.json();
   assert.equal(res.status, expected, method + " " + path + " HTTP " + res.status +
@@ -201,6 +208,7 @@ try {
   await api(sms + "send", { ...send, turnstileToken: "bad" }, "", 400);
   await api(sms + "send", { ...send, bindAccount: true }, "", 401);
   assert.equal(sends, 0);
+  await waitForMinuteBudget();
   assert.equal((await api(sms + "send", send)).signName, "恒创联众科技");
   await api(sms + "send", send, "", 429);
   await register("badcode", { ...verify, smsCode: "000000" }, 400);
@@ -269,9 +277,11 @@ try {
   const change = { ...request, smsCode: code, password: newPass, passwordConfirm: newPass };
   const generic = await api(sms + "request-reset", { ...request, smsPhone: "13700000000" });
   assert.equal(sends, 2);
+  await waitForMinuteBudget();
   assert.deepEqual(await api(sms + "request-reset", request), generic);
   assert.equal(sends, 3);
   await api(sms + "request-reset", request, "", 429);
+  assert.equal(sends, 3, "被限流的请求不能触达模拟供应商");
   await api(sms + "reset", { ...change, handle: "newmember" }, "", 400);
   await api(sms + "reset", { ...change, smsCode: "000000" }, "", 400);
   await api(sms + "reset", { ...change, passwordConfirm: "different" }, "", 400);
