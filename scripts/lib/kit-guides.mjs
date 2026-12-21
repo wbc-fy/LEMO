@@ -113,7 +113,7 @@ export async function guides(check) {
   const rows = [];
   let browser, stopped, home;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({javaScriptEnabled:false,userAgent:agent,serviceWorkers:"block"});
     page.setDefaultTimeout(15000);
     await page.route("**/*",async route=>{

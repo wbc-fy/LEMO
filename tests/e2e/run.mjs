@@ -80,7 +80,7 @@ async function preflightDependencies() {
 
 async function runLogged(label, command, args, { logName }) {
   const log = createWriteStream(join(artifactsDir, logName), { flags: "a" });
-  const result = spawnSync(command, args, { cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
+  const result = spawnSync(command, args, { windowsHide: true, cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
   log.write(`$ ${label}\n${result.stdout || ""}${result.stderr || ""}\n`);
   await new Promise((done) => log.end(done));
   if (result.error) throw result.error;
@@ -104,6 +104,8 @@ async function waitForWeb(deadlineMs = 90_000) {
 }
 
 async function main() {
+  if (extraArgs.some(arg => /^(?:--(?:headed|debug|ui(?:-host|-port)?|config|reporter)(?:=|$)|-c)/.test(arg)))
+    throw Error("自动化测试仅允许后台运行，禁止开启界面或覆盖浏览器配置");
   const deps = await preflightDependencies();
   // 每轮挑一个空闲 PB 端口（避免固定 18090 与宿主服务/并行任务冲突）
   setPbPort(await getFreePort());
@@ -149,7 +151,7 @@ async function main() {
     console.log("[e2e] next start（隔离目录）…");
     const nextLog = createWriteStream(join(artifactsDir, "next.log"), { flags: "a" });
     next = spawn(process.execPath, [nextBin, "start", "-p", String(webPort), "-H", host], {
-      cwd: repoRoot,
+      windowsHide: true, cwd: repoRoot,
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -173,7 +175,7 @@ async function main() {
         playwrightCli, "test",
         "--config", join(e2eDir, "playwright.config.ts"),
         ...extraArgs,
-      ], { cwd: repoRoot, env: e2eEnv, stdio: "inherit" });
+      ], { windowsHide: true, cwd: repoRoot, env: e2eEnv, stdio: "inherit" });
       child.once("close", (exitCode) => resolve(exitCode ?? 1));
     });
     process.exitCode = code;
