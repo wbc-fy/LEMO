@@ -3,7 +3,7 @@ import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
 import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
-import { apiConfig, cabinetStatusMeta } from "@/lib/config";
+import { apiConfig, cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { saveOwnedModel } from "@/lib/api";
 import { compressImageFile } from "@/lib/image";
 import { uid } from "@/lib/utils";
@@ -404,7 +404,7 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
     );
     if (favorite && !favorites.includes(m.id)) favorites.push(m.id);
     if (favorites.length > 3) return show("已选三件，请先取消一件", "info");
-    c.save({ favorites, stories: { ...c.state.stories, [m.id]: story } });
+    c.save({ ...(featureFlags.cabinetTreasures ? { favorites } : {}), stories: { ...c.state.stories, [m.id]: story } });
     close();
   }
   return (
@@ -441,13 +441,13 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
             }
           />
         ))}
-        <button aria-pressed={favorite} onClick={() => toggle(!favorite)}>
+        {featureFlags.cabinetTreasures && <button aria-pressed={favorite} onClick={() => toggle(!favorite)}>
           {favorite ? "✓ " : ""}设为镇柜之宝
-        </button>
+        </button>}
         <button aria-pressed={story.public} onClick={() => edit({ ...story, public: !story.public })}>
           {story.public ? "✓ " : ""}向访客公开故事与配图
         </button>
-        <small>最多三件。故事与配图默认私密。</small>
+        <small>{featureFlags.cabinetTreasures && "最多三件。"}故事与配图默认私密。</small>
       </div>
     </Sheet>
   );
@@ -483,7 +483,7 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
           </button>
           <button className={s.line} onClick={() => open("story")}>
             <IconEdit size={18} />
-            {c.state.favorites.includes(m.id) ? "镇柜之宝 · 编辑故事" : "收藏故事与镇柜之宝"}
+            {!featureFlags.cabinetTreasures ? "收藏故事" : c.state.favorites.includes(m.id) ? "镇柜之宝 · 编辑故事" : "收藏故事与镇柜之宝"}
             <IconChevronRight size={16} />
           </button>
           {m.cover.url && (
@@ -903,7 +903,7 @@ function Archive({
             ) : (
               <small>通过编辑确认模型类型为拼装、已到手后即可记录。</small>
             )}
-            {end && <Compare logs={box.logs} name={m.modelName} />}
+            {featureFlags.cabinetPosters && end && <Compare logs={box.logs} name={m.modelName} />}
             {box.logs.map((e) => (
               <button
                 className={s.timeline}

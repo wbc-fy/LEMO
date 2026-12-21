@@ -201,7 +201,7 @@ export function LibrarySection({
           kitId: k.id,
           productLine: tag.productLine,
           brand: k.brand,
-          status: "display",
+          status: "done",
           boxes: 1,
           addedAt: new Date().toISOString(),
           cover: { gradient: ["#e7eaf1", "#fafafa"], url: image(k) },

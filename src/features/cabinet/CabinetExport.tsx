@@ -1,4 +1,5 @@
 "use client";
+import { featureFlags } from "@/lib/config";
 import { useState } from "react";
 import { IconArchive, IconGallery } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
@@ -25,6 +26,7 @@ export function Poster({
 }) {
   const { show } = useToast(),
     [busy, wait] = useState(false);
+  if (!featureFlags.cabinetPosters) return null;
   async function create() {
     wait(true);
     try {

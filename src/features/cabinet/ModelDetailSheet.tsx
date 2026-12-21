@@ -2,7 +2,7 @@
 
 /**
  * 藏品详情抽屉（点击实体卡片进入）。
- * 展示字段：封面大图 / 名称 / 品牌、盒数与入手价格徽标 / 备注 / 制作日志 / 入库时间。
+ * 半屏和全屏共用主图与信息区，展开时保持阅读位置和当前照片。
  * 批次3：own 模式（/cabinet）解禁编辑与删除；public 只读浏览（/u/[handle]）不显示动作。
  * 批次14：own 模式加「分享这件展品」——先探服务器有没有行再复制 /u/[handle]/collectibles/[id]
  *   详情页链接（落点页见该路由；探测与页面共用同一读取口，判定不会两侧漂移）。
@@ -13,26 +13,24 @@
  * - 多图缩略条（横滚，点击切换主图，aria-pressed 当前项）——photos 三档派生的
  *   640x0 小图；单图/无图不渲染缩略条；
  * - 主图点击 → Lightbox 全屏**原图**（urlFull 档，「查看原图」语义；多图左右切换
- *   与主图共享索引）；批次14 追加右上角「原图」角标（PhotoOriginalAction）把这一层
- *   说明白——默认吃 1080x0 展示档是省流设计，看不见原图入口就等于没有；
+ *   与主图共享索引）。
  * - 批次14 切换提速：主图 `eager`（当帧内容不该 lazy）+ 展示档预取（仅相邻两张；原图永不预取）；
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import { cardPhoto } from "@/lib/cardPhoto";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {ArchiveEntry} from "./Journal";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { JournalContext } from "./Journal";
 import StageAction from "./StageAction";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
-import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
-import { ModelSuggestions } from "@/features/kits/CabinetDiscovery";
 import Sheet from "@/components/ui/Sheet";
 import styles from "./detail.module.css";
 import CollectionTagLinks from "./CollectionTagLinks";
 import { CabinetKitPicker } from "@/features/modparts/KitMarket";
-import { cabinetStatusMeta, featureFlags } from "@/lib/config";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
+import { featureFlags } from "@/lib/config";
+import { IconMore, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
@@ -42,8 +40,6 @@ import { copyText, formatDate } from "@/lib/utils";
 
 interface ModelDetailSheetProps {
   model: OwnedModel | null;
-  items: OwnedModel[];
-  onSelect: (item: OwnedModel) => void;
   onClose: () => void;
   /** 批次3：own 模式可编辑/删除（public 浏览模式留空 = 只读） */
   canEdit?: boolean;
@@ -56,8 +52,6 @@ interface ModelDetailSheetProps {
 
 export default function ModelDetailSheet({
   model,
-  items,
-  onSelect,
   onClose,
   canEdit,
   featured,
@@ -74,23 +68,7 @@ export default function ModelDetailSheet({
   const { user } = useAuth();
   const toast = useToast();
   const modelId = model?.id ?? null;
-  const position = items.findIndex(item => item.id === modelId);
-  const rail = useRef<HTMLDivElement>(null);
-  const layout = useRef<HTMLDivElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const list = rail.current;
-    const active = list?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
-  }, [modelId, full]);
-
-  function selectItem(item: OwnedModel) {
-    if (item.id === modelId) return;
-    if (layout.current) layout.current.scrollTop = 0;
-    if (content.current) content.current.scrollTop = 0;
-    setIdx(0);
-    onSelect(item);
-  }
+  const tags = useContext(JournalContext)?.state.tags[modelId ?? ""];
   useEffect(() => {
     setIdx(0);
     setLightboxOpen(false);
@@ -149,8 +127,7 @@ export default function ModelDetailSheet({
 
   const thumbnails = photos.length > 1 ? (
     <div
-      className="lm-row"
-      style={{ gap: 8, overflowX: "auto", paddingBottom: 2, marginTop: full ? 12 : 0 }}
+      className={`lm-row ${styles.thumbnails}`}
       role="tablist"
       aria-label="藏品图片列表"
     >
@@ -186,20 +163,34 @@ export default function ModelDetailSheet({
   return (
     <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情" full={full} onFullChange={setFull}
       className={full ? `${styles.detail} ${styles.full}` : styles.detail}
-      headerExtra={toggle => <>
-        <button type="button" className={styles.grip} data-drawer-action
-          onClick={toggle} aria-expanded={full}
-          aria-label={full ? "收起藏品详情" : "全屏展示藏品详情"}>
-          {full ? "收起" : "全屏"}<IconChevronRight size={15} />
-        </button>
-        {canEdit && model && (
-          <StageAction model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
-        )}
-      </>}
+      hideClose
+      headerExtra={canEdit && model && (
+          <Menu.Root>
+            <Menu.Trigger className={`lm-icon-btn ${styles.more}`} aria-label="更多藏品操作">
+              <IconMore size={18} />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content className={`lm-choice-menu ${styles.actions}`} align="end" sideOffset={4} collisionPadding={12} aria-label="藏品操作">
+                <Menu.Item className="lm-choice-item" onSelect={() => onEdit?.(model)}>
+                  <IconEdit size={17} />编辑
+                </Menu.Item>
+                <StageAction inMenu model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
+                <Menu.Item className="lm-choice-item" disabled={sharing} onSelect={() => void onShare()}>
+                  <IconShare size={17} />{sharing ? "准备中…" : "分享"}
+                </Menu.Item>
+                <Menu.Item className="lm-choice-item" onSelect={() => onDelete?.(model)}>
+                  <IconTrash size={17} />删除
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+      )}
     >
       {model ? (
-        <div className={styles.layout} ref={layout}>
-          <div className={styles.reading} ref={content}>
+        <div className={styles.layout} onScroll={({ currentTarget }) => {
+          currentTarget.toggleAttribute("data-scrolled", currentTarget.scrollTop > 0);
+        }}>
+          <div className={styles.reading}>
           <div className={styles.media}>
           <div className={`lm-photo-frame ${styles.photo}`} data-drawer-grip={full ? undefined : true} data-drawer-action
             onDragStart={event => event.preventDefault()}>
@@ -213,106 +204,30 @@ export default function ModelDetailSheet({
               eager
               onClick={main ? () => setLightboxOpen(true) : undefined}
             />
-            {/* 有真实照片才给原图入口（渐变封面没有原图可看，诚实降级） */}
-            {main ? (
-              <PhotoOriginalAction
-                textOnly
-                onOpen={() => setLightboxOpen(true)}
-                label={photos.length > 1 ? `查看第 ${safeIdx + 1} 张原图` : "查看原图"}
-              />
-            ) : full && onEdit ? (
+            {!main && onEdit ? (
               <button type="button" className={styles.supply} onClick={() => onEdit(model)}>
                 <IconGallery size={17} />补充照片
               </button>
             ) : null}
           </div>
           </div>
-          {full ? (
-            <section className={styles.record}>
-              <div className={styles.headline}>
-                <h3 aria-live="polite">{model.modelName}</h3>
-                <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
-              </div>
-              <dl className={styles.facts}>
-                <div><dt>品牌</dt><dd>{model.brand || "—"}</dd></div>
-                <div><dt>数量</dt><dd>{model.boxes || 1} 盒</dd></div>
-                {canEdit && <div><dt>入手价</dt><dd>{model.price != null ? "¥" + model.price : "—"}</dd></div>}
-                <div><dt>入柜日期</dt><dd>{formatDate(model.addedAt).replaceAll("-", ".")}</dd></div>
-              </dl>
-              {thumbnails}
-              {model.craftNote && <p><strong>制作说明</strong>{model.craftNote}</p>}
-              {canEdit && model.note && <p><strong>私人备注</strong>{model.note}</p>}
-            </section>
-          ) : (
-          <>
-          {thumbnails}
-          <div>
-            <h3 style={{ fontSize: 18, fontWeight: 700 }}>{model.modelName}</h3>
-            <div className="lm-row" style={{ gap: 8, marginTop: 6 }}>
-              {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
-              {model.boxes > 1 ? <span className="lm-badge lm-badge--neutral">×{model.boxes} 盒</span> : null}
-              {canEdit && model.price != null ? <span className="lm-badge lm-badge--neutral">入手 ¥{model.price}</span> : null}
-            </div>
-          </div>
-          {canEdit && model.note ? <p className="lm-muted">{model.note}</p> : null}
-          </>
-          )}
-          <ArchiveEntry key={model.id} model={model}/>
-          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
+          <section className={styles.record} data-drawer-pull>
+            <h3 aria-live="polite">{model.modelName}</h3>
+            {model.craftNote && <p><strong>心得</strong>{model.craftNote}</p>}
+            {canEdit && model.note && <p><strong>心得 · 仅自己可见</strong>{model.note}</p>}
+            <dl className={styles.facts}>
+              <div><dt>品牌</dt><dd>{model.brand || "—"}</dd></div>
+              {canEdit && <div><dt>入手价</dt><dd>{model.price != null ? "¥" + model.price : "—"}</dd></div>}
+              <div><dt>入柜日期</dt><dd>{formatDate(model.addedAt).replaceAll("-", ".")}</dd></div>
+            </dl>
+            {thumbnails}
+          </section>
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
-            <>
-              <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
-              {model.kitId && <ModelSuggestions id={model.kitId} />}
-            </>
+            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
           )}
-          {canEdit && user?.id === model.ownerId && model.buildLog?.length ? (
-            <div className="lm-panel lm-col" style={{ padding: 12, gap: 6 }}>
-              <span className="lm-field__label">制作日志 · 仅自己可见</span>
-              {model.buildLog.map((line, i) => (
-                <span key={i} className="lm-meta">· {line}</span>
-              ))}
-            </div>
-          ) : null}
-          {!full && <p className="lm-meta">入库时间：{formatDate(model.addedAt)}</p>}
-
+          {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
+          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           </div>
-          {canEdit && (
-            <div className={styles.actions} role="group" aria-label="藏品操作">
-              <button type="button" onClick={() => onEdit?.(model)}>
-                <IconEdit size={17} />编辑
-              </button>
-              <button type="button" disabled={sharing} onClick={() => void onShare()}>
-                <IconShare size={17} />{sharing ? "准备中…" : "分享"}
-              </button>
-              <button type="button" onClick={() => onDelete?.(model)}>
-                <IconTrash size={17} />删除
-              </button>
-            </div>
-          )}
-          {full && items.length > 1 && position >= 0 && (
-            <nav className={styles.neighbors} aria-label="同柜藏品">
-              <div className={styles.controls}>
-                <strong>同柜藏品</strong>
-                <span>{position + 1} / {items.length}</span>
-                <button type="button" aria-label="上一件藏品"
-                  onClick={() => selectItem(items[(position + items.length - 1) % items.length])}>
-                  <IconChevronLeft size={18} />
-                </button>
-                <button type="button" aria-label="下一件藏品"
-                  onClick={() => selectItem(items[(position + 1) % items.length])}>
-                  <IconChevronRight size={18} />
-                </button>
-              </div>
-              <div className={styles.rail} ref={rail}>
-                {items.map(item => (
-                  <button type="button" key={item.id} aria-current={item.id === model.id}
-                    aria-label={"查看藏品 " + item.modelName} title={item.modelName} onClick={() => selectItem(item)}>
-                    <Cover cover={item.cover} ratio="1-1" artSize={24} />
-                  </button>
-                ))}
-              </div>
-            </nav>
-          )}
         </div>
       ) : null}
 

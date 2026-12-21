@@ -40,15 +40,15 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  min-height: 140px;
-  padding: 18px;
+  min-height: clamp(88px, 14svh, 140px);
+  padding: var(--lemo-space-2) var(--lemo-space-4);
   border-radius: 10px;
   color: white;
   background: linear-gradient(95deg, #100d12 2%, #170e14ee 32%, #16080e33 83%),
     url('/cabinet/comet.webp') 55% 35% / cover;
   cursor: pointer;
 }
-.upload strong { margin-top: 10px; font-size: 17px; }
+.upload strong { margin-top: var(--lemo-space-1); font-size: 17px; }
 .upload span { margin-top: 3px; color: #ffeded; font-size: 12px; }
 .row {
   width: 100%;
@@ -69,9 +69,24 @@
 .row small { margin-left: auto; }
 .row > svg:last-child { color: var(--lemo-text-secondary); }
 .row[aria-expanded=true] > svg, details[open] > .row > svg:last-child { transform: rotate(90deg); }
-.sample { width: 26px; overflow: hidden; border-radius: 5px; }
-.presets { border-bottom: 1px solid var(--lemo-border); }
-.presets[open] { padding-bottom: 12px; }
+.libraryCover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lemo-space-4);
+  background: var(--lemo-bg);
+  border-radius: var(--lemo-radius-md);
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  cursor: pointer;
+}
+.libraryCover img { width: 40%; height: clamp(72px, 12svh, 120px); object-fit: contain; }
+.libraryCover span {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  font-size: var(--lemo-fs-aux);
+}
 .fields :global(.lm-mpp-presets) { grid-template-columns: repeat(4, 1fr); }
 .fields :global(.lm-mpp-add) { border: none; background: var(--lemo-bg); }
 .fields :global(.lm-mpp-badge) { border-radius: 4px; }
@@ -112,4 +127,41 @@
 @media (max-width: 350px) {
   .status button { font-size: 12px; }
   .row { gap: 4px; }
+}
+
+.fields .thoughts { min-height: 6em; line-height: 1.55; }
+.thoughtHeader, .visibility, .visibility button {
+  display: flex;
+  align-items: center;
+}
+.thoughtHeader { justify-content: space-between; flex-wrap: wrap; }
+.visibility button, .legacyThought {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  gap: var(--lemo-space-1);
+  background: transparent;
+  border: 0;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
+.visibility button[aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--lemo-text);
+  box-shadow: inset 0 -2px var(--lemo-primary);
+}
+
+.fields > section:has(> :global(.lm-kit-trigger[data-library])),
+.fields > section:has(> .libraryLabels) + section,
+.fields > section:has(> .thoughtHeader) { margin-top: var(--lemo-space-2); }
+.fields :global(.lm-kit-trigger[data-library]) { margin: 0; }
+.libraryLabels {
+  display: flex;
+  gap: var(--lemo-space-2);
+  overflow-x: auto;
+  white-space: nowrap;
+  padding-top: var(--lemo-space-2);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  scrollbar-width: none;
 }

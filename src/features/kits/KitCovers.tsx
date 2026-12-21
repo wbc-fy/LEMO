@@ -16,6 +16,13 @@ const readCover=batchReader(async ids=>{
   return response.json();
 }, 30_000);
 
+// 只复用模型库公开图片，展柜不复制图片文件，也不保存临时签名。
+export async function cabinetKitImage(kit: Kit) {
+  const photo = kit.photos?.[0]?.urlLg || kit.imageUrl || kit.photos?.[0]?.url;
+  if (photo || !coverId.test(kit.id)) return photo;
+  return coverForKit(kit, await readCover(kit.id))?.image;
+}
+
 export function warmKitCovers(ids: string[]) {
   for (const id of ids) if (coverId.test(id)) void readCover(id);
 }

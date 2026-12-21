@@ -763,6 +763,7 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 
 ### 3.2 `register(..., { valueAsNumber: true })` 的空输入是 NaN
 - zod 契约与 submit 归一化两处都要处理 NaN，不能只靠 `?? undefined`（NaN 不是 nullish）
+- 入柜草稿恢复后，选填价格报收到 null。空输入的 NaN 经 JSON 序列化会变成 null。新草稿在注册时把空串转成 undefined，旧草稿恢复时用 price ?? undefined，保留 0 元。
 
 ### 3.3 质量闸门顺序：`npx tsc --noEmit` → `npm run build` → 浏览器验证（先体检）
 
