@@ -1,4 +1,5 @@
 "use client";
+import { featureFlags } from "@/lib/config";
 
 /**
  * 收藏集分区面板（own 模式含新建/编辑入口；public 模式只读陈列）。
@@ -50,7 +51,7 @@ export default function SetsSection({ mode, sets, onOpenEditor, columns=2, inspe
           {sets.map((s) => (
             <div key={s.id} style={{ position: "relative" }}>
               <CollectionSetCard set={s} />
-            {inspect&&<button className="lm-btn lm-btn--text" style={{background:"transparent",border:0,borderRadius:0,padding:0,fontSize:12}} onClick={()=>inspect(s)}>集内搜索与海报</button>}
+            {inspect&&<button className="lm-btn lm-btn--text" style={{background:"transparent",border:0,borderRadius:0,padding:0,fontSize:12}} onClick={()=>inspect(s)}>{featureFlags.cabinetPosters ? "集内搜索与海报" : "集内搜索"}</button>}
               {/* own 模式：非公开草稿提供编辑入口 */}
               {mode === "own" ? (
                 <button

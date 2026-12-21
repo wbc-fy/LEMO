@@ -12,7 +12,7 @@ import MainShell from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
-import MascotPet from "@/features/mascot/MascotPet";
+import MascotLoader from "@/features/mascot/MascotLoader";
 import { apiConfig, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
@@ -60,7 +60,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <BanKickListener />
           <MainShell>{children}</MainShell>
           <BottomNav />
-          <MascotPet />
+          <MascotLoader />
         </ToastProvider>
       </body>
     </html>

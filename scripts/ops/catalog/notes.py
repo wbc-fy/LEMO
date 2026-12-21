@@ -85,6 +85,12 @@ def merge(rows, fixed, products, names, live, batch):
                 or len(url) > 1500 or re.search(r"[\s\\<>]", url)):
             raise ValueError(f"{key} 来源无效")
         result[key] = {**{k: row[k] for k in IDENTITY}, "title": title, "text": text, "url": url}
+        if "keywords" in item:
+            words = item["keywords"]
+            if (not isinstance(words, list) or len(words) > 16
+                    or any(not clean(word, 2, 24) for word in words)):
+                raise ValueError(f"{key} 中文检索词无效")
+            result[key]["keywords"] = list(dict.fromkeys(words))
         texts.add(normalized(text))
         if len(normalized(text)) >= 28:
             endings.add(normalized(text)[-28:])
