@@ -305,8 +305,10 @@ export const storageKeys = {
 
 /* ---------- 小乐桌宠（agent 批A） ---------- */
 export const mascotConfig = {
-  /** 待机多久进入 sleep 表情 */
-  sleepAfterMs: 60_000,
+  /** 每段连续闲置只判定一次，没抽中就保持清醒。 */
+  sleepAfterMs: 5 * 60_000,
+  sleepChance: 0.2,
+  napMs: 20_000,
   /** 指针移动超过该像素数判为拖拽而非点击 */
   dragThresholdPx: 6,
   welcomeText: "我是小乐，点我一下试试？",

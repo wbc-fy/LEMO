@@ -230,7 +230,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
 
       {/* ---------- 分区面板首次访问后常驻挂载（切走不丢各自滚动位置），显隐由分区开关驱动 ---------- */}
       <div className={styles.panel} data-active-panel={data.section === "physical" ? "" : undefined} style={{ display: data.section === "physical" ? "flow-root" : "none" }}>
-        {own && data.section === "physical" && <NextBuild/>}
+        {own && data.filters.statuses.includes("stash") && <NextBuild/>}
         <PhysicalSection
           captureLayout={captureLayout}
           featured={own ? ids : []}

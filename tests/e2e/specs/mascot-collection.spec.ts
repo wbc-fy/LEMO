@@ -1,7 +1,7 @@
 import { expect, test } from "../support/fixtures";
 import { loginAs, state } from "../support/helpers";
 
-test("小乐只点评当前款，入柜后按盒抽选", async ({ page }) => {
+test("小乐气泡不改变展柜与详情布局", async ({ page }) => {
   const broken: string[] = [];
   page.on("response", r => {
     if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
@@ -22,31 +22,19 @@ test("小乐只点评当前款，入柜后按盒抽选", async ({ page }) => {
   await page.getByRole("button", { name: /更多属性/ }).click();
   await page.locator("#item-note").fill("不要转述这段话");
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
-  await expect(page.getByText("小乐：欢迎「拼装抽签测试」入柜！")).toBeVisible();
+  const bubble = page.locator(".lm-mascot__bubble--hint");
+  await expect(bubble).toHaveText("欢迎「拼装抽签测试」入柜！");
+  const pet = page.locator(".lm-mascot__img");
+  await expect(pet).toHaveAttribute("data-mood", "greet");
+  await expect(bubble).toHaveCSS("pointer-events", "none");
+  await expect(page.getByText(/小乐帮我抽/)).toHaveCount(0);
+  await expect(bubble).toHaveCount(0);
+  await expect(pet).toHaveAttribute("data-mood", "idle");
   await page.getByRole("button", { name: "藏品 拼装抽签测试", exact: true }).press("Enter");
-  const comment = page.getByRole("button", { name: "小乐点评" });
-  await expect(comment).toBeVisible();
-  await comment.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  const box = (await comment.boundingBox())!;
-  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-  await expect(comment).toHaveCSS("scale", "1");
-  await expect(comment).toHaveAttribute("aria-pressed", "false");
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point, y: point.y - 80 }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await expect(comment).toHaveAttribute("aria-pressed", "false");
-  await comment.click();
-  await expect(comment).toHaveText("还在堆积中，要不要今天开盒？");
+  await expect(page.getByRole("dialog", { name: "藏品详情" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "小乐点评" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   const tools = page.getByRole("group", { name: "藏品浏览工具" });
-  await tools.getByRole("button", { name: "搜索藏品" }).click();
-  await tools.getByRole("searchbox").fill("拼装抽签测试");
-  await expect(page.locator("[data-layout] article")).toHaveCount(1);
-  await page.getByRole("button", { name: /小乐帮我抽/ }).click();
-  const draw = page.getByRole("dialog", { name: "今天拼什么" });
-  await expect(draw.getByRole("heading", { name: "拼装抽签测试" })).toBeVisible();
-  await expect(draw).not.toContainText("不要转述这段话");
   await page.evaluate(() => localStorage.setItem("lemo.mascot.enabled", "0"));
   await page.reload();
   await tools.getByRole("button", { name: "筛选", exact: true }).click();

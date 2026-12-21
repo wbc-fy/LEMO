@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { KAOMOJI_LIST, moodFace } from "@/lib/agent/kaomoji";
+import { KAOMOJI_LIST, moodFace, replyExpression } from "@/lib/agent/kaomoji";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 
 function styleReply(text: string): string {
@@ -9,6 +9,18 @@ function styleReply(text: string): string {
 }
 
 describe("小乐回复风格兜底", () => {
+  it("仅用回复末尾的已知颜文字切换对话表情", () => {
+    for (const [name, sprite] of Object.entries({
+      困惑: "puzzled", 生气: "angry", 害怕: "scared", 嫌弃: "disgusted",
+      得意: "proud", 偷瞄: "wink", 期待: "wow", 害羞: "shy",
+    })) {
+      const face = moodFace(name);
+      expect(replyExpression(styleReply("看这里" + face))).toBe(sprite);
+      expect(replyExpression(face + " 是一种表情")).toBeUndefined();
+    }
+    expect(replyExpression("生气、害怕、嫌弃 (MG)")).toBeUndefined();
+  });
+
   it("清掉彩色 emoji，保留正文和颜文字", () => {
     expect(stripEmoji("你好呀😊 (＾▽＾)")).toBe("你好呀 (＾▽＾)");
     expect(stripEmoji("谢谢❤️")).toBe("谢谢");

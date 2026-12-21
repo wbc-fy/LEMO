@@ -309,10 +309,14 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         if (!initialKit) draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        const welcome = featureFlags.mascot && useMascotStore.getState().enabled;
-        toast.show(files.length && !saved.cover.url
-          ? "藏品已入库，照片未同步，请编辑补传"
-          : welcome ? welcomeLine(saved.modelName) : "藏品已入库");
+        const pet = useMascotStore.getState();
+        if (files.length && !saved.cover.url) {
+          toast.show("藏品已入库，照片未同步，请编辑补传");
+        } else if (featureFlags.mascot && pet.enabled) {
+          pet.setBubble(welcomeLine(saved.modelName));
+        } else {
+          toast.show("藏品已入库");
+        }
         onAdded(saved);
         onClose();
       }
