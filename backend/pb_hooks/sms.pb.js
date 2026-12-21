@@ -2,7 +2,7 @@
 routerAdd("GET", "/api/lemo/sms/status", (e) => {
   e.response.header().set("Cache-Control", "private, no-store");
   return e.json(200, { enabled: $os.getenv("LEMO_SMS_ENABLED") === "1",
-    bound: !!(e.auth && e.auth.collection().name === "users" && e.auth.getString("smsReceipt")) });
+    bound: require(__hooks + "/_phoneGate.js").bound(e.auth) });
 });
 routerAdd("POST", "/api/lemo/sms/send", (e) => {
   return require(__hooks + "/_sms.js").send(e);

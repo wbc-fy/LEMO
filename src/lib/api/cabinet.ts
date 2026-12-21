@@ -8,6 +8,7 @@
  * getFeaturedSets 虽被广场页消费，但查 collection_sets 表返回 CollectionSet，
  * 归本域（调用方经 barrel 零感知）。
  */
+import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig, storageKeys } from "../config";
 import { CURRENT_USER_ID } from "../mock/users";
 import {
@@ -886,6 +887,7 @@ export async function getCollectionSet(
 
 /** 保存/更新收藏集：本地 upsert + 远程 upsert（按 legacyId 定位） */
 export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean }> {
+  if (set.isPublic !== false) await requirePhone();
   const all = storageGet<CollectionSet[]>(storageKeys.userSets, []);
   const localOk = storageSet(storageKeys.userSets, [set, ...all.filter((s) => s.id !== set.id)]);
   const remote = await remoteBoot();
@@ -1039,6 +1041,7 @@ export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
 
 export async function saveCabinetStage(owner: string, previous: string[], ids: string[]) {
   if (!(await remoteBoot()) || currentOwnerId() !== owner) throw new Error("登录后才能同步展台");
+  if (ids.some(id => !previous.includes(id))) await requirePhone();
   await pb().send("/api/lemo/cabinet/stage", {
     method: "PUT", body: { previous, ids }, requestKey: rk(),
   });

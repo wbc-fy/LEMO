@@ -89,6 +89,8 @@ onRecordCreateRequest((e) => {
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
   const superuser = !!(e.auth && e.auth.isSuperuser());
+  if (e.collection.name !== "posts" || e.record.getString("status") !== "draft")
+    require(__hooks + "/_phoneGate.js").check(e.auth);
   if (superuser && e.collection?.name !== "comments") {
     /* R-11：超管/运营代发帖子不拦配额，但带图时照常结算入账（comments 无媒体字段）。 */
     require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -478,5 +480,8 @@ onRecordUpdateRequest((e) => {
     }
   }
   /* R-11：改帖换图同样计入配额（旧实现只在 create 检查，先建无图帖再 PATCH 加图可绕过）。 */
+  // 必须在作者状态回滚后判断，防止伪造 draft 编辑已公开的帖子。
+  if (e.collection.name === "comments" || !["draft", "removed"].includes(e.record.getString("status")))
+    require(__hooks + "/_phoneGate.js").check(e.auth);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "posts", "comments");

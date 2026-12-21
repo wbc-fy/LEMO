@@ -146,12 +146,30 @@ const login = handle => api("collections/users/auth-with-password", { identity: 
 const status = token => api(sms + "status", undefined, token);
 const send = { smsPhone: phone, turnstileToken: "mock" };
 const verify = { smsPhone: phone, smsCode: code };
+function journal(owner, token, version, shared, note, expected = 200) {
+  const payload = JSON.stringify({
+    boxes: {}, plans: {}, goals: {}, favorites: [], tags: {}, art: {}, albums: [], following: [], virtual: [],
+    stories: {
+      first: { text: shared, images: [], public: !!shared },
+      second: { text: note, images: [], public: false },
+    },
+  });
+  return api("lemo/cabinet/journal", { owner, version, payload }, token, expected, "PUT");
+}
+
 async function legacyAccess(id, token, phase) {
   const row = await api(users + "/" + id, { bio: phase, smsReceipt: "forged" }, token, 200, "PATCH");
   assert.equal(row.bio, phase);
   assert.ok(!("smsReceipt" in row));
-  const post = await api("collections/posts/records", { legacyId: "sms_post_" + phase, authorId: id,
-    title: "展柜记录 " + phase, kind: "text", status: "published" }, token);
+  const path = "collections/posts/records";
+  const data = { legacyId: "sms_post_" + phase, authorId: id,
+    title: "展柜记录 " + phase, kind: "text", status: "published" };
+  if (phase !== "bound" && phase !== "disabled") {
+    await api(path, data, token, 403);
+    data.status = "draft";
+  }
+  const post = await api(path, data, token);
+  if (data.status === "draft") await api(path + "/" + post.id, { status: "pending" }, token, 403, "PATCH");
   await api("collections/posts/records/" + post.id, { title: "更新记录 " + phase }, token, 200, "PATCH");
   const item = await api("collections/owned_models/records", { legacyId: "sms_item_" + phase,
     ownerId: id, modelName: "演练模型", status: "display" }, token);
@@ -182,6 +200,7 @@ try {
   migrate(data, upgraded, "up");
   schema(data, true);
   await serve(data, upgraded);
+  await journal(old.id, original.token, 0, "历史作品", "私人记录");
   assert.deepEqual(await status(original.token), { enabled: false, bound: false });
   await api(sms + "send", send, "", 503);
   await api(sms + "request-reset", send, "", 503);
@@ -203,6 +222,10 @@ try {
   await serve(data, upgraded, "1");
   const { token } = await login("legacyone");
   await legacyAccess(old.id, token, "unbound");
+  await journal(old.id, token, 1, "历史作品", "修改私人记录");
+  await journal(old.id, token, 2, "修改公开作品", "", 403);
+  await journal(old.id, token, 2, "", "撤下作品");
+  await journal(old.id, token, 3, "重新发布", "", 403);
   assert.deepEqual(await status(token), { enabled: true, bound: false });
   await register("missingcode", { smsReceipt: "fake" }, 400);
   await api(sms + "send", { ...send, turnstileToken: "bad" }, "", 400);
@@ -216,7 +239,7 @@ try {
   assert.ok(!fresh.isAdmin && !("smsReceipt" in fresh) && !fresh.verified);
   await register("replaycode", verify, 400);
   assert.equal((await status((await login("newmember")).token)).bound, true);
-  console.log("通过：开启后老用户资料、发帖、编辑与入柜，新注册人机校验、限流、错误码及防重放");
+  console.log("通过：开启后老用户资料、草稿与入柜、拦截发布，新注册人机校验、限流、错误码及防重放");
   const binding = { password, smsPhone: "13900000000", smsCode: code };
   assert.equal((await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token)).signName, "恒创联众科技");
   await api(sms + "bind", binding, (await login("defaultoff")).token, 400);
@@ -229,11 +252,22 @@ try {
   assert.equal((await status(token)).bound, true);
   await api(sms + "bind", binding, token, 400);
   await api(sms + "send", { ...send, bindAccount: true }, token, 400);
+  await legacyAccess(old.id, token, "bound");
+  await journal(old.id, token, 3, "重新发布", "");
+  const other = await login("defaultoff");
+  const interact = "collections/user_interactions/records";
+  const target = { ownerId: other.record.id, postId: "sms_post_bound" };
+  await api(interact, { ...target, kind: "fav" }, other.token);
+  await api(interact, { ...target, kind: "like" }, other.token, 403);
+  await api("collections/comments/records", { authorId: other.record.id, postId: target.postId,
+    legacyId: "sms_comment", text: "留言" }, other.token, 403);
+  await api("lemo/messages/send", { recipientId: old.id, text: "测试" }, other.token, 403);
   assert.equal(sends, 2);
   assert.equal(checks, 3);
   await stop();
-  console.log("通过：自愿绑定、跨账号与跨用途隔离、重复绑定拒绝");
+  console.log("通过：绑定后原会话发布、未绑定收藏与互动限制、跨账号与跨用途隔离、重复绑定拒绝");
   await serve(data, upgraded, "0");
+  await legacyAccess(other.record.id, other.token, "disabled");
   assert.deepEqual(await status(token), { enabled: false, bound: true });
   await register("switchoff");
   assert.equal((await status((await login("defaultoff")).token)).bound, false);

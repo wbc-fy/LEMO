@@ -76,7 +76,7 @@ export function SmsVerification({ register }: { register?: Props }) {
   }
   return <div className="lm-auth__field">
     <label className="lm-field__label" htmlFor="sms-phone">中国大陆手机号</label>
-    <p className="lm-meta">{register ? "新用户注册需要验证手机号。" : "自愿绑定，绑定后可用手机号找回密码。"}阿里云负责发送和校验，乐模加密保存号码和核验时间，不公开号码。</p>
+    <p className="lm-meta">{register ? "新用户注册需要验证手机号。" : "发布、评论、点赞和私信需要绑定，绑定后也可用手机号找回密码。"}阿里云负责发送和校验，乐模加密保存号码和核验时间，不公开号码。</p>
     <input id="sms-phone" className="lm-input" type="tel" inputMode="numeric" autoComplete="tel-national"
       value={smsPhone} maxLength={11} disabled={busy} required={!!register} placeholder="11 位手机号" onChange={e => {
         phone(e.target.value.replace(/\D/g, "")); code(""); setPassword(""); setSentBy(""); register?.change({ smsPhone: "", smsCode: "" });
