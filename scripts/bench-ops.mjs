@@ -10,7 +10,8 @@
  *   PB_BINARY=./backend/pocketbase.exe node scripts/bench-ops.mjs [--parts 400] [--workers 40]
  * 输出：JSON 一行（便于贴进 PR/CHANGELOG）。
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,12 +32,12 @@ const PASS = "bench-pass-123456";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-bench-"));
 const migrationsDir = path.join(root, "backend", "pb_migrations");
 const hooksDir = path.join(root, "backend", "pb_hooks");
-const pb = (args) => spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000 });
+const pb = (args) => spawnSync(pbBin, args, { windowsHide: true, encoding: "utf8", timeout: 180000 });
 
 pb(["migrate", "up", `--dir=${dir}`, `--migrationsDir=${migrationsDir}`]);
 pb(["superuser", "upsert", EMAIL, PASS, `--dir=${dir}`, `--migrationsDir=${migrationsDir}`]);
 
-const proc = spawn(pbBin, ["serve", `--http=127.0.0.1:${PORT}`, `--dir=${dir}`, `--migrationsDir=${migrationsDir}`, `--hooksDir=${hooksDir}`], {
+const proc = spawnTestPocketBase(pbBin, EMAIL, [`--http=127.0.0.1:${PORT}`, `--dir=${dir}`, `--migrationsDir=${migrationsDir}`, `--hooksDir=${hooksDir}`], {
   stdio: "ignore",
 });
 const base = `http://127.0.0.1:${PORT}`;

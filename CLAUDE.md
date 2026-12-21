@@ -54,6 +54,11 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
     - 完整条文见 [Fork 与 PR 流程](docs/CONTRIBUTING.md)（所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现）。
 13. **OSS 上传一律 rclone copy 目录形（2026-10-31 立线）**：copyto 会被预检查 403「The bucket you access does not belong to you」中止（PutObject 根本没发出），文案伪装成桶归属问题、极易误诊为 RAM 策略损坏；RAM 策略改完生效有分钟级延迟、多版本看默认（LESSONS §九.1/§九.2）
 
+14. **所有自动化测试必须全程后台运行（强制）**。适用于本地、CI、临时脚本、重试、迁移、恢复、压测和验收。禁止弹出窗口、抢焦点、打开系统浏览器、报告、安装向导或复用用户的浏览器、调试端口和个人资料。禁止自动运行桌面一键启动脚本。不能保证后台运行就停止并说明原因，禁止退回前台。
+    - 浏览器仅用独立无头实例、临时 profile 和专属端口。禁用交互调试和报告自启，失败只留脱敏日志、截图和 trace。Windows 子进程显式隐藏窗口，PowerShell 使用 `-WindowStyle Hidden`。
+    - 本机测试 PocketBase 必须走 `scripts/lib/test-pocketbase.mjs`。先在隔离临时库准备测试超管，每次启动前核验，缺失即失败。禁止直接启动空库或改动真实账号来消除安装页。
+    - 成功、失败和中断都要回收本轮进程、端口及临时数据并复核。只清理本轮资源，禁止按进程名批量关闭。新增入口同步补后台运行回归，执行 `npm test -- tests/background.test.ts`。
+
 ## 验证闸门（顺序固定）
 
 ```

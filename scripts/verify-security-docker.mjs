@@ -27,7 +27,7 @@ const SUPER_EMAIL = "verify@lemo.invalid";
 const SUPER_PASS = "verify-pass-123456789";
 const results = [];
 
-const run = (args, opts = {}) => spawnSync("docker", args, { encoding: "utf8", timeout: 180000, ...opts });
+const run = (args, opts = {}) => spawnSync("docker", args, { windowsHide: true, encoding: "utf8", timeout: 180000, ...opts });
 const ok = (name, detail = "") => results.push({ name, pass: true, detail });
 const fail = (name, detail = "") => results.push({ name, pass: false, detail });
 const check = (name, cond, detail = "") => (cond ? ok(name, detail) : fail(name, detail));
@@ -249,7 +249,7 @@ async function adminAccessScenario() {
       ["-sk", "--max-time", "20", "--resolve", "api.localhost:18443:127.0.0.1",
         "-o", process.platform === "win32" ? "NUL" : "/dev/null", "-w", "%{http_code}",
         ...extra, `https://api.localhost:18443${pathname}`],
-      { encoding: "utf8", timeout: 60000 },
+      { windowsHide: true, encoding: "utf8", timeout: 60000 },
     );
 
     const adminDenied = curl("/_/");

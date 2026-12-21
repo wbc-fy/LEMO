@@ -73,6 +73,12 @@ export function sanitizeE2EEnv(base, { pbUrl, webUrl, internalSecret, distDir = 
   /** @type {Record<string, string | undefined>} */
   const env = { ...base };
   for (const key of Object.keys(env)) {
+    if (/^(?:npm_(?:config|package_config)_)?(?:PWDEBUG|PW_TEST_CONNECT_WS_ENDPOINT|PLAYWRIGHT_HTML_OPEN|PW_TEST_HTML_REPORT_OPEN)$/i.test(key))
+      delete env[key];
+  }
+  env.PLAYWRIGHT_HTML_OPEN = "never";
+  env.PW_TEST_HTML_REPORT_OPEN = "never";
+  for (const key of Object.keys(env)) {
     if (/^(LEMO_|NEXT_PUBLIC_|OSS_|SMTP_|TURNSTILE_|CDN_)/.test(key) || key === "DOTENV_KEY") delete env[key];
   }
   Object.assign(env, {

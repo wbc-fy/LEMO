@@ -10,7 +10,7 @@
  * ① Edge 启动**默认带全封闭参数**：干净临时 profile + `--disable-extensions`——
  *    第三方扩展 content script 噪音（实测 `getAllPromptList`）会污染 console 断言
  *    （scripts/README.md 2026-10-18 首录，2026-10-21 生产抽查重踩，§八.40③）；
- *    `.shots/edge-profile/` 含敏感数据**禁触**，profile 只用 %TEMP% 临时目录且跑前跑后 rmSync
+ *    `.shots/edge-profile/` 含敏感数据**禁触**，profile 只用 %TEMP% 独立临时目录，结束后清理
  * ② console 清洁断言先体检再断言（红线2）：`window.next` 存在 = 水合成功，再查 error
  * ③ favicon 404 是既有 backlog：白名单必须按 `entry.url` 过滤——`Log.entryAdded` 的
  *    text 不含 URL（§八.35④）
@@ -24,15 +24,13 @@ import os from "node:os";
 import path from "node:path";
 
 const WEB = process.env.LEMO_WEB || "http://localhost:3000";
-const PORT = Number(process.env.LEMO_CDP_PORT || 9336);
-const PROFILE = path.join(os.tmpdir(), "lemo_gate_cdp_profile"); // 临时 profile，禁触 .shots/edge-profile
 const EDGE_CANDIDATES = [
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
 ];
 const EDGE = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
 if (!EDGE) { console.error("找不到 msedge.exe"); process.exit(2); }
-fs.rmSync(PROFILE, { recursive: true, force: true });
+const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), "lemo_gate_cdp_"));
 
 let pass = 0, fail = 0, skip = 0;
 const t = (name, ok, extra = "") => {
@@ -44,11 +42,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ①全封闭参数：--disable-extensions 必带（getAllPromptList 扩展噪音坑） */
 const browser = spawn(EDGE, [
-  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`,
+  "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${PROFILE}`,
   "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--disable-extensions",
   "--window-size=1280,900", "about:blank",
-], { stdio: "ignore" });
-process.on("exit", () => { try { browser.kill(); } catch {} try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch {} });
+], { windowsHide: true, stdio: "ignore" });
+process.on("exit", () => { try { browser.kill(); } catch {} try { fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); } catch {} });
 
 /* raw WebSocket CDP（node ≥22 全局 WebSocket，零依赖） */
 class CDP {
@@ -81,7 +79,13 @@ const wsConnect = (url) => new Promise((res, rej) => { const ws = new WebSocket(
 
 async function waitForBrowser() {
   for (let i = 0; i < 40; i++) {
-    try { const r = await fetch(`http://127.0.0.1:${PORT}/json/version`); if (r.ok) return (await r.json()).webSocketDebuggerUrl; } catch {}
+    if (browser.exitCode !== null) break;
+    try {
+      // 只连接本轮临时 profile 写出的端口与浏览器 ID，禁止复用日常浏览器。
+      const [port, endpoint] = fs.readFileSync(path.join(PROFILE, "DevToolsActivePort"), "utf8").split(/\r?\n/);
+      if (/^\d+$/.test(port) && /^\/devtools\/browser\/[\da-f-]+$/i.test(endpoint))
+        return "ws://127.0.0.1:" + port + endpoint;
+    } catch { /* 等待 Edge 写完 */ }
     await sleep(500);
   }
   throw new Error("Edge CDP 未就绪");
@@ -90,7 +94,7 @@ async function waitForBrowser() {
 /** 开新页：先 Runtime/Log enable 再导航（事件不漏），settle 后返回 {cdp,targetId} */
 async function openPage(bwsUrl, url, settleMs = 6000) {
   const { targetId } = await new CDP(await wsConnect(bwsUrl)).send("Target.createTarget", { url: "about:blank" });
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+  const list = await (await fetch("http://127.0.0.1:" + new URL(bwsUrl).port + "/json/list")).json();
   const tgt = list.find((x) => x.id === targetId);
   const cdp = new CDP(await wsConnect(tgt.webSocketDebuggerUrl));
   await cdp.send("Runtime.enable"); await cdp.send("Log.enable");
@@ -113,6 +117,7 @@ async function main() {
   /* ---- 模板：首页抽查（②水合体检先行 → console 清洁 → 批次断言）---- */
   {
     const { cdp, targetId } = await openPage(bwsUrl, WEB + "/", 8000);
+    t("首页 Next 脚本加载", await cdp.eval("performance.getEntriesByType('resource').some(r => r.name.includes('/_next/static/chunks/') && r.responseStatus === 200)"));
     t("首页水合 window.next 存在", await cdp.eval("!!window.next"));
     const errs = cdp.consoleErrors();
     t("首页 console 0 error（favicon 白名单）", errs.length === 0, errs.join(" ;; ").slice(0, 300));
@@ -141,4 +146,4 @@ async function main() {
 }
 
 main().catch((e) => { console.error("CDP 抽查异常:", e); process.exitCode = 1; })
-  .finally(() => { try { browser.kill(); } catch {} setTimeout(() => { fs.rmSync(PROFILE, { recursive: true, force: true }); process.exit(process.exitCode || 0); }, 300); });
+  .finally(() => { try { browser.kill(); } catch {} setTimeout(() => { fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); process.exit(process.exitCode || 0); }, 300); });
