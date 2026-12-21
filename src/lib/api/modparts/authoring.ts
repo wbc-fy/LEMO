@@ -1,3 +1,4 @@
+import { requirePhone } from "@/lib/phoneGate";
 import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart, ModPlacement } from "../../types";
@@ -241,6 +242,7 @@ export async function listMyModParts(): Promise<ModPart[]> {
 export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
+    if (status === "published") await requirePhone();
     const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev }, { requestKey: rk() });
     return { ok: true, data: { rev: Number(updated.rev ?? 0) } };
   } catch (e) {

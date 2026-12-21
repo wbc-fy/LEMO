@@ -8,6 +8,7 @@
  *   拒绝分支 throw 不 next（Request 链拒绝无广播义务）。
  */
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_phoneGate.js").check(e.auth);
   if (e.auth && !e.auth.isSuperuser()) {
     e.record.set("ownerId", e.auth.id);
     const partId = e.record.getString("partId");
