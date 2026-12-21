@@ -71,7 +71,6 @@ export default function MascotPet() {
   const setEnabled = useMascotStore((s) => s.setEnabled);
   const setMood = useMascotStore((s) => s.setMood);
 
-  const [mounted, setMounted] = useState(false);
   const [paused, setPaused] = useState(false);
   useEffect(() => {
     const sync = () => setPaused(document.hidden);
@@ -104,30 +103,8 @@ export default function MascotPet() {
   const lastKit = useRef<string | undefined>(undefined);
   const showPet = pathname !== "/agent" && !pathname.startsWith("/build/");
   useEffect(() => {
-    if (featureFlags.mascot && mounted && enabled && showPet) return watchTapLevel();
-  }, [mounted, enabled, showPet]);
-
-  /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
-     完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
-     请求表情图，全部挤在水合窗口里。慢机/长任务时最多等 2s，不会永久不出现。 */
-  useEffect(() => {
-    let idleId: number | undefined;
-    let timer: number | undefined;
-    const activate = () => {
-      setMounted(true);
-    };
-    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
-      .requestIdleCallback;
-    const cic = (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
-    if (typeof ric === "function") {
-      idleId = ric(activate, { timeout: 2_000 });
-      return () => {
-        if (idleId !== undefined) cic?.(idleId);
-      };
-    }
-    timer = window.setTimeout(activate, 1_200);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (featureFlags.mascot && enabled && showPet) return watchTapLevel();
+  }, [enabled, showPet]);
 
   /* 软键盘：useKeyboardInset 写 html 上的 CSS 变量，这里观察变量值决定隐藏 */
   useEffect(() => {
@@ -162,7 +139,7 @@ export default function MascotPet() {
 
   // 每段闲置只抽一次。滚动时只记时间，不逐帧重建定时器或触发渲染。
   useEffect(() => {
-    if (!featureFlags.mascot || !mounted || !enabled || !showPet || paused || keyboardOpen) return;
+    if (!featureFlags.mascot || !enabled || !showPet || paused || keyboardOpen) return;
     let lastActivity = performance.now();
     let timer = window.setTimeout(tryNap, SLEEP_AFTER_MS);
     let wakeTimer = 0;
@@ -202,7 +179,7 @@ export default function MascotPet() {
       window.clearTimeout(wakeTimer);
       wake();
     };
-  }, [mounted, enabled, showPet, paused, keyboardOpen, pathname, setMood]);
+  }, [enabled, showPet, paused, keyboardOpen, pathname, setMood]);
 
   /** 冒泡：ms=0 表示常驻（悬停提示），由相应事件收起 */
   const showBubble = useCallback((kind: Bubble["kind"], text: string, ms: number) => {
@@ -274,7 +251,6 @@ export default function MascotPet() {
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
   useEffect(() => {
-    if (!mounted) return;
     let idleId: number | undefined;
     let timer: number | undefined;
     const run = () => preloadStates(EAGER_STATES);
@@ -287,7 +263,7 @@ export default function MascotPet() {
       if (idleId !== undefined) cic?.(idleId);
       if (timer) window.clearTimeout(timer);
     };
-  }, [mounted]);
+  }, []);
 
   const lazyPreloaded = useRef(false);
   const preloadLazy = useCallback(() => {
@@ -299,7 +275,7 @@ export default function MascotPet() {
   // 视口缩小时只收进可见范围，不覆盖拖动时保存的坐标。
   const [fitted, setFitted] = useState<MascotPos | null>(null);
   useLayoutEffect(() => {
-    if (!mounted || !enabled || keyboardOpen || !showPet || !pos) return;
+    if (!enabled || keyboardOpen || !showPet || !pos) return;
     const onResize = () => {
       const next = clamp(pos.x, pos.y, pos.edge);
       setFitted(next.x === pos.x && next.y === pos.y ? null : next);
@@ -313,7 +289,7 @@ export default function MascotPet() {
       observer.disconnect();
       window.removeEventListener("resize", onResize);
     };
-  }, [clamp, pos, mounted, enabled, keyboardOpen, showPet]);
+  }, [clamp, pos, enabled, keyboardOpen, showPet]);
 
   useEffect(
     () => () => {
@@ -415,7 +391,7 @@ export default function MascotPet() {
   };
 
   // 全屏工作台、对话不重复展示桌宠。
-  if (!featureFlags.mascot || !mounted || keyboardOpen || !showPet) return null;
+  if (!featureFlags.mascot || keyboardOpen || !showPet) return null;
 
   /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
      /me「小乐与工具」也保留稳定入口 */
