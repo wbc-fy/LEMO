@@ -7,6 +7,7 @@ const note = z.object({
   brand: z.string().max(240),
   name: z.string().min(1).max(600),
   sourceUrl: z.string().max(2000),
+  keywords: z.array(z.string().min(2).max(24).regex(/[一-龥]/)).max(16).optional(),
   title: z.string().min(2).max(180).regex(/[一-龥]/),
   text: z.string().min(25).max(260).regex(/[一-龥]/),
   url: z.string().max(1500).url().startsWith("https://"),

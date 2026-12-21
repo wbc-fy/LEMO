@@ -1,5 +1,11 @@
 # 模型资料库
 
+## 中文检索资料
+
+补录前按厂商、完整型号和版本联网核对商品页，再查中文玩家用语。把角色、武器、风格分开记录。只有系列名译成中文时，继续核对角色和版本。未经确认的昵称或输入误写只用于检索，不能替换原名。搜索时读已发布的索引，不把玩家输入发到外站。
+
+寿屋世界树以[加姆](https://www.kotobukiya.co.jp/en/product/detail/p4934054068401/)、[雪崩版](https://www.kotobukiya.co.jp/en/product/detail/p4934054086375/)、[斯库尔](https://www.kotobukiya.co.jp/en/product/detail/p4934054068418/)和[暴风版](https://www.kotobukiya.co.jp/blog2/megami/article/detail/330/)核对。加姆的[中文玩家用例](https://www.bilibili.com/video/BV17f5i6zEVj/)使用「加姆·撕裂者」。按玩家输入将「臭柚」「臭鼬」限用于加姆两款。「战术」「科幻」是风格检索词，中文版本名为站内译名。武器按各款资料分别收录，不能把狙击步枪套给全系列。
+
 ## 初期扩库范围
 
 和模线「梅德塔残响 玖莲」以[厂商介绍](https://www.bilibili.com/video/BV1UJoQYgEKQ/)核对产品线与高度，比例和商品图来自 [Gunpla Style](https://www.gunplastyle.com/products/hemoxian-1-10-reverberation-of-medta-jiangshi-jiulian-model-kit)。未把季度预告当作实际发售日。上线前核验 6 张原图、缩略图与 3,977 款厂商图库。另增冰感「虫系列 粉碎者 狂蟒突击队型」，按 [Hobby Genki](https://hobby-genki.com/en/sexyice/77409-pureice-x-vermin-unkval-assault-type-i-smasher-anaconda-strike-ver-112-action-figure-0683203715041.html) 核对 1/12 与版本，商品图来自 Toy Dojo。先执行产品线增量迁移，再更新图库和网页，最后依次执行 1800009800_jiulian.js 与 1800009900_vermin.js。自此批次起，逐条检查新型号有明确的产品线。

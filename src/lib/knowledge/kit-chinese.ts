@@ -26,6 +26,8 @@ const terms: Record<string, string> = {
   "DESIRE MAIDEN": "欲望少女",
   MEDIC: "医疗兵",
   RAIDER: "突袭者",
+  YGGDRASIS: "世界树",
+  SKOLL: "斯库尔",
   "GARM RIPPER": "加姆撕裂者",
   SHARPSHOOTER: "神射手",
   EMULATOR: "模拟器",
