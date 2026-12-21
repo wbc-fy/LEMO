@@ -1,6 +1,8 @@
-// 只用随机临时库、合成账号与回环模拟服务。无需超管、.env、云端凭据或真实短信。
+// 只用随机临时库、合成账号与回环模拟服务。无需外部超管、.env、云端凭据或真实短信。
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -22,6 +24,7 @@ const clone = join(root, "clone");
 const backup = join(root, "backup");
 const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: root, TMP: root };
 const mockKey = "local-fixture-".repeat(3);
+const fixtureEmail = "sms-drill@lemo.invalid";
 const password = "offline-fixture-only";
 const phone = "13800000000", code = "123456";
 const users = "collections/users/records";
@@ -79,19 +82,29 @@ function schema(dir, expected) {
   assert.equal(field, expected, "用户字段");
   assert.equal(table.length, +expected, "挑战表");
 }
+let installerDetected = false;
 async function serve(dir, migrations, enabled) {
   const socket = createServer().listen(0, "127.0.0.1");
   await once(socket, "listening");
   const addr = "127.0.0.1:" + socket.address().port;
   await new Promise(done => socket.close(done));
   origin = "http://" + addr + "/api/";
-  child = spawn(exe, ["serve", "--http=" + addr, ...flags(dir, migrations)], {
-    cwd: root, windowsHide: true, stdio: "ignore", env: {
+  child = spawnTestPocketBase(exe, fixtureEmail, ["--http=" + addr, ...flags(dir, migrations)], {
+    cwd: root, stdio: ["ignore", "pipe", "pipe"], env: {
       ...env, LEMO_INTERNAL_SECRET: mockKey, TURNSTILE_SECRET: "mock",
       LEMO_VERIFY_URL: "http://127.0.0.1:" + mock.address().port + "/api/turnstile/verify",
       ...(enabled === undefined ? {} : { LEMO_SMS_ENABLED: enabled }),
     },
   });
+  // 出现安装提示即失败。只保留匹配标志，不转发带临时授权的安装链接。
+  for (const stream of [child.stdout, child.stderr]) {
+    let tail = "";
+    stream.on("data", chunk => {
+      const line = tail + chunk;
+      if (line.includes("/pbinstall/")) installerDetected = true;
+      tail = line.slice(-10);
+    });
+  }
   for (let i = 0; i < 150 && child.exitCode === null; i++) {
     if (await fetch(origin + "health").then(r => r.ok).catch(() => false)) return;
     await sleep(120);
@@ -100,7 +113,7 @@ async function serve(dir, migrations, enabled) {
 }
 async function stop() {
   if (child && child.exitCode === null && child.signalCode === null) {
-    const exited = once(child, "exit");
+    const exited = once(child, "close");
     child.kill();
     await exited;
   }
@@ -146,6 +159,10 @@ try {
   cpSync(before, upgraded, { recursive: true });
   copyFileSync(join("backend/pb_migrations", migration), join(upgraded, migration));
   migrate(data, before, "up");
+  // 仅在本轮新建的临时库预置测试身份，避免 PB 首次安装向系统浏览器派发链接。
+  const bootstrap = spawnSync(exe, ["superuser", "upsert", fixtureEmail, randomBytes(32).toString("hex"), ...flags(data, before)],
+    { cwd: root, env, windowsHide: true, stdio: "ignore", timeout: 90000 });
+  assert.equal(bootstrap.status, 0, "短信演练临时库初始化失败");
   schema(data, false);
   await serve(data, before);
   const old = await register("legacyone");
@@ -243,4 +260,5 @@ try {
     throw Error("拒绝清理非演练目录");
   await sleep(300);
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  assert.equal(installerDetected, false, "后台演练意外进入安装流程");
 }
