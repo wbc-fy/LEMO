@@ -85,7 +85,7 @@ services:
       # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
       # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
       TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}
-      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；空 = 不注入，本机零影响） ----
+      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；严格模式至少 200 天，非严格模式留空不注入） ----
       LOGS_MAX_DAYS: ${LOGS_MAX_DAYS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
       # ⚠ PB 容器时区是 UTC：6 19 UTC = 北京时间次日 03:06（夜间窗口，错开 03:17 的日清理）。
@@ -211,6 +211,13 @@ services:
     profiles: ["proxy"]
     image: caddy:2
     container_name: lemo-caddy
+    command: ["sh", "/etc/caddy/start.sh"]
+    healthcheck:
+      test: ["CMD", "sh", "/etc/caddy/check.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "80:80"
@@ -223,7 +230,7 @@ services:
       # R-07：只允许这些来源访问 /_/；空值回落到本机回环（SSH 隧道可进）。
       LEMO_ADMIN_ALLOW_IPS: "${LEMO_ADMIN_ALLOW_IPS:-127.0.0.1 ::1}"
     volumes:
-      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy:/etc/caddy:ro
       - /opt/lemo-releases/android:/srv/lemo-android:ro
       # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
       #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。

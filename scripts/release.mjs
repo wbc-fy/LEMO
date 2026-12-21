@@ -260,15 +260,8 @@ async function step4() {
   const plain = (home.body.match(new RegExp(`http://${ctx.apiDomain.replace(/\./g, "\\.")}`, "g")) || []).length;
   ok(`无明文 http://api 残留（混合内容）`, plain === 0, `命中 ${plain} 处`);
 
-  /* 反代配置是否真的生效——今天踩的那条：bind-mount 的 Caddyfile 变了但 up -d 不重建 caddy */
-  const caddyCheck = ssh(`cd /opt/lemo && echo -n 'FILE='; stat -c %Y proxy/Caddyfile; echo -n 'PROC='; date -d "$(docker inspect -f '{{.State.StartedAt}}' lemo-caddy)" +%s; echo __SSH_OK__`);
-  const kv2 = Object.fromEntries((caddyCheck.out || "").split("\n").filter((l) => l.includes("=") && !l.startsWith("__")).map((l) => [l.slice(0, l.indexOf("=")), Number(l.slice(l.indexOf("=") + 1))]));
-  ok("已取得 Caddy 配置与进程时间", caddyCheck.code === 0 && !!kv2.FILE && !!kv2.PROC);
-  if (kv2.FILE && kv2.PROC) {
-    const stale = kv2.FILE > kv2.PROC;
-    ok("Caddy 进程启动时间不早于配置文件修改时间", !stale,
-      stale ? "文件比进程新 → 配置**未生效**，补救：docker compose restart caddy（§八.42 的 bind-mount 变体）" : "");
-  }
+  const caddyCheck = ssh("cd /opt/lemo && docker compose exec -T caddy sh /etc/caddy/check.sh && echo __SSH_OK__");
+  ok("Caddy 启动配置、两站留存、敏感头过滤和磁盘余量", caddyCheck.code === 0 && caddyCheck.out.includes("__SSH_OK__"));
 
   /* 访问日志不落凭据：打一发带假凭据的请求，再在文件里搜那串——只搜不打印 */
   const TK = "RELEASEGATE" + Date.now();
@@ -285,7 +278,8 @@ async function step4() {
 
   const inject = ssh(`cd /opt/lemo && docker compose logs --since 30m pocketbase 2>/dev/null | grep -o '✓ 设置注入.*' | tail -1; echo __SSH_OK__`);
   const line = (inject.out || "").split("\n").find((l) => l.includes("设置注入")) || "";
-  ok("setup 步骤5 设置注入已执行", inject.code === 0 && !!line, line.slice(-72));
+  const days = Number(line.match(/日志留存 (\d+)天\(logIP=true\)/)?.[1]);
+  ok("后端日志留存回读至少 200 天且记录来源", inject.code === 0 && days >= 200);
 
   if (WRITE_GATES) {
     console.log("\n  --- 以下两条会写生产（浏览量 +1 各一次），已显式开启 ---");
