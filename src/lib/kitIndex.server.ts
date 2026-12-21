@@ -1,6 +1,7 @@
 import { derivePhotoList } from "./api/core/media";
 import { readReviews, reviewed } from "./kitTags/review.server";
-import { type KitTagSnapshot } from "./kitTags/model";
+import { catalogNote } from "./catalogNote.server";
+import { usable, type KitTagSnapshot } from "./kitTags/model";
 import { liveNotes } from "@/lib/liveNotes.server";
 import { withKitTitle } from "@/lib/kitTitles";
 import { setImmediate } from "node:timers/promises";
@@ -102,6 +103,16 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
           reviews,
         );
         snapshots.set(kit.id, effective);
+        // 来源简介可补充检索线索，不作为图片投票或人工核验结果。
+        const note = live[kit.id] ?? catalogNote(kit.id);
+        if (note && note.name === kit.name && note.brand === kit.brand &&
+            (!note.sourceUrl || note.sourceUrl === kit.sourceUrl)) {
+          const excluded = effective.tags.filter(t => !usable(t)).map(t => t.label);
+          const clues = [...(note.keywords ?? []), ...note.text.split(/[，。；！？]/)];
+          for (const clue of clues) {
+            if (!excluded.some(label => clue.includes(label))) tags.push(clue);
+          }
+        }
         if (result.visual) tags.push(result.visual);
         if (result.zh) tags.push(result.zh);
       }
