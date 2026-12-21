@@ -138,7 +138,9 @@ test("展柜同步、访客响应白名单、跨账号隔离与撤回", async ({
   expect(html).toContain("公开进展");
   expect(html).not.toMatch(/secret-|987654|cHJpdmF0ZQ|未同步的本机版/);
   await expect(page.getByRole("button", { name: "关于展柜" })).toHaveText("云端工坊");
-  await expect(page.getByText("入坑之作", { exact: true })).toBeVisible();
+  expect(data.view.favorites).toEqual([legacyId]);
+  await expect(page.getByText("镇柜之宝", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("入坑之作", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "藏品 云端试作机", exact: true }).click();
   await page.getByRole("link", { name: "我也有这款" }).click();
   await expect(page).toHaveURL(/login\?returnTo=/);

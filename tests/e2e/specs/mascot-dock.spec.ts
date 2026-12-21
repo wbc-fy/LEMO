@@ -83,6 +83,8 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole("button", { name: "唤回小乐" })).toBeVisible();
     await page.goto("/agent");
     await expect(page.getByRole("button", { name: "唤回桌宠" })).toBeVisible();
+    // 后续页面恢复真实的隔离环境状态，等模拟对话页的请求全部结束。
+    await page.unrouteAll({ behavior: "wait" });
     await page.goto("/me/settings");
     const toggle = page.getByRole("switch", { name: /小乐悬浮入口/ });
     await expect(toggle).toHaveAttribute("aria-checked", "false");

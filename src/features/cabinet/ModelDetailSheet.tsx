@@ -23,6 +23,7 @@ import { cardPhoto } from "@/lib/cardPhoto";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { JournalContext } from "./Journal";
 import StageAction from "./StageAction";
+import { SameKit } from "./SameKit";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import Sheet from "@/components/ui/Sheet";
@@ -225,6 +226,7 @@ export default function ModelDetailSheet({
           {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
           )}
+          {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           </div>
