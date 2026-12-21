@@ -41,7 +41,7 @@ const mock = createServer(async (req, res) => {
       if (input.action === "send") {
         sends++;
         issued.set(input.phoneNumber, input.outId);
-        result = { ok: true };
+        result = { ok: input.purpose === (input.phoneNumber === phone ? "register" : "bind"), signName: "恒创联众科技" };
       } else if (input.action === "check") {
         checks++;
         if (input.verifyCode === code && issued.get(input.phoneNumber) === input.outId)
@@ -179,7 +179,7 @@ try {
   await api(sms + "send", { ...send, turnstileToken: "bad" }, "", 400);
   await api(sms + "send", { ...send, bindAccount: true }, "", 401);
   assert.equal(sends, 0);
-  await api(sms + "send", send);
+  assert.equal((await api(sms + "send", send)).signName, "恒创联众科技");
   await api(sms + "send", send, "", 429);
   await register("badcode", { ...verify, smsCode: "000000" }, 400);
   const fresh = await register("newmember", { ...verify, isAdmin: true });
@@ -188,7 +188,7 @@ try {
   assert.equal((await status((await login("newmember")).token)).bound, true);
   console.log("通过：开启后老用户资料、发帖、编辑与入柜，新注册人机校验、限流、错误码及防重放");
   const binding = { smsPhone: "13900000000", smsCode: code };
-  await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token);
+  assert.equal((await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token)).signName, "恒创联众科技");
   await api(sms + "bind", binding, (await login("defaultoff")).token, 400);
   await register("wrongusage", binding, 400);
   await api(sms + "bind", binding, token);

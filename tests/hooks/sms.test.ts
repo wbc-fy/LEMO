@@ -33,7 +33,7 @@ function setup(enabled = "1", limit = "100") {
     if (url === "http://mock/api/turnstile/verify")
       return { statusCode: 200, json: { ok: true, verified: input.token === "mock" } };
     if (url !== "http://mock/api/internal/sms") throw Error("意外请求");
-    if (input.action === "send") return { statusCode: 200, json: { ok: true } };
+    if (input.action === "send") return { statusCode: 200, json: { ok: true, signName: "恒创联众科技" } };
     return { statusCode: 200, json: { ok: input.verifyCode === "123456", receipt } };
   });
   const opts = { clock: Date, httpSend: transport, env: {
@@ -101,6 +101,15 @@ it("绑定必须登录，注册和不同账号不能共用挑战，绑定后不�
   expect(route("bind", {}, "legacy")).toEqual({ status: 200, data: { ok: true } });
   expect(db.prepare("SELECT smsReceipt FROM users").get()?.smsReceipt).toBe(receipt);
   expect(() => route("bind", {}, "legacy")).toThrow(/验证码/);
+});
+
+it.each([false, true])("发送用途来自受保护的绑定标志，不信任自选模板 %s", binding => {
+  const { route, transport } = setup();
+  const response = route("send", { bindAccount: binding, purpose: "reset", templateCode: "100003" }, binding ? "legacy" : "");
+  expect(response).toEqual({ status: 200, data: { ok: true, signName: "恒创联众科技" } });
+  const sent = JSON.parse(transport.mock.calls[1][0].body);
+  expect(sent.purpose).toBe(binding ? "bind" : "register");
+  expect(sent).not.toHaveProperty("templateCode");
 });
 
 it("五次错误或五分钟到期后，即使验证码正确也拒绝", () => {

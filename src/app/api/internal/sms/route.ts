@@ -13,14 +13,15 @@ export async function POST(req: Request) {
   if (expected.toString().trim().length < 32 || expected.length !== given.length || !timingSafeEqual(expected, given)) return fail(403);
   const key = env.LEMO_SMS_KEY || "";
   const signName = env.LEMO_SMS_SIGN;
-  const templateCode = env.LEMO_SMS_TEMPLATE;
+  const registerTemplate = env.LEMO_SMS_TEMPLATE?.trim();
+  const bindTemplate = env.LEMO_SMS_BIND_TEMPLATE?.trim();
   // SDK 只会省略 null/undefined，不能把空串当成默认方案下发。
   const schemeName = env.LEMO_SMS_SCHEME?.trim();
   if (env.LEMO_SMS_ENABLED !== "1" || !/^[a-f0-9]{64}$/i.test(key) ||
-      !env.LEMO_SMS_ID?.trim() || !env.LEMO_SMS_SECRET?.trim() || !signName?.trim() || !templateCode?.trim() ||
+      !env.LEMO_SMS_ID?.trim() || !env.LEMO_SMS_SECRET?.trim() || !signName?.trim() || registerTemplate !== "100001" || bindTemplate !== "100004" ||
       (schemeName && (Array.from(schemeName).length > 20 || /[\x00-\x1f\x7f]/.test(schemeName)))) return fail(503);
   try {
-    const { action, phoneNumber, verifyCode, outId } = await req.json();
+    const { action, purpose, phoneNumber, verifyCode, outId } = await req.json();
     if (typeof phoneNumber !== "string" || !/^1[3-9]\d{9}$/.test(phoneNumber) ||
         typeof outId !== "string" || !/^[a-zA-Z0-9]{32}$/.test(outId)) return fail(400);
     const client = new Client(new $OpenApiUtil.Config({
@@ -29,13 +30,16 @@ export async function POST(req: Request) {
     }));
     const common = { phoneNumber, countryCode: "86", outId, ...(schemeName ? { schemeName } : {}) };
     if (action === "send") {
+      // 只允许注册和绑定，模板由服务端按用途选择。
+      if (purpose !== "register" && purpose !== "bind") return fail(400);
+      const templateCode = purpose === "bind" ? bindTemplate : registerTemplate;
       const { body } = await client.sendSmsVerifyCode(new SendSmsVerifyCodeRequest({
-        ...common, signName: signName.trim(), templateCode: templateCode.trim(), templateParam: JSON.stringify({ code: "##code##", min: "5" }),
+        ...common, signName: signName.trim(), templateCode, templateParam: JSON.stringify({ code: "##code##", min: "5" }),
         validTime: 300, interval: 60, autoRetry: 0, codeLength: 6, codeType: 1,
         duplicatePolicy: 1, returnVerifyCode: false,
       }));
       if (body?.code !== "OK" || !body.success) return fail(503);
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, signName: signName.trim() });
     }
     if (action !== "check" || typeof verifyCode !== "string" || !/^\d{6}$/.test(verifyCode)) return fail(400);
     const { body } = await client.checkSmsVerifyCode(new CheckSmsVerifyCodeRequest({ ...common, verifyCode }));

@@ -9,7 +9,9 @@
 - lemo67.com → Caddy → web:3000。api.lemo67.com → Caddy → pocketbase:8090。外部禁止访问 /api/internal/sms。PB 经内部网络调用 Web，Web 调用阿里云号码认证。
 - 目标目录的 .env 由运维私下维护，Compose 按服务白名单注入。只把 NEXT_PUBLIC_TURNSTILE_SITEKEY 作为公开构建参数。不要把短信参数放进客户端、镜像构建参数、仓库或日志。
 - 两端的 LEMO_SMS_ENABLED 默认均为 0，仅 1 启用。共享 LEMO_INTERNAL_SECRET（至少 32 字节随机值）和 TURNSTILE_SECRET。确认 PB 的 LEMO_VERIFY_URL 指向内部 Web 服务。
-- 仅 Web 使用 LEMO_SMS_ID、LEMO_SMS_SECRET、LEMO_SMS_SIGN、LEMO_SMS_TEMPLATE 和 LEMO_SMS_KEY。最后一项为独立的 32 字节随机密钥，以 64 位十六进制表示。与数据库分开备份，轮换前先安排既有记录的迁移。
+- 仅 Web 使用 LEMO_SMS_ID、LEMO_SMS_SECRET、LEMO_SMS_SIGN、LEMO_SMS_TEMPLATE、LEMO_SMS_BIND_TEMPLATE 和 LEMO_SMS_KEY。最后一项为独立的 32 字节随机密钥，以 64 位十六进制表示。与数据库分开备份，轮换前先安排既有记录的迁移。
+- 签名默认使用「恒创联众科技」。注册使用 LEMO_SMS_TEMPLATE=100001，绑定使用 LEMO_SMS_BIND_TEMPLATE=100004。两者均使用 code 和 min，5 分钟有效。发送成功后只向客户端返回成功标志和实际签名。启用前检查外部覆盖配置，Web 与 PB 需配套更新。
+- 找回密码仍通过账号邮箱进行。100003 为密码重置模板，本版本不提供该用途。手机号没有唯一性约束，不能用绑定回执直接重置密码。若单独开发短信找回，应先解决账号归属、共享或回收号码风险、独立挑战与限流、防枚举、一次性重置授权和旧会话失效。
 - LEMO_SMS_SCHEME 可选。未设置、空串和纯空白时发送及校验都不传 SchemeName。指定时两端使用去掉首尾空白后的同一名称，最多 20 字符。切换方案前等现有验证码失效，确认默认方案没有与别的业务共用验证码场景。无需创建一键登录方案。
 - PB 的 LEMO_SMS_DAILY_LIMIT 默认为全站每日 100 次。单号每分钟 1 次、每日 5 次，单 IP 每小时 15 次，人机验证前每 IP 每分钟 10 次。按 UTC 固定窗口计数，供应商发送失败也占额度。每次挑战限 5 次核验、5 分钟内有效、成功后消费。确认可信代理和真实 IP，生产禁用测试窗口缩放。
 

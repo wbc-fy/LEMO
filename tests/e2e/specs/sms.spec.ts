@@ -1,6 +1,6 @@
 import { test, expect } from "../support/fixtures";
 
-for (const width of [360, 1280]) {
+for (const width of [360, 390, 960, 1280]) {
   test("注册短信开关、协议和人机验证 " + width, async ({ page, baseURL }) => {
     let enabled = false;
     let sends = 0;
@@ -35,6 +35,14 @@ for (const width of [360, 1280]) {
     await expect(phone).toHaveCount(0);
     await page.getByRole("tab", { name: "登录" }).click();
     await expect(page.locator("#login-email")).toBeVisible();
+    await page.getByText("忘记密码？").click();
+    await expect(page.getByText(/目前仅支持通过账号邮箱找回密码/)).toBeVisible();
+    await expect(page.locator("#forgot-email")).toBeVisible();
+    await expect(page.getByText("获取短信验证码")).toHaveCount(0);
+    await expect(page.getByText("发送重置邮件")).toBeVisible();
+    await page.getByText("返回登录").click();
+    await expect(page.locator("#login-email")).toBeVisible();
+    expect(sends).toBe(0);
     await expect(phone).toHaveCount(0);
   });
 }

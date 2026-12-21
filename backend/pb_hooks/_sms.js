@@ -56,12 +56,14 @@ function send(e) {
   // 同号不同用途也只保留最近一次挑战。供应商确认前不可校验，失败仍占额度。
   e.app.db().newQuery("INSERT OR REPLACE INTO lemo_sms(phone,digest,nonce,expires,tries) VALUES({:phone},{:digest},{:outId},{:expires},5)")
     .bind({ phone, digest, outId, expires: now + 300000 }).execute();
-  if (!post(endpoint, secret, { action: "send", phoneNumber, outId }).ok)
+  const purpose = binding ? "bind" : "register";
+  const result = post(endpoint, secret, { action: "send", phoneNumber, outId, purpose });
+  if (!result.ok || typeof result.signName !== "string" || !result.signName.trim())
     throw new ApiError(503, "短信发送失败，请稍后重试");
   const ready = e.app.db().newQuery("UPDATE lemo_sms SET tries=0 WHERE digest={:digest} AND nonce={:outId}")
     .bind({ digest, outId }).execute();
   if (ready.rowsAffected() !== 1) throw new BadRequestError("请使用最近发送的验证码");
-  return e.json(200, { ok: true });
+  return e.json(200, { ok: true, signName: result.signName });
 }
 
 function check(e, owner) {

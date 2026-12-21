@@ -355,7 +355,7 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
       setMessage("如果该邮箱已注册，重置邮件会在几分钟内送达。");
     } catch {
       setFailed(true);
-      setMessage("当前环境未开通邮件找回，请联系管理员重置密码。");
+      setMessage("重置邮件请求失败，请稍后重试或联系管理员。");
     } finally {
       setBusy(false);
     }
@@ -370,6 +370,7 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
         void submit();
       }}
     >
+      <p className="lm-meta">目前仅支持通过账号邮箱找回密码。未填写邮箱或无法收信，请联系管理员核实账号归属。</p>
       <div className="lm-auth__field">
         <label className="lm-field__label" htmlFor="forgot-email">
           注册邮箱
