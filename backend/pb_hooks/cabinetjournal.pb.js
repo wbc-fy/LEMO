@@ -49,6 +49,14 @@ routerAdd(
         tx.findRecordsByFilter("cabinet_journals", "owner={:owner}", "", 1, 0, { owner })[0] ||
         new Record(tx.findCollectionByNameOrId("cabinet_journals"));
       if (row.getInt("version") !== version) throw new ApiError(409, "其他设备已更新展柜");
+      if ($os.getenv("LEMO_SMS_ENABLED") === "1") {
+        const gate = require(__hooks + "/_phoneGate.js");
+        if (!gate.bound(e.auth)) {
+          const prior = row.getString("payload");
+          const before = prior ? project.publicFields(JSON.parse(prior)) : {};
+          if (gate.publishing(before, JSON.parse(showcase))) gate.check(e.auth);
+        }
+      }
       row.set("owner", owner);
       row.set("version", version + 1);
       row.set("payload", payload);

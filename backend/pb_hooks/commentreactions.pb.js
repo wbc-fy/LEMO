@@ -24,6 +24,7 @@
  */
 
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_phoneGate.js").check(e.auth);
   /* 白名单必须写在 handler 内联：pb_hooks 的顶层变量在 handler 里不可见（铁律：自包含） */
   const allowedEmojis = ["", "❤️", "😂", "👍", "😮", "😢"];
   const rec = e.record;

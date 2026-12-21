@@ -1,4 +1,5 @@
 "use client";
+import { canPublish } from "@/lib/phoneGate";
 import { useContext, useState, type ReactNode } from "react";
 import type { OwnedModel, CollectionSet } from "@/lib/types";
 import { saveCollectionSet } from "@/lib/api";
@@ -38,8 +39,9 @@ function Editor({ c, item, close }: { c: Ctx; item: Album; close: () => void }) 
     [q, search] = useState("");
   const { show } = useToast();
   const rest = c.state.albums.filter((x) => x.id !== item.id);
-  function save() {
+  async function save() {
     if (!draft.title.trim() || !draft.ids.length) return show("请填写名称并选取藏品", "info");
+    if (draft.published && !(await canPublish())) return;
     c.save({ albums: [{ ...draft, title: draft.title.trim() }, ...rest] });
     close();
     show("主题收藏集已保存");
@@ -163,11 +165,12 @@ export function JoinAlbum({ c, m, close }: { c: Ctx; m: OwnedModel; close: () =>
             className={s.line}
             key={x.id}
             aria-pressed={x.ids.includes(m.id)}
-            onClick={() =>
+            onClick={async () => {
+              if (x.published && !(await canPublish())) return;
               c.save({
                 albums: c.state.albums.map((y) => (x.id === y.id ? { ...y, ids: toggle(y.ids, m.id) } : y)),
-              })
-            }
+              });
+            }}
           >
             {x.title}
             <small>{x.ids.includes(m.id) ? "已加入" : "加入"}</small>

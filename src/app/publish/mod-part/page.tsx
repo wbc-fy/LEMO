@@ -1,5 +1,6 @@
 "use client";
 
+import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -188,6 +189,7 @@ export default function ModPartUploadPage() {
       buyUrl: buyTrim, buyLabel: buyLabel.trim(),
     };
     try {
+      if ((publishing || current?.status === "published") && !(await canPublish())) return;
       setBusy("正在保存作品…");
       if (!current) {
         if (!draftCandidate.current) draftCandidate.current = nextDraftId();

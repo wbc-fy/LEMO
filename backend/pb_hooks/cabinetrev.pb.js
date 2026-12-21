@@ -36,6 +36,7 @@ onRecordUpdateRequest(
       } catch (err) { ownerHandle = ""; }
       e.record.set("ownerHandle", ownerHandle);
     }
+    if (e.record.getBool("isPublic")) require(__hooks + "/_phoneGate.js").check(e.auth);
     e.next();
   },
   "collection_sets"

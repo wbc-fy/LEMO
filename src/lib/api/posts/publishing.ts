@@ -1,3 +1,4 @@
+import { requirePhone } from "@/lib/phoneGate";
 import type { ModelPhoto, Post } from "../../types";
 import { getLocalPosts, markLocalPostPending, unmarkLocalPostPending } from "./local";
 import { storageSet } from "../../utils";
@@ -91,6 +92,7 @@ export async function publishPost(
     return { mode: "local" as const };
   }
   if (!(await remoteBoot())) return saveLocally();
+  await requirePhone();
 
   let row: Row & { id: string };
   try {
@@ -136,6 +138,7 @@ export async function savePost(
   }
   /* 写路径必须唯一命中：重复 legacyId 时宁可报错，也不能把 A 稿的正文写进 B 稿 */
   const existing = await rowByLegacyIdUnique("posts", post.id);
+  if (existing?.status !== "draft" && existing?.status !== "removed") await requirePhone();
   let rowId = "";
   if (existing) {
     // 批次4：likes/views 是服务端权威字段（interactions.pb.js/counters.pb.js 钩子计数），
@@ -220,6 +223,7 @@ export async function republishDraft(
   if (st !== "draft") return { ok: false, error: "当前状态不允许重新发布" };
   if (!forumEnabled && forumBoards.some(board => board === existing.board))
     return { ok: false, error: "原板块已封存，请先编辑草稿并确认发布到发现" };
+  await requirePhone();
   const saved = await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
   if (saved.status !== "pending") return { ok: false, error: "稿件状态已变化，请刷新后重试" };
   return { ok: true, updatedAt: saved.updated };
