@@ -80,6 +80,7 @@ async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, background =
       const res = await fetch(ticket.uploadUrl, {
         method: "POST",
         body: form,
+        priority: background ? "low" : "high",
         signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
       });
       // 上一次成功但响应丢失时 OSS 拒绝覆盖，仍需业务端核验。
@@ -115,8 +116,8 @@ export async function prepareDirect(files: File[], signal: AbortSignal, progress
       const bitmap = await createImageBitmap(source);
       try {
         const [thumb, view] = await Promise.all([
-          encode(bitmap, 480, 180000, 0.86),
-          encode(bitmap, 1440, 500000, 0.89),
+          encode(bitmap, 480, 180000, 0.82),
+          encode(bitmap, 1440, 500000, slow ? 0.8 : 0.86),
         ]);
         const file = new File([view], "photo.jpg", { type: "image/jpeg" });
         batch.push({ file, thumb, source });
@@ -173,7 +174,7 @@ export async function commitDirect(collection: string, recordId: string, edit: P
     pending.forEach((j) => {
       j.committed = true;
     });
-    // 高清在展示确认后才解码，每次最多两张，避免大图拖慢首批。
+    // 展示确认后再串行解码上传，留出连接与内存给新选的展示图。
     let next = 0;
     async function sync() {
       while (next < pending.length) {
@@ -195,7 +196,7 @@ export async function commitDirect(collection: string, recordId: string, edit: P
       else setTimeout(resolve, 0);
     });
     void idle
-      .then(() => Promise.all([sync(), sync()]))
+      .then(sync)
       .then(() => call({ ...batch, action: "hd" }))
       .then(
         () => notify("高清照片已同步"),

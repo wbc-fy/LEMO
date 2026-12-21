@@ -18,7 +18,7 @@ routerAdd(
       if (action === "reserve") {
         // 独立照片桶配额，草稿与已绑定对象同计，事务防止并发双放行。
         const usage = new DynamicModel({ n: 0, b: 0 });
-        query("SELECT count(*) n, coalesce(sum(bytes),0) b FROM cabinet_objects WHERE owner={:owner}", {
+        query("SELECT count(*) n, coalesce(sum(bytes),0) b FROM cabinet_objects WHERE owner={:owner} AND target!='purged'", {
           owner,
         }).one(usage);
         const bytes = items.reduce((n, s) => n + s[0] + s[1] + s[2], 0);
@@ -97,49 +97,65 @@ routerAdd(
   $apis.requireAuth("users"),
 );
 
-// 票据 15 分钟过期。先标记回收，阻止清理与迟到的确认竞争。删除失败下轮重试。
-cronAdd("cabinet_photo_gc", "*/10 * * * *", () => {
-  const key = $os.getenv("PHOTO_INTERNAL_KEY"),
-    url = $os.getenv("PHOTO_GC_URL");
+// 与原有展柜公开读取规则一致。仅允许签发仍在原记录中的已绑定照片。
+routerAdd("GET", "/api/lemo/cabinet/read/{id}", (e) => {
+  const secret = $os.getenv("PHOTO_INTERNAL_KEY");
+  if (!secret || secret !== e.request.header.get("X-Photo-Key")) throw new ForbiddenError();
+  const id = e.request.pathValue("id");
+  const obj = new DynamicModel({ owner: "", target: "" });
+  try {
+    e.app.db().newQuery("SELECT owner,target FROM cabinet_objects WHERE id={:id}").bind({ id }).one(obj);
+    const [collection, recordId] = obj.target.split("/");
+    if (!["owned_models", "virtual_collectibles"].includes(collection)) throw new NotFoundError();
+    const row = e.app.findRecordById(collection, recordId);
+    const photos = row.getString("cloudPhotos").split(",");
+    if (row.getString("ownerId") !== obj.owner || !e.app.canAccessRecord(row, e.requestInfo(), row.collection().viewRule) ||
+        !(photos.includes(id) || photos.includes(id + "+"))) throw new NotFoundError();
+    return e.json(200, { hd: photos.includes(id + "+") });
+  } catch {
+    throw new NotFoundError();
+  }
+});
+
+// 摘除后尽快删对象并刷新三个档位。保留墓碑，过了上传票据窗口再清一次，防止迟到写入。
+cronAdd("cabinet_photo_gc", "* * * * *", () => {
+  const key = $os.getenv("PHOTO_INTERNAL_KEY"), url = $os.getenv("PHOTO_GC_URL");
   if (!key || !url) return;
-  const rows = arrayOf(new DynamicModel({ id: "" }));
+  const rows = arrayOf(new DynamicModel({ id: "", target: "" }));
   $app.runInTransaction((tx) => {
-    tx.db()
-      .newQuery(
-        "SELECT id FROM cabinet_objects c WHERE created < {:cut} AND " +
-          ["owned_models", "virtual_collectibles"]
-            .map(
-              (t) =>
-                "NOT EXISTS (SELECT 1 FROM " +
-                t +
-                " r WHERE r.id=substr(c.target,-15) AND c.target='" +
-                t +
-                "/'||r.id AND instr(r.cloudPhotos,c.id)>0)",
-            )
-            .join(" AND ") +
-          " ORDER BY created LIMIT 50",
-      )
-      .bind({ cut: Date.now() - 86400000 })
-      .all(rows);
-    for (const r of rows)
-      tx.db()
-        .newQuery("UPDATE cabinet_objects SET target='trash' WHERE id={:id}")
-        .bind({ id: r.id })
-        .execute();
+    tx.db().newQuery(
+      "SELECT id,target FROM cabinet_objects c WHERE (target NOT IN ('','purged') OR created < {:cut}) AND " +
+      ["owned_models", "virtual_collectibles"].map((t) =>
+        "NOT EXISTS (SELECT 1 FROM " + t +
+        " r WHERE r.id=substr(c.target,-15) AND c.target='" + t +
+        "/'||r.id AND instr(r.cloudPhotos,c.id)>0)"
+      ).join(" AND ") + " ORDER BY CASE WHEN target IN ('refresh','trash') THEN 1 ELSE 0 END, created LIMIT 50"
+    ).bind({ cut: Date.now() - 86400000 }).all(rows);
+    for (const r of rows) {
+      const state = !r.target || r.target === "trash" || r.target === "purged" ? "trash" : "refresh";
+      tx.db().newQuery("UPDATE cabinet_objects SET target={:state} WHERE id={:id}")
+        .bind({ state, id: r.id }).execute();
+      r.target = state;
+    }
   });
   for (const r of rows) {
-    const res = $http.send({
-      url,
-      method: "POST",
+    const send = (suffix) => $http.send({
+      url: url + suffix, method: "POST",
       headers: { "Content-Type": "application/json", "X-Photo-Key": key },
-      body: JSON.stringify({ action: "delete", id: r.id }),
-      timeout: 20,
-    });
-    if (res.statusCode === 204)
-      $app
-        .db()
-        .newQuery("DELETE FROM cabinet_objects WHERE target='trash' AND id={:id}")
-        .bind({ id: r.id })
-        .execute();
+      body: JSON.stringify({ action: "delete", id: r.id }), timeout: 20,
+    }).statusCode === 204;
+    try {
+      if (!send("")) continue;
+      if (r.target === "refresh") {
+        if (!send("/purge")) continue;
+        $app.db().newQuery("UPDATE cabinet_objects SET target='purged',created={:now} WHERE target='refresh' AND id={:id}")
+          .bind({ now: Date.now(), id: r.id }).execute();
+      } else {
+        $app.db().newQuery("DELETE FROM cabinet_objects WHERE target='trash' AND id={:id}")
+          .bind({ id: r.id }).execute();
+      }
+    } catch {
+      console.warn("展柜照片回收暂不可用，将重试");
+    }
   }
 });

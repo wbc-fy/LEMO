@@ -1,3 +1,4 @@
+import { photoBase, photoSigningKey, signPhoto } from "@/lib/photoCdn";
 import { z } from "zod";
 import { photoRegion, photoUploadForm, photoObjectUrl } from "@/lib/photoOssV4";
 
@@ -44,15 +45,43 @@ function validFrame(data: Buffer, edge: number) {
 // 多人同时确认时限制进程内到存储端的连接数，避免瞬间打开数千个套接字。
 let slots = 64;
 const waiting: Array<() => void> = [];
-async function verify(work: () => Promise<void>) {
+const backgroundChecks: Array<() => void> = [];
+async function verify(work: () => Promise<void>, hd: boolean) {
   if (slots > 0) slots--;
-  else await new Promise<void>((resolve) => waiting.push(resolve));
+  else await new Promise<void>((resolve) => (hd ? backgroundChecks : waiting).push(resolve));
   try {
     await work();
   } finally {
-    const next = waiting.shift();
+    const next = waiting.shift() ?? backgroundChecks.shift();
     if (next) next();
     else slots++;
+  }
+}
+
+// 页面只保存稳定地址，每次重新请求都检查可读性并签发新链接。禁止缓存跳转。
+export async function GET(req: Request) {
+  const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+  const fail = (status: number) => new Response(null, { status, headers });
+  const params = new URL(req.url).searchParams;
+  const object = params.get("id");
+  const edge = params.get("edge");
+  if (!object || !id.safeParse(object).success || !edge || !edges.map(String).includes(edge)) return fail(400);
+  const { LEMO_PB_SERVER_URL: pb, PHOTO_INTERNAL_KEY: secret } = process.env;
+  try {
+    const base = photoBase(), key = photoSigningKey();
+    if (!pb || !secret || !base || !key) return fail(503);
+    const res = await fetch(pb + "/api/lemo/cabinet/read/" + object, {
+      headers: { "X-Photo-Key": secret }, cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return fail(res.status === 404 ? 404 : 502);
+    const data = await res.json();
+    if (typeof data?.hd !== "boolean") return fail(502);
+    const size = edge === "2560" && !data.hd ? "1440" : edge;
+    const url = new URL(base + "/" + object + "/" + size + ".jpg");
+    return new Response(null, { status: 307, headers: { ...headers, Location: signPhoto(url, key) } });
+  } catch {
+    return fail(502);
   }
 }
 
@@ -103,6 +132,7 @@ export async function POST(req: Request) {
       return res.json();
     }
     if (body.action === "reserve") {
+      if (!photoBase() || !photoSigningKey()) return new Response(null, { status: 503 });
       const drafts: Draft[] = await call("reserve");
       return Response.json(
         drafts.map((d) => ({
@@ -133,7 +163,7 @@ export async function POST(req: Request) {
               !validFrame(Buffer.from(await res.arrayBuffer()), edges[i])
             )
               throw new Response(null, { status: 422 });
-          }),
+          }, body.action === "hd"),
         ),
       ),
     );

@@ -69,8 +69,8 @@ export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
     const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
     if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
     return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
-      const id=v.slice(0,28), path=cdn+"/"+id+"/";
-      return {filename:"oss:"+id,url:path+"480.jpg",urlLg:path+"1440.jpg",urlFull:path+(v.endsWith("+")?"2560.jpg":"1440.jpg")};
+      const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
+      return {filename:"oss:"+id,url:path+"480",urlLg:path+"1440",urlFull:path+"2560"};
     }));
   } catch {
     return [];

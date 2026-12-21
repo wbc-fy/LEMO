@@ -14,12 +14,8 @@ import { startPocketBase } from "../tests/pocketbase/instance.mjs";
 
 test("展柜照片本机隔离压测", async (t) => {
   const secret = randomUUID();
-  const { api, superuser, baseUrl } = await startPocketBase(t, {
-    PHOTO_INTERNAL_KEY: secret,
-    PHOTO_GC_URL: "",
-  });
+  const purged = new Set();
   Object.assign(process.env, {
-    LEMO_PB_SERVER_URL: baseUrl,
     PHOTO_INTERNAL_KEY: secret,
     PHOTO_PREFIX: "test-" + randomUUID(),
     PHOTO_BUCKET: "test",
@@ -27,6 +23,8 @@ test("展柜照片本机隔离压测", async (t) => {
     PHOTO_AK: "fixture",
     PHOTO_SK: randomUUID(),
   });
+  process.env.NEXT_PUBLIC_PHOTO_CDN = "https://photos.example.invalid/" + process.env.PHOTO_PREFIX;
+  process.env.PHOTO_CDN_KEY = randomBytes(32).toString("hex");
   const bundle = await rolldown({
     input: "src/app/api/cabinet/photos/route.ts",
     platform: "node",
@@ -34,7 +32,7 @@ test("展柜照片本机隔离压测", async (t) => {
   });
   const { output } = await bundle.generate({ format: "esm" });
   await bundle.close();
-  const { POST } = await import(
+  const { POST, GET } = await import(
     "data:text/javascript;base64," + Buffer.from(output[0].code).toString("base64")
   );
   const objects = new Map();
@@ -45,7 +43,18 @@ test("展柜照片本机隔离压测", async (t) => {
     try {
       const url = new URL(req.url, "http://127.0.0.1");
       if (req.url === "/") return res.end("<!doctype html><title>本机压测</title>");
+      if (req.method === "DELETE") {
+        objects.delete(url.pathname.slice(1));
+        return res.writeHead(204).end();
+      }
       if (req.method === "GET") {
+        if (url.pathname === "/api/cabinet/photos") {
+          const answer = await GET(new Request(url));
+          if (answer.status !== 307) return res.writeHead(answer.status).end();
+          const signed = new URL(answer.headers.get("location"));
+          assert.ok(signed.searchParams.has("auth_key"));
+          return res.writeHead(307, { Location: signed.pathname, "Cache-Control": "no-store" }).end();
+        }
         const data = objects.get(url.pathname.slice(1));
         if (!data) return res.writeHead(404).end();
         if (!req.headers.range) return res.writeHead(200, { "Content-Type": "image/jpeg" }).end(data);
@@ -73,6 +82,11 @@ test("展柜照片本机隔离压测", async (t) => {
         objects.set(key, Buffer.from(await form.get("file").arrayBuffer()));
         return res.writeHead(204).end();
       }
+      if (url.pathname === "/api/cabinet/photos/purge") {
+        if (request.headers.get("x-photo-key") !== secret) return res.writeHead(403).end();
+        purged.add((await request.json()).id);
+        return res.writeHead(204).end();
+      }
       const answer = await POST(request);
       res.writeHead(answer.status, { "Content-Type": "application/json" });
       res.end((await answer.text()).replaceAll(origin, local + "/upload"));
@@ -97,6 +111,11 @@ test("展柜照片本机隔离压测", async (t) => {
     server.close();
     objects.clear();
   });
+  const { api, superuser, baseUrl } = await startPocketBase(t, {
+    PHOTO_INTERNAL_KEY: secret,
+    PHOTO_GC_URL: local + "/api/cabinet/photos",
+  });
+  process.env.LEMO_PB_SERVER_URL = baseUrl;
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   async function setup() {
@@ -202,7 +221,7 @@ test("展柜照片本机隔离压测", async (t) => {
                 await Promise.all(
                   ids.map(async (key) => {
                     const image = new Image();
-                    image.src = "/" + window.prefix + "/" + key + "/1440.jpg";
+                    image.src = "/api/cabinet/photos?id=" + key + "&edge=1440";
                     await image.decode();
                   }),
                 );
@@ -267,6 +286,10 @@ test("展柜照片本机隔离压测", async (t) => {
       "首传至全批确认",
       Math.max(...timings.out.map((v) => v.saved)) - timings.first,
     );
+    const read = () => GET(new Request(local + "/api/cabinet/photos?id=" + items[0] + "&edge=2560"));
+    const full = await read();
+    assert.equal(full.status, 307);
+    assert.ok(full.headers.get("location").includes("/2560.jpg?auth_key="));
     const sample = process.env.PHOTO_PREFIX + "/" + items[0] + "/1440.jpg";
     const jpeg = objects.get(sample);
     objects.set(sample, Buffer.alloc(jpeg.length));
@@ -288,6 +311,13 @@ test("展柜照片本机隔离压测", async (t) => {
     assert.equal((await check(users[0], deletion)).status, 200);
     assert.equal((await check(users[0], deletion)).status, 200);
     assert.equal((await superuser.get(collection, firstRow.id)).cloudPhotos.split(",").length, 8);
+    assert.equal((await read()).status, 404);
+    assert.equal((await superuser.request("POST", "/api/crons/cabinet_photo_gc")).status, 204);
+    for (let retry = 0; retry < 50 && !purged.has(items[0]); retry++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.ok(purged.has(items[0]), "未提交删除后的缓存刷新");
+    assert.equal(objects.size, count * 27 - 3);
     if (count === 1) {
       const reserve = { action: "reserve", items: Array(9).fill([180000, 700000, 2200000]) };
       for (let n = 0; n < 8; n++) assert.equal((await check(users[0], reserve)).status, 200);
