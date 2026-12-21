@@ -28,6 +28,8 @@
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
 import { confirmAction } from "@/components/ui/ActionDialog";
+import { cabinetKitImage } from "@/features/kits/KitCovers";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -159,7 +161,29 @@ export default function useCabinetData({
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
   const [sortDir, setSortDir] = useState<CabinetSortDir>("desc");
   const [layout, setLayout] = useState<CabinetLayout>("gallery");
-  const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
+  const [records, setModels] = useState<OwnedModel[]>(initialModels ?? []);
+  // 服务端仅保存模型关联。刷新后按当前页批量补图，用户上传的照片始终优先。
+  const [kitImages, setKitImages] = useState(new Map<string, string>());
+  const missing = JSON.stringify([...new Set(records.flatMap(m =>
+    m.kitId && !m.cover.url && !m.photos?.length && !kitImages.has(m.kitId) ? [m.kitId] : []))]);
+  useEffect(() => {
+    if (missing === "[]") return;
+    let active = true;
+    void kitsByIds(JSON.parse(missing)).then(async kits => {
+      const rows = await Promise.all(kits.map(async kit => [kit.id, await cabinetKitImage(kit)] as const));
+      if (!active) return;
+      setKitImages(previous => {
+        const next = new Map(previous);
+        for (const [id, url] of rows) if (url) next.set(id, url);
+        return next;
+      });
+    }).catch(() => { /* 模型库暂不可用时仍显示藏品信息 */ });
+    return () => { active = false; };
+  }, [missing]);
+  const models = useMemo(() => records.map(m => {
+    const url = m.kitId && !m.cover.url && !m.photos?.length && kitImages.get(m.kitId);
+    return url ? { ...m, cover: { ...m.cover, url } } : m;
+  }), [records, kitImages]);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
   const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
   const [paging, setPaging] = useState<Partial<Record<CabinetKind, PagingState>>>(initialPaging ?? {});

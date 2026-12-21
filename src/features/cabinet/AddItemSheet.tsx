@@ -2,7 +2,7 @@
 
 /**
  * 添加藏品抽屉（规范 §05.3 / §07.3 最短任务流）—— M4：react-hook-form + zod
- * 流程：拍照/选择照片 → 名称 → 状态 → 保存（其他属性折叠为选填）
+ * 流程：选照片或填名称 → 保存（其他属性折叠为选填）
  * 鲁棒性要求（与首版一致，改由 RHF 承接）：
  * - 草稿自动保留（storageKeys.addItemDraft）：watch 订阅即写；打开时 reset 恢复
  * - 保存失败：错误 Toast + 重试入口，且不清空表单
@@ -28,18 +28,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { IconChevronRight, IconGallery } from "@/components/ui/Icons";
+import { IconChevronRight, IconGallery, IconGlobe, IconLock } from "@/components/ui/Icons";
 import styles from "./entry.module.css";
 import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import dynamic from "next/dynamic";
+import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
+import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags } from "@/lib/collectionTags";
-import { useTagNames } from "./CollectionTagLinks";
-import tagStyles from "./tags.module.css";
+import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
 import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { welcomeLine } from "@/features/mascot/collectionLines";
+import { useMascotStore } from "@/features/mascot/mascotStore";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
@@ -55,6 +58,8 @@ import { PRESET_COVERS } from "./collectionPresets";
 import { usePhotoEditState } from "./usePhotoEditState";
 
 /* 表单契约见 @/lib/formSchemas（zod 单一来源：校验文案 + 类型 + 草稿结构） */
+
+const validateItem = zodResolver(addItemFormSchema);
 
 interface AddItemSheetProps {
   open: boolean;
@@ -97,6 +102,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     price: m.price ?? undefined,
     status: normalizeCabinetStatus(m.status),
     coverIndex: idx >= 0 ? idx : 0,
+    privateThought: Boolean(m.note),
     note: m.note ?? "",
     craftNote: m.craftNote ?? "",
     modPartIds: [], // 标签不在 owned_models 行上，编辑预填走 listModTagsByLegacy
@@ -108,15 +114,32 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
 export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
+  const photos = usePhotoEditState({ preparePhotos: true, onError: (m) => toast.show(m, "error") });
+  const canAutoName = !isEdit && photos.entries.length > 0;
+  // 临时名称仅用于本次提交，不写进文字草稿，移除照片后仍要求填写名称。
+  const suggestedName = useMemo(() => {
+    if (!canAutoName) return "";
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `藏品 ${now.getMonth() + 1}月${now.getDate()}日 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  }, [canAutoName]);
   const {
     register,
+    getValues,
     handleSubmit,
     watch,
     setValue,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<AddItemFormValues>({
-    resolver: zodResolver(addItemFormSchema),
+    resolver: (values, context, options) => validateItem(
+      {
+        ...values,
+        name: suggestedName && !values.name.trim() ? suggestedName : values.name,
+        price: values.price ?? undefined,
+      },
+      context, options,
+    ),
     defaultValues: ADD_ITEM_DEFAULT,
     reValidateMode: "onChange", // 首次提交报错后，边改边消错（首版"输入即清错"体验）
   });
@@ -145,16 +168,17 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const productLine = watch("productLine") ?? "";
   const marketPartIds = watch("marketPartIds") ?? [];
   const modPartIds = watch("modPartIds") ?? [];
-  const names = useTagNames(kitId, [], []);
+  const [loadedKit] = useKitRecords(open && kitId && initialKit?.id !== kitId ? [kitId] : []);
+  const selectedKit = kitId && initialKit?.id === kitId ? initialKit : loadedKit?.id === kitId ? loadedKit : undefined;
+  const [chosenKit, setChosenKit] = useState<Kit>();
+  const catalogKit = chosenKit?.id === kitId ? chosenKit : selectedKit;
+  const preview = useKitCover(catalogKit);
+  const libraryImage = catalogKit?.photos?.[0]?.urlLg || catalogKit?.imageUrl || catalogKit?.photos?.[0]?.url || preview?.image;
+  const owned = useMemo(() => new Set((journal?.data.models ?? []).flatMap(m => m.kitId ? [m.kitId] : [])), [journal?.data.models]);
   const partCount = marketPartIds.length + modPartIds.length;
-  const summary = [brand, productLine.split(" · ")[1], partCount ? partCount + " 件改件" : "",
-    kitId && (names[kitId] || "已选型号")].filter(Boolean).join(" · ");
-  /* 批次13④：图片状态机（entries/coverKey/touched + buildEdit/coverIndexOf）——
-     旧 coverTouched+photoFile 双散装的收口替代；预设选择的 touched 单列
-     （presetTouched：无图态下换预设也算「动过封面」，编辑态原封面不保留） */
-  const photos = usePhotoEditState({ preparePhotos: true, onError: (m) => toast.show(m, "error") });
-  const [presetTouched, setPresetTouched] = useState(false);
-
+  const specs = useKitLabels(open ? catalogKit : undefined);
+  const libraryLabels = [brand, productLine.split(" · ")[1], ...specs, partCount ? partCount + " 件改件" : ""]
+    .filter(Boolean);
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
      编辑态 autoSave=false：改已有藏品不写"新建草稿"，避免污染下次新建的恢复内容 */
   const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit && !initialKit });
@@ -164,9 +188,25 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const stage = useRef<{id:string; value:Settings} | null>(null);
   const name = watch("name");
   const entry = photos.entries.find(e => e.key === photos.effectiveCoverKey()) ?? photos.entries[0];
-  const previewItems = useMemo(() => entry ? [{id:entry.key, title:name, src:entry.src}] : [], [entry,name]);
+  const previewItems = useMemo(() => entry ? [{id:entry.key, title:name.trim() || suggestedName, src:entry.src}] : [], [entry,name,suggestedName]);
   const status = watch("status");
   const showMore = watch("showMore");
+  const isPrivate = watch("privateThought") === true;
+  const textField = isPrivate ? "note" : "craftNote";
+  const [bothTexts, setBothTexts] = useState(false);
+  function changeVisibility(nextPrivate: boolean) {
+    if (nextPrivate === isPrivate) return;
+    // 旧记录若同时有两段文字，只切换编辑目标，不把私人内容拼入公开心得。
+    if (!bothTexts) {
+      const target = nextPrivate ? "note" : "craftNote";
+      setValue(target, getValues(textField), { shouldDirty: true });
+      setValue(textField, "", { shouldDirty: true });
+    }
+    setValue("privateThought", nextPrivate, { shouldDirty: true });
+  }
+  useEffect(() => {
+    if (errors.boxes || errors.price || errors.modNote) setValue("showMore", true);
+  }, [errors, setValue]);
 
   /* 打开时初始化：编辑态预填藏品字段 + **旧图**（photos 三档派生；无 photos 但
      cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
@@ -175,12 +215,14 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     if (!open) { creationId.current=""; photos.reset(); return; }
     setPicking(false);
     setTagStatus("ready");
+    setBothTexts(Boolean(editModel?.craftNote && editModel.note));
     stage.current = null;
     setPreviewStarted(false);
-    setPresetTouched(false); // 每次打开重置预设改动标记
+    setChosenKit(undefined);
+
     if (editModel) {
       reset(modelToForm(editModel));
-      photos.init(editModel.photos, editModel.cover?.url, editModel.cover?.photo);
+      photos.init(editModel.photos, editModel.kitId && !editModel.cover?.photo && !editModel.photos?.length ? undefined : editModel.cover?.url, editModel.cover?.photo);
       // M2-b 标签预填：关系表读回（modPartIds + 自由文本行）
       if (modPartsOn) {
         let active = true;
@@ -202,9 +244,20 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     }
     const saved = draft.readDraft();
     if (saved) {
+      setBothTexts(Boolean(saved.craftNote && saved.note));
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
-      reset({ ...ADD_ITEM_DEFAULT, ...saved, status: normalizeCabinetStatus(saved.status) });
-      toast.show("已恢复上次未提交的草稿", "info");
+      // 旧草稿的空价格经 JSON 序列化后为 null，0 元仍是有效价格。
+      reset({
+        ...ADD_ITEM_DEFAULT, ...saved,
+        privateThought: saved.privateThought ?? Boolean(saved.note),
+        price: saved.price ?? undefined,
+        status: saved.status ? normalizeCabinetStatus(saved.status) : ADD_ITEM_DEFAULT.status,
+      });
+      if (saved.name || saved.brand || saved.note || saved.craftNote || saved.kitId || saved.price != null ||
+          saved.modNote || saved.productLine || saved.modPartIds?.length || saved.marketPartIds?.length ||
+          saved.coverIndex || (saved.boxes && saved.boxes !== 1) || (saved.status && saved.status !== ADD_ITEM_DEFAULT.status)) {
+        toast.show("已恢复上次未提交的草稿", "info");
+      }
     } else reset(ADD_ITEM_DEFAULT);
     // 仅在打开（或编辑目标变化）时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -214,16 +267,18 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
      - 编辑态且图片区/预设都未动 → 保留原封面（含 photo 选中键与 url，避免误改）
      - 有图 → 浅灰占底（照片本身即视觉主体；cover.photo 选中键由 api 层按
        coverIndex 从上传响应回写——服务端 filename 与本地不同名，前端不猜）
-     - 无图 → 预设循环取用 */
+     - 无自传图 → 优先使用模型库图片，缺图时保留原有占位 */
   const cover = useMemo<CoverStyle>(() => {
-    if (isEdit && !photos.touched && !presetTouched && editModel?.cover) {
+    if (isEdit && !photos.touched && editModel?.cover && (photos.entries.length || (!kitId && !editModel.kitId))) {
       return editModel.cover;
     }
     if (photos.entries.length) {
       return { gradient: ["#e6eaf0", "#f2f5f8"], emoji: undefined };
     }
-    return PRESET_COVERS[coverIndex % PRESET_COVERS.length];
-  }, [photos.touched, photos.entries.length, presetTouched, coverIndex, isEdit, editModel]);
+    if (isEdit && !photos.touched && kitId && kitId === editModel?.kitId && !libraryImage && editModel.cover) return editModel.cover;
+    const base = PRESET_COVERS[coverIndex % PRESET_COVERS.length];
+    return libraryImage ? { ...base, url: libraryImage } : base;
+  }, [photos.touched, photos.entries.length, libraryImage, kitId, coverIndex, isEdit, editModel]);
 
   /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
   const syncTags = async (legacyId: string, data: AddItemFormValues) => {
@@ -239,7 +294,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     busyRef.current = true;
     // 共有字段归一（新建/编辑同一取值规则）
     const boxes = clamp(Math.round(data.boxes), 1, 99); // 99 = 展柜统计行显示位数上限
-    // 入手价格（选填）：清空输入经 valueAsNumber 为 NaN，归一为未填
+    // 入手价格（选填）：兼容旧表单的 NaN，归一为未填
     const price = typeof data.price === "number" && !Number.isNaN(data.price) ? data.price : undefined;
     try {
       if(isEdit && boxes<protectedBoxes){
@@ -308,8 +363,25 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         if (!initialKit) draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show(files.length && !saved.cover.url ? "藏品已入库，照片未同步，请编辑补传" : "藏品已入库");
-        onAdded(saved);
+        if (apiConfig.backend === "mock" && entry && !saved.cover.url) {
+          // 演示页只在内存中显示照片，避免把大图写入本地草稿或占满存储。
+          toast.show("已入柜，照片仅在当前页面预览");
+          onAdded({
+            ...saved,
+            cover: { ...saved.cover, url: entry.src, photo: entry.key },
+            photos: photos.entries.map(e => ({ filename: e.key, url: e.src, urlLg: e.src, urlFull: e.src })),
+          });
+        } else {
+          const pet = useMascotStore.getState();
+          if (files.length && !saved.cover.url) {
+            toast.show("藏品已入库，照片未同步，请编辑补传");
+          } else if (featureFlags.mascot && pet.enabled) {
+            pet.setBubble(welcomeLine(saved.modelName));
+          } else {
+            toast.show("藏品已入库");
+          }
+          onAdded(saved);
+        }
         onClose();
       }
     } catch (err) {
@@ -327,10 +399,11 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
 
   return (
     <Sheet className={styles.sheet} open={open} onClose={picking ? finishPicking : onClose}
-      title={picking ? "站内标签" : isEdit ? "编辑藏品" : "添加藏品"}>
-      {picking && <CollectionTagPicker initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
+      onStepBack={picking ? finishPicking : undefined} title={picking ? "从模型库选择" : isEdit ? "编辑藏品" : "添加藏品"}>
+      {picking && <CollectionTagPicker library={{ owned, selected: catalogKit }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
         allowParts={modPartsOn && tagStatus === "ready"} cancel={finishPicking}
-        onSave={tags => {
+        onSave={(tags, kit) => {
+          if (kit || tags.kitId !== kitId) setChosenKit(kit);
           setValue("name", tags.name, { shouldValidate: !!tags.name });
           setValue("brand", tags.brand, { shouldValidate: true });
           setValue("productLine", tags.productLine);
@@ -340,10 +413,10 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           finishPicking();
         }} />}
       <div className={styles.fields} hidden={picking}>
-        {!isEdit && !initialKit && <BatchEntry close={onClose}/>}
         {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
         <MultiPhotoPicker
           cabinet
+          libraryImage={libraryImage}
           entries={photos.entries}
           coverKey={photos.effectiveCoverKey()}
           presets={PRESET_COVERS}
@@ -353,89 +426,101 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           onAddFiles={photos.addFiles}
           onRemove={photos.removeEntry}
           onPickCover={photos.pickCover}
-          onSelectPreset={(i) => {
-            setValue("coverIndex", i);
-            setPresetTouched(true);
-          }}
+          onSelectPreset={i => setValue("coverIndex", i)}
         />
-
-        {/* ---- 第二步：名称（必填；maxLength 60 与 zod 上限双保险） ---- */}
-        <section className="lm-field">
-          <label className="lm-field__label" htmlFor="item-name">藏品名称 <small>必填</small></label>
-          <input
-            id="item-name"
-            className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
-            placeholder="例如 星空侦察机甲 LM-01"
-            maxLength={60}
-            aria-invalid={Boolean(errors.name)}
-            {...register("name")}
-          />
-          {errors.name ? <span className="lm-field__error">{errors.name.message}</span> : null}
-        </section>
-
         <section>
-          <button type="button" ref={tagTrigger} className={styles.row} disabled={tagStatus === "loading"} onClick={() => setPicking(true)}>
-            <span className={tagStyles.label}>站内标签</span>
-            <small className={tagStyles.summary}>{tagStatus === "loading" ? "加载中…" : summary || "品牌、产品线、型号、改件"}</small><IconChevronRight size={16} />
-          </button>
+          <KitSelector library label="从模型库选择" owned={owned} triggerRef={tagTrigger}
+            hint={kitId ? undefined : entry ? "补全名称和标签" : "带入图片、名称和标签"}
+            onOpenLibrary={() => setPicking(true)}
+            selected={catalogKit} value={kitId ? [kitId] : []}
+            onChange={ids => {
+              if (ids.length) return;
+              setValue("kitId", "");
+              if (name === catalogKit?.name.slice(0, 60)) setValue("name", "");
+              if (brand === catalogKit?.brand) {
+                setValue("brand", "");
+                setValue("productLine", "");
+              }
+              setChosenKit(undefined);
+            }}
+          />
+          {!!libraryLabels.length && (
+            <div className={styles.libraryLabels} aria-label="模型标签">
+              {[...new Set(libraryLabels)].map(text => <span key={text}>#{text}</span>)}
+            </div>
+          )}
           {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
           {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
             <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
         </section>
 
-        {/* ---- 第三步：状态（四值枚举见 CabinetStatus 契约，收藏展示居首） ---- */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          <span className="lm-field__label">收藏状态</span>
-          <ChipRow
-            className={styles.status}
-            items={statusChips.map((s) => ({ key: s.key, label: s.label }))}
-            activeKey={status}
-            onChange={(key) => setValue("status", key as CabinetStatus)}
-            ariaLabel="藏品状态"
+        {/* ---- 第二步：名称（新建有图时可留空） ---- */}
+        <section className="lm-field">
+          <label className="lm-field__label" htmlFor="item-name">藏品名称 <small>{kitId ? "可修改" : suggestedName ? "留空自动命名" : isEdit ? "必填" : "选模型自动填写"}</small></label>
+          <input
+            id="item-name"
+            className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
+            maxLength={60}
+            aria-invalid={Boolean(errors.name && !suggestedName)}
+            {...register("name")}
           />
+          {errors.name && !suggestedName ? <span className="lm-field__error">{errors.name.message}</span> : null}
         </section>
 
-        {open && entry && (
-          <details className={styles.poster} onToggle={event => {
-            if (event.currentTarget.open) setPreviewStarted(true);
-          }}>
-            <summary className={styles.row}>
-              <IconGallery size={17} /> 海报工坊
-              <small>预览与导出</small><IconChevronRight size={16} />
-            </summary>
-            {previewStarted && <Showcase key={entry.key} preview items={previewItems} author={author || "LEMO"}
-              onChange={value => { stage.current = { id: entry.key, value }; }} />}
-          </details>
-        )}
+        <section className="lm-field">
+          <div className={styles.thoughtHeader}>
+            <label className="lm-field__label" htmlFor="item-note">藏品心得</label>
+            {bothTexts ? (
+              <button type="button" className={styles.legacyThought} onClick={() => changeVisibility(!isPrivate)}>
+                {isPrivate ? "正在编辑私人心得 · 切换到公开" : "正在编辑公开心得 · 切换到私人"}
+              </button>
+            ) : (
+              <div role="group" aria-label="心得可见范围" className={styles.visibility}>
+                <button type="button" aria-pressed={!isPrivate} onClick={() => changeVisibility(false)}>
+                  <IconGlobe size={15} />公开
+                </button>
+                <button type="button" aria-pressed={isPrivate} onClick={() => changeVisibility(true)}>
+                  <IconLock size={15} />仅自己可见
+                </button>
+              </div>
+            )}
+          </div>
+          <textarea
+            key={textField}
+            id="item-note"
+            className={`lm-textarea ${styles.thoughts} ${errors[textField] ? "lm-input--error" : ""}`}
+            maxLength={500}
+            aria-invalid={Boolean(errors[textField])}
+            {...register(textField)}
+          />
+          {errors[textField] && <span className="lm-field__error">{errors[textField]?.message}</span>}
+        </section>
+
 
         {/* ---- 选填属性（默认折叠，保持轻量流程） ---- */}
         <section className="lm-col" style={{ gap: 8 }}>
-          {/* 折叠开关：aria-expanded 供读屏；默认收起让首屏只露必填三步 */}
+          {/* 折叠开关：aria-expanded 供读屏；默认收起选填项 */}
           <button
             type="button"
             className={styles.row}
             onClick={() => setValue("showMore", !showMore)}
             aria-expanded={showMore}
           >
-            更多属性 <small>盒数、价格与备注</small><IconChevronRight size={16} />
+            更多属性 <small>状态、价格等</small><IconChevronRight size={16} />
           </button>
           {showMore ? (
             <div className="lm-col" style={{ gap: 12 }}>
-              {/* 盒数 1-99 与提交侧 clamp 上限一致（§04.1：输入约束前后双保险） */}
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-boxes">同型号盒数（批量入库仍创建独立记录）</label>
-                <input
-                  id="item-boxes"
-                  className={`lm-input ${errors.boxes ? "lm-input--error" : ""}`}
-                  type="number"
-                  min={1}
-                  max={99}
-                  aria-invalid={Boolean(errors.boxes)}
-                  {...register("boxes", { valueAsNumber: true })}
+              <section className="lm-col" style={{ gap: 8 }}>
+                <span className="lm-field__label">收藏状态</span>
+                <ChipRow
+                  className={styles.status}
+                  items={statusChips.map((s) => ({ key: s.key, label: s.label }))}
+                  activeKey={status}
+                  onChange={(key) => setValue("status", key as CabinetStatus)}
+                  ariaLabel="藏品状态"
                 />
-                {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
-              </div>
-              {journal?.own&&journal.ready&&<label className="lm-field__label">自定义标签（访客可见）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
+              </section>
+
               {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
               <div className="lm-field">
                 <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>
@@ -447,35 +532,11 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
                   max={9999999}
                   placeholder="如：299"
                   aria-invalid={Boolean(errors.price)}
-                  {...register("price", { valueAsNumber: true })}
+                  {...register("price", { setValueAs: value => value === "" || value == null ? undefined : Number(value) })}
                 />
                 {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
               </div>
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-note">备注（选填，仅自己可见）</label>
-                <textarea
-                  id="item-note"
-                  className={`lm-textarea ${errors.note ? "lm-input--error" : ""}`}
-                  placeholder="制作心得、版本信息…"
-                  maxLength={200}
-                  aria-invalid={Boolean(errors.note)}
-                  {...register("note")}
-                />
-                {errors.note ? <span className="lm-field__error">{errors.note.message}</span> : null}
-              </div>
-              {/* 指南 11：公开制作说明——公开展品页会展示，与上面私密备注分开 */}
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-craft-note">制作说明（选填，公开展品页可见）</label>
-                <textarea
-                  id="item-craft-note"
-                  className={`lm-textarea ${errors.craftNote ? "lm-input--error" : ""}`}
-                  placeholder="分享给访客的制作过程与心得"
-                  maxLength={500}
-                  aria-invalid={Boolean(errors.craftNote)}
-                  {...register("craftNote")}
-                />
-                {errors.craftNote ? <span className="lm-field__error">{errors.craftNote.message}</span> : null}
-              </div>
+              {journal?.own&&journal.ready&&<label className="lm-field__label">自定义标签（访客可见）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
               {modPartsOn && tagStatus === "ready" ? (
                 <div className="lm-field">
                   <label className="lm-field__label" htmlFor="item-modnote">其他改件（选填）</label>
@@ -489,12 +550,40 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
                   {errors.modNote ? <span className="lm-field__error">{errors.modNote.message}</span> : null}
                 </div>
               ) : null}
+              {/* 盒数 1-99 与提交侧 clamp 上限一致（§04.1：输入约束前后双保险） */}
+              <div className="lm-field">
+                <label className="lm-field__label" htmlFor="item-boxes">同型号盒数</label>
+                <input
+                  id="item-boxes"
+                  className={`lm-input ${errors.boxes ? "lm-input--error" : ""}`}
+                  type="number"
+                  min={1}
+                  max={99}
+                  aria-invalid={Boolean(errors.boxes)}
+                  {...register("boxes", { valueAsNumber: true })}
+                />
+                {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
+              </div>
+              {!isEdit && !initialKit && <BatchEntry close={onClose} />}
             </div>
           ) : null}
         </section>
+        {featureFlags.cabinetPosters && open && entry && (
+          <details className={styles.poster} onToggle={event => {
+            if (event.currentTarget.open) setPreviewStarted(true);
+          }}>
+            <summary className={styles.row}>
+              <IconGallery size={17} /> 海报工坊
+              <small>预览与导出</small><IconChevronRight size={16} />
+            </summary>
+            {previewStarted && <Showcase key={entry.key} preview items={previewItems} author={author || "LEMO"}
+              onChange={value => { stage.current = { id: entry.key, value }; }} />}
+          </details>
+        )}
+
       </div>
       {!picking && <footer className={styles.footer}>
-        <span>{entry ? "原照可能公开" : isEdit ? "使用预设封面" : "文字自动存草稿"}</span>
+        <span>{entry ? "原照可能公开" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
           {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>

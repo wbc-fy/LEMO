@@ -1,7 +1,7 @@
 /**
  * 小乐桌宠（2026-12-02 改版）
  * - 侧挂固定层，z45（与 FAB 同层，Sheet90/灯箱96/底导50 之下）
- * - 默认在右边探身；有悬浮按钮时向上避让（展柜「添加藏品」不被盖住）
+ * - 默认在右边探身，统一预留底部操作区，不随页面控件变化移位
  * - 待机点击：小跳 + 爱心 + 台词气泡；气泡里「聊两句 / 收起」
  * - 动画只碰 transform/opacity；prefers-reduced-motion 全关
  */
@@ -14,7 +14,7 @@
   height: var(--pet-size);
   right: 0;
   pointer-events: none;
-  bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + 16px);
+  top: max(8px, calc(100svh - var(--pet-size) - var(--lemo-bottomnav-h) - var(--lemo-bottom-safe) - 80px));
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -22,12 +22,8 @@
 @media (min-width: 960px) {
   .lm-mascot {
     --pet-size: var(--lemo-mascot-w-desktop);
-    bottom: 24px;
+    top: max(8px, calc(100svh - var(--pet-size) - 88px));
   }
-}
-/* 默认位置避开右下角操作按钮。 */
-body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
-  margin-bottom: calc(52px + var(--lemo-space-3));
 }
 .lm-mascot--placed {
   right: auto;
@@ -64,12 +60,6 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
 .lm-mascot[data-edge="right"] .lm-mascot__pose { transform: rotate(-34deg); }
 .lm-mascot[data-edge="left"] .lm-mascot__pet { transform: translateX(-27%); }
 .lm-mascot[data-edge="left"] .lm-mascot__pose { transform: rotate(58deg); }
-/* 设置页整行都是开关，分组间仅约 60px。保留至少 44px 的可点宽度。 */
-@media (max-width: 959.98px) {
-  .lm-mascot--settings { --pet-size: calc(var(--lemo-touch-min) + var(--lemo-space-2)); }
-  .lm-mascot--settings[data-edge="right"] .lm-mascot__pet { transform: translateX(var(--lemo-space-2)); }
-  .lm-mascot--settings[data-edge="left"] .lm-mascot__pet { transform: translateX(calc(-1 * var(--lemo-space-2))); }
-}
 @media (prefers-reduced-motion: no-preference) {
   .lm-mascot__pet, .lm-mascot__pose { transition: transform 180ms ease-out; }
 }
@@ -105,33 +95,56 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
     inset: 0;
     background: url("/mascot/blink.svg") center top / 100% 200% no-repeat;
     opacity: 0;
-    animation: lm-mascot-blink 16s steps(1, end) infinite;
+    animation: lm-mascot-blink 16s steps(1, end) 3;
   }
-  .lm-mascot--drag .lm-mascot__img::after,
-  .lm-mascot--paused .lm-mascot__img::after {
-    animation: none;
-  }
-  .lm-mascot__img {
-    animation: lm-mascot-idle 5s ease-in-out infinite;
+  /* 待机只在几个时间点动一下。动作之间无持续的位移，也不需要 JS 逐帧更新。 */
+  .lm-mascot__img[data-mood="idle"] {
+    animation: lm-mascot-peek 1.25s ease-in-out 6s,
+               lm-mascot-stretch 1.45s ease-in-out 19s,
+               lm-mascot-peek 1.1s ease-in-out 38s reverse;
   }
   .lm-mascot__img[data-mood="greet"] {
-    animation: lm-mascot-hello 1.2s ease-in-out, lm-mascot-idle 5s 1.2s ease-in-out infinite;
+    animation: lm-mascot-hello 1.2s ease-in-out;
   }
+  /* 招手时在角色身旁闪一下，复用现有星光颜色。 */
+  .lm-mascot__img[data-mood="greet"]::before {
+    content: "✦";
+    position: absolute;
+    top: 8%;
+    left: 12%;
+    color: var(--lemo-mascot-pink);
+    font-size: var(--lemo-fs-h2);
+    opacity: 0;
+    animation: lm-mascot-glint 780ms 180ms ease-out;
+  }
+  .lm-mascot__img[data-mood="wink"] {
+    animation: lm-mascot-tilt 680ms ease-in-out;
+  }
+  .lm-mascot__img[data-mood="proud"] {
+    animation: lm-mascot-stretch 850ms ease-in-out;
+  }
+  .lm-mascot__img[data-mood="shy"] {
+    animation: lm-mascot-peek 1.1s ease-in-out reverse;
+  }
+  .lm-mascot__img[data-mood="wow"],
   .lm-mascot__img[data-mood="happy"] {
     animation: lm-mascot-hop 780ms ease-in-out;
   }
   .lm-mascot__img[data-mood="thinking"] {
-    animation: lm-mascot-tilt 3s ease-in-out infinite;
+    animation: lm-mascot-tilt 2s ease-in-out 2;
   }
   .lm-mascot__img[data-mood="confused"] {
     animation: lm-mascot-tilt 1.5s ease-in-out;
   }
-  .lm-mascot__img[data-mood="answer"],
-  .lm-mascot__img[data-mood="guide"] {
-    animation: lm-mascot-nod 520ms ease-in-out 2;
+  .lm-mascot__img[data-mood="answer"] {
+    animation: lm-mascot-nod 900ms ease-in-out;
   }
+  .lm-mascot__img[data-mood="guide"] {
+    animation: lm-mascot-point 1.1s ease-in-out;
+  }
+  .lm-mascot--left { --peek-x: 6%; --peek-tilt: 7deg; }
   .lm-mascot__img[data-mood="sleep"] {
-    animation: lm-mascot-doze 6s ease-in-out infinite;
+    animation: lm-mascot-doze 2.4s ease-in-out;
   }
   /* 安卓 WebView 即使只动悬浮层也会持续提交帧。待机和睡眠保持静态，
      :where 不增加优先级，点击、拖动仍由后面的规则接管。 */
@@ -142,21 +155,33 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
     content: none;
     animation: none;
   }
-  .lm-mascot--tap .lm-mascot__img {
-    animation: lm-mascot-bounce 220ms ease-out;
-  }
-  .lm-mascot--drag .lm-mascot__img {
+  .lm-mascot--drag .lm-mascot__img,
+  .lm-mascot--drag .lm-mascot__img[data-mood]::before,
+  .lm-mascot--drag .lm-mascot__img[data-mood]::after {
     animation: none;
   }
-  .lm-mascot--paused .lm-mascot__img {
+  .lm-mascot--paused .lm-mascot__img,
+  .lm-mascot--paused .lm-mascot__img[data-mood]::before,
+  .lm-mascot--paused .lm-mascot__img[data-mood]::after {
     animation-play-state: paused;
   }
 }
 
-@keyframes lm-mascot-idle {
-  25% { transform: rotate(-2deg) scaleY(1.025); }
-  50% { transform: none; }
-  75% { transform: rotate(2deg) scaleY(1.025); }
+/* 只动图层，贴边时朝屏幕内探头，点击范围和气泡留在原位。 */
+@keyframes lm-mascot-peek {
+  20% { transform: scaleY(.96); }
+  48%, 67% { transform: translate(var(--peek-x, -6%), -3%) rotate(var(--peek-tilt, -7deg)); }
+  86% { transform: rotate(2deg); }
+}
+@keyframes lm-mascot-stretch {
+  15% { transform: scale(1.03, .94); }
+  42%, 58% { transform: translateY(-4%) scale(.97, 1.06) rotate(3deg); }
+  80% { transform: scale(1.015, .98); }
+}
+@keyframes lm-mascot-glint {
+  from { transform: scale(.4) rotate(-30deg); }
+  38% { transform: translateY(-20%) scale(1.1); opacity: 1; }
+  to { transform: translateY(-60%) scale(.6) rotate(25deg); opacity: 0; }
 }
 @keyframes lm-mascot-hello {
   12% { transform: scale(1.04, .94); }
@@ -175,24 +200,19 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
   78% { transform: rotate(3deg); }
 }
 @keyframes lm-mascot-nod {
-  42% { transform: scaleY(.94) rotate(2deg); }
+  24% { transform: translateY(3%) scaleY(.93) rotate(3deg); }
+  46% { transform: translateY(-2%) rotate(-2deg); }
+  68% { transform: scaleY(.96) rotate(2deg); }
+}
+@keyframes lm-mascot-point {
+  18% { transform: scaleY(.95); }
+  40%, 62% { transform: translate(var(--peek-x, -6%), -6%) rotate(var(--peek-tilt, -7deg)); }
+  82% { transform: translateY(-2%) rotate(3deg); }
 }
 @keyframes lm-mascot-doze {
-  45% { transform: scale(1.015, .97); }
-}
-@keyframes lm-mascot-bounce {
-  0% {
-    transform: scale(1);
-  }
-  35% {
-    transform: scale(0.9, 0.86);
-  }
-  70% {
-    transform: scale(1.06, 1.02);
-  }
-  100% {
-    transform: scale(1);
-  }
+  24% { transform: rotate(5deg) scaleY(.96); }
+  35% { transform: rotate(-2deg); }
+  70% { transform: rotate(4deg) scale(1.02, .94); }
 }
 
 /* ---------- 气泡 ---------- */
@@ -410,8 +430,8 @@ body:has(.lm-fab) .lm-mascot:not(.lm-mascot--placed) {
     bottom: 24px;
   }
 }
-/* 全屏页和模型库的底部操作区需要留空，拖动后沿用用户的位置。 */
-.lm-mascot--raised:not(.lm-mascot--placed) {
+/* 仅唤回胶囊避开全屏页底部操作区。 */
+.lm-mascot-recall.lm-mascot--raised {
   bottom: max(calc(var(--lemo-bottom-safe) + 120px), 28dvh);
 }
 .lm-mascot-recall__btn {

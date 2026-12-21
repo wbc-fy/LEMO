@@ -38,7 +38,7 @@ export default function MascotBubble({
           ×
         </button>
       ) : null}
-      <p className="lm-mascot__bubbletext" role="status" aria-live={kind === "react" ? "polite" : "off"}>
+      <p className="lm-mascot__bubbletext" role="status" aria-live="polite">
         {text}
       </p>
       {kind === "react" ? (

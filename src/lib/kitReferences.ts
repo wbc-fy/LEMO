@@ -3,7 +3,7 @@ import type { Kit } from "./types";
 import { kitTitle } from "./kitText";
 
 // 2026-12-18 参照厂商及零售商商品页整理。商品细节限定厂商与完整原名，不能沿用到限定色或后续版本。
-export type CatalogNote = Note & { brand: string; name: string; sourceUrl?: string; title?: string };
+export type CatalogNote = Note & { brand: string; name: string; sourceUrl?: string; title?: string; keywords?: string[] };
 type Note = { text: string; url: string };
 const bandai = (code: string) => "https://www.bandaispirits.co.jp/products/search/detail.php?grp_id=5325&prd_id=" + code;
 const products = new Map<string, Note>(Object.entries(notes));

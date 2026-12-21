@@ -18,6 +18,7 @@ test("核对入柜按两种返回均保留两款，未实际入柜", async ({ pa
   await page.setViewportSize({width: 390, height: 820});
   await loginAs(page, state.accounts.alice);
   await page.goto("/cabinet#add");
+  await page.getByRole("button", { name: /更多属性/ }).click();
   await page.getByText("资料库与批量入柜", {exact:true}).click();
   const sheet = page.locator(".lm-sheet").last();
   const tiles = sheet.locator("button[aria-pressed]:not(:disabled)");

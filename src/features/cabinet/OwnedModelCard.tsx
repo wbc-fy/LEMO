@@ -174,7 +174,7 @@ export function VirtualCard({
             onSelectPreset={setPresetIndex}
           />
           <Button block disabled={photos.reading} loading={busy} onClick={() => void saveManage()}>
-            {photos.progress ? "保存 · "+photos.progress : "保存"}
+            {photos.progress || "保存"}
           </Button>
         </div>
       </Sheet>
