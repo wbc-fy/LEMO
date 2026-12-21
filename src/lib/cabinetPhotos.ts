@@ -114,14 +114,25 @@ export function currentDisplayUrl(stable: string) {
 function rememberDisplays(ids: string[], displays: string[] | undefined, removed: string[]) {
   const stable = (id: string) => "/api/cabinet/photos?id=" + id + "&edge=1440";
   for (const name of removed) if (name.startsWith("oss:")) recent.delete(stable(name.slice(4)));
-  if (!displays || !ids.length) return;
+  const loads: Promise<void>[] = [];
+  if (!displays || !ids.length) return loads;
   const until = Date.now() + 60000;
   for (let i = 0; i < ids.length; i++) {
     const url = displays[i];
     if (!url?.startsWith(process.env.NEXT_PUBLIC_PHOTO_CDN + "/" + ids[i] + "/1440.jpg?auth_key=")) continue;
     if (recent.size >= 36) recent.delete(recent.keys().next().value!);
     recent.set(stable(ids[i]), { url, until });
+    // 只预取已绑定的新展示图。详情页复用同 URL 的在途请求，失败时仍可按需加载。
+    if (!slow && typeof Image === "function") {
+      loads.push(new Promise<void>((resolve) => {
+        const image = new Image();
+        image.fetchPriority = "high";
+        image.onload = image.onerror = () => resolve();
+        image.src = url;
+      }).catch(() => {}));
+    }
   }
+  return loads;
 }
 
 function connectPhotos() {
@@ -135,40 +146,17 @@ function connectPhotos() {
 }
 
 export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void) {
-  const result: File[] = [];
   let done = 0;
   connectPhotos();
-  // 下一张解码可与前一张 JPEG 编码重叠，原尺寸位图始终逐张持有。
-  // 首批只等一张。后续每两张就签发，避免最后四张一起排队。
-  const width = slow || navigator.hardwareConcurrency <= 2 ? 1 : 2;
-  for (let offset = 0; offset < files.length; ) {
-    const end = offset === 0 ? 1 : offset + 2;
-    const tasks: Promise<{ file: File; thumb: Blob; source: File }>[] = [];
-    for (const source of files.slice(offset, end)) {
-      if (tasks.length >= width) await tasks[tasks.length - width];
-      signal.throwIfAborted();
-      progress("处理照片 " + (offset + tasks.length + 1) + "/" + files.length);
-      const bitmap = await createImageBitmap(source);
-      try {
-        signal.throwIfAborted();
-        // encode 在首次 await 前已将像素绘入小画布，此处即可释放原图。
-        const task = Promise.all([
-          encode(bitmap, 480, 180000, 0.82),
-          encode(bitmap, 1440, 500000, slow ? 0.8 : 0.83),
-        ]).then(([thumb, view]) => ({
-          file: new File([view], "photo.jpg", { type: "image/jpeg" }), thumb, source,
-        }));
-        // 下一张解码期间先挂拒绝处理，错误由下方统一等待时传递。
-        void task.catch(() => {});
-        tasks.push(task);
-      } finally {
-        bitmap.close();
-      }
-    }
-    const batch = await Promise.all(tasks);
-    result.push(...batch.map(item => item.file));
+  // 高内存设备可重叠两份小文件的解码。大文件和设备信息未知时仍逐张释放位图。
+  const parallel = !slow && navigator.hardwareConcurrency > 2;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0;
+  const decodeWidth = parallel && memory >= 8 && files.every(f => f.size < 3_000_000) ? 2 : 1;
+  type Encoded = { file: File; thumb: Blob; source: File };
+  const tasks: Promise<Encoded>[] = [];
+  async function reserve(group: Promise<Encoded>[]) {
+    const batch = await Promise.all(group);
     signal.throwIfAborted();
-    offset = end;
     const grants = call<Grant[]>(
       { action: "reserve", items: batch.map((b) => [b.thumb.size, b.file.size, 2000000]) },
       signal,
@@ -189,7 +177,39 @@ export async function prepareDirect(files: File[], signal: AbortSignal, progress
       jobs.set(file, { grant, ready, controller, source, committed: false, retry: upload });
     });
   }
-  return result;
+  const groups: Promise<void>[] = [];
+  let start = 0;
+  async function processFile(source: File, index: number) {
+    signal.throwIfAborted();
+    progress("处理照片 " + (index + 1) + "/" + files.length);
+    const bitmap = await createImageBitmap(source);
+    try {
+      signal.throwIfAborted();
+      // encode 在首次 await 前已将像素绘入小画布，此处即可释放原图。
+      return Promise.all([
+        encode(bitmap, 480, 180000, 0.82),
+        encode(bitmap, 1440, 500000, slow ? 0.8 : 0.83),
+      ]).then(([thumb, view]) => ({
+        file: new File([view], "photo.jpg", { type: "image/jpeg" }), thumb, source,
+      }));
+    } finally {
+      bitmap.close();
+    }
+  }
+  for (const source of files) {
+    if (tasks.length >= decodeWidth) await tasks[tasks.length - decodeWidth];
+    const task = processFile(source, tasks.length);
+    void task.catch(() => {});
+    tasks.push(task);
+    if (tasks.length === 1 || tasks.length - start === 2 || tasks.length === files.length) {
+      const group = reserve(tasks.slice(start));
+      void group.catch(() => {});
+      groups.push(group);
+      start = tasks.length;
+    }
+  }
+  await Promise.all(groups);
+  return (await Promise.all(tasks)).map(item => item.file);
 }
 
 function notify(message: string) {
@@ -210,7 +230,7 @@ export async function commitDirect(collection: string, recordId: string, edit: P
     remove: edit.remove,
     base,
   });
-  rememberDisplays(batch.items, displays, edit.remove);
+  const loads = rememberDisplays(batch.items, displays, edit.remove);
   if (pending.length) {
     notify("展示图已保存，高清同步中，请保持页面打开");
     pending.forEach((j) => {
@@ -232,12 +252,14 @@ export async function commitDirect(collection: string, recordId: string, edit: P
         await put(hdTickets[i], hd, j.controller.signal, true);
       }
     }
-    // 让已确认的展示图先完成页面刷新和首轮解码。
-    const idle = new Promise<void>((resolve) => {
-      if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 500 });
-      else setTimeout(resolve, 0);
-    });
-    void idle
+    // 等待展示图读取，最长让出 1.2 秒，避免慢请求阻断高清同步。
+    const displayWindow = loads.length
+      ? Promise.race([Promise.all(loads), new Promise<void>(resolve => setTimeout(resolve, 1200))])
+      : new Promise<void>((resolve) => {
+          if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 500 });
+          else setTimeout(resolve, 0);
+        });
+    void displayWindow
       .then(sync)
       .then(() => call({ ...batch, action: "hd" }))
       .then(
