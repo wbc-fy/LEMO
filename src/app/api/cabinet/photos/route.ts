@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { signUploadForm, presignGet } from "@/lib/oss";
+import { photoRegion, photoUploadForm, photoObjectUrl } from "@/lib/photoOssV4";
 
 const id = z.string().regex(/^[a-zA-Z0-9]{28}$/);
 const bytes = (max: number) => z.number().int().min(100).max(max);
@@ -68,7 +68,9 @@ export async function POST(req: Request) {
   } = process.env;
   if (!secret || !bucket || !endpoint || !ak || !sk || !pb || !prefix || !/^[a-z0-9-]+$/.test(prefix))
     return new Response(null, { status: 503 });
-  const creds = { bucket, endpoint, ak, sk };
+  const region = photoRegion(endpoint);
+  if (!region) return new Response(null, { status: 503 });
+  const creds = { bucket, endpoint, ak, sk, region };
   const key = (id: string, i: number) => prefix + "/" + id + "/" + edges[i] + ".jpg";
   const parsed = requestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
@@ -79,7 +81,7 @@ export async function POST(req: Request) {
       if (req.headers.get("x-photo-key") !== secret) return new Response(null, { status: 403 });
       await Promise.all(
         edges.map(async (_, i) => {
-          const res = await fetch(presignGet(creds, key(body.id, i), 60, "DELETE"), {
+          const res = await fetch(photoObjectUrl(creds, key(body.id, i), "DELETE"), {
             method: "DELETE",
             signal: AbortSignal.timeout(8000),
           });
@@ -105,7 +107,7 @@ export async function POST(req: Request) {
       return Response.json(
         drafts.map((d) => ({
           id: d.id,
-          tickets: d.sizes.slice(0, 2).map((n, i) => signUploadForm(creds, key(d.id, i), "image/jpeg", n)),
+          tickets: d.sizes.slice(0, 2).map((n, i) => photoUploadForm(creds, key(d.id, i), n)),
         })),
       );
     }
@@ -116,7 +118,7 @@ export async function POST(req: Request) {
       drafts.flatMap((d) =>
         (body.action === "hd" ? [2] : [1, 0]).map((i) =>
           verify(async () => {
-            const res = await fetch(presignGet(creds, key(d.id, i), 60), {
+            const res = await fetch(photoObjectUrl(creds, key(d.id, i), "GET"), {
               headers: { Range: "bytes=0-4095" },
               cache: "no-store",
               signal: AbortSignal.timeout(8000),
@@ -137,7 +139,7 @@ export async function POST(req: Request) {
     );
     const row = await call(body.action);
     if (body.action === "hd") return Response.json(row);
-    const hdTickets = drafts.map((d) => signUploadForm(creds, key(d.id, 2), "image/jpeg", d.sizes[2], 100));
+    const hdTickets = drafts.map((d) => photoUploadForm(creds, key(d.id, 2), d.sizes[2], 100));
     return Response.json({ row, hdTickets });
   } catch (err) {
     return err instanceof Response ? err : new Response(null, { status: 502 });

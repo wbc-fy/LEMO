@@ -23,7 +23,7 @@ test("展柜照片本机隔离压测", async (t) => {
     PHOTO_INTERNAL_KEY: secret,
     PHOTO_PREFIX: "test-" + randomUUID(),
     PHOTO_BUCKET: "test",
-    PHOTO_ENDPOINT: "example.invalid",
+    PHOTO_ENDPOINT: "oss-cn-beijing.example.invalid",
     PHOTO_AK: "fixture",
     PHOTO_SK: randomUUID(),
   });
@@ -40,7 +40,7 @@ test("展柜照片本机隔离压测", async (t) => {
   const objects = new Map();
   let firstByte = Infinity;
   const native = global.fetch;
-  const origin = "https://test.example.invalid/";
+  const origin = "https://test.oss-cn-beijing.example.invalid/";
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://127.0.0.1");
@@ -64,6 +64,9 @@ test("展柜照片本机隔离压测", async (t) => {
       if (req.url === "/upload") {
         firstByte = Math.min(firstByte, Date.now());
         const form = await request.formData();
+        assert.equal(form.get("x-oss-signature-version"), "OSS4-HMAC-SHA256");
+        assert.match(form.get("x-oss-signature"), /^[a-f0-9]{64}$/);
+        assert.equal(form.has("Signature"), false);
         const key = form.get("key");
         assert.ok(key.startsWith(process.env.PHOTO_PREFIX + "/"));
         if (objects.has(key)) return res.writeHead(409).end();

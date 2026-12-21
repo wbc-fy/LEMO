@@ -2,8 +2,8 @@
 
 ## 环境与顺序
 
-1. 单独准备允许 PostObject、GetObject、DeleteObject 的私有照片桶和仅限照片前缀的服务端身份。桶须支持当前签名策略、精确长度条件、禁止覆盖、单段 Range。禁止版本控制和覆盖写。CORS 仅放行站点来源的 POST，CDN 从私有桶回源，限制为图片响应，禁止目录列表。公开 CDN 地址按可分享链接处理，知道地址可访问，不能用来保护敏感照片。
-2. 先执行 PB 迁移 1800012500，重启加载钩子。PB 和 web 共用随机 PHOTO_INTERNAL_KEY。PB 的 PHOTO_GC_URL 指向内部 web 的 /api/cabinet/photos，web 的 LEMO_PB_SERVER_URL 指向对应 PB。PHOTO_AK、PHOTO_SK、PHOTO_BUCKET、PHOTO_ENDPOINT（无协议地域域名）、PHOTO_PREFIX（小写字母、数字、短横线）仅传 web。禁止复用改件身份。首次写入后不能切换桶或前缀，除非同步迁移存量对象。
+1. 单独准备允许 PostObject、GetObject、DeleteObject 的私有照片桶和仅限照片前缀的服务端身份。照片表单、Range GET 校验与 DELETE 清理均使用 OSS V4，改件保留原有签名。桶须支持 V4 签名策略、精确长度条件、禁止覆盖、单段 Range。禁止版本控制和覆盖写。CORS 仅放行站点来源的 POST，CDN 从私有桶回源，限制为图片响应，禁止目录列表。公开 CDN 地址按可分享链接处理，知道地址可访问，不能用来保护敏感照片。
+2. 先执行 PB 迁移 1800012500，重启加载钩子。PB 和 web 共用随机 PHOTO_INTERNAL_KEY。PB 的 PHOTO_GC_URL 指向内部 web 的 /api/cabinet/photos，web 的 LEMO_PB_SERVER_URL 指向对应 PB。PHOTO_AK、PHOTO_SK、PHOTO_BUCKET、PHOTO_ENDPOINT（公网地域域名，例如 oss-cn-beijing.aliyuncs.com，自动提取 cn-beijing 作为签名地域，不含协议、桶名或路径，不使用 CDN 或加速域名）、PHOTO_PREFIX（小写字母、数字、短横线）仅传 web。禁止复用改件身份。首次写入后不能切换桶或前缀，除非同步迁移存量对象。
 3. 构建时 NEXT_PUBLIC_PHOTO_CDN 配完整 HTTPS 地址，包含 PHOTO_PREFIX，不带末尾斜杠。先验证旧图读取，再在授权测试环境构建 NEXT_PUBLIC_PHOTO_UPLOAD=1。回退置 0 重建，保留 CDN、服务端配置和字段。带云端图的藏品关闭直传后暂不支持混合补传。迁移回退会丢失引用，已有数据禁止直接回退迁移。
 4. 草稿对象仅用服务端生成的随机标识。独立配额每人 500 张或 256 MiB，含草稿，每张高清按上限 2 MB 预留。票据 15 分钟有效。每十分钟清理创建超过一天且无绑定的对象，每轮最多 50 张，删除失败保留账本重试。CDN 缓存淘汰取决于配置，撤回需另做缓存刷新。
 5. 当前直传只支持静态照片，透明区域铺白。文件校验读取前 4 KiB 和总长度校验 JPEG 帧头、长边和类型，不做完整解码或内容审核。选图立即预上传，点击保存才确认绑定。高清确认前灯箱回退展示图，后台同步需保持页面打开，刷新后读取最新档位。未实现关页续传。
