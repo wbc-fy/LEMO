@@ -76,6 +76,7 @@ export default function ModelDetailSheet({
   const modelId = model?.id ?? null;
   const position = items.findIndex(item => item.id === modelId);
   const rail = useRef<HTMLDivElement>(null);
+  const layout = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = rail.current;
@@ -85,6 +86,7 @@ export default function ModelDetailSheet({
 
   function selectItem(item: OwnedModel) {
     if (item.id === modelId) return;
+    if (layout.current) layout.current.scrollTop = 0;
     if (content.current) content.current.scrollTop = 0;
     setIdx(0);
     onSelect(item);
@@ -196,7 +198,7 @@ export default function ModelDetailSheet({
       </>}
     >
       {model ? (
-        <div className={styles.layout}>
+        <div className={styles.layout} ref={layout}>
           <div className={styles.reading} ref={content}>
           <div className={styles.media}>
           <div className={`lm-photo-frame ${styles.photo}`} data-drawer-grip={full ? undefined : true} data-drawer-action

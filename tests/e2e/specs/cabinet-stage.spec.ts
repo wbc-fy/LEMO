@@ -301,10 +301,17 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
   await expect(detail.getByText("入柜日期")).toBeVisible();
   const detailLayout = async () => Promise.all([
-    detail.locator(".lm-photo-frame").boundingBox(), actions.boundingBox(), neighbors.boundingBox(),
+    detail.locator(".lm-photo-frame").boundingBox(),
     detail.locator("h3").evaluate(el => el.getBoundingClientRect().top),
   ]);
   const detailBefore = await detailLayout();
+  const initialActions = await actions.boundingBox();
+  const initialNav = await neighbors.boundingBox();
+  await page.screenshot({ path: "e2e-artifacts/detail-mobile.png", animations: "disabled" });
+  await neighbors.scrollIntoViewIfNeeded();
+  await expect(actions).toBeInViewport();
+  expect((await actions.boundingBox())!.y).toBeLessThan(initialActions!.y);
+  expect((await neighbors.boundingBox())!.y).toBeLessThan(initialNav!.y);
   await neighbors.getByRole("button", { name: "下一件藏品" }).click();
   expect(await detailLayout()).toEqual(detailBefore);
   await expect(detail.getByRole("heading", { name: "补图测试" })).toHaveCount(0);
