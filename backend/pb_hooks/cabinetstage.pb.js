@@ -20,7 +20,7 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     const current = [];
     for (const key of stage.getStringSlice("items")) {
       const item = tx.findRecordById("owned_models", key);
-      if (item.getString("ownerId") === owner && item.getStringSlice("photo").length) {
+      if (item.getString("ownerId") === owner && (item.getStringSlice("photo").length || item.getString("cloudPhotos").length)) {
         current.push(item.getString("legacyId") || item.id);
       }
     }
@@ -30,7 +30,7 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     const records = ids.map(key => {
       const rows = tx.findRecordsByFilter("owned_models",
         "ownerId={:owner} && (legacyId={:key} || (legacyId='' && id={:key}))", "", 2, 0, { owner, key });
-      if (rows.length !== 1 || !rows[0].getStringSlice("photo").length) {
+      if (rows.length !== 1 || !(rows[0].getStringSlice("photo").length || rows[0].getString("cloudPhotos").length)) {
         throw new BadRequestError("请选择本人已同步照片的藏品");
       }
       return rows[0].id;

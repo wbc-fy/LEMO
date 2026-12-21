@@ -1,0 +1,295 @@
+// 仅回环，真实照片客户端 + 路由 + 临时 PB。对象服务只作隔离传输测试，不代表阿里云。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { randomUUID, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { rolldown } from "rolldown";
+import ts from "typescript";
+import sharp from "sharp";
+import { chromium } from "playwright";
+import { startPocketBase } from "../tests/pocketbase/instance.mjs";
+
+test("展柜照片本机隔离压测", async (t) => {
+  const secret = randomUUID();
+  const { api, superuser, baseUrl } = await startPocketBase(t, {
+    PHOTO_INTERNAL_KEY: secret,
+    PHOTO_GC_URL: "",
+  });
+  Object.assign(process.env, {
+    LEMO_PB_SERVER_URL: baseUrl,
+    PHOTO_INTERNAL_KEY: secret,
+    PHOTO_PREFIX: "test-" + randomUUID(),
+    PHOTO_BUCKET: "test",
+    PHOTO_ENDPOINT: "example.invalid",
+    PHOTO_AK: "fixture",
+    PHOTO_SK: randomUUID(),
+  });
+  const bundle = await rolldown({
+    input: "src/app/api/cabinet/photos/route.ts",
+    platform: "node",
+    resolve: { alias: { "@": resolve("src") } },
+  });
+  const { output } = await bundle.generate({ format: "esm" });
+  await bundle.close();
+  const { POST } = await import(
+    "data:text/javascript;base64," + Buffer.from(output[0].code).toString("base64")
+  );
+  const objects = new Map();
+  let firstByte = Infinity;
+  const native = global.fetch;
+  const origin = "https://test.example.invalid/";
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, "http://127.0.0.1");
+      if (req.url === "/") return res.end("<!doctype html><title>本机压测</title>");
+      if (req.method === "GET") {
+        const data = objects.get(url.pathname.slice(1));
+        if (!data) return res.writeHead(404).end();
+        if (!req.headers.range) return res.writeHead(200, { "Content-Type": "image/jpeg" }).end(data);
+        res.writeHead(206, {
+          "Content-Type": "image/jpeg",
+          "Content-Range": "bytes 0-" + Math.min(4095, data.length - 1) + "/" + data.length,
+        });
+        return res.end(data.subarray(0, 4096));
+      }
+      const request = new Request(url, {
+        method: req.method,
+        headers: req.headers,
+        duplex: "half",
+        body: req,
+      });
+      if (req.url === "/upload") {
+        firstByte = Math.min(firstByte, Date.now());
+        const form = await request.formData();
+        const key = form.get("key");
+        assert.ok(key.startsWith(process.env.PHOTO_PREFIX + "/"));
+        if (objects.has(key)) return res.writeHead(409).end();
+        objects.set(key, Buffer.from(await form.get("file").arrayBuffer()));
+        return res.writeHead(204).end();
+      }
+      const answer = await POST(request);
+      res.writeHead(answer.status, { "Content-Type": "application/json" });
+      res.end((await answer.text()).replaceAll(origin, local + "/upload"));
+    } catch (e) {
+      console.error(e.message);
+      res.writeHead(500).end();
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const local = "http://127.0.0.1:" + server.address().port;
+  global.fetch = (input, init) =>
+    native(
+      typeof input === "string" && input.startsWith(origin)
+        ? local + "/" + input.slice(origin.length)
+        : input,
+      init,
+    );
+  t.after(() => {
+    global.fetch = native;
+    server.closeAllConnections();
+    server.close();
+    objects.clear();
+  });
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  async function setup() {
+    const page = await browser.newPage();
+    await page.goto(local);
+    page.on("console", (m) => console.log(m.text()));
+    await page.evaluate((prefix) => {
+      window.prefix = prefix;
+    }, process.env.PHOTO_PREFIX);
+    return page;
+  }
+  const source = await sharp(randomBytes(2560 * 1700 * 3), {
+    raw: { width: 2560, height: 1700, channels: 3 },
+  })
+    .blur(1.15)
+    .jpeg({ quality: 95 })
+    .toBuffer();
+  const code = ts.transpileModule(
+    readFileSync("src/lib/cabinetPhotos.ts", "utf8").replace(
+      'import { pb } from "./pocketbase";',
+      "const pb=()=>({authStore:{token}});",
+    ),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } },
+  ).outputText;
+  async function preparePage() {
+    const page = await setup();
+    await page.evaluate(
+      async ({ code, b64 }) => {
+        window.sources = Array.from(
+          { length: 9 },
+          (_, i) =>
+            new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], i + ".jpg", {
+              type: "image/jpeg",
+            }),
+        );
+        window.client = new Function("token", "exports", code + ";return exports");
+      },
+      { code, b64: source.toString("base64") },
+    );
+    return page;
+  }
+  const collection = "owned_models";
+  for (const count of process.argv.includes("--load") ? [1, 100] : [1]) {
+    const users = [];
+    for (let i = 0; i < count; i++) {
+      const handle = "bench" + count + "x" + i;
+      const password = randomUUID();
+      const u = await superuser.create("users", {
+        handle,
+        name: handle,
+        email: handle + "@example.invalid",
+        password,
+        passwordConfirm: password,
+        verified: true,
+      });
+      const user = await api.signIn("users", handle, password);
+      const row = await user.create(collection, {
+        ownerId: u.id,
+        legacyId: randomUUID(),
+        modelName: "压测",
+        status: "display",
+      });
+      assert.notEqual((await user.tryUpdate(collection, row.id, { cloudPhotos: "fake" })).status, 200);
+      users.push({ token: user.token, id: row.id });
+    }
+    const pages = await Promise.all(Array.from({ length: count === 1 ? 1 : 10 }, preparePage));
+    console.log("起跑", count, "原图字节", source.length);
+    firstByte = Infinity;
+    const start = Date.now() + 1200;
+    const groups = await Promise.all(
+      pages.map((page, i) =>
+        page.evaluate(
+          async ({ users, start }) => {
+            const runs = users.map(({ token, id }) => ({ id, client: window.client(token, {}) }));
+            const elapsed = () => Date.now() - start;
+            await new Promise((r) => setTimeout(r, start - Date.now()));
+            const orig = window.fetch;
+            let first = Infinity;
+            const hd = new Map();
+            window.fetch = async (url, opts) => {
+              if (url.endsWith("/upload")) first = Math.min(first, elapsed());
+              const res = await orig(url, opts);
+              if (!res.ok) console.log("响应异常", res.status, url);
+              if (url.startsWith("/api/")) {
+                const data = JSON.parse(opts.body);
+                if (data.action === "hd") hd.get(data.recordId)(res.ok ? elapsed() : -1);
+              }
+              return res;
+            };
+            const out = await Promise.all(
+              runs.map(async ({ id, client }) => {
+                const complete = new Promise((resolve) => hd.set(id, resolve));
+                const add = await client.prepareDirect(
+                  window.sources,
+                  new AbortController().signal,
+                  () => {},
+                );
+                const encoded = elapsed();
+                const row = await client.commitDirect("owned_models", id, { add, keep: [], remove: [] });
+                const saved = elapsed();
+                const ids = row.cloudPhotos.split(",");
+                if (ids.length !== 9) throw Error("照片数量错误");
+                await Promise.all(
+                  ids.map(async (key) => {
+                    const image = new Image();
+                    image.src = "/" + window.prefix + "/" + key + "/1440.jpg";
+                    await image.decode();
+                  }),
+                );
+                const available = elapsed();
+                return {
+                  encoded,
+                  saved,
+                  available,
+                  hd: await Promise.race([complete, new Promise((r) => setTimeout(() => r(-1), 90000))]),
+                };
+              }),
+            );
+            window.fetch = orig;
+            return { first, out };
+          },
+          { users: users.slice(i * 10, i * 10 + 10), start },
+        ),
+      ),
+    );
+    const timings = { first: Math.min(...groups.map((g) => g.first)), out: groups.flatMap((g) => g.out) };
+    await Promise.all(pages.map((page) => page.close()));
+    const check = async (user, body) =>
+      native(local + "/api/cabinet/photos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: user.token },
+        body: JSON.stringify(body),
+      });
+    assert.ok(timings.out.every((v) => v.hd > 0));
+    const firstRow = await superuser.get(collection, users[0].id);
+    const items = firstRow.cloudPhotos.split(",").map((v) => v.slice(0, 28));
+    const confirm = { collection, action: "confirm", items, recordId: firstRow.id };
+    assert.equal((await check(users[0], confirm)).status, 200);
+    assert.equal((await check(users[0], { ...confirm, items: [...items, items[0]] })).status, 400);
+    if (count > 1) assert.equal((await check(users[1], confirm)).status, 403);
+    for (const { id } of users) {
+      const row = await superuser.get(collection, id);
+      assert.equal(row.cloudPhotos.split(",").filter((v) => v.endsWith("+")).length, 9);
+    }
+    console.log(
+      "字节",
+      [...new Set(Array.from(objects.values()).map((b) => b.length))].sort((a, b) => a - b),
+    );
+    console.log(
+      "首个上传到达对象端",
+      firstByte - start,
+      "至全批确认",
+      Math.max(...timings.out.map((v) => v.saved)) - (firstByte - start),
+    );
+    for (const k of ["encoded", "saved", "available", "hd"]) {
+      const values = timings.out.map((x) => x[k]).sort((a, b) => a - b);
+      console.log(
+        k,
+        "成功",
+        values.filter((n) => n > 0).length,
+        "p50/p95/p99/max",
+        ...[0.5, 0.95, 0.99, 1].map((p) => values[Math.ceil(count * p) - 1]),
+      );
+    }
+    console.log(
+      "首传",
+      timings.first,
+      "首传至全批确认",
+      Math.max(...timings.out.map((v) => v.saved)) - timings.first,
+    );
+    const sample = process.env.PHOTO_PREFIX + "/" + items[0] + "/1440.jpg";
+    const jpeg = objects.get(sample);
+    objects.set(sample, Buffer.alloc(jpeg.length));
+    assert.equal((await check(users[0], confirm)).status, 422);
+    objects.set(sample, jpeg);
+    assert.equal(
+      (
+        await native(baseUrl + "/api/lemo/cabinet/photos", {
+          method: "POST",
+          headers: { Authorization: users[0].token, "Content-Type": "application/json" },
+          body: JSON.stringify(confirm),
+        })
+      ).status,
+      403,
+    );
+    const keep = items.slice(1).map((v) => "oss:" + v);
+    const remove = ["oss:" + items[0]];
+    const deletion = { ...confirm, items: [], keep, remove };
+    assert.equal((await check(users[0], deletion)).status, 200);
+    assert.equal((await check(users[0], deletion)).status, 200);
+    assert.equal((await superuser.get(collection, firstRow.id)).cloudPhotos.split(",").length, 8);
+    if (count === 1) {
+      const reserve = { action: "reserve", items: Array(9).fill([180000, 700000, 2200000]) };
+      for (let n = 0; n < 8; n++) assert.equal((await check(users[0], reserve)).status, 200);
+      assert.equal((await check(users[0], reserve)).status, 429);
+    }
+    objects.clear();
+  }
+});

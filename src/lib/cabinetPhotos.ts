@@ -1,0 +1,226 @@
+import { pb } from "./pocketbase";
+import type { Row } from "./api/core/records";
+import type { PhotoEdit } from "./api/core/media";
+
+type Ticket = { uploadUrl: string; fields: Record<string, string>; expiresAt: number };
+type Grant = { id: string; tickets: Ticket[] };
+type Job = {
+  grant: Promise<Grant>;
+  ready: Promise<void>;
+  controller: AbortController;
+  committed: boolean;
+  source: File;
+  retry: () => Promise<void>;
+};
+const jobs = new WeakMap<File, Job>();
+export const directEnabled = () =>
+  Boolean(
+    process.env.NEXT_PUBLIC_PHOTO_CDN && process.env.NEXT_PUBLIC_PHOTO_UPLOAD === "1" && pb().authStore.token,
+  );
+
+async function call<T>(data: object, signal?: AbortSignal): Promise<T> {
+  const res = await fetch("/api/cabinet/photos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: pb().authStore.token },
+    body: JSON.stringify(data),
+    signal,
+  });
+  if (!res.ok) throw Error(res.status === 429 ? "照片空间不足" : "照片同步失败，请重试");
+  return res.json();
+}
+
+async function encode(bitmap: ImageBitmap, edge: number, limit: number, q: number) {
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw Error("无法处理照片");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [q, q - 0.09, q - 0.18, 0.55, 0.4]) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (blob?.type === "image/jpeg" && blob.size <= limit) return blob;
+    }
+    throw Error("无法压缩照片");
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+// 根据网络提示和失败反馈调整页面内并发，展示优先于高清。
+const connection = (typeof navigator !== "undefined" ? navigator : null) as
+  | (Navigator & { connection?: { effectiveType: string; saveData: boolean } })
+  | null;
+const slow = connection?.connection?.saveData || /2g|3g/.test(connection?.connection?.effectiveType || "");
+let active = 0,
+  limit = slow ? 2 : 5;
+const queue: (() => void)[] = [];
+function pump() {
+  while (active < limit && queue.length) {
+    active++;
+    queue.shift()!();
+  }
+}
+async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, background = false) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    signal.throwIfAborted();
+    await new Promise<void>((resolve) => {
+      if (background) queue.push(resolve);
+      else queue.unshift(resolve);
+      pump();
+    });
+    try {
+      signal.throwIfAborted();
+      const form = new FormData();
+      for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
+      form.append("file", blob, "photo.jpg");
+      const res = await fetch(ticket.uploadUrl, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
+      });
+      // 上一次成功但响应丢失时 OSS 拒绝覆盖，仍需业务端核验。
+      if (!res.ok && res.status !== 409) throw Error("上传失败");
+      if (!slow) limit = Math.min(6, limit + 1);
+      return;
+    } catch (err) {
+      if (signal.aborted || attempt === 2) throw err;
+      limit = Math.max(2, limit - 1);
+    } finally {
+      active--;
+      pump();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+  }
+}
+
+export function cancelPhoto(file?: File) {
+  const job = file && jobs.get(file);
+  if (job && !job.committed) job.controller.abort();
+}
+
+export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void) {
+  const result: File[] = [];
+  let done = 0;
+  // 先处理一张，尽早启动网络。后续四张一组，九张仍只需三次签发。
+  for (let offset = 0; offset < files.length; ) {
+    const end = offset === 0 ? 1 : offset + 4;
+    const batch = [];
+    for (const source of files.slice(offset, end)) {
+      signal.throwIfAborted();
+      progress("处理照片 " + (result.length + 1) + "/" + files.length);
+      const bitmap = await createImageBitmap(source);
+      try {
+        const [thumb, view] = await Promise.all([
+          encode(bitmap, 480, 180000, 0.86),
+          encode(bitmap, 1440, 500000, 0.89),
+        ]);
+        const file = new File([view], "photo.jpg", { type: "image/jpeg" });
+        batch.push({ file, thumb, source });
+        result.push(file);
+      } finally {
+        bitmap.close();
+      }
+    }
+    signal.throwIfAborted();
+    offset = end;
+    const grants = call<Grant[]>(
+      { action: "reserve", items: batch.map((b) => [b.thumb.size, b.file.size, 2000000]) },
+      signal,
+    );
+    batch.forEach(({ thumb, file, source }, i) => {
+      const controller = new AbortController();
+      const grant = grants.then((g) => g[i]);
+      const upload = () =>
+        grant.then(async ({ tickets }) => {
+          const abort = AbortSignal.any([signal, controller.signal]);
+          await Promise.all([put(tickets[1], file, abort), put(tickets[0], thumb, abort)]);
+          progress("展示图已上传 " + ++done + "/" + files.length);
+        });
+      const ready = upload();
+      void ready.catch(() => {
+        if (!controller.signal.aborted && !signal.aborted) progress("部分照片待重试");
+      });
+      jobs.set(file, { grant, ready, controller, source, committed: false, retry: upload });
+    });
+  }
+  return result;
+}
+
+function notify(message: string) {
+  window.dispatchEvent(new CustomEvent("lemo-photo", { detail: message }));
+}
+
+export async function commitDirect(collection: string, recordId: string, edit: PhotoEdit, base?: string) {
+  const list = edit.add.map((f) => jobs.get(f));
+  if (list.some((j) => !j)) throw Error("请重新选择照片");
+  const pending = list as Job[];
+  await waitForDisplay(edit.add);
+  const grants = await Promise.all(pending.map((j) => j.grant));
+  const batch = { collection, recordId, items: grants.map((g) => g.id) };
+  const { row, hdTickets } = await call<{ row: Row; hdTickets: Ticket[] }>({
+    ...batch,
+    action: "confirm",
+    keep: edit.keep,
+    remove: edit.remove,
+    base,
+  });
+  if (pending.length) {
+    notify("展示图已保存，高清同步中，请保持页面打开");
+    pending.forEach((j) => {
+      j.committed = true;
+    });
+    // 高清在展示确认后才解码，每次最多两张，避免大图拖慢首批。
+    let next = 0;
+    async function sync() {
+      while (next < pending.length) {
+        const i = next++,
+          j = pending[i];
+        const bitmap = await createImageBitmap(j.source);
+        let hd: Blob;
+        try {
+          hd = await encode(bitmap, 2560, 2000000, 0.93);
+        } finally {
+          bitmap.close();
+        }
+        await put(hdTickets[i], hd, j.controller.signal, true);
+      }
+    }
+    // 让已确认的展示图先完成页面刷新和首轮解码。
+    const idle = new Promise<void>((resolve) => {
+      if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 500 });
+      else setTimeout(resolve, 0);
+    });
+    void idle
+      .then(() => Promise.all([sync(), sync()]))
+      .then(() => call({ ...batch, action: "hd" }))
+      .then(
+        () => notify("高清照片已同步"),
+        () => notify("高清同步失败，展示图仍可用"),
+      );
+  }
+  return row;
+}
+
+export async function waitForDisplay(files: File[]) {
+  await Promise.all(
+    files.map(async (file) => {
+      const job = jobs.get(file);
+      if (!job) return;
+      try {
+        await job.ready;
+      } catch {
+        if (job.controller.signal.aborted) throw Error("已取消照片上传");
+        job.ready = job.retry();
+        await job.ready;
+      }
+    }),
+  );
+}
+
+export function hasDirect(files: File[]) {
+  return files.some((f) => jobs.has(f));
+}

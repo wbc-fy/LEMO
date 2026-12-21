@@ -32,6 +32,15 @@ it("E2E 不继承前台调试、浏览器连接和报告自启设置", () => {
   expect(env.PW_TEST_HTML_REPORT_OPEN).toBe("never");
 });
 
+it("照片压测只用临时库、回环对象服务和独立无头浏览器", () => {
+  const source = readFileSync("scripts/bench-cabinet-photos.mjs", "utf8");
+  expect(source).toContain('from "../tests/pocketbase/instance.mjs"');
+  expect(source).toContain('server.listen(0, "127.0.0.1")');
+  expect(source).toContain("headless: true");
+  expect(source).toContain("server.closeAllConnections()");
+  expect(source).toContain("browser.close()");
+});
+
 it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {
   const files = globSync(["scripts/**/*.{mjs,cjs,js,ts}", "tests/**/*.{mjs,cjs,js,ts}"], { exclude: ["**/node_modules/**"] });
   const guarded: string[] = [];

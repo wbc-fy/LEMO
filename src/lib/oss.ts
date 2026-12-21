@@ -78,10 +78,10 @@ export function presignPut(creds: OssCreds, key: string, contentType: string): O
  * ⚠ 这条是算法推导、未实测——M1-c 探针里专门有一发"内网 endpoint + 公网签名"的对照，
  * 验不过就改成"内网另签一次"，别默认它成立。
  */
-export function presignGet(creds: OssCreds, key: string, seconds: number): string {
+export function presignGet(creds: OssCreds, key: string, seconds: number, method: "GET" | "DELETE" = "GET"): string {
   const expiresAt = Math.floor(Date.now() / 1000) + seconds;
   const resource = `/${creds.bucket}/${key}`;
-  const stringToSign = ["GET", "", "", String(expiresAt), resource].join("\n");
+  const stringToSign = [method, "", "", String(expiresAt), resource].join("\n");
   const signature = sign(creds.sk, stringToSign);
   const query =
     `OSSAccessKeyId=${encodeURIComponent(creds.ak)}` +
@@ -91,12 +91,12 @@ export function presignGet(creds: OssCreds, key: string, seconds: number): strin
 }
 
 /** OSS 按签名策略核对对象名和字节数，重放同一票据不能覆盖既有对象。 */
-export function signUploadForm(creds: OssCreds, key: string, contentType: string, bytes: number) {
+export function signUploadForm(creds: OssCreds, key: string, contentType: string, bytes: number, minimum = bytes) {
   const expiresAt = Math.floor(Date.now() / 1000) + modGlbConfig.putExpiresSec;
   const policy = Buffer.from(JSON.stringify({
     expiration: new Date(expiresAt * 1000).toISOString(),
     conditions: [{ bucket: creds.bucket }, { key }, { "Content-Type": contentType },
-      { "x-oss-forbid-overwrite": "true" }, ["content-length-range", bytes, bytes]],
+      { "x-oss-forbid-overwrite": "true" }, ["content-length-range", minimum, bytes]],
   })).toString("base64");
   return {
     key, expiresAt, contentType, uploadUrl: `https://${creds.bucket}.${creds.endpoint}/`,
