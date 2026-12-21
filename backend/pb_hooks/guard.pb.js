@@ -210,7 +210,7 @@ onRecordCreateRequest((e) => {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
-  // 只约束启用后的普通新注册，旧账号更新资料、登录和发布均不要求补验。
+  // 此处只校验普通新注册，旧账号登录和资料更新不受影响，发布与互动由写入入口校验。
   if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
   /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
      文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */

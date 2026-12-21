@@ -1,6 +1,7 @@
 "use client";
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
+import { canPublish } from "@/lib/phoneGate";
 import { reactionFeedback } from "@/lib/experience";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
@@ -183,9 +184,12 @@ export default function QuickReplyBar({
         className="lm-qreply__like"
         aria-pressed={liked}
         aria-label={liked ? "取消喜欢" : "喜欢"}
-        onClick={(event) => {
+        onClick={async (event) => {
+          const target = event.currentTarget;
+          if (!liked && !(await canPublish())) return;
+          if (!target.isConnected) return;
           const next = toggleLike(postId);
-          reactionFeedback(event.currentTarget, next);
+          reactionFeedback(target, next);
           if (next) toast.show("已喜欢", "success");
           else toast.show("已取消喜欢", "info");
         }}

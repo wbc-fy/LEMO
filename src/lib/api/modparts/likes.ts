@@ -1,3 +1,4 @@
+import { requirePhone } from "@/lib/phoneGate";
 import { pb, sessionUserId } from "../../pocketbase";
 import { isUniqueConflict, q, remoteBoot, rk } from "../core";
 import { getPublishedModPartsByIds } from "./catalog";
@@ -93,6 +94,7 @@ export async function setModPartLiked(partId: string, liked: boolean, expectedOw
   const collection = pb().collection("mod_part_likes");
   if (liked) {
     try {
+      await requirePhone();
       await collection.create({ ownerId, partId }, { requestKey: rk() });
     } catch (error) {
       // 唯一索引撞车 = 已经赞过，当成功

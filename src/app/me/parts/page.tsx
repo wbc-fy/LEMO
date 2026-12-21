@@ -1,5 +1,6 @@
 "use client";
 
+import { canPublish } from "@/lib/phoneGate";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -140,6 +141,7 @@ function MySubmissions() {
         toast("已删除", "success");
         return;
       }
+      if ((action === "published") && !(await canPublish())) return;
       const result = await setModPartStatus(part.id, action, part.rev);
       if (!result.ok) {
         setError((result.error || "状态更新失败。") + " 请刷新列表确认作品状态后再操作。");

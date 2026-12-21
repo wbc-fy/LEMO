@@ -121,6 +121,7 @@ onRecordCreateRequest(
       for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
     }
     /* R-11：效果图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    if (e.record.getString("status") === "published") require(__hooks + "/_phoneGate.js").check(e.auth);
     require(__hooks + "/_mediaquota.js").commit(e, "create");
   },
   "mod_parts"
@@ -210,6 +211,7 @@ onRecordUpdateRequest(
       e.record.set("titleHistory", lines.slice(-8).join("\n"));
     }
     /* R-11：补/换效果图同样计入配额（旧实现只在 create 检查，PATCH 加图可绕过）。 */
+    if (e.record.getString("status") === "published") require(__hooks + "/_phoneGate.js").check(e.auth);
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "mod_parts"
@@ -236,14 +238,16 @@ onRecordUpdateRequest(
 onRecordCreateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
-      let ok = false;
+      let ok = false, published = false;
       try {
         const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
         ok = part.getString("authorId") === e.auth.id;
+        published = part.getString("status") === "published";
       } catch (err) {
         ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
       }
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
+      if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
     }
     e.next();
   },
@@ -256,14 +260,16 @@ onRecordUpdateRequest(
       // 新旧两个 partId 都要归本人：否则可以"从别人的行改过来"或"改过去"
       const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
       for (const id of ids) {
-        let ok = false;
+        let ok = false, published = false;
         try {
           const part = e.app.findRecordById("mod_parts", id);
           ok = part.getString("authorId") === e.auth.id;
+          published = part.getString("status") === "published";
         } catch (err) {
           ok = false;
         }
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
+        if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
       }
     }
     e.next();

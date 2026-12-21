@@ -272,6 +272,7 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
  * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
  * ============================================================ */
 routerAdd("POST", "/api/lemo/messages/send", (e) => {
+  if (e.auth) require(__hooks + "/_phoneGate.js").check(e.auth);
   try {
     const auth = e.auth;
     if (!auth) return e.json(401, { ok: false, error: "需要登录" });

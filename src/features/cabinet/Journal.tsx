@@ -1,4 +1,5 @@
 "use client";
+import { canPublish } from "@/lib/phoneGate";
 import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
@@ -398,7 +399,8 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
   const [story, edit] = useState<Story>(c.state.stories[m.id] || { text: "", images: [], public: false });
   const [favorite, toggle] = useState(c.state.favorites.includes(m.id));
   const { show } = useToast();
-  function submit() {
+  async function submit() {
+    if (story.public && !(await canPublish())) return;
     const favorites = c.state.favorites.filter(
       (id) => c.data.models.some((m) => m.id === id) && (favorite || id !== m.id),
     );
@@ -616,6 +618,8 @@ function Archive({
     if (busy) return;
     wait(true);
     try {
+      const prior = new Set(c.state.boxes[m.id]?.flatMap(b => b.logs.filter(l => l.public).map(l => JSON.stringify(l))));
+      if (next.some(b => b.logs.some(l => l.public && !prior.has(JSON.stringify(l)))) && !(await canPublish())) return;
       const priced = next.filter((b) => b.price != null);
       const price = priced.length
         ? priced.reduce((v, b) => v + Math.round(b.price! * 100), 0) / 100
