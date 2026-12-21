@@ -31,6 +31,7 @@ const users = "collections/users/records";
 const sms = "lemo/sms/";
 let child, origin, sends = 0, checks = 0, challenges = 0;
 const issued = new Map();
+const fakeReceipt = number => "v1." + (number === phone ? "x" : number === "13900000000" ? "y" : "z").repeat(80);
 const mock = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -41,14 +42,16 @@ const mock = createServer(async (req, res) => {
       challenges++;
       result = { ok: true, verified: input.token === "mock" };
     } else if (req.url === "/api/internal/sms") {
-      if (input.action === "send") {
+      if (input.action === "match") {
+        result = { ok: true, matched: input.receipt === fakeReceipt(input.phoneNumber), signName: "恒创联众科技" };
+      } else if (input.action === "send") {
         sends++;
         issued.set(input.phoneNumber, input.outId);
-        result = { ok: true };
+        result = { ok: input.purpose === (sends > 2 ? "reset" : input.phoneNumber === phone ? "register" : "bind"), signName: "恒创联众科技" };
       } else if (input.action === "check") {
         checks++;
         if (input.verifyCode === code && issued.get(input.phoneNumber) === input.outId)
-          result = { ok: true, receipt: "v1." + "x".repeat(80) };
+          result = { ok: true, receipt: fakeReceipt(input.phoneNumber) };
       }
     }
   }
@@ -119,10 +122,17 @@ async function stop() {
   }
   child = undefined;
 }
+// 两次请求必须落在同一个 UTC 分钟桶中。给每次请求各留足一个超时周期，
+// 避免找回接口的防枚举延时使第二次请求进入下一个合法窗口。
+const requestTimeout = 10000;
+async function waitForMinuteBudget() {
+  const remaining = 60000 - Date.now() % 60000;
+  if (remaining <= 2 * requestTimeout) await sleep(remaining + 100);
+}
 async function api(path, body, token = "", expected = 200, method = body ? "POST" : "GET") {
   const res = await fetch(origin + path, {
     method, redirect: "error", headers: { "Content-Type": "application/json", Authorization: token },
-    body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    body: body && JSON.stringify(body), signal: AbortSignal.timeout(requestTimeout),
   });
   const result = await res.json();
   assert.equal(res.status, expected, method + " " + path + " HTTP " + res.status +
@@ -174,6 +184,8 @@ try {
   await serve(data, upgraded);
   assert.deepEqual(await status(original.token), { enabled: false, bound: false });
   await api(sms + "send", send, "", 503);
+  await api(sms + "request-reset", send, "", 503);
+  await api(sms + "reset", verify, "", 503);
   await api(sms + "bind", verify, original.token, 503);
   await register("defaultoff", { smsReceipt: "fake" });
   assert.equal(sends + checks, 0);
@@ -196,7 +208,8 @@ try {
   await api(sms + "send", { ...send, turnstileToken: "bad" }, "", 400);
   await api(sms + "send", { ...send, bindAccount: true }, "", 401);
   assert.equal(sends, 0);
-  await api(sms + "send", send);
+  await waitForMinuteBudget();
+  assert.equal((await api(sms + "send", send)).signName, "恒创联众科技");
   await api(sms + "send", send, "", 429);
   await register("badcode", { ...verify, smsCode: "000000" }, 400);
   const fresh = await register("newmember", { ...verify, isAdmin: true });
@@ -204,10 +217,11 @@ try {
   await register("replaycode", verify, 400);
   assert.equal((await status((await login("newmember")).token)).bound, true);
   console.log("通过：开启后老用户资料、发帖、编辑与入柜，新注册人机校验、限流、错误码及防重放");
-  const binding = { smsPhone: "13900000000", smsCode: code };
-  await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token);
+  const binding = { password, smsPhone: "13900000000", smsCode: code };
+  assert.equal((await api(sms + "send", { ...send, smsPhone: binding.smsPhone, bindAccount: true }, token)).signName, "恒创联众科技");
   await api(sms + "bind", binding, (await login("defaultoff")).token, 400);
   await register("wrongusage", binding, 400);
+  await api(sms + "bind", { ...binding, password: "wrong-password" }, token, 400);
   await api(sms + "bind", binding, token);
   assert.equal((await status(token)).bound, true);
   const edited = await api(users + "/" + old.id, { bio: "bound", smsReceipt: "" }, token, 200, "PATCH");
@@ -252,6 +266,36 @@ try {
   console.log("通过：恢复副本拒绝有损回退，四个账号登录和两条绑定均保留");
   assert.equal(sends, 2);
   assert.equal(checks, 3);
+  // 仅清空停机临时副本的限流窗口，模拟下一时段。
+  const sim = new DatabaseSync(join(clone, "data.db"));
+  sim.exec("DELETE FROM rate_counters WHERE bucket LIKE 'sms:%'");
+  sim.close();
+  await serve(clone, upgraded, "1");
+  const previous = await login("legacyone");
+  const request = { ...send, handle: "legacyone", smsPhone: binding.smsPhone };
+  const newPass = "offline-new-pass";
+  const change = { ...request, smsCode: code, password: newPass, passwordConfirm: newPass };
+  const generic = await api(sms + "request-reset", { ...request, smsPhone: "13700000000" });
+  assert.equal(sends, 2);
+  await waitForMinuteBudget();
+  assert.deepEqual(await api(sms + "request-reset", request), generic);
+  assert.equal(sends, 3);
+  await api(sms + "request-reset", request, "", 429);
+  assert.equal(sends, 3, "被限流的请求不能触达模拟供应商");
+  await api(sms + "reset", { ...change, handle: "newmember" }, "", 400);
+  await api(sms + "reset", { ...change, smsCode: "000000" }, "", 400);
+  await api(sms + "reset", { ...change, passwordConfirm: "different" }, "", 400);
+  await login("legacyone");
+  await api(sms + "reset", change);
+  await api(sms + "reset", change, "", 400);
+  await api("collections/users/auth-with-password", { identity: "legacyone", password }, "", 400);
+  await api("collections/users/auth-refresh", {}, previous.token, 401);
+  const updated = await api("collections/users/auth-with-password", { identity: "legacyone", password: newPass });
+  assert.equal(updated.record.id, old.id);
+  assert.equal((await status(updated.token)).bound, true);
+  await login("newmember");
+  await stop();
+  console.log("通过：找回核对号码、限流、错码与重放、旧密码和旧会话失效、新密码登录");
   console.log({ sends, checks, challenges });
 } finally {
   await stop();
