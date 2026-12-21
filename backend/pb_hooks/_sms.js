@@ -1,4 +1,4 @@
-// 手机号、验证码只在本次请求中使用。持久化挑战绑定手机号及注册/补验主体。
+// 手机号、验证码只在本次请求中使用。挑战绑定手机号、用途和对应账号状态。
 function settings() {
   const secret = $os.getenv("LEMO_INTERNAL_SECRET") || "";
   const url = $os.getenv("LEMO_VERIFY_URL") || "";
@@ -37,33 +37,46 @@ function bucket(name, seconds, limit, env) {
     fallback: limit, message: "短信请求过多，请稍后重试" };
 }
 
+function verifyHuman(e, ctx) {
+  const rate = require(__hooks + "/_ratecounters.js");
+  rate.enforce(e, [bucket("pre:" + ctx.ip, 60, 10)]);
+  const token = ctx.body.turnstileToken;
+  if (typeof token !== "string" || !token || token.length > 2048 ||
+      post(ctx.url, ctx.secret, { token }).verified !== true)
+    throw new BadRequestError("请重新完成人机验证");
+}
+
 function send(e) {
   const binding = e.requestInfo().body.bindAccount === true;
   if (binding && (!e.auth || e.auth.collection().name !== "users")) throw new UnauthorizedError();
   if (binding && e.auth.getString("smsReceipt")) throw new BadRequestError("此账号已绑定手机号");
   const owner = binding ? "bind:" + e.auth.id : "register";
-  const { secret, url, endpoint, body, phoneNumber, phone, digest, ip } = input(e, owner);
-  const rate = require(__hooks + "/_ratecounters.js");
-  rate.enforce(e, [bucket("pre:" + ip, 60, 10)]);
-  const token = body.turnstileToken;
-  if (typeof token !== "string" || !token || token.length > 2048 || post(url, secret, { token }).verified !== true)
-    throw new BadRequestError("请重新完成人机验证");
-  rate.enforce(e, [bucket("minute:" + phone, 60, 1), bucket("phone:" + phone, 86400, 5),
+  const ctx = input(e, owner);
+  verifyHuman(e, ctx);
+  limitSend(e, ctx);
+  return e.json(200, issue(e, ctx, binding ? "bind" : "register"));
+}
+
+function limitSend(e, { phone, ip }) {
+  require(__hooks + "/_ratecounters.js").enforce(e, [
+    bucket("minute:" + phone, 60, 1), bucket("phone:" + phone, 86400, 5),
     bucket("ip:" + ip, 3600, 15), bucket("global", 86400, 100, "LEMO_SMS_DAILY_LIMIT")]);
+}
+
+function issue(e, { phone, digest, endpoint, secret, phoneNumber }, purpose, receipt) {
   const outId = $security.randomString(32);
   const now = Date.now();
   e.app.db().newQuery("DELETE FROM lemo_sms WHERE expires <= {:now}").bind({ now }).execute();
   // 同号不同用途也只保留最近一次挑战。供应商确认前不可校验，失败仍占额度。
   e.app.db().newQuery("INSERT OR REPLACE INTO lemo_sms(phone,digest,nonce,expires,tries) VALUES({:phone},{:digest},{:outId},{:expires},5)")
     .bind({ phone, digest, outId, expires: now + 300000 }).execute();
-  const purpose = binding ? "bind" : "register";
-  const result = post(endpoint, secret, { action: "send", phoneNumber, outId, purpose });
+  const result = post(endpoint, secret, { action: "send", phoneNumber, outId, purpose, receipt });
   if (!result.ok || typeof result.signName !== "string" || !result.signName.trim())
     throw new ApiError(503, "短信发送失败，请稍后重试");
   const ready = e.app.db().newQuery("UPDATE lemo_sms SET tries=0 WHERE digest={:digest} AND nonce={:outId}")
     .bind({ digest, outId }).execute();
   if (ready.rowsAffected() !== 1) throw new BadRequestError("请使用最近发送的验证码");
-  return e.json(200, { ok: true, signName: result.signName });
+  return { ok: true, signName: result.signName };
 }
 
 function check(e, owner) {
@@ -85,4 +98,120 @@ function check(e, owner) {
   return result.receipt;
 }
 
-module.exports = { send, check };
+// 找回专用入口。客户端不能指定账号 ID、绑定凭据或短信模板。
+function recoveryInput(e) {
+  const ctx = input(e, "");
+  const handle = typeof ctx.body.handle === "string" ? ctx.body.handle.trim().toLowerCase() : "";
+  if (!/^[a-z0-9_]{3,20}$/.test(handle)) throw new BadRequestError("请填写正确的乐模号");
+  ctx.handle = handle;
+  ctx.account = $security.hs256("handle:" + handle, ctx.secret);
+  return ctx;
+}
+
+function eligible(user) {
+  return user && user.getString("smsReceipt") && !user.getBool("isAdmin") &&
+    !user.getBool("isBanned") && !user.getBool("official") &&
+    user.getString("email").toLowerCase() !== "demo@lemo.local";
+}
+
+function lookup(app, handle) {
+  const rows = app.findRecordsByFilter("users", "handle = {:handle}", "", 2, 0, { handle });
+  return rows.length === 1 && eligible(rows[0]) ? rows[0] : null;
+}
+
+// 绑定记录、乐模号或密码发生变化时，旧挑战立即失效。
+function recoveryOwner(user, secret) {
+  return "reset:" + $security.hs256(JSON.stringify([user.id, user.getString("handle"),
+    user.getString("smsReceipt"), user.getString("tokenKey")]), secret);
+}
+
+function requestReset(e) {
+  const ctx = recoveryInput(e);
+  verifyHuman(e, ctx);
+  const rate = require(__hooks + "/_ratecounters.js");
+  rate.enforce(e, [bucket("reset-ip:" + ctx.ip, 3600, 10),
+    bucket("reset-minute:" + ctx.phone, 60, 1), bucket("reset-phone:" + ctx.phone, 86400, 5),
+    bucket("reset-account:" + ctx.account, 3600, 3)]);
+  // 所有通过人机核验及找回限流的尝试均占共享额度，防止用注册或绑定入口探测匹配结果。
+  limitSend(e, ctx);
+  const start = Date.now();
+  const user = lookup(e.app, ctx.handle);
+  const receipt = user ? user.getString("smsReceipt") : "";
+  const match = post(ctx.endpoint, ctx.secret, { action: "match", receipt,
+    phoneNumber: ctx.phoneNumber, outId: $security.randomString(32) });
+  if (!match.ok || !match.signName) throw new ApiError(503, "短信服务暂不可用");
+  if (user && match.matched === true) {
+    ctx.digest = $security.hs256(ctx.phone + ":" + recoveryOwner(user, ctx.secret), ctx.secret);
+    try {
+      issue(e, ctx, "reset", receipt);
+    } catch {
+      // 不能通过运营商错误判断号码归属。不得记录号码、验证码或凭据。
+      console.log("[sms] reset delivery unavailable");
+    }
+  }
+  padResponse(start);
+  return e.json(200, { ok: true, signName: match.signName });
+}
+
+// 统一通常情况下匹配和未匹配的响应时间，调用前必须先限流。
+function padResponse(start) {
+  const remaining = 1500 - (Date.now() - start);
+  if (remaining > 0) sleep(remaining);
+}
+
+function fitsPasswordLimit(value) {
+  try { return encodeURIComponent(value).replace(/%../g, "_").length <= 72; }
+  catch { return false; }
+}
+
+function reset(e) {
+  const ctx = recoveryInput(e);
+  const password = ctx.body.password;
+  if (typeof password !== "string" || Array.from(password).length < 8 || password.length > 72 ||
+      !password.trim() || password !== ctx.body.passwordConfirm ||
+      !fitsPasswordLimit(password))
+    throw new BadRequestError("请核对新密码和确认密码，长度至少 8 位，最多 72 字节");
+  require(__hooks + "/_ratecounters.js").enforce(e, [
+    bucket("reset-check-ip:" + ctx.ip, 600, 20), bucket("reset-check-phone:" + ctx.phone, 600, 10),
+    bucket("reset-check-account:" + ctx.account, 600, 10)]);
+  const start = Date.now();
+  const invalid = () => new BadRequestError("乐模号、手机号或验证码不正确，或验证码已失效");
+  const user = lookup(e.app, ctx.handle);
+  const owner = user ? recoveryOwner(user, ctx.secret) : "";
+  try {
+    if (!user) throw invalid();
+    check(e, owner);
+  } catch {
+    padResponse(start);
+    throw invalid();
+  }
+  e.app.runInTransaction(tx => {
+    const current = tx.findRecordById("users", user.id);
+    if (!eligible(current) || recoveryOwner(current, ctx.secret) !== owner) throw invalid();
+    current.setPassword(password);
+    current.refreshTokenKey();
+    tx.save(current);
+  });
+  return e.json(200, { ok: true });
+}
+
+function bind(e) {
+  settings();
+  const password = e.requestInfo().body.password;
+  const ip = $security.hs256("ip:" + e.realIP(), $os.getenv("LEMO_INTERNAL_SECRET"));
+  require(__hooks + "/_ratecounters.js").enforce(e, [
+    bucket("bind-password:" + e.auth.id, 600, 5), bucket("bind-ip:" + ip, 600, 20)]);
+  if (typeof password !== "string" || !password || password.length > 256 || !e.auth.validatePassword(password))
+    throw new BadRequestError("当前密码不正确");
+  const receipt = check(e, "bind:" + e.auth.id);
+  e.app.runInTransaction(tx => {
+    const current = tx.findRecordById("users", e.auth.id);
+    if (current.getString("tokenKey") !== e.auth.getString("tokenKey")) throw new BadRequestError("请刷新账号状态");
+    const saved = tx.db().newQuery("UPDATE users SET smsReceipt={:receipt} WHERE id={:id} AND smsReceipt=''")
+      .bind({ receipt, id: e.auth.id }).execute();
+    if (saved.rowsAffected() !== 1) throw new BadRequestError("请刷新账号状态");
+  });
+  return e.json(200, { ok: true });
+}
+
+module.exports = { send, check, bind, requestReset, reset };

@@ -9,9 +9,11 @@ routerAdd("POST", "/api/lemo/sms/send", (e) => {
 }, $apis.bodyLimit(4096));
 routerAdd("POST", "/api/lemo/sms/bind", (e) => {
   if (e.auth.getString("smsReceipt")) throw new BadRequestError("此账号已绑定手机号");
-  const receipt = require(__hooks + "/_sms.js").check(e, "bind:" + e.auth.id);
-  const saved = e.app.db().newQuery("UPDATE users SET smsReceipt={:receipt} WHERE id={:id} AND smsReceipt=''")
-    .bind({ receipt, id: e.auth.id }).execute();
-  if (saved.rowsAffected() !== 1) throw new BadRequestError("请刷新账号状态");
-  return e.json(200, { ok: true });
+  return require(__hooks + "/_sms.js").bind(e);
 }, $apis.requireAuth("users"), $apis.bodyLimit(4096));
+routerAdd("POST", "/api/lemo/sms/request-reset", e => {
+  return require(__hooks + "/_sms.js").requestReset(e);
+}, $apis.bodyLimit(4096));
+routerAdd("POST", "/api/lemo/sms/reset", e => {
+  return require(__hooks + "/_sms.js").reset(e);
+}, $apis.bodyLimit(4096));

@@ -5,7 +5,7 @@ import { authOf, handlerOf, loadHook, makeApp, makeRecordEvent, makeRouteEvent, 
 
 // 原始钩子 + 实际 SQLite 条件更新。仅模拟 JSVM、时钟和两条内部 HTTP 路由。
 const phone = "13800000000";
-const body = { smsPhone: phone, smsCode: "123456", turnstileToken: "mock" };
+const body = { password: "fixture-password", smsPhone: phone, smsCode: "123456", turnstileToken: "mock" };
 const receipt = "v1." + "x".repeat(80);
 const databases: DatabaseSync[] = [];
 afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.useRealTimers(); });
@@ -20,7 +20,12 @@ function setup(enabled = "1", limit = "100") {
   db.exec("CREATE TABLE rate_counters(id,bucket,windowStart,count,created,updated,UNIQUE(bucket,windowStart));" +
     "CREATE TABLE users(id,smsReceipt); INSERT INTO users VALUES('legacy','')");
   const stmt = (sql: string) => db.prepare(sql.replace(/\{:(\w+)\}/g, ":$1"));
+  const member = Object.assign(new MockRecord({ id: "legacy", data: { handle: "player1", tokenKey: "v1", smsReceipt: receipt } }),
+    { setPassword: vi.fn(), refreshTokenKey: vi.fn() });
   const app = makeApp({
+    byId: (_, id) => id === "legacy" ? member : null,
+    byFilter: (coll, _filter, _sort, _limit, _offset, params) =>
+      coll === "users" && params?.handle === "player1" ? [member] : [],
     rowsAffected: (sql, args) => Number(stmt(sql).run(args as Record<string, SQLInputValue>).changes),
     queryAll: (sql, args) => stmt(sql).all(args as Record<string, SQLInputValue>),
   });
@@ -33,6 +38,9 @@ function setup(enabled = "1", limit = "100") {
     if (url === "http://mock/api/turnstile/verify")
       return { statusCode: 200, json: { ok: true, verified: input.token === "mock" } };
     if (url !== "http://mock/api/internal/sms") throw Error("意外请求");
+    if (input.action === "match") return { statusCode: 200, json: {
+      ok: true, matched: input.receipt === receipt && input.phoneNumber === phone, signName: "恒创联众科技",
+    } };
     if (input.action === "send") return { statusCode: 200, json: { ok: true, signName: "恒创联众科技" } };
     return { statusCode: 200, json: { ok: input.verifyCode === "123456", receipt } };
   });
@@ -44,7 +52,7 @@ function setup(enabled = "1", limit = "100") {
   const guard = loadHook("guard.pb.js", opts);
   function route(path: string, fields = {}, id = "", ip = "192.0.2.1") {
     const e = makeRouteEvent({ app, realIP: ip, body: { ...body, ...fields } });
-    if (id) e.auth = { id, collection: () => ({ name: "users" }), getString: () => "" };
+    if (id) e.auth = { id, collection: () => ({ name: "users" }), getString: (k: string) => k === "tokenKey" ? "v1" : "", validatePassword: (v: string) => v === body.password };
     return routes.find(r => r.path.endsWith("/" + path))!.fn(e);
   }
   function register(fields = {}) {
@@ -55,12 +63,12 @@ function setup(enabled = "1", limit = "100") {
     expect(nextCount()).toBe(1);
     return record.getString("smsReceipt");
   }
-  return { route, register, app, guard, transport, db };
+  return { route, register, member, app, guard, transport, db };
 }
 
 it("默认关闭的发送入口拒绝请求，原注册不强制手机", () => {
   const { route, register, transport } = setup("");
-  expect(() => route("send")).toThrow(/尚未配置/);
+  for (const path of ["send", "request-reset", "reset"]) expect(() => route(path)).toThrow(/尚未配置/);
   expect(register({ smsPhone: "", smsCode: "" })).toBe("");
   expect(transport).toHaveBeenCalledTimes(1); // 原有注册人机验证
 });
@@ -98,6 +106,7 @@ it("绑定必须登录，注册和不同账号不能共用挑战，绑定后不�
   route("send", { bindAccount: true }, "legacy");
   expect(() => register()).toThrow(/验证码/);
   expect(() => route("bind", {}, "someone")).toThrow(/验证码/);
+  expect(() => route("bind", { password: "bad" }, "legacy")).toThrow(/当前密码/);
   expect(route("bind", {}, "legacy")).toEqual({ status: 200, data: { ok: true } });
   expect(db.prepare("SELECT smsReceipt FROM users").get()?.smsReceipt).toBe(receipt);
   expect(() => route("bind", {}, "legacy")).toThrow(/验证码/);
@@ -155,4 +164,53 @@ it("同一 IP 每小时最多十五次，换号不能突破，其他 IP 独立�
   const fresh = { smsPhone: "13900000000" };
   expect(() => route("send", fresh)).toThrow(/过多/);
   expect(route("send", fresh, "", "192.0.2.2")).toMatchObject({ status: 200 });
+});
+
+const recovery = { handle: "Player1", passwordConfirm: body.password };
+it.each(["unknown", "phone", "isAdmin", "isBanned", "official", "unbound"])("找回不披露账号状态且不发送 %s", kind => {
+  const { route, member, transport } = setup();
+  if (kind === "unbound") member.set("smsReceipt", "");
+  if (["isAdmin", "isBanned", "official"].includes(kind)) member.set(kind, true);
+  const fields = { handle: kind === "unknown" ? "missing" : "player1", receipt,
+    smsPhone: kind === "phone" ? "13900000000" : phone };
+  expect(route("request-reset", fields)).toEqual({ status: 200, data: { ok: true, signName: "恒创联众科技" } });
+  expect(transport.mock.calls.map(([req]) => JSON.parse(req.body).action)).toEqual([undefined, "match"]);
+  expect(() => route("request-reset", fields)).toThrow(/过多/);
+  expect(() => route("send", { smsPhone: fields.smsPhone })).toThrow(/过多/);
+});
+
+it("找回必须人机验证，按账号限制换号请求，检查限制不能通过换 IP 绕开", () => {
+  const { route } = setup();
+  expect(() => route("request-reset", { ...recovery, turnstileToken: "" })).toThrow(/人机/);
+  for (let i = 0; i < 3; i++) route("request-reset", { ...recovery, smsPhone: String(13900000000 + i) });
+  expect(() => route("request-reset", recovery, "", "192.0.2.2")).toThrow(/过多/);
+  for (let i = 0; i < 10; i++) expect(() => route("reset", recovery)).toThrow(/验证码/);
+  expect(() => route("reset", recovery, "", "192.0.2.2")).toThrow(/过多/);
+});
+
+it("找回只接受本用途，成功一次并刷新会话，非法密码不消耗挑战", () => {
+  const { route, register, member, transport } = setup();
+  route("send");
+  expect(() => route("reset", recovery)).toThrow(/验证码/);
+  vi.setSystemTime(Date.now() + 60000);
+  expect(route("request-reset", recovery)).toEqual({ status: 200, data: { ok: true, signName: "恒创联众科技" } });
+  expect(JSON.parse(transport.mock.calls.at(-1)![0].body)).toMatchObject({ action: "send", purpose: "reset", receipt });
+  expect(() => register()).toThrow(/验证码/);
+  for (const password of ["😀".repeat(4), "中".repeat(25), "        "])
+    expect(() => route("reset", { ...recovery, password, passwordConfirm: password })).toThrow(/密码/);
+  expect(route("reset", recovery)).toMatchObject({ status: 200 });
+  expect(() => route("reset", recovery)).toThrow(/验证码/);
+  expect(member.setPassword).toHaveBeenCalledExactlyOnceWith(body.password);
+  expect(member.refreshTokenKey).toHaveBeenCalledTimes(1);
+});
+
+it.each(["tokenKey", "smsReceipt", "handle", "expiry", "tries"])("旧找回授权不可继续使用 %s", change => {
+  const { route, member } = setup();
+  route("request-reset", recovery);
+  if (change === "expiry") vi.setSystemTime(Date.now() + 300000);
+  else if (change === "tries") {
+    for (let i = 0; i < 5; i++) expect(() => route("reset", { ...recovery, smsCode: "000000" })).toThrow(/验证码/);
+  } else member.set(change, "changed");
+  expect(() => route("reset", recovery)).toThrow(/验证码/);
+  expect(member.setPassword).not.toHaveBeenCalled();
 });

@@ -3,10 +3,10 @@ import Client from "@alicloud/dypnsapi20170525";
 import { POST } from "../src/app/api/internal/sms/route";
 
 const secret = "t".repeat(40);
-function request(action: string, key = secret, purpose: string | null = "register") {
+function request(action: string, key = secret, purpose: string | null = "register", receipt?: string, phoneNumber = "13800000000") {
   return POST(new Request("http://localhost/api/internal/sms", {
     method: "POST", headers: { "x-lemo-internal-key": key },
-    body: JSON.stringify({ action, purpose: purpose ?? undefined, templateCode: "100003", phoneNumber: "13800000000", verifyCode: "123456", outId: "A".repeat(32) }),
+    body: JSON.stringify({ action, purpose: purpose ?? undefined, templateCode: "100003", phoneNumber, receipt, verifyCode: "123456", outId: "A".repeat(32) }),
   }));
 }
 
@@ -21,6 +21,7 @@ describe("短信认证内部接口", () => {
     vi.stubEnv("LEMO_SMS_SIGN", "恒创联众科技");
     vi.stubEnv("LEMO_SMS_TEMPLATE", "100001");
     vi.stubEnv("LEMO_SMS_BIND_TEMPLATE", "100004");
+    vi.stubEnv("LEMO_SMS_RESET_TEMPLATE", "100003");
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
@@ -45,7 +46,7 @@ describe("短信认证内部接口", () => {
     expect(transport.mock.calls[1][1].query).toHaveProperty("VerifyCode", "123456");
   });
 
-  it("绑定模板独立，客户端模板无效，拒绝缺失用途与密码重置", async () => {
+  it("绑定模板独立，客户端模板无效，拒绝缺失用途或无绑定凭据的重置", async () => {
     const transport = vi.mocked(Client.prototype.callApi);
     transport.mockResolvedValue({ body: { Code: "OK", Success: true } });
     expect((await request("send", secret, "bind")).status).toBe(200);
@@ -53,6 +54,28 @@ describe("短信认证内部接口", () => {
     for (const purpose of [null, "reset", "other"]) expect((await request("send", secret, purpose)).status).toBe(400);
     vi.stubEnv("LEMO_SMS_BIND_TEMPLATE", "100001");
     expect((await request("send", secret, "bind")).status).toBe(503);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("只有既有加密凭据匹配时才能使用 100003，匹配不访问供应商", async () => {
+    const transport = vi.mocked(Client.prototype.callApi);
+    transport.mockResolvedValue({ body: { Code: "OK", Success: true, Model: { VerifyResult: "PASS" } } });
+    const { receipt } = await (await request("check")).json();
+    transport.mockClear();
+    expect(await (await request("match", secret, "reset", receipt)).json()).toEqual({
+      ok: true, matched: true, signName: "恒创联众科技",
+    });
+    const corrupt = receipt.slice(0, 10) + (receipt[10] === "A" ? "B" : "A") + receipt.slice(11);
+    for (const [value, number] of [[corrupt, undefined], ["", undefined], [receipt, "13900000000"]]) {
+      expect((await (await request("match", secret, "reset", value, number)).json()).matched).toBe(false);
+      expect((await request("send", secret, "reset", value, number)).status).toBe(400);
+    }
+    expect((await request("send", secret, "reset", receipt)).status).toBe(200);
+    expect(transport.mock.calls[0][1].query).toMatchObject({ TemplateCode: "100003", SignName: "恒创联众科技" });
+    for (const wrong of ["100004", undefined]) {
+      vi.stubEnv("LEMO_SMS_RESET_TEMPLATE", wrong);
+      expect((await request("send", secret, "reset", receipt)).status).toBe(503);
+    }
     expect(transport).toHaveBeenCalledTimes(1);
   });
 

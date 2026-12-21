@@ -14,6 +14,7 @@ export function SmsVerification({ register }: { register?: Props }) {
   const [token, setToken] = useState("");
   const [round, setRound] = useState(0);
   const [smsPhone, phone] = useState("");
+  const [password, setPassword] = useState("");
   const [smsCode, code] = useState("");
   const [sentBy, setSentBy] = useState("");
   const [seconds, wait] = useState(0);
@@ -53,9 +54,9 @@ export function SmsVerification({ register }: { register?: Props }) {
     setError("");
     try {
       if (bind) {
-        await pb().send("/api/lemo/sms/bind", { method: "POST", signal, requestKey: null, body: { smsPhone, smsCode } });
+        await pb().send("/api/lemo/sms/bind", { method: "POST", signal, requestKey: null, body: { smsPhone, smsCode, password } });
         if (signal.aborted) return;
-        phone(""); code(""); setStatus({ enabled: true, bound: true });
+        setPassword(""); phone(""); code(""); setStatus({ enabled: true, bound: true });
       } else {
         setSentBy(""); code(""); register?.change({ smsPhone, smsCode: "" });
         const result = await pb().send<{ ok: boolean; signName: string }>("/api/lemo/sms/send", { method: "POST", signal, requestKey: null, body: { smsPhone, turnstileToken, bindAccount: !register } });
@@ -75,10 +76,10 @@ export function SmsVerification({ register }: { register?: Props }) {
   }
   return <div className="lm-auth__field">
     <label className="lm-field__label" htmlFor="sms-phone">中国大陆手机号</label>
-    <p className="lm-meta">{register ? "新用户注册需要验证手机号。" : "自愿绑定，不影响现有功能。"}阿里云负责发送和校验，乐模加密保存号码和核验时间，不公开号码。</p>
+    <p className="lm-meta">{register ? "新用户注册需要验证手机号。" : "自愿绑定，绑定后可用手机号找回密码。"}阿里云负责发送和校验，乐模加密保存号码和核验时间，不公开号码。</p>
     <input id="sms-phone" className="lm-input" type="tel" inputMode="numeric" autoComplete="tel-national"
       value={smsPhone} maxLength={11} disabled={busy} required={!!register} placeholder="11 位手机号" onChange={e => {
-        phone(e.target.value.replace(/\D/g, "")); code(""); setSentBy(""); register?.change({ smsPhone: "", smsCode: "" });
+        phone(e.target.value.replace(/\D/g, "")); code(""); setPassword(""); setSentBy(""); register?.change({ smsPhone: "", smsCode: "" });
       }} />
     {!register && <Turnstile onToken={setToken} resetKey={round} />}
     <Button type="button" variant="soft" loading={busy} disabled={seconds > 0 || !/^1[3-9]\d{9}$/.test(smsPhone)}
@@ -91,7 +92,11 @@ export function SmsVerification({ register }: { register?: Props }) {
           const value = e.target.value.replace(/\D/g, "");
           code(value); register?.change({ smsPhone, smsCode: value });
         }} />
-      {!register && <Button type="button" disabled={busy || smsCode.length !== 6} onClick={() => void submit(true)}>确认绑定</Button>}
+      {!register && <label className="lm-auth__field">当前密码
+        <input className="lm-input" type="password" autoComplete="current-password" disabled={busy}
+          value={password} onChange={e => setPassword(e.target.value)} />
+      </label>}
+      {!register && <Button type="button" disabled={busy || !password || smsCode.length !== 6} onClick={() => void submit(true)}>确认绑定</Button>}
     </>}
     {error && <span role="alert" className="lm-field__error">{error}</span>}
   </div>;
