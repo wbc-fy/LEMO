@@ -1,11 +1,22 @@
 import translations from "./kitNames.json" with { type: "json" };
+import lexicon from "./kitSearchTerms.json" with { type: "json" };
 import type { Kit } from "./types";
 
 // 只替换完整商品名。原名仍用于图源校验、去重、购买和展柜关联。
 const names = new Map(Object.entries(translations));
 export const kitTitle = (name: string) => names.get(name) ?? name;
 
-export const displayKitTitle = (kit: Kit) => names.get(kit.name) ?? kit.localizedName ?? kit.name;
+// 新到货的外文型号只用词表里核对过的名称，保留原文和未识别的版本后缀。
+const translationsByWord = new Map(Object.entries(lexicon).filter(([word, [zh]]) =>
+  /^[A-Z0-9☆. -]+$/.test(word) && /[一-龥]/.test(zh)));
+const foreign = new RegExp("(?<![a-z0-9])(?:" + [...translationsByWord.keys()]
+  .sort((a, b) => b.length - a.length).map(word => word.replaceAll(".", "\\.")).join("|") + ")(?![a-z0-9])", "gi");
+export function displayKitTitle(kit: Kit) {
+  const known = names.get(kit.name) ?? kit.localizedName;
+  if (known || !kit.name || /[一-龥]/.test(kit.name)) return known || kit.name || "";
+  const translated = kit.name.replace(foreign, word => translationsByWord.get(word.toUpperCase())?.[0] ?? word);
+  return translated === kit.name ? kit.name : translated + " · " + kit.name;
+}
 
 // 多个型号共用中文简称时，保留完整型号以区分版本。
 const shortTitles = new Set<string>();

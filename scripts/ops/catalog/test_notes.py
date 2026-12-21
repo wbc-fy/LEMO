@@ -13,6 +13,14 @@ class TestNotes(unittest.TestCase):
         self.entry = dict(self.row, title="驾驶员 豪华版", url=self.row["sourceUrl"],
                           text="驾驶员豪华版配有两顶不同涂装的头盔，驾驶舱旁的折叠梯可用于展示登机前的情景。")
 
+    def test_keywords(self):
+        def publish(words):
+            return notes.merge(self.rows, {}, {}, {}, {}, [dict(self.entry, keywords=words)])
+        self.assertEqual(publish(["战术", "战术", "机娘"])[self.key]["keywords"], ["战术", "机娘"])
+        for bad in ["战术", ["仅"], ["<标签>"], ["战术"] * 17]:
+            with self.assertRaises(ValueError):
+                publish(bad)
+
     def test_queue_and_atomic_apply(self):
         self.assertEqual(list(notes.pending(self.rows, {}, {}, {})), [self.row])
         live = notes.merge(self.rows, {}, {}, {}, {}, [self.entry])
