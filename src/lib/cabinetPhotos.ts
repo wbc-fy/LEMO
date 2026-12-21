@@ -103,29 +103,70 @@ export function cancelPhoto(file?: File) {
   if (job && !job.committed) job.controller.abort();
 }
 
+// 刚确认的展示图用同一批签名直接读取。仅存于本页内存，序列化仍保留稳定入口。
+const recent = new Map<string, { url: string; until: number }>();
+export function currentDisplayUrl(stable: string) {
+  const entry = recent.get(stable);
+  if (entry && entry.until > Date.now()) return entry.url;
+  return stable;
+}
+
+function rememberDisplays(ids: string[], displays: string[] | undefined, removed: string[]) {
+  const stable = (id: string) => "/api/cabinet/photos?id=" + id + "&edge=1440";
+  for (const name of removed) if (name.startsWith("oss:")) recent.delete(stable(name.slice(4)));
+  if (!displays || !ids.length) return;
+  const until = Date.now() + 60000;
+  for (let i = 0; i < ids.length; i++) {
+    const url = displays[i];
+    if (!url?.startsWith(process.env.NEXT_PUBLIC_PHOTO_CDN + "/" + ids[i] + "/1440.jpg?auth_key=")) continue;
+    if (recent.size >= 36) recent.delete(recent.keys().next().value!);
+    recent.set(stable(ids[i]), { url, until });
+  }
+}
+
+function connectPhotos() {
+  const base = process.env.NEXT_PUBLIC_PHOTO_CDN;
+  if (!base || !base.startsWith("https://") || document.head.querySelector("link[data-cabinet-cdn]")) return;
+  const link = document.createElement("link");
+  link.rel = "preconnect";
+  link.href = new URL(base).origin;
+  link.dataset.cabinetCdn = "";
+  document.head.appendChild(link);
+}
+
 export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void) {
   const result: File[] = [];
   let done = 0;
-  // 先处理一张，尽早启动网络。后续四张一组，九张仍只需三次签发。
+  connectPhotos();
+  // 下一张解码可与前一张 JPEG 编码重叠，原尺寸位图始终逐张持有。
+  // 首批只等一张。后续每两张就签发，避免最后四张一起排队。
+  const width = slow || navigator.hardwareConcurrency <= 2 ? 1 : 2;
   for (let offset = 0; offset < files.length; ) {
-    const end = offset === 0 ? 1 : offset + 4;
-    const batch = [];
+    const end = offset === 0 ? 1 : offset + 2;
+    const tasks: Promise<{ file: File; thumb: Blob; source: File }>[] = [];
     for (const source of files.slice(offset, end)) {
+      if (tasks.length >= width) await tasks[tasks.length - width];
       signal.throwIfAborted();
-      progress("处理照片 " + (result.length + 1) + "/" + files.length);
+      progress("处理照片 " + (offset + tasks.length + 1) + "/" + files.length);
       const bitmap = await createImageBitmap(source);
       try {
-        const [thumb, view] = await Promise.all([
+        signal.throwIfAborted();
+        // encode 在首次 await 前已将像素绘入小画布，此处即可释放原图。
+        const task = Promise.all([
           encode(bitmap, 480, 180000, 0.82),
-          encode(bitmap, 1440, 500000, slow ? 0.8 : 0.86),
-        ]);
-        const file = new File([view], "photo.jpg", { type: "image/jpeg" });
-        batch.push({ file, thumb, source });
-        result.push(file);
+          encode(bitmap, 1440, 500000, slow ? 0.8 : 0.83),
+        ]).then(([thumb, view]) => ({
+          file: new File([view], "photo.jpg", { type: "image/jpeg" }), thumb, source,
+        }));
+        // 下一张解码期间先挂拒绝处理，错误由下方统一等待时传递。
+        void task.catch(() => {});
+        tasks.push(task);
       } finally {
         bitmap.close();
       }
     }
+    const batch = await Promise.all(tasks);
+    result.push(...batch.map(item => item.file));
     signal.throwIfAborted();
     offset = end;
     const grants = call<Grant[]>(
@@ -162,13 +203,14 @@ export async function commitDirect(collection: string, recordId: string, edit: P
   await waitForDisplay(edit.add);
   const grants = await Promise.all(pending.map((j) => j.grant));
   const batch = { collection, recordId, items: grants.map((g) => g.id) };
-  const { row, hdTickets } = await call<{ row: Row; hdTickets: Ticket[] }>({
+  const { row, hdTickets, displays } = await call<{ row: Row; hdTickets: Ticket[]; displays?: string[] }>({
     ...batch,
     action: "confirm",
     keep: edit.keep,
     remove: edit.remove,
     base,
   });
+  rememberDisplays(batch.items, displays, edit.remove);
   if (pending.length) {
     notify("展示图已保存，高清同步中，请保持页面打开");
     pending.forEach((j) => {

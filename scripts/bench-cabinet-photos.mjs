@@ -124,6 +124,7 @@ test("展柜照片本机隔离压测", async (t) => {
     page.on("console", (m) => console.log(m.text()));
     await page.evaluate((prefix) => {
       window.prefix = prefix;
+      window.process = { env: { NEXT_PUBLIC_PHOTO_CDN: "https://photos.example.invalid/" + prefix } };
     }, process.env.PHOTO_PREFIX);
     return page;
   }
@@ -221,7 +222,10 @@ test("展柜照片本机隔离压测", async (t) => {
                 await Promise.all(
                   ids.map(async (key) => {
                     const image = new Image();
-                    image.src = "/api/cabinet/photos?id=" + key + "&edge=1440";
+                    const display = new URL(client.currentDisplayUrl("/api/cabinet/photos?id=" + key + "&edge=1440"));
+                    if (display.hostname !== "photos.example.invalid" || !display.searchParams.has("auth_key"))
+                      throw Error("缺少展示图签名");
+                    image.src = display.pathname;
                     await image.decode();
                   }),
                 );
@@ -253,7 +257,12 @@ test("展柜照片本机隔离压测", async (t) => {
     const firstRow = await superuser.get(collection, users[0].id);
     const items = firstRow.cloudPhotos.split(",").map((v) => v.slice(0, 28));
     const confirm = { collection, action: "confirm", items, recordId: firstRow.id };
-    assert.equal((await check(users[0], confirm)).status, 200);
+    const signed = await (await check(users[0], confirm)).json();
+    assert.equal(signed.displays.length, 9);
+    for (const [i, display] of signed.displays.entries()) {
+      assert.equal(new URL(display).pathname, "/" + process.env.PHOTO_PREFIX + "/" + items[i] + "/1440.jpg");
+      assert.ok(new URL(display).searchParams.has("auth_key"));
+    }
     assert.equal((await check(users[0], { ...confirm, items: [...items, items[0]] })).status, 400);
     if (count > 1) assert.equal((await check(users[1], confirm)).status, 403);
     for (const { id } of users) {

@@ -36,6 +36,7 @@ import { IconChevronLeft, IconChevronRight, IconGallery, IconShare, IconEdit, Ic
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { isOwnedModelOnServer } from "@/lib/api";
+import { currentDisplayUrl } from "@/lib/cabinetPhotos";
 import { preloadPhotoTiers } from "@/lib/image";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
 import { copyText, formatDate } from "@/lib/utils";
@@ -109,7 +110,7 @@ export default function ModelDetailSheet({
   /* 主图 cover 对象：选中图 urlLg（1080x0 详情档）盖在藏品渐变上；无图 = 原 cover 渐变 */
   const mainCover = model
     ? main
-      ? { ...model.cover, url: main.urlLg }
+      ? { ...model.cover, url: currentDisplayUrl(main.urlLg) }
       : model.cover
     : null;
 
@@ -119,7 +120,7 @@ export default function ModelDetailSheet({
     const n = photos.length;
     // WebP 的展示档就是原图，避免打开抽屉即额外下载两张原片。
     const neighbors = [photos[(safeIdx + 1) % n], photos[(safeIdx - 1 + n) % n]];
-    preloadPhotoTiers(neighbors.filter(p => p.urlLg !== p.urlFull).map(p => p.urlLg));
+    preloadPhotoTiers(neighbors.filter(p => p.urlLg !== p.urlFull).map(p => currentDisplayUrl(p.urlLg)));
   }, [photos, safeIdx]);
 
   /**

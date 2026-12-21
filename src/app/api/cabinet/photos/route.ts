@@ -170,7 +170,13 @@ export async function POST(req: Request) {
     const row = await call(body.action);
     if (body.action === "hd") return Response.json(row);
     const hdTickets = drafts.map((d) => photoUploadForm(creds, key(d.id, 2), d.sizes[2], 100));
-    return Response.json({ row, hdTickets });
+    // 已由 PB 在同一事务内核对归属和绑定。只为本批成功绑定的新图签发。
+    const base = photoBase(), signingKey = photoSigningKey();
+    const bound = new Set<string>(row.cloudPhotos?.split(",").map((item: string) => item.slice(0, 28)));
+    const displays = base && signingKey && body.items.every(item => bound.has(item))
+      ? body.items.map(item => signPhoto(new URL(base + "/" + item + "/1440.jpg"), signingKey))
+      : undefined;
+    return Response.json({ row, hdTickets, displays }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     return err instanceof Response ? err : new Response(null, { status: 502 });
   }
