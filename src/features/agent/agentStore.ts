@@ -1,3 +1,5 @@
+import { readAgentState, type AgentState } from "./readState";
+export type { AgentState } from "./readState";
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
@@ -16,19 +18,6 @@ export type UiMessage = {
   citations: CitationSource[];
 };
 export type ConversationRow = { id: string; title: string; updated: string; lastMessageAt?: string };
-export type AgentState = {
-  exp: number;
-  level: number;
-  name: string;
-  into: number;
-  per: number;
-  progress: number;
-  mood: string;
-  chatCount: number;
-  /** 服务端 LEMO_AGENT_ENABLED；false 时页面仍可看历史/工具箱，但发消息会 503 */
-  enabled?: boolean;
-};
-
 type SendOpts = {
   reuseLastUser?: boolean;
   regenerate?: boolean;
@@ -367,11 +356,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   fetchState: async () => {
-    if (!pb().authStore.isValid) return;
     try {
-      const res = await fetch("/api/agent/state", { headers: authHeader() });
-      const body = (await res.json()) as { ok: boolean } & AgentState;
-      if (!body.ok) return;
+      const body = await readAgentState();
+      if (!body) return;
       set({ state: body });
       /* 不写桌宠全局心情：/agent 的状态卡自己按 state.mood 兜底；
          否则离开本页后桌宠会一直停在 happy，永不休眠 */

@@ -1,5 +1,6 @@
 "use client";
 
+import { kitLine } from "@/features/mascot/collectionLines";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
 import QuoteReview from "./QuoteReview";
@@ -393,7 +394,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
-  return <main className="lm-page lm-library lm-product">
+  return <main className="lm-page lm-library lm-product" data-kit-reaction={kitLine(displayKitTitle(kit), scale, kit.grade)}>
     <QuoteReview id={id} name={kit.name} key={"quote:"+id} />
     <div className="lm-product-layout">
       <div className="lm-product-column">

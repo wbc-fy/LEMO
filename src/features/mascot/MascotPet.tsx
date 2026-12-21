@@ -4,29 +4,32 @@
  * 小乐桌宠：全站侧挂、可拖拽、位置记忆。
  *
  * 2026-12-02 站长口令改版：待机点击不再立刻跳 /agent，而是先给一次可爱反馈——
- * 随机表情（happy/greet/answer/guide）+ 随机台词气泡 + 爱心粒子 + 小跳一下；
+ * 随机表情（happy/greet/answer/guide）+ 随机台词气泡 + 爱心粒子 + 对应动作；
  * 气泡里「聊两句」进对话、「收起」收桌宠（触屏没有 hover，关闭入口必须可达）。
  * 拖拽仍按 6px 判别；拖动结束不触发反馈。
  *
  * 全站显示，用户可随时收起，软键盘弹起时临时避让。
- * 位置：默认右侧探身；有悬浮按钮时向上避让，避免覆盖「添加藏品」。
+ * 位置：默认右侧探身，只有玩家拖动松手时才保存新位置。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { featureFlags, isFullscreenRoute, mascotConfig, storageKeys } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { rewardTap, tapLevel, watchTapLevel } from "@/features/agent/readState";
+import { createTapLines } from "./tapLines";
 import MascotBubble from "./MascotBubble";
 import { useMascotStore, type MascotMood, type MascotPos } from "./mascotStore";
 
 const SLEEP_AFTER_MS = mascotConfig.sleepAfterMs;
 const DRAG_THRESHOLD = mascotConfig.dragThresholdPx;
 /** 待机点击随机表情池：都带「开心」语义，避免点出 confused 像报错 */
-const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide"];
+const TAP_MOODS: MascotMood[] = ["happy", "greet", "answer", "guide", "wink", "proud", "wow", "shy"];
 const REACT_BUBBLE_MS = 5_200;
+const WELCOME_MS = 3_200;
 /** 沿扇面分配落点，只在触发时取随机值，避免重渲染改变飞行轨迹。 */
 function makeHearts(id: number, left = "50%", top = "48%") {
-  const particles = [0, -1, 1, -0.5, 0.5, -0.8, 0.8].map((lane, i) => {
-    const spark = i >= 5;
+  const particles = [0, -0.55, 0.55, -1, 1].map((lane, i) => {
+    const spark = i >= 3;
     const x = lane * (34 + Math.random() * 14) + Math.random() * 10 - 5;
     const rise = 86 - Math.abs(lane) * 36 + Math.random() * 18;
     return {
@@ -80,13 +83,12 @@ export default function MascotPet() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [tap, setTap] = useState(false);
   const [bursts, setBursts] = useState<ReturnType<typeof makeHearts>[]>([]);
   const burstId = useRef(0);
   const scatter = useCallback((left?: string, top?: string) => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const burst = makeHearts(++burstId.current, left, top);
-    setBursts((prev) => [...prev.slice(-2), burst]);
+    setBursts([burst]);
   }, []);
   const [bubble, setBubble] = useState<Bubble | null>(null);
   /** 收起后的唤回胶囊：15s 内可在原地把桌宠叫回来（站长反馈「关了找不到」） */
@@ -94,11 +96,16 @@ export default function MascotPet() {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
-  const sleepTimer = useRef(0);
   const bubbleTimer = useRef(0);
   const moodTimer = useRef(0);
   const recallTimer = useRef(0);
   const prevPath = useRef(pathname);
+  const nextLine = useRef<ReturnType<typeof createTapLines> | null>(null);
+  const lastKit = useRef<string | undefined>(undefined);
+  const showPet = pathname !== "/agent" && !pathname.startsWith("/build/");
+  useEffect(() => {
+    if (featureFlags.mascot && mounted && enabled && showPet) return watchTapLevel();
+  }, [mounted, enabled, showPet]);
 
   /* 挂载时机（2026-12-07 首屏性能批）：桌宠是装饰层，不进首屏关键路径。等首帧绘制
      完成后在主线程空闲时再挂——此前挂载即渲染 + 读 localStorage + 挂 4 个监听器 +
@@ -145,8 +152,7 @@ export default function MascotPet() {
     const mobile = window.matchMedia("(max-width: 959px)").matches;
     const reserve = mobile ? nav + safe + 8 : 8;
     const right = Math.max(0, document.documentElement.clientWidth - w);
-    const fab = document.querySelector(".lm-fab")?.getBoundingClientRect();
-    const bottom = edge==="right" && fab?.width ? Math.min(fab.top-8,window.innerHeight-reserve) : window.innerHeight-reserve;
+    const bottom = window.innerHeight - reserve;
     return {
       edge,
       x: edge==="left" ? 0 : edge==="right" ? right : Math.max(0,Math.min(x,right)),
@@ -154,20 +160,49 @@ export default function MascotPet() {
     };
   }, []);
 
-  /* 待机休眠 + 唤醒 */
-  const armSleep = useCallback(() => {
-    window.clearTimeout(sleepTimer.current);
-    sleepTimer.current = window.setTimeout(() => {
-      const s = useMascotStore.getState();
-      if (s.mood === "idle") s.setMood("sleep");
-    }, SLEEP_AFTER_MS);
-  }, []);
-
+  // 每段闲置只抽一次。滚动时只记时间，不逐帧重建定时器或触发渲染。
   useEffect(() => {
-    if (!mounted) return;
-    armSleep();
-    return () => window.clearTimeout(sleepTimer.current);
-  }, [mounted, armSleep, mood]);
+    if (!featureFlags.mascot || !mounted || !enabled || !showPet || paused || keyboardOpen) return;
+    let lastActivity = performance.now();
+    let timer = window.setTimeout(tryNap, SLEEP_AFTER_MS);
+    let wakeTimer = 0;
+    function wake() {
+      if (useMascotStore.getState().mood === "sleep") setMood("idle");
+    }
+    function tryNap() {
+      const remaining = SLEEP_AFTER_MS - (performance.now() - lastActivity);
+      if (remaining > 0) {
+        timer = window.setTimeout(tryNap, Math.ceil(remaining));
+        return;
+      }
+      timer = 0;
+      if (document.hidden || dragRef.current || useMascotStore.getState().mood !== "idle") return;
+      if (Math.random() >= mascotConfig.sleepChance) return;
+      setMood("sleep");
+      wakeTimer = window.setTimeout(() => {
+        wakeTimer = 0;
+        wake();
+      }, mascotConfig.napMs);
+    }
+    function onActivity(event: Event) {
+      lastActivity = performance.now();
+      if (!timer) timer = window.setTimeout(tryNap, SLEEP_AFTER_MS);
+      if (!wakeTimer) return;
+      // 点小乐本体时让 react() 保留专属睡醒台词。
+      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+      window.clearTimeout(wakeTimer);
+      wakeTimer = 0;
+      wake();
+    }
+    const events = ["pointerdown", "keydown", "scroll", "pointermove"];
+    for (const name of events) document.addEventListener(name, onActivity, { passive: true, capture: true });
+    return () => {
+      for (const name of events) document.removeEventListener(name, onActivity, true);
+      window.clearTimeout(timer);
+      window.clearTimeout(wakeTimer);
+      wake();
+    };
+  }, [mounted, enabled, showPet, paused, keyboardOpen, pathname, setMood]);
 
   /** 冒泡：ms=0 表示常驻（悬停提示），由相应事件收起 */
   const showBubble = useCallback((kind: Bubble["kind"], text: string, ms: number) => {
@@ -184,22 +219,34 @@ export default function MascotPet() {
     }, ms);
   }, []);
 
-  /** 待机点击：可爱反馈（表情 + 台词 + 爱心 + 小跳），不离开当前页 */
+  /** 待机点击：可爱反馈（表情 + 台词 + 爱心 + 动作），不离开当前页 */
   const react = useCallback((left?: string, top?: string) => {
     const s = useMascotStore.getState();
     const sleeping = s.mood === "sleep";
-    const line = sleeping
-      ? mascotConfig.wakeText
-      : mascotConfig.tapLines[Math.floor(Math.random() * mascotConfig.tapLines.length)];
-    const nextMood: MascotMood = sleeping ? "greet" : TAP_MOODS[Math.floor(Math.random() * TAP_MOODS.length)];
+    const kit = document.querySelector<HTMLElement>("main[data-kit-reaction]")?.dataset.kitReaction;
+    const aboutKit = kit && kit !== lastKit.current ? kit : undefined;
+    lastKit.current = aboutKit;
+    nextLine.current ??= createTapLines();
+    const line = aboutKit ?? (sleeping ? mascotConfig.wakeText : nextLine.current(tapLevel()));
+    const choices = TAP_MOODS.filter((choice) => choice !== s.mood);
+    const nextMood = sleeping ? "greet" : choices[Math.floor(Math.random() * choices.length)];
     s.setMood(nextMood);
     revertMoodAfter(nextMood, REACT_BUBBLE_MS);
     showBubble("react", line, REACT_BUBBLE_MS);
+    void rewardTap();
     scatter(left, top);
-    setTap(true);
-    window.setTimeout(() => setTap(false), 220);
-    armSleep();
-  }, [armSleep, revertMoodAfter, scatter, showBubble]);
+  }, [revertMoodAfter, scatter, showBubble]);
+
+  // 入柜用短提示，不显示操作按钮，也不拦截后面的触控。
+  useEffect(() => useMascotStore.subscribe((state, previous) => {
+    if (!state.bubble || state.bubble === previous.bubble) return;
+    state.setBubble(null);
+    if (state.enabled && !document.hidden && !dragRef.current) {
+      state.setMood("greet");
+      revertMoodAfter("greet", WELCOME_MS);
+      showBubble("hint", state.bubble, WELCOME_MS);
+    }
+  }), [revertMoodAfter, showBubble]);
 
   /* 爱心粒子播完即卸 */
   useEffect(() => {
@@ -212,6 +259,7 @@ export default function MascotPet() {
   useEffect(() => {
     if (prevPath.current === pathname) return;
     prevPath.current = pathname;
+    lastKit.current = undefined;
     window.clearTimeout(recallTimer.current);
     setRecall(false);
     setBubble(null);
@@ -248,14 +296,13 @@ export default function MascotPet() {
     preloadStates(LAZY_STATES);
   }, []);
 
-  /* 恢复历史位置、旋转屏幕或切换端布局时，以当前视口重算贴边位置。 */
+  // 视口缩小时只收进可见范围，不覆盖拖动时保存的坐标。
+  const [fitted, setFitted] = useState<MascotPos | null>(null);
   useLayoutEffect(() => {
-    if (!mounted || !enabled || keyboardOpen) return;
+    if (!mounted || !enabled || keyboardOpen || !showPet || !pos) return;
     const onResize = () => {
-      const p = useMascotStore.getState().pos;
-      if (!p || !rootRef.current) return;
-      const next = clamp(p.x,p.y,p.edge);
-      if (next.x!==p.x || next.y!==p.y) setPos(next);
+      const next = clamp(pos.x, pos.y, pos.edge);
+      setFitted(next.x === pos.x && next.y === pos.y ? null : next);
     };
     onResize();
     // 跨断点时媒体查询可能晚于窗口 resize，实际尺寸变化后再校准。
@@ -266,11 +313,10 @@ export default function MascotPet() {
       observer.disconnect();
       window.removeEventListener("resize", onResize);
     };
-  }, [clamp, setPos, mounted, enabled, keyboardOpen, pathname]);
+  }, [clamp, pos, mounted, enabled, keyboardOpen, showPet]);
 
   useEffect(
     () => () => {
-      window.clearTimeout(sleepTimer.current);
       window.clearTimeout(bubbleTimer.current);
       window.clearTimeout(moodTimer.current);
       window.clearTimeout(recallTimer.current);
@@ -285,7 +331,6 @@ export default function MascotPet() {
     const r = el.getBoundingClientRect();
     dragRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    armSleep();
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -329,7 +374,6 @@ export default function MascotPet() {
   const onPointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "mouse") return;
     preloadLazy();
-    armSleep();
 
   };
 
@@ -368,56 +412,10 @@ export default function MascotPet() {
     setMood("greet");
     revertMoodAfter("greet", 2_600);
     showBubble("react", "我回来啦！", REACT_BUBBLE_MS);
-    armSleep();
   };
 
-  // 表单和个人中心按可见控件让位，不改用户保存的停靠位置。
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root || dragging || !enabled || keyboardOpen ||
-        !/^\/(me|kits|publish|messages|search|u)(\/|$)/.test(pathname)) return;
-    let frame = 0;
-    let shift = 0;
-    function avoid() {
-      if (!root || dragRef.current || root.querySelector(".lm-mascot__bubble")) return;
-      const rect = root.getBoundingClientRect();
-      const original = rect.top - shift;
-      const controls = document.querySelectorAll<HTMLElement>(
-        "main :is(button,input,textarea,summary,[role=button],a:not(.lm-library-open,.lm-note,.lm-card))"
-      );
-      const blocked = Array.from(controls, el => el.getBoundingClientRect()).filter(r =>
-        r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.left < rect.right && r.right > rect.left);
-      const top = document.querySelector(".lm-topbar")?.getBoundingClientRect().bottom ?? 0;
-      const bottom = document.querySelector(".lm-bottomnav")?.getBoundingClientRect().top || innerHeight;
-      const targets = [original, ...blocked.flatMap(r => [r.top - rect.height - 4, r.bottom + 4])];
-      const y = targets.sort((a,b) => Math.abs(a-original) - Math.abs(b-original))
-        .find(y => y >= top && y + rect.height <= bottom &&
-          !blocked.some(r => r.bottom > y && r.top < y + rect.height));
-      shift = y == null ? 0 : y - original;
-      root.style.translate = "0 " + shift + "px";
-      root.style.visibility = y == null ? "hidden" : "";
-    }
-    function schedule() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(avoid);
-    }
-    avoid();
-    const observer = new ResizeObserver(schedule);
-    observer.observe(document.body);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      root.style.translate = root.style.visibility = "";
-    };
-  }, [pathname, mounted, enabled, keyboardOpen, dragging, pos]);
-
   // 全屏工作台、对话不重复展示桌宠。
-  if (!featureFlags.mascot || !mounted || keyboardOpen || pathname === "/agent" ||
-      pathname.startsWith("/build/")) return null;
+  if (!featureFlags.mascot || !mounted || keyboardOpen || !showPet) return null;
 
   /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
      /me「小乐与工具」也保留稳定入口 */
@@ -443,7 +441,7 @@ export default function MascotPet() {
     );
   }
 
-  const placed = dragPos ?? pos;
+  const placed = dragPos ?? fitted ?? pos;
   const edge = dragging ? undefined : pos ? pos.edge : "right";
   const left = placed ? placed.x < (document.documentElement.clientWidth - (rootRef.current?.offsetWidth ?? 88))/2 : false;
   return (
@@ -451,13 +449,10 @@ export default function MascotPet() {
       ref={rootRef}
       className={cn(
         "lm-mascot",
-        pathname === "/me/settings" && "lm-mascot--settings",
-        raised && "lm-mascot--raised",
         placed && "lm-mascot--placed",
         left && "lm-mascot--left",
         placed && placed.y < 160 && "lm-mascot--below",
         dragging && "lm-mascot--drag",
-        tap && "lm-mascot--tap",
         paused && "lm-mascot--paused",
       )}
       data-edge={edge}
@@ -479,7 +474,7 @@ export default function MascotPet() {
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
+          if (!e.repeat && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
             preloadLazy();
             react();
