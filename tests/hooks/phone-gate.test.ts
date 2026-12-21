@@ -36,3 +36,18 @@ it("绑定后可以互动，未绑定可以收藏", () => {
     expect(ev.nextCount()).toBe(1);
   }
 });
+
+it.each(["onRecordCreateRequest", "onRecordUpdateRequest"])("%s 按父作品区分适配机体的公开编辑和草稿", event => {
+  const fn = handlerOf(loadHook("modparts.pb.js", { env }), event, "mod_part_kits");
+  const auth = Object.assign(authOf(), { collection: () => ({ name: "users" }) });
+  const record = new MockRecord({ data: { partId: "part" }, original: { partId: "part" } });
+  for (const status of ["published", "draft"]) {
+    const app = makeApp({ byId: () => new MockRecord({ data: { authorId: auth.id, status } }) });
+    const ev = makeRecordEvent({ collection: "mod_part_kits", record, app, auth });
+    if (status === "published") expect(() => fn(ev.e)).toThrow(/绑定手机号/);
+    else {
+      fn(ev.e);
+      expect(ev.nextCount()).toBe(1);
+    }
+  }
+});

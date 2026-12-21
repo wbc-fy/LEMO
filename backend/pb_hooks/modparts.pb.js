@@ -238,14 +238,16 @@ onRecordUpdateRequest(
 onRecordCreateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
-      let ok = false;
+      let ok = false, published = false;
       try {
         const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
         ok = part.getString("authorId") === e.auth.id;
+        published = part.getString("status") === "published";
       } catch (err) {
         ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
       }
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
+      if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
     }
     e.next();
   },
@@ -258,14 +260,16 @@ onRecordUpdateRequest(
       // 新旧两个 partId 都要归本人：否则可以"从别人的行改过来"或"改过去"
       const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
       for (const id of ids) {
-        let ok = false;
+        let ok = false, published = false;
         try {
           const part = e.app.findRecordById("mod_parts", id);
           ok = part.getString("authorId") === e.auth.id;
+          published = part.getString("status") === "published";
         } catch (err) {
           ok = false;
         }
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
+        if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
       }
     }
     e.next();
