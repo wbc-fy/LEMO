@@ -1,0 +1,58 @@
+import { expect, test } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("小乐只点评当前款，入柜后按盒抽选", async ({ page }) => {
+  const broken: string[] = [];
+  page.on("response", r => {
+    if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
+  });
+  await loginAs(page, state.accounts.alice);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/kits/gallerykit00001");
+  await page.waitForFunction(() => "next" in window);
+  expect(broken).toEqual([]);
+  await page.locator(".lm-mascot__pet").click();
+  await expect(page.locator(".lm-mascot__bubbletext")).toContainText("图库测试机甲");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/cabinet");
+  await page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first().click();
+  await page.locator("#item-name").fill("拼装抽签测试");
+  await page.getByRole("button", { name: /更多属性/ }).click();
+  await page.locator("#item-note").fill("不要转述这段话");
+  await page.getByRole("button", { name: "保存入库", exact: true }).click();
+  await expect(page.getByText("小乐：欢迎「拼装抽签测试」入柜！")).toBeVisible();
+  await page.getByRole("button", { name: "藏品 拼装抽签测试", exact: true }).press("Enter");
+  const comment = page.getByRole("button", { name: "小乐点评" });
+  await expect(comment).toBeVisible();
+  await comment.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const box = (await comment.boundingBox())!;
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await expect(comment).toHaveCSS("scale", "1");
+  await expect(comment).toHaveAttribute("aria-pressed", "false");
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point, y: point.y - 80 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(comment).toHaveAttribute("aria-pressed", "false");
+  await comment.click();
+  await expect(comment).toHaveText("还在堆积中，要不要今天开盒？");
+  await page.keyboard.press("Escape");
+  const tools = page.getByRole("group", { name: "藏品浏览工具" });
+  await tools.getByRole("button", { name: "搜索藏品" }).click();
+  await tools.getByRole("searchbox").fill("拼装抽签测试");
+  await expect(page.locator("[data-layout] article")).toHaveCount(1);
+  await page.getByRole("button", { name: /小乐帮我抽/ }).click();
+  const draw = page.getByRole("dialog", { name: "今天拼什么" });
+  await expect(draw.getByRole("heading", { name: "拼装抽签测试" })).toBeVisible();
+  await expect(draw).not.toContainText("不要转述这段话");
+  await page.evaluate(() => localStorage.setItem("lemo.mascot.enabled", "0"));
+  await page.reload();
+  await tools.getByRole("button", { name: "筛选", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "筛选藏品" });
+  await filters.getByRole("button", { name: "堆积中" }).click();
+  await filters.getByRole("button", { name: /查看.*件藏品/ }).click();
+  await expect(page.getByRole("button", { name: "今天拼什么", exact: true })).toBeVisible();
+  expect(broken).toEqual([]);
+});

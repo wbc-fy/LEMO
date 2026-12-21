@@ -3,7 +3,9 @@ import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
 import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
-import { apiConfig, cabinetStatusMeta } from "@/lib/config";
+import { collectionLine } from "@/features/mascot/collectionLines";
+import { useMascotStore } from "@/features/mascot/mascotStore";
+import { apiConfig, cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { saveOwnedModel } from "@/lib/api";
 import { compressImageFile } from "@/lib/image";
 import { uid } from "@/lib/utils";
@@ -455,6 +457,8 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
 export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
   const c = useContext(JournalContext);
   const [view, open] = useState("");
+  const enabled = useMascotStore((state) => state.enabled);
+  const [comment, setComment] = useState(false);
   if (!c?.ready) return null;
   const story = c.state.stories[m.id],
     shared = c.state.boxes[m.id]?.flatMap((b) => b.logs.filter((l) => l.public)) || [];
@@ -476,6 +480,13 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
         ))}
       {c.own && (
         <>
+          {featureFlags.mascot && enabled && m.ownerId === c.owner.id && (
+            <button type="button" aria-label="小乐点评" aria-pressed={comment} className={s.action}
+              onClick={() => setComment(!comment)}>
+              <img width={32} height={32} src="/mascot/avatar.webp" alt="" />
+              <span aria-live="polite">{comment ? collectionLine(m.status, m.boxes) : "听听小乐怎么说"}</span>
+            </button>
+          )}
           <button className={s.line} onClick={() => open("boxes")}>
             <IconArchive size={18} />
             藏品档案与制作日志<small>{m.boxes} 盒</small>
@@ -951,7 +962,11 @@ export function NextBuild() {
     [brand, filter] = useState("全部品牌"),
     [grade, rank] = useState("全部等级"),
     [target, go] = useState<{ m: OwnedModel; i: number }>();
+  const mascot = useMascotStore((state) => state.enabled && featureFlags.mascot);
+  const stashSelected = c.data.filters.statuses.includes("stash");
+  if (!c.ready || (!mascot && !stashSelected && !open && !target)) return null;
   const all = c.data.filteredModels
+    .filter((m) => m.status === "stash" || c.state.boxes[m.id]?.some((b) => b.status === "stash"))
     .flatMap((m) =>
       copies(c, m).map((b, i) => ({
         m,
@@ -968,6 +983,7 @@ export function NextBuild() {
         !b.logs.length &&
         !(i === 0 && (m.buildLog?.length || m.progress)),
     );
+  if (!open && !target && !stashSelected && !all.length) return null;
   const available = all.filter(
     (x) =>
       !skip.includes(x.key) &&
@@ -987,8 +1003,8 @@ export function NextBuild() {
           pick(old ? 0 : Math.floor(Math.random() * all.length));
         }}
       >
-        <IconSpark size={17} />
-        今天拼什么
+        {mascot ? <img width={32} height={32} src="/mascot/avatar.webp" alt="" /> : <IconSpark size={17} />}
+        {mascot ? "小乐帮我抽 · 今天拼什么" : "今天拼什么"}
       </button>
       {target && (
         <Archive

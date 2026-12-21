@@ -188,9 +188,10 @@ export default function MascotPet() {
   const react = useCallback((left?: string, top?: string) => {
     const s = useMascotStore.getState();
     const sleeping = s.mood === "sleep";
-    const line = sleeping
+    const kit = document.querySelector<HTMLElement>("main[data-kit-reaction]")?.dataset.kitReaction;
+    const line = kit ?? (sleeping
       ? mascotConfig.wakeText
-      : mascotConfig.tapLines[Math.floor(Math.random() * mascotConfig.tapLines.length)];
+      : mascotConfig.tapLines[Math.floor(Math.random() * mascotConfig.tapLines.length)]);
     const nextMood: MascotMood = sleeping ? "greet" : TAP_MOODS[Math.floor(Math.random() * TAP_MOODS.length)];
     s.setMood(nextMood);
     revertMoodAfter(nextMood, REACT_BUBBLE_MS);

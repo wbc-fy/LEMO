@@ -40,6 +40,8 @@ import tagStyles from "./tags.module.css";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
 import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { welcomeLine } from "@/features/mascot/collectionLines";
+import { useMascotStore } from "@/features/mascot/mascotStore";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
 import { ADD_ITEM_DEFAULT, addItemFormSchema, type AddItemFormValues } from "@/lib/formSchemas";
 import { normalizeCabinetStatus } from "@/lib/schemas";
@@ -307,7 +309,10 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         if (!initialKit) draft.clearDraft();
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
-        toast.show(files.length && !saved.cover.url ? "藏品已入库，照片未同步，请编辑补传" : "藏品已入库");
+        const welcome = featureFlags.mascot && useMascotStore.getState().enabled;
+        toast.show(files.length && !saved.cover.url
+          ? "藏品已入库，照片未同步，请编辑补传"
+          : welcome ? welcomeLine(saved.modelName) : "藏品已入库");
         onAdded(saved);
         onClose();
       }
