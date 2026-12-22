@@ -104,6 +104,8 @@ export function useDrawerMotion(
       if (!d.moved) {
         if (Math.max(dx, Math.abs(dy)) < 10) return;
         if (dy < dx * 1.4 || event.timeStamp - d.time > 450 || window.getSelection()?.isCollapsed === false) {
+          // 指针捕获后，上滑或横滑结束仍可能合成点击，避免误开原图。
+          suppress.current = true;
           return cancel();
         }
       }
