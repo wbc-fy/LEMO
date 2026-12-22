@@ -122,7 +122,8 @@ test("展柜云端删除失败保留详情，重试成功后刷新仍已移除",
   await page.route(item, route => route.request().method() === "DELETE"
     ? route.fulfill({ status: 503, json: {} }) : route.fallback());
   const remove = async () => {
-    await page.getByRole("group", { name: "藏品操作" }).getByRole("button", { name:"删除" }).click();
+    await page.getByRole("button", { name: "更多藏品操作" }).click();
+    await page.getByRole("menuitem", { name: "删除" }).click();
     await page.getByRole("button", { name: "删除藏品", exact: true }).click();
   };
   await remove();

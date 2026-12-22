@@ -94,7 +94,7 @@ export function VirtualCard({
   const [busy, setBusy] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [presetIndex, setPresetIndex] = useState(0); // showPresets=false 下仅占位（契约需要）
-  const photos = usePhotoEditState({ onError: (m) => toast.show(m, "error") });
+  const photos = usePhotoEditState({ preparePhotos: true, onError: (m) => toast.show(m, "error") });
   if (!item) return null;
 
   const openManage = () => {
@@ -167,14 +167,14 @@ export function VirtualCard({
             showPresets={false}
             maxFiles={uploadConfig.maxPhotos}
             label="图片（可多张，点图设为封面）"
-            busy={busy}
+            busy={busy || photos.reading}
             onAddFiles={photos.addFiles}
             onRemove={photos.removeEntry}
             onPickCover={photos.pickCover}
             onSelectPreset={setPresetIndex}
           />
-          <Button block loading={busy} onClick={() => void saveManage()}>
-            保存
+          <Button block disabled={photos.reading} loading={busy} onClick={() => void saveManage()}>
+            {photos.progress || "保存"}
           </Button>
         </div>
       </Sheet>

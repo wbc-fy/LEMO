@@ -127,25 +127,7 @@ test("展柜同步、访客响应白名单、跨账号隔离与撤回", async ({
   await page.getByRole("button", { name: "采用云端版本", exact: true }).click();
   await page.locator(".lm-confirm-actions").getByRole("button", { name: "采用云端版本" }).click();
   await expect(page.getByText("另一设备的公开介绍", { exact: true })).toBeAttached();
-  for (const [action, width] of [
-    ["人生三柜海报", 390],
-    ["全柜合影", 1280],
-  ] as const) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.getByRole("button", { name: action }).click();
-    const proof = page.getByRole("img", { name: "海报预览" });
-    await expect(proof).toBeVisible();
-    await page.getByRole("button", { name: "深色展厅" }).click();
-    await page.getByRole("button", { name: /附上公开展柜二维码/ }).click();
-    await page.getByLabel("海报标题").fill("收藏纪念");
-    await expect(proof).toBeVisible();
-    await expect.poll(() => proof.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(1080);
-    const save = page.waitForEvent("download");
-    await page.getByRole("button", { name: /保存高清海报/ }).click();
-    expect((await save).suggestedFilename()).toBe("收藏纪念-1.png");
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "分享展柜" })).toBeVisible();
-  }
+  await expect(page.getByRole("button", { name: /海报|全柜合影/ })).toHaveCount(0);
   await page.getByRole("button", { name: "预览访客视角" }).click();
   const path = "/u/" + bob.handle + "/cabinet";
   await expect(page).toHaveURL(path);
@@ -156,7 +138,9 @@ test("展柜同步、访客响应白名单、跨账号隔离与撤回", async ({
   expect(html).toContain("公开进展");
   expect(html).not.toMatch(/secret-|987654|cHJpdmF0ZQ|未同步的本机版/);
   await expect(page.getByRole("button", { name: "关于展柜" })).toHaveText("云端工坊");
-  await expect(page.getByText("入坑之作", { exact: true })).toBeVisible();
+  expect(data.view.favorites).toEqual([legacyId]);
+  await expect(page.getByText("镇柜之宝", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("入坑之作", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "藏品 云端试作机", exact: true }).click();
   await page.getByRole("link", { name: "我也有这款" }).click();
   await expect(page).toHaveURL(/login\?returnTo=/);

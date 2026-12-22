@@ -21,16 +21,19 @@ export async function GET(req: Request) {
   const pb = new PocketBase(pbBase());
   pb.authStore.save(token, { id: bearer.uid, collectionId: "users", collectionName: "users" });
   try {
-    let row: { exp?: number; mood?: string; chatCount?: number } | null = null;
-    try {
-      row = await pb.collection("agent_preferences").getFirstListItem(pb.filter("ownerId = {:u}", { u: bearer.uid }));
-    } catch {
-      row = null;
-    }
-    const exp = row?.exp ?? 0;
+    const filter = pb.filter("ownerId = {:u}", { u: bearer.uid });
+    const [row, taps] = await Promise.all([
+      pb.collection("agent_preferences").getFirstListItem(filter).catch(() => null),
+      pb.collection("agent_pet_rewards").getFirstListItem(filter).catch(() => null),
+    ]);
+    const tapExp = taps?.total ?? 0;
+    const exp = (row?.exp ?? 0) + tapExp;
     return NextResponse.json({
       ok: true,
       exp,
+      tapExp,
+      tapDay: taps?.day ?? "",
+      tapToday: taps?.today ?? 0,
       mood: row?.mood ?? "idle",
       chatCount: row?.chatCount ?? 0,
       /** 与 chat 路由同源：false 时页面仍可看历史/工具箱，但输入会 503 */
