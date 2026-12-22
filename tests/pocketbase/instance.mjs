@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnTestPocketBase } from "../../scripts/lib/test-pocketbase.mjs";
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -84,7 +85,7 @@ export async function startPocketBase(test, extraEnv = {}) {
     ...extraEnv,
   };
   const run = (...args) => {
-    const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
+    const result = spawnSync(binary, args, { windowsHide: true, cwd: root, env, encoding: "utf8", timeout: 30_000 });
     if (result.error) throw result.error;
     return result;
   };
@@ -107,7 +108,7 @@ export async function startPocketBase(test, extraEnv = {}) {
 
   const port = await freePort();
   const baseUrl = `http://${host}:${port}`;
-  server = spawn(binary, ["serve", `--http=${host}:${port}`, ...paths], {
+  server = spawnTestPocketBase(binary, identity, [`--http=${host}:${port}`, ...paths], {
     cwd: root, env, stdio: ["ignore", "pipe", "pipe"],
   });
   let stopped = false;

@@ -1,5 +1,6 @@
 "use client";
 
+import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -188,6 +189,7 @@ export default function ModPartUploadPage() {
       buyUrl: buyTrim, buyLabel: buyLabel.trim(),
     };
     try {
+      if ((publishing || current?.status === "published") && !(await canPublish())) return;
       setBusy("正在保存作品…");
       if (!current) {
         if (!draftCandidate.current) draftCandidate.current = nextDraftId();
@@ -384,7 +386,7 @@ export default function ModPartUploadPage() {
                     event.target.value = "";
                   }} />
                 </label>
-                <p className="lm-meta">支持 .glb 和 .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。可在作品发布后补传。</p>
+                <p className="lm-meta">支持 {modGlbConfig.formats.map(ext => "." + ext).join(" 和 ")}，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。可在作品发布后补传。</p>
                 {glb ? (
                   <>
                     <span className="lm-mod-publish__filename">{glb.name}</span>

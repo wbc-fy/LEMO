@@ -42,7 +42,7 @@ const ICONS: Record<TodoEntry["icon"], typeof IconFlag> = {
 export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void }) {
   const [metrics, setMetrics] = useState<AdminMetrics>({});
   const [stamp, setStamp] = useState("");
-  const [extra, setExtra] = useState<{ overdue: number; rejected: number }>();
+  const [extra, setExtra] = useState<{ overdue: number; rejected: number; tickets?:number }>();
   const running = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void })
     try {
       const real = await getAdminHomeMetrics();
       setStamp(new Date().toLocaleTimeString("zh-CN"));
-      setExtra({ overdue: real.overdue, rejected: real.rejected });
+      setExtra({ tickets:real.tickets, overdue: real.overdue, rejected: real.rejected });
       setMetrics({ pending: real.pending, verify: real.verify, doneToday: real.doneToday });
     } catch (err) {
       setError(errText(err));
@@ -125,7 +125,7 @@ export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void })
                 </span>
                 <span className="lm-adminhome__text">
                   <span className="lm-adminhome__label">{entry.label}</span>
-                  <span className="lm-adminhome__desc">{todoSubtitle(entry, metrics)}</span>
+                  <span className="lm-adminhome__desc">{todoSubtitle(entry, metrics)}{entry.tab === "reports" && <> · 帮助中心待办 {extra?.tickets ?? "—"}</>}</span>
                 </span>
                 {typeof badge === "number" && badge > 0 ? (
                   <span className="lm-adminhome__badge" aria-label={`${badge} 条待处理`}>

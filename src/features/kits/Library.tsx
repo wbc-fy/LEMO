@@ -1,5 +1,6 @@
 "use client";
 
+import { kitLine } from "@/features/mascot/collectionLines";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
 import QuoteReview from "./QuoteReview";
@@ -176,8 +177,9 @@ export function Library({ request }: { request?: string }) {
     if (state !== "ready" || !restore.current || !list.current) return;
     return restoreKitPosition(list.current, restore.current, () => { restore.current = null; });
   }, [state]);
-  function remember(event: React.MouseEvent<HTMLDivElement>) {
+  function remember(event: React.MouseEvent<HTMLElement>) {
     const link = (event.target as Element).closest<HTMLAnchorElement>("a.lm-library-open");
+    if (!(event.target as Element).closest("a[href]")) return;
     const anchor = link ? { href: link.href, top: link.getBoundingClientRect().top } : undefined;
     const current = {owner, seed: seed.current, generation:searchGeneration, query, page, grid, y:window.scrollY, anchor};
     lastLibrary = query.keyword && !savesSearches() ? undefined : current;
@@ -291,7 +293,7 @@ export function Library({ request }: { request?: string }) {
   const showGrade = query.brand==="万代" && (!query.line || query.line==="高达");
   return <>
   <ExploreHeader kits />
-  <main className="lm-page lm-library lm-catalog" data-grid={grid}>
+  <main className="lm-page lm-library lm-catalog" data-grid={grid} onClickCapture={remember}>
     {query.keyword && <SearchInput placeholder="搜型号、别名、厂商品番或条码" ariaLabel="搜索模型资料" value={query.keyword}
       onChange={v => { setPage(1); setQuery({ ...query, keyword:v.slice(0,60) }); }} />}
     <div className="lm-catalog-actions">
@@ -334,7 +336,7 @@ export function Library({ request }: { request?: string }) {
     {state==="error" && <p role="alert">暂时无法查询</p>}
     {state==="ready" && !total && <p role="status">{query.trend ? "暂无符合条件的连续报价，试试取消「有走势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div ref={list} className="lm-library-grid" onClickCapture={remember}>{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div ref={list} className="lm-library-grid">{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}
@@ -392,7 +394,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
-  return <main className="lm-page lm-library lm-product">
+  return <main className="lm-page lm-library lm-product" data-kit-reaction={kitLine(displayKitTitle(kit), scale, kit.grade)}>
     <QuoteReview id={id} name={kit.name} key={"quote:"+id} />
     <div className="lm-product-layout">
       <div className="lm-product-column">

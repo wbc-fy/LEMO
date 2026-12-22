@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 
-const { publicFields, visible } = createRequire(import.meta.url)("../../backend/pb_hooks/_cabinetjournal.js");
+const { publicFields, visible, changedText } = createRequire(import.meta.url)("../../backend/pb_hooks/_cabinetjournal.js");
 const frame = { x: 10, y: 30, zoom: 1 };
 const image = "data:image/jpeg;base64,YWJj";
 function journal() {
@@ -88,4 +88,17 @@ it("未公开故事及其照片不会因镇柜之宝入选公开，拒绝非布�
   expect(() => publicFields({ ...data, stories: { a: { ...data.stories.a, public: "false" } } })).toThrow();
   data.stories.a.images = ["https://example.invalid/pixel"];
   expect(() => publicFields(data)).toThrow();
+});
+
+it("仅送审新增或修改的公开文案，私人修改、撤下和排序不触发", () => {
+  const data = journal();
+  const before = publicFields(data);
+  data.boxes.a[0].memo = "私人笔记";
+  data.stories.a.public = false;
+  data.albums.reverse();
+  expect(changedText(before, publicFields(data))).toEqual([]);
+  data.stories.a.public = true;
+  data.stories.a.text = "修改故事";
+  data.tags.a.push("新标签");
+  expect(changedText(before, publicFields(data))).toEqual(["修改故事", "新标签"]);
 });

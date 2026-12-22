@@ -16,11 +16,14 @@
 import BrandMark from "@/components/ui/BrandMark";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import Link from "next/link";
 import Policies from "@/components/ui/Policies";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import PhoneRecovery from "@/features/auth/PhoneRecovery";
+import { SmsVerification, type SmsInput } from "@/features/auth/SmsVerification";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { authErrorMessage, safeReturnPath } from "@/features/auth/authFlow";
@@ -33,7 +36,7 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from "@/lib/formSchemas";
-import { isLocalBackend, login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
+import { pb, isLocalBackend, login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
 
 type Mode = "login" | "register";
 
@@ -197,6 +200,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
+  const [sms, setSms] = useState<SmsInput>();
   const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
   /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
@@ -221,11 +225,16 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         setServerError("请先阅读并同意隐私政策与用户协议");
         return;
       }
+      if (sms && sms.smsCode.length !== 6) {
+        setServerError("请获取并填写 6 位短信验证码");
+        return;
+      }
       const token = tsToken;
       setTsToken("");
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
+          ...sms,
           turnstileToken: token,
           email: data.email,
           password: data.password,
@@ -302,12 +311,15 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       <div className="lm-consent">
         <label><input type="checkbox" checked={accepted} onChange={event => {
           setAccepted(event.target.checked);
-          if (!event.target.checked) setTsToken("");
+          if (!event.target.checked) { setTsToken(""); setSms(undefined); }
           setServerError("");
         }} />我已阅读并同意</label>
         <Policies inline />
       </div>
-      {accepted && <Turnstile onToken={setTsToken} resetKey={tsRound} />}
+      {accepted && <>
+        <Turnstile onToken={setTsToken} resetKey={tsRound} />
+        <SmsVerification register={{ token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />
+      </>}
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
@@ -325,10 +337,20 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
  *  发不出去就如实告知（不假装已发送）。 */
 function ForgotPanel({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
+  const [available, setAvailable] = useState(false);
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    pb().send<{ enabled: boolean }>("/api/lemo/sms/status", { method: "GET", requestKey: null, signal: controller.signal })
+      .then(status => { if (!controller.signal.aborted) setAvailable(status.enabled === true); })
+      .catch(() => { /* 短信状态不可用时保留邮箱找回 */ });
+    return () => controller.abort();
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
 
+  if (phone) return <PhoneRecovery onEmail={() => setPhone(false)} onClose={onClose} />;
   const submit = async () => {
     const value = email.trim();
     if (!value) {
@@ -340,12 +362,11 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
     setFailed(false);
     setMessage("");
     try {
-      const { pb } = await import("@/lib/pocketbase");
       await pb().collection("users").requestPasswordReset(value);
       setMessage("如果该邮箱已注册，重置邮件会在几分钟内送达。");
     } catch {
       setFailed(true);
-      setMessage("当前环境未开通邮件找回，请联系管理员重置密码。");
+      setMessage("重置邮件请求失败，请稍后重试或联系管理员。");
     } finally {
       setBusy(false);
     }
@@ -360,6 +381,9 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
         void submit();
       }}
     >
+      {available ? <Button type="button" variant="soft" disabled={busy}
+        onClick={() => { setMessage(""); setPhone(true); }}>使用手机号找回</Button>
+        : <p className="lm-meta">目前仅支持通过账号邮箱找回密码。</p>}
       <div className="lm-auth__field">
         <label className="lm-field__label" htmlFor="forgot-email">
           注册邮箱
@@ -387,7 +411,7 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
           返回登录
         </button>
       </p>
-      <p className="lm-auth__note">没填邮箱的账号无法自助找回，请联系管理员。</p>
+      <p className="lm-auth__note">无法通过以上方式找回时，请联系管理员核实账号归属。</p>
     </form>
   );
 }
@@ -447,6 +471,7 @@ export default function LoginPage() {
           </>
         )}
 
+        <Link className="lm-btn lm-btn--soft" href="/help#safety">投诉举报与账号申诉</Link>
         <p className="lm-auth__note">
           {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : <Policies inline />}
         </p>

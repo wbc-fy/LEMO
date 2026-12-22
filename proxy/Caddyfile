@@ -42,13 +42,13 @@
 #
 # ⚠️ 那段 filter 是**凭据防线，不是可选优化**：实测 2.4.6 会把 Authorization / Cookie 的
 #   **原值**写进日志（新版才默认 REDACTED，本镜像是 2021 年的版本，不认）。PocketBase 的
-#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 183 天的文件里。
+#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 200 天的文件里。
 #   不加 filter → Authorization/Cookie 值原样可见；加上 → 凭据零残留，而
 #   User-Agent / Accept / remote_addr / host / method / uri / status / duration 全部保留
 #   （remote_addr 记的是真实对端，伪造 X-Forwarded-For 改不动它，取证源干净）。
 #
-# 轮转与容量：roll_size 50mb × roll_keep 20 × roll_keep_for 4380h（=183 天 > 六个月），
-#   单文件上限约 1GB；落独立卷 caddy_logs:/var/log/caddy，不与 caddy_data 证书目录混写。
+# 两站按轮转时间保留 200 天。计数设为 32 位正整数上限，避免高流量先触发份数清理。
+# 不能填 0（2.4.6 会回退到 10 份）。独立卷 caddy_logs 需监控余量，禁止按容量删近期日志。
 #   runtime 日志仍走 stderr（docker compose logs caddy），与访问日志互不干扰。
 #
 # ⚠️ 另记一笔待办：`caddy:2` 这个 tag 在本机镜像源上解析到的是 **v2.4.6（2021 年）**。
@@ -59,16 +59,19 @@
 	log {
 		output file /var/log/caddy/access-main.log {
 			roll_size 50mb
-			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep 2147483647
+			roll_keep_for 4800h
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
 				resp_headers>Set-Cookie delete
+				resp_headers>Location delete
+				request>headers>X-Photo-Key delete
 			}
 			wrap json
 		}
@@ -88,6 +91,10 @@
 	# （gzip/zstd 双口径复现）；<512B 走 identity 直通是假阴性陷阱。新版 caddy 已修，
 	# 但升级公网入口不搭本批车。普通 HTML/JS/CSS 压缩保留（0.44 MB/s 出口教义）。
 	# 内部投递只允许容器网络调用。外部仅读取公钥与可用状态。
+	# 短信适配器只允许内部服务调用。
+	respond /api/internal/sms* 403
+	respond /api/cabinet/photos/purge* 403
+	request_header -X-Photo-Key
 	@pushDelivery {
 		path /api/push/deliver /api/push/deliver/
 		not method GET HEAD
@@ -101,9 +108,17 @@
 	}
 	handle @androidAPK {
 		root * /srv/lemo-android
-		header Content-Type application/vnd.android.package-archive
-		header Content-Disposition attachment
-		file_server
+		# 老客户端只允许官网地址。校验成功的版本才跳转，移走标记即可回源。
+		@apkReady file /cdn{path}.sha256
+		handle @apkReady {
+			header Cache-Control "no-store"
+			redir https://assets.lemo67.com{path} 302
+		}
+		handle {
+			header Content-Type application/vnd.android.package-archive
+			header Content-Disposition attachment
+			file_server
+		}
 	}
 	# 2.4.6 的 zstd 大响应偶发分块损坏。模型索引只用 gzip，避免整库读取失败。
 	@kitIndex path /api/search/kits /api/search/kits/
@@ -130,14 +145,22 @@ www.{$LEMO_DOMAIN} {
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
 # 仅集合 GET 允许压缩，SSE 使用独立连接池。
 {$LEMO_API_DOMAIN} {
+	request_header -X-Photo-Key
+	# 与下方兜底反代放进同一组互斥 handle，避免裸 respond 被排到反代之后。
+	@photoInternal path /api/lemo/cabinet/read /api/lemo/cabinet/read/* /api/lemo/cabinet/photos /api/lemo/cabinet/photos/*
+	handle @photoInternal {
+		header X-Photo-Gateway denied
+		respond 403
+	}
 	log {
 		output file /var/log/caddy/access-api.log {
 			roll_size 50mb
-			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep 2147483647
+			roll_keep_for 4800h
 		}
 		format filter {
 			fields {
+				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete

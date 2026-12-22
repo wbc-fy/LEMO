@@ -8,6 +8,7 @@
  * getFeaturedSets 虽被广场页消费，但查 collection_sets 表返回 CollectionSet，
  * 归本域（调用方经 barrel 零感知）。
  */
+import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig, storageKeys } from "../config";
 import { CURRENT_USER_ID } from "../mock/users";
 import {
@@ -644,8 +645,9 @@ export async function addOwnedModel(
   photos?: File[] | null,
   coverIndex = 0
 ): Promise<OwnedModel> {
+  if(photos?.length) await (await import("../cabinetPhotos")).waitForDisplay(photos);
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [item, ...existing]);
+  const localOk = storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   let rowId = "";
@@ -665,6 +667,7 @@ export async function addOwnedModel(
   }
   let saved = item;
   const files = (photos ?? []).filter((f): f is File => Boolean(f));
+  if ((!remoteOk || !rowId) && files.length && (await import("../cabinetPhotos")).hasDirect(files)) throw Error("照片尚未同步，请检查网络后重试");
   if (files.length && remoteOk && rowId) {
     const uploaded = await uploadPhotoMulti("owned_models", rowId, files);
     if (uploaded && uploaded.photos.length) {
@@ -708,6 +711,7 @@ export async function saveOwnedModel(
 ): Promise<OwnedModel> {
   // 本地副本也盖当前会话 ownerId（与远程序列化器一致）：编辑 mock 种子项（ownerId=u1）
   // 时若不盖，刷新后 getOwnedModels 按 owner.id 过滤本地行会漏掉它（远程行已盖故不受影响）
+  if(edit?.add.length) await (await import("../cabinetPhotos")).waitForDisplay(edit.add);
   const stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
   const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
   const localOk = storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
@@ -742,6 +746,7 @@ export async function saveOwnedModel(
       remoteOk = false;
     }
   }
+  if (edit && (!remoteOk || !rowId) && (await import("../cabinetPhotos")).hasDirect(edit.add)) throw Error("照片尚未同步，请检查网络后重试");
   let saved = stamped;
   if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
     const updated = await applyPhotoEdit("owned_models", rowId, edit, "photo", baseUpdated || undefined);
@@ -886,6 +891,7 @@ export async function getCollectionSet(
 
 /** 保存/更新收藏集：本地 upsert + 远程 upsert（按 legacyId 定位） */
 export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean }> {
+  if (set.isPublic !== false) await requirePhone();
   const all = storageGet<CollectionSet[]>(storageKeys.userSets, []);
   const localOk = storageSet(storageKeys.userSets, [set, ...all.filter((s) => s.id !== set.id)]);
   const remote = await remoteBoot();
@@ -1039,6 +1045,7 @@ export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
 
 export async function saveCabinetStage(owner: string, previous: string[], ids: string[]) {
   if (!(await remoteBoot()) || currentOwnerId() !== owner) throw new Error("登录后才能同步展台");
+  if (ids.some(id => !previous.includes(id))) await requirePhone();
   await pb().send("/api/lemo/cabinet/stage", {
     method: "PUT", body: { previous, ids }, requestKey: rk(),
   });

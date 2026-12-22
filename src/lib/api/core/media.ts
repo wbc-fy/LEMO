@@ -59,12 +59,18 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
-    return photoNames(row, fieldKey).map((filename) => ({
+    const legacy = photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
       url: fileUrl(row, filename, "640x0"),
       urlLg: fileUrl(row, filename, "1080x0"),
       urlFull: pbPublic().files.getURL(row, filename),
+    }));
+    const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
+    if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
+    return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
+      const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
+      return {filename:"oss:"+id,url:path+"480",urlLg:path+"1440",urlFull:path+"2560"};
     }));
   } catch {
     return [];
@@ -171,8 +177,13 @@ export async function uploadPhotoMulti(
   files: File[],
   fieldKey = "photo"
 ): Promise<{ photos: ModelPhoto[] } | null> {
+  if (!files.length) return { photos: [] };
+  const direct = collection==="owned_models" ? await import("../../cabinetPhotos") : null;
   try {
-    if (!files.length) return { photos: [] };
+    if (direct?.hasDirect(files)) {
+      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files});
+      return {photos:derivePhotoList(row)};
+    }
     const fd = new FormData();
     for (const f of files) {
       const cf = await compressImageFile(f);
@@ -182,7 +193,8 @@ export async function uploadPhotoMulti(
       .collection(collection)
       .update<Row>(recordId, fd, { requestKey: rk() });
     return { photos: derivePhotoList(row, fieldKey) };
-  } catch {
+  } catch (err) {
+    if (direct?.hasDirect(files)) throw err;
     return null;
   }
 }
@@ -219,17 +231,27 @@ export async function applyPhotoEdit(
   expectedRev?: number
 ): Promise<Row | null> {
   if (!edit.add.length && !edit.remove.length && !edit.reorder) return null;
+  if (["owned_models","virtual_collectibles"].includes(collection)) {
+    const {hasDirect,commitDirect}=await import("../../cabinetPhotos");
+    if (hasDirect(edit.add) || [...edit.keep,...edit.remove].some(k=>k.startsWith("oss:")))
+      return commitDirect(collection,recordId,edit,baseUpdated);
+  }
   try {
     const fd = new FormData();
     if (expectedRev !== undefined) fd.set("rev", String(expectedRev));
     if (edit.add.length) {
       if (edit.keep.length) {
         const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
-        for (const name of edit.keep) {
-          // getURL 第三参是 FileOptions({thumb?})；文件直链路径与字段名无关，不传
-          const res = await fetch(pb().files.getURL(row, name));
-          if (!res.ok) return null; // kept 拉取失败：整体放弃（不静默丢图）
-          fd.append(fieldKey, await res.blob(), name);
+        // 展柜补图按三张一组并发取回旧图，仍按原顺序提交，任一失败则取消整批替换。
+        const size = collection === "owned_models" || collection === "virtual_collectibles" ? 3 : 1;
+        for (let i = 0; i < edit.keep.length; i += size) {
+          const names = edit.keep.slice(i, i + size);
+          const blobs = await Promise.all(names.map(async name => {
+            const res = await fetch(pb().files.getURL(row, name));
+            if (!res.ok) throw new Error("原图片读取失败");
+            return res.blob();
+          }));
+          blobs.forEach((blob, index) => fd.append(fieldKey, blob, names[index]));
         }
       }
       for (const f of edit.add) {

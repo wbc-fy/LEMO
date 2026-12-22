@@ -1,5 +1,7 @@
 /** 养成等级曲线（服务端与客户端共用唯一实现）。每 100 亲密度升一级。 */
 export const EXP_PER_LEVEL = 100;
+/** 客户端仅用于满额后省去请求，实际奖励由 agent_pet.pb.js 原子限额。 */
+export const DAILY_TAP_LIMIT = 5;
 export const LEVEL_NAMES = ["初识", "熟悉", "伙伴", "挚友", "默契", "心有灵犀"] as const;
 
 export type LevelInfo = {

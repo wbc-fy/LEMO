@@ -1,4 +1,5 @@
 "use client";
+import { canPublish } from "@/lib/phoneGate";
 import { useRef, useState, type CSSProperties } from "react";
 import type { OwnedModel } from "@/lib/types";
 import {
@@ -181,7 +182,9 @@ export function Curate({ c, close }: { c: Ctx; close: () => void }) {
       headerExtra={
         <button
           className={s.action}
-          onClick={() => {
+          onClick={async () => {
+            if (ids.some(id => tributes[id] && JSON.stringify(tributes[id]) !== JSON.stringify(c.state.tributes?.[id])) &&
+                !(await canPublish())) return;
             c.save({ favorites: ids, tributes });
             close();
           }}
@@ -307,6 +310,7 @@ export function Compose({
       return;
     wait(true);
     try {
+      if (pinned && !(await canPublish())) return;
       if (!pinned) await c.updateStage([m.id, ...c.stage].slice(0, 5));
       c.save({ art: { ...c.state.art, [m.id]: art } });
       show("展台已更新");

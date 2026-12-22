@@ -231,7 +231,7 @@ async function step3() {
 const get = async (url, opts = {}) => {
   try {
     const r = await fetch(url, { redirect: "manual", ...opts, signal: AbortSignal.timeout(20000) });
-    return { status: r.status, loc: r.headers.get("location") || "", body: r.status < 400 && (opts.wantBody ? await r.text() : "") };
+    return { status: r.status, loc: r.headers.get("location") || "", photoGateway: r.headers.get("x-photo-gateway"), body: r.status < 400 && (opts.wantBody ? await r.text() : "") };
   } catch (e) { return { status: 0, loc: "", body: "", err: String(e.message || e).slice(0, 60) }; }
 };
 
@@ -248,7 +248,15 @@ async function step4() {
   const www1 = await get(`https://www.${ctx.domain}/`);
   ok(`www → 主域归一`, www1.status >= 300 && www1.status < 400 && www1.loc.startsWith(D), `${www1.status} → ${www1.loc || "(无)"}`);
   ok(`api 域 /api/health 200（走真证书校验）`, (await get(`${A}/api/health`)).status === 200);
-  ok(`后台 /_/ 200`, (await get(`${A}/_/`)).status === 200);
+  const admin = await get(`${A}/_/`);
+  ok("公网非白名单访问后台 /_/ 返回 404", admin.status === 404, `status=${admin.status}`);
+  const internal = ssh("curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/_/");
+  ok("服务器回环访问后台 /_/ 返回 200", internal.code === 0 && internal.out === "200");
+  // 只发匿名空请求。区分网关拒绝与应用层拒绝，避免回退到后端鉴权仍然过关。
+  for (const [method, path] of [["POST", "photos"], ["GET", "read/0000000000000000000000000000"]]) {
+    const probe = await get(`${A}/api/lemo/cabinet/${path}`, { method });
+    ok(`照片内部接口 ${method} ${path} 由网关拒绝`, probe.status === 403 && probe.photoGateway === "denied", `status=${probe.status}`);
+  }
   const ts = await get(`${D}/api/turnstile/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "" }) });
   ok(`人机验证走 Next 且已启用（空 token 期望 400）`, ts.status === 400, `status=${ts.status}`);
   const list = await get(`${A}/api/collections/posts/records?perPage=1`);
@@ -260,15 +268,8 @@ async function step4() {
   const plain = (home.body.match(new RegExp(`http://${ctx.apiDomain.replace(/\./g, "\\.")}`, "g")) || []).length;
   ok(`无明文 http://api 残留（混合内容）`, plain === 0, `命中 ${plain} 处`);
 
-  /* 反代配置是否真的生效——今天踩的那条：bind-mount 的 Caddyfile 变了但 up -d 不重建 caddy */
-  const caddyCheck = ssh(`cd /opt/lemo && echo -n 'FILE='; stat -c %Y proxy/Caddyfile; echo -n 'PROC='; date -d "$(docker inspect -f '{{.State.StartedAt}}' lemo-caddy)" +%s; echo __SSH_OK__`);
-  const kv2 = Object.fromEntries((caddyCheck.out || "").split("\n").filter((l) => l.includes("=") && !l.startsWith("__")).map((l) => [l.slice(0, l.indexOf("=")), Number(l.slice(l.indexOf("=") + 1))]));
-  ok("已取得 Caddy 配置与进程时间", caddyCheck.code === 0 && !!kv2.FILE && !!kv2.PROC);
-  if (kv2.FILE && kv2.PROC) {
-    const stale = kv2.FILE > kv2.PROC;
-    ok("Caddy 进程启动时间不早于配置文件修改时间", !stale,
-      stale ? "文件比进程新 → 配置**未生效**，补救：docker compose restart caddy（§八.42 的 bind-mount 变体）" : "");
-  }
+  const caddyCheck = ssh("cd /opt/lemo && docker compose exec -T caddy sh /etc/caddy/check.sh && echo __SSH_OK__");
+  ok("Caddy 启动配置、两站留存、敏感头过滤和磁盘余量", caddyCheck.code === 0 && caddyCheck.out.includes("__SSH_OK__"));
 
   /* 访问日志不落凭据：打一发带假凭据的请求，再在文件里搜那串——只搜不打印 */
   const TK = "RELEASEGATE" + Date.now();
@@ -285,7 +286,8 @@ async function step4() {
 
   const inject = ssh(`cd /opt/lemo && docker compose logs --since 30m pocketbase 2>/dev/null | grep -o '✓ 设置注入.*' | tail -1; echo __SSH_OK__`);
   const line = (inject.out || "").split("\n").find((l) => l.includes("设置注入")) || "";
-  ok("setup 步骤5 设置注入已执行", inject.code === 0 && !!line, line.slice(-72));
+  const days = Number(line.match(/日志留存 (\d+)天\(logIP=true\)/)?.[1]);
+  ok("后端日志留存回读至少 200 天且记录来源", inject.code === 0 && days >= 200);
 
   if (WRITE_GATES) {
     console.log("\n  --- 以下两条会写生产（浏览量 +1 各一次），已显式开启 ---");

@@ -28,6 +28,8 @@ const FAKE_PRODUCTION = {
   NEXT_PUBLIC_TURNSTILE_SITEKEY: "fake-site-key",
   NEXT_PUBLIC_ASSETS_BASE: "https://assets.prod.example",
   NEXT_PUBLIC_ASSET_PREFIX: "https://static.prod.example",
+  PHOTO_CDN_KEY: "prod-shared-secret-should-never-leak",
+  NEXT_PUBLIC_PHOTO_CDN: "https://photos.prod.example/cabinet",
   LEMO_AI_API_KEY: "sk-prod-fake-key",
   LEMO_AI_BASE_URL: "https://ai.prod.example",
   LEMO_AI_PROVIDER: "zhipu",
@@ -166,7 +168,7 @@ describe("E2E 环境隔离", () => {
       const text = readFileSync(join(root, file), "utf8");
       for (const match of text.matchAll(/^\s*([A-Z][A-Z0-9_]+)=/gm)) keys.add(match[1]);
     }
-    const external = /^(?:NEXT_PUBLIC_(?:ASSETS_BASE|ASSET_PREFIX|TURNSTILE_SITEKEY)|LEMO_AI_|LEMO_AGENT_ENABLED|LEMO_MOD_DELIVERY|OSS_|CDN_|SMTP_|TURNSTILE_)/;
+    const external = /^(?:NEXT_PUBLIC_(?:ASSETS_BASE|ASSET_PREFIX|TURNSTILE_SITEKEY|PHOTO_)|PHOTO_|LEMO_AI_|LEMO_AGENT_ENABLED|LEMO_MOD_DELIVERY|OSS_|CDN_|SMTP_|TURNSTILE_)/;
     const env = sanitized();
     const audited = [...keys].filter((key) => external.test(key));
     expect(audited.length).toBeGreaterThan(10);

@@ -1,0 +1,15 @@
+[Unit]
+Description=Verify and publish LEMO Android releases to OSS
+After=docker.service network-online.target
+ConditionPathIsDirectory=/opt/lemo-releases/android/downloads
+
+[Service]
+Type=oneshot
+Environment=PATH=/opt/lemo-releases/android/tools/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/libexec/lemo-android-cdn
+TimeoutStartSec=10min
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/lemo-releases/android

@@ -1,9 +1,10 @@
 "use client";
+import { canPublish } from "@/lib/phoneGate";
 import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CabinetDataApi } from "./useCabinetData";
 import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
-import { apiConfig, cabinetStatusMeta } from "@/lib/config";
+import { apiConfig, cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { saveOwnedModel } from "@/lib/api";
 import { compressImageFile } from "@/lib/image";
 import { uid } from "@/lib/utils";
@@ -383,10 +384,10 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
               >
                 藏品详情
               </button>
-              <button onClick={() => pick(items[(pos + 1) % items.length].id)}>
+              {items.length > 1 && <button onClick={() => pick(items[(pos + 1) % items.length].id)}>
                 下一件
                 <IconChevronRight size={16} />
-              </button>
+              </button>}
             </div>
           </div>
         </Sheet>
@@ -398,13 +399,14 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
   const [story, edit] = useState<Story>(c.state.stories[m.id] || { text: "", images: [], public: false });
   const [favorite, toggle] = useState(c.state.favorites.includes(m.id));
   const { show } = useToast();
-  function submit() {
+  async function submit() {
+    if (story.public && !(await canPublish())) return;
     const favorites = c.state.favorites.filter(
       (id) => c.data.models.some((m) => m.id === id) && (favorite || id !== m.id),
     );
     if (favorite && !favorites.includes(m.id)) favorites.push(m.id);
     if (favorites.length > 3) return show("已选三件，请先取消一件", "info");
-    c.save({ favorites, stories: { ...c.state.stories, [m.id]: story } });
+    c.save({ ...(featureFlags.cabinetTreasures ? { favorites } : {}), stories: { ...c.state.stories, [m.id]: story } });
     close();
   }
   return (
@@ -441,13 +443,13 @@ function StoryEditor({ model: m, c, close }: { model: OwnedModel; c: Ctx; close:
             }
           />
         ))}
-        <button aria-pressed={favorite} onClick={() => toggle(!favorite)}>
+        {featureFlags.cabinetTreasures && <button aria-pressed={favorite} onClick={() => toggle(!favorite)}>
           {favorite ? "✓ " : ""}设为镇柜之宝
-        </button>
+        </button>}
         <button aria-pressed={story.public} onClick={() => edit({ ...story, public: !story.public })}>
           {story.public ? "✓ " : ""}向访客公开故事与配图
         </button>
-        <small>最多三件。故事与配图默认私密。</small>
+        <small>{featureFlags.cabinetTreasures && "最多三件。"}故事与配图默认私密。</small>
       </div>
     </Sheet>
   );
@@ -483,7 +485,7 @@ export function ArchiveEntry({ model: m }: { model: OwnedModel }) {
           </button>
           <button className={s.line} onClick={() => open("story")}>
             <IconEdit size={18} />
-            {c.state.favorites.includes(m.id) ? "镇柜之宝 · 编辑故事" : "收藏故事与镇柜之宝"}
+            {!featureFlags.cabinetTreasures ? "收藏故事" : c.state.favorites.includes(m.id) ? "镇柜之宝 · 编辑故事" : "收藏故事与镇柜之宝"}
             <IconChevronRight size={16} />
           </button>
           {m.cover.url && (
@@ -616,6 +618,8 @@ function Archive({
     if (busy) return;
     wait(true);
     try {
+      const prior = new Set(c.state.boxes[m.id]?.flatMap(b => b.logs.filter(l => l.public).map(l => JSON.stringify(l))));
+      if (next.some(b => b.logs.some(l => l.public && !prior.has(JSON.stringify(l)))) && !(await canPublish())) return;
       const priced = next.filter((b) => b.price != null);
       const price = priced.length
         ? priced.reduce((v, b) => v + Math.round(b.price! * 100), 0) / 100
@@ -903,7 +907,7 @@ function Archive({
             ) : (
               <small>通过编辑确认模型类型为拼装、已到手后即可记录。</small>
             )}
-            {end && <Compare logs={box.logs} name={m.modelName} />}
+            {featureFlags.cabinetPosters && end && <Compare logs={box.logs} name={m.modelName} />}
             {box.logs.map((e) => (
               <button
                 className={s.timeline}

@@ -56,9 +56,8 @@
   --lemo-shadow-soft: 0 6px 24px rgba(0, 0, 0, 0.08);
   --lemo-shadow-sheet: 0 -6px 32px rgba(0, 0, 0, 0.12);
   --lemo-press-scale: .98;
-  --lemo-tap-scale: .92;
   --lemo-tap-return: 220ms cubic-bezier(.2, 1.5, .4, 1);
-  --lemo-press-overlay: rgb(50 50 50 / 14%);
+  --lemo-drawer-overlay: rgb(50 50 50 / 14%);
   --lemo-press-release: 140ms ease-out;
   /* 顶栏第二行（首页渠道条）滑出：整条从顶栏背后被页面拉出来（2026-12-02 用户令，
      照小红书）。比按压缩放长一些，让“拉出”这段位移看得见；与推位占位共用同值，
@@ -109,5 +108,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --lemo-press-scale: 1; --lemo-tap-scale: 1; }
+  :root { --lemo-press-scale: 1; }
 }

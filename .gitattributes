@@ -1,5 +1,8 @@
-# 容器内执行的脚本必须是 LF（CRLF 会让 #!/bin/sh 报 ": not found"）
+# Linux 脚本和服务配置统一使用 LF。
 *.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+*.path text eol=lf
 
 # P2-F R2/F2：20 篇正式授权帮助文档的授权 SHA-256 是对 CRLF 字节计算的。
 # 显式固定为 CRLF 检出，保证 Windows 与 Linux 干净检出得到同一份“原授权字节”：

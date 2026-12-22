@@ -58,6 +58,10 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       LEMO_LIMIT_POST_PER_10MIN: ${LEMO_LIMIT_POST_PER_10MIN:-15}
       LEMO_LIMIT_REPEAT_PER_10MIN: ${LEMO_LIMIT_REPEAT_PER_10MIN:-3}
+      LEMO_SMS_ENABLED: ${LEMO_SMS_ENABLED:-0}
+      LEMO_SMS_DAILY_LIMIT: ${LEMO_SMS_DAILY_LIMIT:-100}
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_GC_URL: http://web:3000/api/cabinet/photos
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
       # ---- R-01/R-06/R-08：生产安全基线（严格模式 fail-closed） ----
@@ -83,7 +87,7 @@ services:
       # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
       # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
       TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}
-      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；空 = 不注入，本机零影响） ----
+      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；严格模式至少 200 天，非严格模式留空不注入） ----
       LOGS_MAX_DAYS: ${LOGS_MAX_DAYS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
       # ⚠ PB 容器时区是 UTC：6 19 UTC = 北京时间次日 03:06（夜间窗口，错开 03:17 的日清理）。
@@ -209,6 +213,13 @@ services:
     profiles: ["proxy"]
     image: caddy:2
     container_name: lemo-caddy
+    command: ["sh", "/etc/caddy/start.sh"]
+    healthcheck:
+      test: ["CMD", "sh", "/etc/caddy/check.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "80:80"
@@ -221,7 +232,7 @@ services:
       # R-07：只允许这些来源访问 /_/；空值回落到本机回环（SSH 隧道可进）。
       LEMO_ADMIN_ALLOW_IPS: "${LEMO_ADMIN_ALLOW_IPS:-127.0.0.1 ::1}"
     volumes:
-      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy:/etc/caddy:ro
       - /opt/lemo-releases/android:/srv/lemo-android:ro
       # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
       #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。
@@ -255,10 +266,45 @@ services:
         max-size: "5m"
         max-file: "3"
 
+  disk-watch:
+    profiles: ["disk-monitoring"]
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    environment:
+      LEMO_OPS_WEBHOOK: ${LEMO_OPS_WEBHOOK:-}
+    volumes:
+      - ./scripts/ops/community-watch.mjs:/opt/community-watch.mjs:ro
+      # 禁止挂载数据目录或 Docker socket。缺少标记时必须启动失败。
+      - type: bind
+        source: ${LEMO_DISK_PB_MARKER:-/var/lib/docker/volumes/lemo_pb_data/_data/.lemo-capacity}
+        target: /capacity/pb
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LEMO_DISK_CADDY_MARKER:-/var/lib/docker/volumes/lemo_caddy_logs/_data/.lemo-capacity}
+        target: /capacity/caddy
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["node", "/opt/community-watch.mjs", "--disk-only"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   web:
     build:
       context: .
       args:
+        NEXT_PUBLIC_PHOTO_CDN: ${NEXT_PUBLIC_PHOTO_CDN:-}
+        NEXT_PUBLIC_PHOTO_UPLOAD: ${NEXT_PUBLIC_PHOTO_UPLOAD:-0}
         NEXT_PUBLIC_POCKETBASE_URL: ${NEXT_PUBLIC_POCKETBASE_URL:-http://localhost:8090}
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
@@ -291,10 +337,26 @@ services:
       # M1-c 改件文件直传（私有桶）。运行时键，不过 Dockerfile/deploy.mjs 那条构建期链
       # （那条四键同步只管 NEXT_PUBLIC_* 内联值，见 a5a6c50/b992243）。
       # 缺值 = 签发路由返回 503「未配置」，不影响其他任何功能。
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_BUCKET: ${PHOTO_BUCKET:-}
+      PHOTO_ENDPOINT: ${PHOTO_ENDPOINT:-}
+      PHOTO_PREFIX: ${PHOTO_PREFIX:-}
+      PHOTO_CDN_KEY: ${PHOTO_CDN_KEY:-}
+      PHOTO_AK: ${PHOTO_AK:-}
+      PHOTO_SK: ${PHOTO_SK:-}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
       OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
+      LEMO_SMS_ENABLED: ${LEMO_SMS_ENABLED:-0}
+      LEMO_SMS_ID: ${LEMO_SMS_ID:-}
+      LEMO_SMS_SECRET: ${LEMO_SMS_SECRET:-}
+      LEMO_SMS_SIGN: ${LEMO_SMS_SIGN:-恒创联众科技}
+      LEMO_SMS_TEMPLATE: ${LEMO_SMS_TEMPLATE:-100001}
+      LEMO_SMS_BIND_TEMPLATE: ${LEMO_SMS_BIND_TEMPLATE:-100004}
+      LEMO_SMS_RESET_TEMPLATE: ${LEMO_SMS_RESET_TEMPLATE:-100003}
+      LEMO_SMS_SCHEME: ${LEMO_SMS_SCHEME:-}
+      LEMO_SMS_KEY: ${LEMO_SMS_KEY:-}
       OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
       # M1-f 播放链路开关：LEMO_MOD_DELIVERY=cdn_auth 走 mods 域 Type A 鉴权签名，
       # 其余值走 presigned；选 cdn_auth 但下面两键缺失 = 自动回落 presigned（modDelivery.ts）。

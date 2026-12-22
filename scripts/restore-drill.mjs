@@ -20,7 +20,7 @@
  * 用法：
  *   PB_BINARY=./backend/pocketbase.exe node scripts/restore-drill.mjs [--keep]
  */
-import { spawn } from "node:child_process";
+import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -45,7 +45,7 @@ const sha = (bytes) => createHash("sha256").update(Buffer.from(bytes)).digest("h
 
 function spawnSyncPb(args) {
   const { spawnSync } = require("node:child_process");
-  return spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000 });
+  return spawnSync(pbBin, args, { windowsHide: true, encoding: "utf8", timeout: 180000 });
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
@@ -74,7 +74,7 @@ async function authToken(base) {
 }
 
 async function withServer(dataDir, port, fn) {
-  const proc = spawn(pbBin, ["serve", `--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationsDir}`], {
+  const proc = spawnTestPocketBase(pbBin, SUPER_EMAIL, [`--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationsDir}`], {
     stdio: "ignore",
   });
   try {
@@ -96,7 +96,7 @@ function unzipTo(zipFile, outDir) {
       ? [["tar", ["-xf", zipFile, "-C", outDir]], ["unzip", ["-q", zipFile, "-d", outDir]]]
       : [["unzip", ["-q", zipFile, "-d", outDir]], ["tar", ["-xf", zipFile, "-C", outDir]]];
   for (const [cmd, args] of candidates) {
-    const r = require("node:child_process").spawnSync(cmd, args, { encoding: "utf8", timeout: 120000 });
+    const r = require("node:child_process").spawnSync(cmd, args, { windowsHide: true, encoding: "utf8", timeout: 120000 });
     if (r.status === 0) return true;
   }
   return false;

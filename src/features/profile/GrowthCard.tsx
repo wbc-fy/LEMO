@@ -19,9 +19,13 @@ export default function GrowthCard({ owner }: { owner: string }) {
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [owner, attempt]);
-  if (error) return <div className="lm-flow-row"><span className="lm-meta">暂时无法读取成长记录</span>
+  if (error) return <div className="lm-growth lm-flow-row"><span className="lm-meta">暂时无法读取成长记录</span>
     <button onClick={() => setAttempt(n => n + 1)}>重试</button></div>;
-  if (!data) return <p className="lm-meta">正在读取成长记录…</p>;
+  if (!data) return <div className="lm-growth" role="status">
+    <div className="lm-growth__line"><b>正在读取成长记录…</b></div>
+    <progress aria-label="加载等级进度" />
+    <span className="lm-meta" aria-hidden>　</span>
+  </div>;
   return <details className="lm-growth">
     <summary>
       <span className="lm-growth__line"><b>Lv.{data.level} · {data.name}</b><span>成长记录 ›</span></span>

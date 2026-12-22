@@ -1,8 +1,10 @@
 "use client";
 
+import { canPublish } from "@/lib/phoneGate";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { navigateFromLayer, useBackLayer } from "@/components/ui/useBackLayer";
 import { Suspense, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -54,6 +56,35 @@ export default function MyPartsPage() {
     )}>
       <MySubmissions />
     </Suspense>
+  );
+}
+
+function SubmissionMenu({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLElement>(null);
+  const router = useRouter();
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+  useBackLayer(open, close);
+  return (
+    <details className="lm-own-parts__more" open={open}
+      onKeyDown={event => { if (open && event.key === "Escape") close(); }}
+      onClick={event => {
+        const link = (event.target as Element).closest("a");
+        if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        navigateFromLayer(link.pathname + link.search, router);
+      }}>
+      <summary ref={trigger} className="lm-icon-btn" aria-label={"更多操作：" + title}
+        onClick={event => {
+          // 原生 toggle 异步派发，快速返回时可能还没登记历史层。
+          event.preventDefault();
+          setOpen(!open);
+        }}><IconMore size={20} /></summary>
+      {children}
+    </details>
   );
 }
 
@@ -110,6 +141,7 @@ function MySubmissions() {
         toast("已删除", "success");
         return;
       }
+      if ((action === "published") && !(await canPublish())) return;
       const result = await setModPartStatus(part.id, action, part.rev);
       if (!result.ok) {
         setError((result.error || "状态更新失败。") + " 请刷新列表确认作品状态后再操作。");
@@ -194,11 +226,10 @@ function MySubmissions() {
                         {mainHref ? (
                           <Link className="lm-btn lm-btn--soft" href={mainHref}>{status === "published" ? "查看作品" : "继续编辑"}</Link>
                         ) : null}
-                        <details className="lm-own-parts__more">
-                          <summary className="lm-icon-btn" aria-label={"更多操作：" + part.title}><IconMore size={20} /></summary>
+                        <SubmissionMenu title={part.title}>
                           <div className="lm-own-parts__options">
-                            {uploadOpen && status === "published" ? <Link href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</Link> : null}
-                            {part.glbKey ? <Link href={"/me/parts/" + id + "/place"}>编辑摆位</Link> : null}
+                            {uploadOpen && status === "published" ? <a href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</a> : null}
+                            {part.glbKey ? <a href={"/me/parts/" + id + "/place"}>编辑摆位</a> : null}
                             {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
                               <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
                             ) : null}
@@ -208,7 +239,7 @@ function MySubmissions() {
                             ) : null}
                             <button type="button" className="lm-own-parts__delete" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "delete")}>删除作品</button>
                           </div>
-                        </details>
+                        </SubmissionMenu>
                       </div>
                     </li>
                   );

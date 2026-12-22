@@ -272,6 +272,7 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
  * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
  * ============================================================ */
 routerAdd("POST", "/api/lemo/messages/send", (e) => {
+  if (e.auth) require(__hooks + "/_phoneGate.js").check(e.auth);
   try {
     const auth = e.auth;
     if (!auth) return e.json(401, { ok: false, error: "需要登录" });
@@ -324,24 +325,16 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
       return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
     }
     // 敏感词（moderation create 拦截镜像，同上：路由绕过 Request 钩子）：
-    // 词表全读、toLowerCase 子串包含、超管豁免、检查自身异常放行+日志。
+    // 词表异常时阻止写入。
     try {
       let superuser = false;
       try { superuser = !!auth.isSuperuser(); } catch (err) { superuser = false; }
       if (!superuser) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            return e.json(400, { ok: false, error: "内容包含违规词「" + (w.getString("word") || word) + "」，请修改后重试" });
-          }
-        }
+        const hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
+        if (hitWord) return e.json(400, { ok:false, error:"内容包含违规词「" + hitWord + "」，请修改后重试" });
       }
     } catch (err) {
-      console.log("[messages] send 敏感词检查异常，放行: " + err);
+      return e.json(503, { ok:false, error:"暂时无法审核，请稍后重试" });
     }
     const col = e.app.findCollectionByNameOrId("private_messages");
     if (clientToken) {

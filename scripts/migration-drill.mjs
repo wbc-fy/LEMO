@@ -14,7 +14,7 @@
  *   PB_BINARY=./backend/pocketbase.exe node scripts/migration-drill.mjs
  *   node scripts/migration-drill.mjs --keep    # 保留临时目录便于排查
  */
-import { spawn } from "node:child_process";
+import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -68,7 +68,7 @@ function runPb(args, label) {
 function spawnSyncPb(args, input) {
   /* 用 spawnSync 语义但通过 spawn 收集输出，避免 Windows 下的 shell 转义 */
   const { spawnSync } = require("node:child_process");
-  return spawnSync(pbBin, args, { encoding: "utf8", timeout: 180000, ...(input ? { input } : {}) });
+  return spawnSync(pbBin, args, { windowsHide: true, encoding: "utf8", timeout: 180000, ...(input ? { input } : {}) });
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
@@ -98,9 +98,7 @@ async function authToken(base) {
 
 /** 起临时实例 → 执行 fn(base, token) → 关实例 */
 async function withServer(dataDir, port, migrationDir, fn, extraArgs = []) {
-  const proc = spawn(
-    pbBin,
-    ["serve", `--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationDir}`, ...extraArgs],
+  const proc = spawnTestPocketBase(pbBin, SUPER_EMAIL, [`--http=127.0.0.1:${port}`, `--dir=${dataDir}`, `--migrationsDir=${migrationDir}`, ...extraArgs],
     { stdio: "ignore" }
   );
   try {

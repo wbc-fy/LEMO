@@ -29,6 +29,8 @@ onRecordCreateRequest((e) => {
   if (!rec) throw new ApiError(503, "暂时无法校验举报次数，请稍后重试");
   const rates = require(__hooks + "/_ratecounters.js");
   const reporterId = e.auth.id;
+  rec.set("status", "pending");
+  for (const key of ["handlerId", "resolvedAt", "resultNote"]) rec.set(key, "");
   const targetKind = rec.getString("targetKind") || "";
   const targetId = rec.getString("targetId") || rec.getString("postId");
   /* 重复举报标记：命中后只放行给唯一索引（400/幂等），不计任何额度。

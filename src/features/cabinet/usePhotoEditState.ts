@@ -14,8 +14,10 @@
  *   （服务端本无此图可保/可删；提交只带 add 时它自然被 REPLACE 语义替换掉——
  *   离线本地图在联网编辑后由服务端真图接管，语义诚实）。
  */
-import { useCallback, useRef, useState } from "react";
+import { directEnabled, prepareDirect, cancelPhoto } from "@/lib/cabinetPhotos";
+import { useEffect, useCallback, useRef, useState } from "react";
 import type { PhotoEdit } from "@/lib/api";
+import { prepareCabinetPhoto } from "@/lib/image";
 import { uploadConfig } from "@/lib/config";
 import type { ModelPhoto } from "@/lib/types";
 
@@ -42,6 +44,7 @@ export interface PhotoEditState {
   /** 用户是否动过图片区（编辑态未动 → 封面保留原样，coverTouched 旧语义承接） */
   touched: boolean;
   reading: boolean;
+  progress: string;
   /** 打开表单时初始化：photos=服务端派生三档（getOwnedModels 已带），fallbackUrl=
    *  无 photos 但 cover.url 有值（本地副本/mock 行）时的单条 local 展示项；
    *  coverFilename=**库里已选定的封面 filename**（批次14 修：不传就把封面重置到首张，
@@ -71,10 +74,13 @@ export interface PhotoEditState {
 
 export function usePhotoEditState(opts: {
   maxFiles?: number;
+  preparePhotos?: boolean;
   onError: (msg: string) => void;
 }): PhotoEditState {
   const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
-  const pending = useRef({ count: 0 });
+  const pending = useRef({ count: 0, controller:new AbortController() });
+  useEffect(()=>()=>pending.current.controller.abort(),[]);
+  const [progress, setProgress] = useState("");
   const [reading, setReading] = useState(false);
   const [entries, setEntries] = useState<PhotoEntry[]>([]);
   const [removedFilenames, setRemovedFilenames] = useState<string[]>([]);
@@ -84,8 +90,10 @@ export function usePhotoEditState(opts: {
   const [originalOrder, setOriginalOrder] = useState<string[]>([]);
 
   const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => {
-    pending.current = { count: 0 };
+    pending.current.controller.abort();
+    pending.current = { count: 0, controller:new AbortController() };
     setReading(false);
+    setProgress("");
     setRemovedFilenames([]);
     setTouched(false);
     const list: PhotoEntry[] = (photos ?? [])
@@ -103,8 +111,10 @@ export function usePhotoEditState(opts: {
 
   const reset = useCallback(() => {
     setEntries([]);
-    pending.current = { count: 0 };
+    pending.current.controller.abort();
+    pending.current = { count: 0, controller:new AbortController() };
     setReading(false);
+    setProgress("");
     setRemovedFilenames([]);
     setCoverKey(null);
     setTouched(false);
@@ -144,7 +154,7 @@ export function usePhotoEditState(opts: {
           opts.onError(`「${f.name || "所选文件"}」格式不支持：只支持 JPG / PNG / GIF / WebP / AVIF`);
           continue;
         }
-        if (f.size > uploadConfig.maxBytes) {
+        if (!opts.preparePhotos && f.size > uploadConfig.maxBytes) {
           opts.onError(`「${f.name || "所选图片"}」超过 5MB，请压缩后再上传`);
           continue;
         }
@@ -154,21 +164,51 @@ export function usePhotoEditState(opts: {
       batch.count += accepted.length;
       setReading(true);
       // 同一批按选择顺序入列，首图不随异步读取速度变化。
-      const reads = accepted.map((file) => new Promise<PhotoEntry | null>((resolve) => {
+      const read = (file: File) => new Promise<PhotoEntry | null>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve({
           key: nextKey("new"), src: String(reader.result), kind: "new", file,
         });
-        reader.onerror = () => {
+        reader.onerror = reader.onabort = () => {
           if (pending.current === batch) opts.onError(`「${file.name || "所选图片"}」读取失败，请重试`);
           resolve(null);
         };
         reader.readAsDataURL(file);
-      }));
-      void Promise.all(reads).then((results) => {
+      });
+      const prepare = async () => {
+        if (!opts.preparePhotos) return Promise.all(accepted.map(read));
+        if (directEnabled()) {
+          if (accepted.some(f=>f.type==="image/gif")) throw Error("直传暂不支持动图，请选择静态照片");
+          const files=await prepareDirect(accepted,batch.controller.signal,msg=>{
+            if(pending.current===batch) setProgress(msg);
+          });
+          return Promise.all(files.map(read));
+        }
+        // 手机逐张解码，避免九张高像素原图同时占用内存。
+        const results: (PhotoEntry | null)[] = [];
+        for (const [index, source] of accepted.entries()) {
+          if (pending.current !== batch) break;
+          setProgress(`处理图片 ${index + 1}/${accepted.length}`);
+          const file = await prepareCabinetPhoto(source, uploadConfig.maxBytes);
+          if (pending.current !== batch) break;
+          if (file.size > uploadConfig.maxBytes) {
+            opts.onError(file.type === "image/gif"
+              ? `「${source.name}」为保留动画，请选择 5MB 以内的 GIF`
+              : `「${source.name}」无法压缩至 5MB，请换一张或导出为 JPG`);
+            continue;
+          }
+          results.push(await read(file));
+        }
+        return results;
+      };
+      void prepare().catch((err): (PhotoEntry|null)[]=>{
+        if(pending.current===batch) opts.onError(err instanceof Error?err.message:"照片处理失败");
+        return [];
+      }).then((results) => {
         if (pending.current !== batch) return;
         batch.count -= accepted.length;
         setReading(batch.count > 0);
+        if (!batch.count && (!opts.preparePhotos || !directEnabled() || !results.length)) setProgress("");
         const added = results.filter((entry) => entry !== null);
         if (!added.length) return;
         setEntries((cur) => [...cur, ...added].slice(0, maxFiles));
@@ -179,6 +219,8 @@ export function usePhotoEditState(opts: {
   );
 
   const removeEntry = useCallback((key: string) => {
+    cancelPhoto(entries.find(e=>e.key===key)?.file);
+    setProgress("");
     setEntries((prev) => {
       const target = prev.find((e) => e.key === key);
       if (!target || target.kind === "local") return prev; // 离线展示项不可删（服务端无对应图）
@@ -189,7 +231,7 @@ export function usePhotoEditState(opts: {
     });
     setCoverKey((c) => (c === key ? null : c)); // 删的是封面 → 回落首图
     setTouched(true);
-  }, []);
+  }, [entries]);
 
   const pickCover = useCallback((key: string) => {
     setCoverKey(key);
@@ -233,6 +275,7 @@ export function usePhotoEditState(opts: {
     coverKey,
     touched,
     reading,
+    progress,
     init,
     reset,
     addFiles,

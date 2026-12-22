@@ -43,9 +43,11 @@ export const addItemFormSchema = z.object({
    *  由 usePhotoEditState 状态机管（旧 customCoverDataUrl 单 dataURL 键退役；
    *  旧草稿携带该键会被 zod strip 无害），z.preprocess 红线自然规避。 */
   coverIndex: z.number().int().min(0),
-  note: z.string().trim().max(200, "备注不超过 200 字"),
-  /** 指南 11 公开制作说明（与私密备注分开，公开展品页展示） */
-  craftNote: z.string().trim().max(500, "制作说明不超过 500 字"),
+  /** 仅表单和本地草稿使用。服务器继续按 note 与 craftNote 隔离可见性。 */
+  privateThought: z.boolean().optional(),
+  note: z.string().trim().max(500, "心得不超过 500 字"),
+  /** 指南 11 公开心得（公开展品页展示） */
+  craftNote: z.string().trim().max(500, "心得不超过 500 字"),
   /** M2-b 改件标签（D4）：关联已收录改件 id 列表 + 自由文本兜底（未收录改件记一句）。
    *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
   modPartIds: z.array(z.string()).max(collectionPartLimit, "最多关联 20 件改件"),
@@ -63,8 +65,9 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
   brand: "",
   boxes: 1,
   price: undefined,
-  status: "stash",
+  status: "done",
   coverIndex: 0,
+  privateThought: false,
   note: "",
   craftNote: "",
   modPartIds: [],

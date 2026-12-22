@@ -18,11 +18,29 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
     await page.mouse.up();
     await expect(root.locator(".lm-mascot__bubble")).toHaveCount(0);
   }
+  const initial = await root.boundingBox();
+  await page.goto("/kits");
+  await expect(root).toBeVisible();
+  expect(await root.boundingBox()).toEqual(initial);
   await drag(195);
   await expect(root).not.toHaveAttribute("data-edge",/left|right/);
   // 首个 pointermove 已移除贴边标志，须等松手坐标提交再取下一次拖动的起点。
   await expect.poll(async()=> (await root.boundingBox())?.y).toBeCloseTo(276,0);
   await expect(pet).toBeInViewport({ratio:1});
+  const saved = await page.evaluate(() => localStorage.getItem("lemo.mascot.pos"));
+  const placed = await root.boundingBox();
+  await page.goto("/me/settings");
+  await expect(root).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect(await root.boundingBox()).toEqual(placed);
+  await page.setViewportSize({ width: 390, height: 340 });
+  await expect.poll(async () => (await root.boundingBox())?.y).toBeLessThan(276);
+  expect(await page.evaluate(() => localStorage.getItem("lemo.mascot.pos"))).toBe(saved);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect.poll(() => root.boundingBox()).toEqual(placed);
+  await page.goto("/");
+  await expect(root).toBeVisible();
   await drag(5);
   await expect(root).toHaveAttribute("data-edge","left");
   await page.reload();
@@ -37,7 +55,7 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
 });
 
 for (const width of [390, 1280]) {
-  test(`小乐全站显示，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
+  test(`小乐避开对话页，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const pet = page.locator(".lm-mascot__pet");
@@ -49,29 +67,35 @@ for (const width of [390, 1280]) {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), enabled: true } });
     });
-    for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish", "/agent"]) {
+    for (const path of ["/kits", "/kits/gallerykit00001", "/search", "/publish"]) {
       await page.goto(path);
       expect(new URL(page.url()).pathname).toBe(path);
       await expect(pet).toBeInViewport();
       await pet.click({ trial: true });
     }
-    const composer = page.locator(".lm-agentcomposer__input");
-    await expect(composer).toBeVisible();
-    const box = (await pet.boundingBox())!;
-    expect(box.y + box.height).toBeLessThan((await composer.boundingBox())!.y);
-    await pet.click();
-    await page.getByRole("button", { name: "聊两句", exact: true }).click();
-    await expect(composer).toBeFocused();
+    await page.goto("/agent");
+    await expect(page.locator(".lm-agentcomposer__input")).toBeVisible();
+    await expect(pet).toHaveCount(0);
+    await page.goto("/about");
     await pet.click();
     await page.getByRole("button", { name: "收起小乐", exact: true }).click();
     await expect(pet).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "唤回小乐" })).toBeVisible();
+    await page.goto("/agent");
     await expect(page.getByRole("button", { name: "唤回桌宠" })).toBeVisible();
+    // 后续页面恢复真实的隔离环境状态，等模拟对话页的请求全部结束。
+    await page.unrouteAll({ behavior: "wait" });
     await page.goto("/me/settings");
     const toggle = page.getByRole("switch", { name: /小乐悬浮入口/ });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await expect(pet).toHaveCount(0);
     await toggle.click();
     await expect(pet).toBeVisible();
+    await pet.click({ trial: true });
+    await expect.poll(() => pet.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return Math.min(innerWidth, r.right) - Math.max(0, r.left);
+    })).toBeGreaterThanOrEqual(44);
     await page.goto("/about");
     await expect(pet).toBeVisible();
   });

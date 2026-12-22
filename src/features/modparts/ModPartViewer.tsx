@@ -2,7 +2,7 @@
 
 /**
  * 改件条目页 3D 在线预览壳（M1-f 起；M2-a 起渲染核在 ModPartStage）。
- * 本壳只多一件事：ready 时出底注行（加工件/原始件 · CDN/签名直传 · 摆位）。
+ * 底注展示加载状态与触摸操作提示。
  * 块面体系（11-16）：舞台灰底与左栏效果图同底，底注钉块底。
  */
 import { useState } from "react";
@@ -25,16 +25,12 @@ export default function ModPartViewer({
   return (
     <>
       <div className="lm-moddetail__stage">
-        <ModPartStage partId={partId} placement={placement} body={body} poster={poster} onStatus={setSt} />
+        <ModPartStage showHint={false} partId={partId} placement={placement} body={body} poster={poster} onStatus={setSt} />
       </div>
       <p className="lm-moddetail__foot">
         {st.phase === "ready" && st.link ? (
-          <>
-            在线预览 · {st.link.kind === "processed" ? "加工件（DRACO 压缩）" : "原始件"} ·{" "}
-            {st.link.via === "cdn_auth" ? "CDN 分发" : "签名直传"}
-            {placement ? " · 摆位" : ""}
-            {body && body !== "none" ? " · 虚拟模特" : ""}
-          </>
+          <><span className="lm-modviewer__touch">单指旋转，双指平移或缩放</span>
+            <span className="lm-modviewer__mouse">拖动旋转，滚轮缩放</span></>
         ) : (
           st.phase === "error" ? "预览未能打开" : "模型加载中…"
         )}

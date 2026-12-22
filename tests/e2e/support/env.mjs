@@ -45,7 +45,7 @@ export const DISABLED_KEYS = [
 ];
 
 /** 外部服务键族：assert 时逐个复核（新键只要落进这些前缀就不许带值） */
-const EXTERNAL_KEY = /^(?:NEXT_PUBLIC_(?:ASSETS_BASE|ASSET_PREFIX|TURNSTILE_SITEKEY)|LEMO_AI_|OSS_|CDN_|SMTP_|TURNSTILE_|DOTENV_KEY$)/;
+const EXTERNAL_KEY = /^(?:NEXT_PUBLIC_(?:ASSETS_BASE|ASSET_PREFIX|TURNSTILE_SITEKEY|PHOTO_)|PHOTO_|LEMO_AI_|OSS_|CDN_|SMTP_|TURNSTILE_|DOTENV_KEY$)/;
 
 /** @param {string | undefined} value */
 export function isLoopbackUrl(value) {
@@ -73,7 +73,13 @@ export function sanitizeE2EEnv(base, { pbUrl, webUrl, internalSecret, distDir = 
   /** @type {Record<string, string | undefined>} */
   const env = { ...base };
   for (const key of Object.keys(env)) {
-    if (/^(LEMO_|NEXT_PUBLIC_|OSS_|SMTP_|TURNSTILE_|CDN_)/.test(key) || key === "DOTENV_KEY") delete env[key];
+    if (/^(?:npm_(?:config|package_config)_)?(?:PWDEBUG|PW_TEST_CONNECT_WS_ENDPOINT|PLAYWRIGHT_HTML_OPEN|PW_TEST_HTML_REPORT_OPEN)$/i.test(key))
+      delete env[key];
+  }
+  env.PLAYWRIGHT_HTML_OPEN = "never";
+  env.PW_TEST_HTML_REPORT_OPEN = "never";
+  for (const key of Object.keys(env)) {
+    if (/^(LEMO_|NEXT_PUBLIC_|PHOTO_|OSS_|SMTP_|TURNSTILE_|CDN_)/.test(key) || key === "DOTENV_KEY") delete env[key];
   }
   Object.assign(env, {
     // 关键：Next 的 loadEnvConfig 看到该标记会直接跳过 .env* 文件读取

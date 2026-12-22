@@ -5,6 +5,8 @@ import { useEffect } from "react";
 /** 触屏按压目标：与 components/buttons.css 的按压选择器保持同一覆盖范围。 */
 const PRESSABLE = [
   "button",
+  'input[type="button"], input[type="submit"], input[type="reset"]',
+  ".lm-btn, .lm-icon-btn, .lm-chip, .lm-list-item, .lm-fab, .lm-topnav__publish",
   "a[href]",
   "summary",
   '[role="button"]',
@@ -67,6 +69,7 @@ export function useTouchPress() {
     window.addEventListener("pointercancel", clear, options);
     window.addEventListener("blur", clear, options);
     window.addEventListener("pagehide", clear, options);
+    document.addEventListener("visibilitychange", clear, options);
     return () => {
       controller.abort();
       clear();

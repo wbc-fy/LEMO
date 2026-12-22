@@ -10,7 +10,7 @@ import { terms, version } from "./flash-schema.mjs";
 type Data = Record<string, unknown>;
 const memo = new Map<string, { key: string; rows: Data }>();
 export async function extraIndex(
-  file: "public-covers/flash-v2.json" | "brand-pages.json",
+  file: "public-covers/flash-v2.json" | "public-covers/kit-search-tags.json" | "brand-pages.json",
 ): Promise<Data> {
   const path = join(
     (file === "brand-pages.json" && process.env.LEMO_KIT_FACTS_DIR) ||
@@ -28,7 +28,7 @@ export async function extraIndex(
     const rows =
       file === "brand-pages.json"
         ? data
-        : data.version === version
+        : data.version === (file === "public-covers/kit-search-tags.json" ? "search-v1" : version)
           ? data.rows
           : null;
     if (!rows || typeof rows !== "object" || Array.isArray(rows)) return {};
