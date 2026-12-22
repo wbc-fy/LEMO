@@ -2,6 +2,8 @@
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** 服务端重新编码的本轮 JPEG，不进历史。 */
+  image?: string;
   toolCallId?: string;
   toolCalls?: { id: string; name: string; arguments: string }[];
 };

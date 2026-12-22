@@ -353,3 +353,20 @@ describe("P2-E 历史加载世代", () => {
     expect(state.messages.some((m) => m.content === "旧历史")).toBe(false);
   });
 });
+
+it("切换账号即清空展柜对话，旧列表返回也不会串号", async () => {
+  const store = useAgentStore.getState();
+  store.syncOwner("alice");
+  mocks.chat.push(sseResponse(sse("私有结果", [])));
+  await store.send("我的展柜", {cabinet:{keyword:""}});
+  expect(useAgentStore.getState().messages[0].content).toContain("【我的展柜】");
+  const late = deferred<ReturnType<typeof jsonResponse>>();
+  mocks.fetch.mockImplementationOnce(() => late.promise);
+  const pending = store.refreshHistory();
+  store.syncOwner("bob");
+  late.resolve(jsonResponse({ok:true,conversations:[{id:"old",title:"秘密"}]}));
+  await pending;
+  expect(useAgentStore.getState()).toMatchObject({
+    messages:[], conversations:[], streaming:false, conversationId:null, owner:"bob",
+  });
+});

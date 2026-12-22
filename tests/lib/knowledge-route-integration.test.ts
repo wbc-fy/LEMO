@@ -490,3 +490,74 @@ it("讨论搜索经过真实工具循环和 SSE，网摘不生成站内卡片，
     vi.unstubAllEnvs();
   }
 });
+
+it("识图和展柜按登录身份一次性注入，偏好跨轮使用，原图和展柜字段不进消息表或检索", async () => {
+  vi.stubEnv("LEMO_AI_PROVIDER","deepseek");
+  vi.stubEnv("LEMO_AI_MODEL","deepseek-flash");
+  vi.stubEnv("LEMO_KNOWLEDGE_ENABLED","true");
+  vi.stubEnv("LEMO_KNOWLEDGE_MODE","answer");
+  vi.stubEnv("LEMO_KNOWLEDGE_BACKEND","public");
+  const ownerId="u_demo_0000001";
+  const physical = {ownerId,modelName:"MG 自由",brand:"万代",status:"stash",price:188,note:"秘密备注",buildLog:["私人日志"],photo:"photo.png"};
+  for(const [table,row] of Object.entries({
+    owned_models:physical,
+    virtual_collectibles:{ownerId,modelName:"虚拟扎古"},
+    agent_memories:{ownerId,preference:"我偏好素组"},
+  })){
+    mocks.collections[table]=makeCollection();
+    mocks.collections[table].getList.mockResolvedValue({items:[row],totalItems:1});
+  }
+  const sharp=(await import("sharp")).default;
+  const original=await sharp({create:{width:80,height:80,channels:3,background:"red"}}).withMetadata().jpeg().toBuffer();
+  const image="data:image/jpeg;base64,"+original.toString("base64");
+  const deepseek=await import("@/lib/agent/providers/deepseek");
+  const {toWire}=await import("@/lib/agent/providers/openai-compat");
+  const payloads:string[]=[];
+  const spy=vi.spyOn(deepseek,"createDeepSeekProvider").mockReturnValue({
+    async *complete(req){
+      payloads.push(JSON.stringify(req.messages.map(toWire)));
+      yield {kind:"text",text:"识别测试"};
+      yield {kind:"usage",input:12,output:5};
+      yield {kind:"finish"};
+    }
+  });
+  try{
+    const actual=await vi.importActual<typeof import("@/lib/agent/orchestrator")>("@/lib/agent/orchestrator");
+    mocks.run.mockImplementationOnce(actual.runAgent);
+    const result=await invoke({message:"这盒我有吗？",image,cabinet:{keyword:""},ownerId:"other"});
+    expect(result.text).toBe("识别测试");
+    expect(mocks.knowledgeTurn).not.toHaveBeenCalled();
+    expect(payloads[0]).toContain("image_url");
+    expect(payloads[0]).toContain("data:image/jpeg;base64,");
+    expect(payloads[0]).not.toContain(image);
+    expect(payloads[0]).toContain("我偏好素组");
+    expect(payloads[0]).toContain("MG 自由");
+    expect(payloads[0]).toContain("堆积中");
+    expect(payloads[0]).toContain("虚拟扎古");
+    expect(payloads[0]).not.toMatch(/秘密备注|私人日志|photo.png|price|u_demo_0000001/);
+    expect(JSON.stringify(mocks.collections.agent_messages.create.mock.calls)).not.toMatch(/base64|MG 自由|偏好素组|虚拟扎古/);
+    expect(mocks.collections.owned_models.getList.mock.calls[0][2].fields).toBe("ownerId,brand,modelName,status");
+    mocks.run.mockImplementationOnce(actual.runAgent);
+    vi.stubEnv("LEMO_KNOWLEDGE_ENABLED","false");
+    await invoke({message:"我的爱好是什么？"});
+    expect(payloads[1]).toContain("我偏好素组");
+    expect(payloads[1]).not.toMatch(/base64|MG 自由|虚拟扎古/);
+    expect(mocks.collections.owned_models.getList).toHaveBeenCalledTimes(1);
+    mocks.collections.owned_models.getList.mockResolvedValue({items:[{...physical,ownerId:"other"}]});
+    expect((await POST(request({cabinet:{keyword:""}}))).status).toBe(503);
+    expect(payloads).toHaveLength(2);
+  } finally {
+    spy.mockRestore();
+    for(const name of ["owned_models","virtual_collectibles","agent_memories"])delete mocks.collections[name];
+    vi.unstubAllEnvs();
+  }
+});
+it.each([{image:"https://example.org/private.jpg"},{image:"data:image/jpeg;base64,////"},{cabinet:{keyword:"",ownerId:"other"}}])("附件无效时不扣额度 %j",async data=>{
+  vi.stubEnv("LEMO_AI_PROVIDER","deepseek");
+  vi.stubEnv("LEMO_AI_MODEL","deepseek-flash");
+  mocks.consume.mockClear();
+  try{
+    expect((await POST(request(data))).status).toBe(400);
+    expect(mocks.consume).not.toHaveBeenCalled();
+  }finally{vi.unstubAllEnvs();}
+});

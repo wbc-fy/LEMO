@@ -1,3 +1,4 @@
+import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 import { readAgentState, type AgentState } from "./readState";
 export type { AgentState } from "./readState";
 import { create } from "zustand";
@@ -19,6 +20,8 @@ export type UiMessage = {
 };
 export type ConversationRow = { id: string; title: string; updated: string; lastMessageAt?: string };
 type SendOpts = {
+  image?: string;
+  cabinet?: { keyword: string };
   reuseLastUser?: boolean;
   regenerate?: boolean;
   /** regenerate：成功后要移除的旧 assistant 消息 id（成功前保留可恢复） */
@@ -28,6 +31,8 @@ type SendOpts = {
 };
 
 type AgentStore = {
+  owner: string;
+  syncOwner: (owner: string) => void;
   messages: UiMessage[];
   streaming: boolean;
   conversationId: string | null;
@@ -68,6 +73,15 @@ function authHeader(): Record<string, string> {
 }
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
+  owner: "",
+  syncOwner: owner => {
+    if (owner === get().owner) return;
+    // 账号切换使对话、附件、旧请求和历史列表一起失效。
+    lifecycle++;
+    controller?.abort();
+    set({ owner, messages: [], streaming:false, conversationId:null, error:null,
+      conversations:[], histOpen:false, state:null });
+  },
   messages: [],
   streaming: false,
   conversationId: null,
@@ -86,7 +100,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       return;
     }
     const life = ++lifecycle;
-    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [], citations: [] };
+    const label = (opts?.image ? PHOTO_MARK : "") + (opts?.cabinet ? CABINET_MARK : "");
+    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: label + text.trim(), status: "done", tools: [], citations: [] };
     const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [], citations: [] };
     set({
       messages: opts?.reuseLastUser ? [...s.messages, botMsg] : [...s.messages, userMsg, botMsg],
@@ -132,6 +147,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           conversationId: get().conversationId,
           requestId: uid("req"),
           message: text.trim(),
+          image: opts?.image,
+          cabinet: opts?.cabinet,
           /* 只有上一轮已落库（会话存在）才走 regenerate 服务端语义；
              首次发送失败时没有 user 行可复用，仍按普通发送补上 */
           regenerate: Boolean(opts?.regenerate && get().conversationId),
@@ -155,6 +172,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         const chunks = buf.split("\n\n");
         buf = chunks.pop() ?? "";
         for (const chunk of chunks) {
+          if (life !== lifecycle) return;
           let event = "message";
           let data = "";
           for (const line of chunk.split("\n")) {
@@ -257,6 +275,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
     if (idx < 0 || get().streaming) return;
     const lastUser = msgs[idx];
+    if (lastUser.content.startsWith(PHOTO_MARK) || lastUser.content.startsWith(CABINET_MARK)) {
+      set({ error: "图片和展柜仅授权一次，请重新附上资料后发送" });
+      return;
+    }
     /* 重新生成期间旧回答与引用保留在 messages 里（可恢复）；只有 done 成功才移除。
        新增的 streaming assistant 追加在后面，SSE 按新消息 id 更新，不会串到旧回答。 */
     const replaceIds = msgs
@@ -332,10 +354,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   refreshHistory: async () => {
+    const owner = get().owner;
     try {
       const res = await fetch("/api/agent/history", { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean; conversations?: ConversationRow[] };
-      if (body.ok) set({ conversations: body.conversations ?? [] });
+      if (owner === get().owner && body.ok) set({ conversations: body.conversations ?? [] });
     } catch {
       /* 历史列表失败不挡对话 */
     }
