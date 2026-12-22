@@ -75,7 +75,7 @@ export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, pr
         {(kit.machineCode || kit.productNo && !kit.name.includes(kit.productNo)) && <small>{kit.machineCode || kit.productNo}</small>}
         {trend && <em className="lm-trend-tag"><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
           <path d="M1 11 6 5 10 8 15 2" stroke="currentColor" fill="none" strokeWidth="2" />
-        </svg>走势</em>}
+        </svg>热门趋势</em>}
         {quote && <b>{quote}</b>}
         {dateOrder ? <span>{kit.releaseDate ? "发售 · " + kit.releaseDate : "发售日期待定"}</span> : release && <small>{release}</small>}
         {!kit.imageUrl && preview ? <small>图源 · {preview.site}</small> :
@@ -257,7 +257,7 @@ export function Library({ request }: { request?: string }) {
     }
     async function load() {
       if (query.trend && filteredIds === undefined) return;
-      if (query.trend && !filteredIds) throw Error("走势暂不可用");
+      if (query.trend && !filteredIds) throw Error("热门趋势暂不可用");
       if (refresh || !cache.current) cache.current = { query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
       const { ids, kind, lines, labels } = await cache.current.task;
       if (!active) return;
@@ -322,7 +322,7 @@ export function Library({ request }: { request?: string }) {
           {productType || "全部"}
         </button>)}
       <button type="button" className={"lm-chip" + (query.trend ? " lm-chip--active" : "")}
-        aria-pressed={!!query.trend} onClick={toggleTrend}>有走势</button>
+        aria-pressed={!!query.trend} onClick={toggleTrend}>热门趋势</button>
       {showGrade && grades}
       <span role="status" className="lm-catalog-count">{state==="loading" ? "查询中…" : total ? "共 "+total+" 款" : ""}</span>
       <button className="lm-icon-btn lm-catalog-toggle" type="button" aria-label={grid?"切换到列表":"切换到图鉴"} onClick={()=>setGrid(!grid)}>
@@ -334,7 +334,7 @@ export function Library({ request }: { request?: string }) {
     </p>}
     {!!priceWindow && <p className="lm-meta">按今日各平台最低参考价排序，暂无报价的型号排在最后</p>}
     {state==="error" && <p role="alert">暂时无法查询</p>}
-    {state==="ready" && !total && <p role="status">{query.trend ? "暂无符合条件的连续报价，试试取消「有走势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
+    {state==="ready" && !total && <p role="status">{query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
     <div ref={list} className="lm-library-grid">{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}

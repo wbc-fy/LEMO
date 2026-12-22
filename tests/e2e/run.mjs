@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -150,9 +150,12 @@ async function main() {
 
     console.log("[e2e] next start（隔离目录）…");
     const nextLog = createWriteStream(join(artifactsDir, "next.log"), { flags: "a" });
+    // 名单只含一个存在于测试库的型号，其余占位编号不得生成卡片。
+    const hotKits = ["cnmodel00000001", ...Array.from({ length: 99 }, (_, i) => "testhot" + String(i).padStart(8, "0"))];
+    await writeFile(join(artifactsDir, "hot-kits.json"), JSON.stringify(hotKits));
     next = spawn(process.execPath, [nextBin, "start", "-p", String(webPort), "-H", host], {
       windowsHide: true, cwd: repoRoot,
-      env,
+      env: { ...env, LEMO_PRICE_DIR: artifactsDir },
       stdio: ["ignore", "pipe", "pipe"],
     });
     next.stdout.on("data", (chunk) => nextLog.write(chunk));
