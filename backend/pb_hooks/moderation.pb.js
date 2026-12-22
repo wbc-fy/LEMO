@@ -60,8 +60,7 @@
  *
  * ⚠️ 本文件 handler 与既有三文件（notifier/interactions/counters）的关键差异：
  *   **不是 finally{e.next()} 模板**——拒绝分支绝不能调 e.next()（调了 = 链继续 =
- *   内容照样入库）；只有放行分支才 next。检查自身异常（词表缺失/读行失败）按
- *   "可用性优先"放行并打日志（词表由迁移 1792528006 建出，正常不会缺）。
+ *   内容照样入库）；只有放行分支才 next。词表异常时返回 503。
  *
  * 匹配语义：待检文本与词条都 toLowerCase 后**子串包含**，命中任一词即拒。
  *   - posts 检查 title + excerpt + tags（tags 来自正文 #话题，也是用户输入）；
@@ -262,7 +261,7 @@ onRecordCreateRequest((e) => {
     if (rec && colName === "posts") {
       text = (rec.getString("title") || "") + "\n" + (rec.getString("excerpt") || "");
       const tags = rec.get("tags"); // json 列：数组或 null
-      if (Array.isArray(tags)) text += "\n" + tags.join("\n");
+      text += "\n" + (Array.isArray(tags) ? tags.join("\n") : rec.getString("tags"));
     } else if (rec && colName === "comments") {
       text = rec.getString("text") || "";
     } else if (rec && colName === "private_messages") {
@@ -270,21 +269,11 @@ onRecordCreateRequest((e) => {
       text = rec.getString("text") || "";
     }
     if (text) {
-      const lower = text.toLowerCase();
-      const words = e.app.findAllRecords("sensitive_words");
-      for (let i = 0; i < words.length; i++) {
-        const w = words[i];
-        if (!w) continue;
-        const word = (w.getString("word") || "").trim().toLowerCase();
-        if (word && lower.indexOf(word) !== -1) {
-          hitWord = w.getString("word") || word;
-          break;
-        }
-      }
+      hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
     }
   } catch (err) {
-    // 检查自身异常不拦发布（可用性优先）：放行 + 日志留痕
-    console.log("[moderation] create 敏感词检查异常，放行: " + err);
+    // 词表异常时阻止写入。
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord && !superuser) {
     // 拒绝分支：不调 e.next()（链截断=核心持久化不执行），throw → 源请求 400
@@ -430,28 +419,18 @@ onRecordUpdateRequest((e) => {
     const rec = e.record;
     const colName = e.collection ? String(e.collection.name) : "";
     let text = "";
-    if (rec && colName === "posts") {
+    if (rec && colName === "posts" && !(admin && rec.getString("status") === "removed")) {
       text = (rec.getString("title") || "") + "\n" + (rec.getString("excerpt") || "");
       const tags = rec.get("tags");
-      if (Array.isArray(tags)) text += "\n" + tags.join("\n");
+      text += "\n" + (Array.isArray(tags) ? tags.join("\n") : rec.getString("tags"));
     } else if (rec && colName === "comments") {
       text = rec.getString("text") || "";
     }
     if (text) {
-      const lower = text.toLowerCase();
-      const words = e.app.findAllRecords("sensitive_words");
-      for (let i = 0; i < words.length; i++) {
-        const w = words[i];
-        if (!w) continue;
-        const word = (w.getString("word") || "").trim().toLowerCase();
-        if (word && lower.indexOf(word) !== -1) {
-          hitWord = w.getString("word") || word;
-          break;
-        }
-      }
+      hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
     }
   } catch (err) {
-    console.log("[moderation] update 敏感词检查异常，放行: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     throw new BadRequestError("内容包含违规词「" + hitWord + "」，请修改后重试", null);

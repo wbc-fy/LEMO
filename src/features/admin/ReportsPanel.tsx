@@ -16,6 +16,7 @@
  * ⚠️ 已知边角：「删除内容并处置」两步（删内容 → 改状态）之间失败会留下
  * 「内容已删但举报仍 pending」——刷新核实后可单独标记处置，不自动重放删除。
  */
+import { SafetyReview } from "@/features/reports/SafetyTickets";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
@@ -163,7 +164,9 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
     try {
       const outcome = await deleteReportTarget(r);
       acted = true;
-      await setReportStatus(r.id, "resolved");
+      const conclusion = outcome === "missing" ? "核查时目标已不存在" :
+        isMsg ? "已隐藏违规私信" : r.targetKind === "post" ? "违规帖子已移入回收站" : "已删除违规评论";
+      await setReportStatus(r.id, "resolved", { resultNote: conclusion, handleNote: conclusion });
       reload();
       if (outcome === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
       else toast.show(isMsg ? `已隐藏${label}并标记为「已处置」` : `已删除${label}并标记为「已处置」`, "success");
@@ -177,6 +180,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
+      <SafetyReview />
       <p className="lm-meta" style={{ margin: 0 }}>
         用户举报的内容队列。「查看现场」跳转被举报内容所在帖；处置结果对举报人可见（我的 → 举报记录）。
       </p>
@@ -337,7 +341,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
           <textarea
             className="lm-input"
             rows={2}
-            aria-label="内部处置备注"
+            maxLength={500} required aria-label="内部处置备注"
             placeholder="内部处置备注（仅管理员可见，进审计表）"
             value={noteInternal}
             onChange={(e) => setNoteInternal(e.target.value)}
@@ -345,13 +349,13 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
           <textarea
             className="lm-input"
             rows={2}
-            aria-label="给举报者的结论"
-            placeholder="给举报者的结论（我的举报记录可见；留空则只显状态）"
+            maxLength={500} required aria-label="给举报者的结论"
+            placeholder="给举报者的结论（必填，勿披露隐私）"
             value={noteResult}
             onChange={(e) => setNoteResult(e.target.value)}
           />
           <div className="lm-row" style={{ gap: 8 }}>
-            <Button size="sm" variant="primary" loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
+            <Button size="sm" variant="primary" disabled={!noteInternal.trim() || !noteResult.trim()} loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
               {resolving.status === "rejected" ? "确认驳回" : "确认处置"}
             </Button>
             <Button size="sm" variant="soft" disabled={!!busyId} onClick={() => setResolving(null)}>取消</Button>

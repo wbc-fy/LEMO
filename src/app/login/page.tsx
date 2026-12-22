@@ -18,6 +18,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import Link from "next/link";
 import Policies from "@/components/ui/Policies";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
@@ -470,6 +471,7 @@ export default function LoginPage() {
           </>
         )}
 
+        <Link className="lm-btn lm-btn--soft" href="/help#safety">投诉举报与账号申诉</Link>
         <p className="lm-auth__note">
           {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : <Policies inline />}
         </p>

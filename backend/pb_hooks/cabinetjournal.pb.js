@@ -49,6 +49,17 @@ routerAdd(
         tx.findRecordsByFilter("cabinet_journals", "owner={:owner}", "", 1, 0, { owner })[0] ||
         new Record(tx.findCollectionByNameOrId("cabinet_journals"));
       if (row.getInt("version") !== version) throw new ApiError(409, "其他设备已更新展柜");
+      const previous = row.getString("showcase");
+      const changed = project.changedText(previous ? JSON.parse(previous) : {}, JSON.parse(showcase));
+      if (changed.length) {
+        let hit;
+        try {
+          hit = require(__hooks + "/_wordFilter.js").match(tx, changed);
+        } catch {
+          throw new ApiError(503, "暂时无法审核，请稍后重试");
+        }
+        if (hit) throw new BadRequestError("展柜公开内容包含违规词，请修改后重试");
+      }
       if ($os.getenv("LEMO_SMS_ENABLED") === "1") {
         const gate = require(__hooks + "/_phoneGate.js");
         if (!gate.bound(e.auth)) {

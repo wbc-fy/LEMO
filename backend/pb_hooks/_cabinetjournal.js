@@ -134,4 +134,31 @@ function visible(app, owner, v) {
     .filter(Boolean);
   return v;
 }
-module.exports = { publicFields, visible };
+// 只比较公开副本中的文案。私人备注、图片数据、单纯排序和撤下内容均不送审。
+function changedText(before, after) {
+  const changed = [];
+  function add(oldValue, value) {
+    if (value && oldValue !== value) changed.push(value);
+  }
+  for (const key of ["name", "intro"]) add(before[key], after[key]);
+  for (const [id, story] of Object.entries(after.stories)) add(before.stories?.[id]?.text, story.text);
+  for (const [id, entry] of Object.entries(after.tributes)) {
+    for (const key of ["label", "caption"]) add(before.tributes?.[id]?.[key], entry[key]);
+  }
+  for (const [id, tags] of Object.entries(after.tags)) {
+    const old = new Set(before.tags?.[id] || []);
+    for (const tag of tags) if (!old.has(tag)) changed.push(tag);
+  }
+  const albums = new Map((before.albums || []).map(a => [a.id, a]));
+  for (const album of after.albums) {
+    for (const key of ["title", "intro"]) add(albums.get(album.id)?.[key], album[key]);
+  }
+  for (const [id, boxes] of Object.entries(after.boxes)) {
+    const old = new Map((before.boxes?.[id]?.[0]?.logs || []).map(l => [l.id, l]));
+    for (const log of boxes[0].logs) {
+      for (const key of ["type", "text", "date"]) add(old.get(log.id)?.[key], log[key]);
+    }
+  }
+  return changed;
+}
+module.exports = { publicFields, visible, changedText };
