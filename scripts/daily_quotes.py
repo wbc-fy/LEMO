@@ -218,13 +218,26 @@ def publish(directory, hour, offers):
         tmp.unlink(missing_ok=True)
 
 
+def publish_hot_kits(directory, plan):
+    # 与报价独立发布，缺报不影响入选。短清单试采不覆盖正式名单。
+    if len(plan) != 100:
+        return
+    path = directory / "hot-kits.json"
+    pending = path.with_suffix(".pending")
+    write(pending, [model["kit"] for model in plan])
+    pending.chmod(0o644)
+    pending.replace(path)
+
+
 def main():
     import argparse
     import runpy
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--history", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--history", type=Path)
+    mode.add_argument("--ids-only", action="store_true")
     args = parser.parse_args()
     root, directory = args.root, args.directory
     os.umask(0o077)
@@ -237,6 +250,11 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         hour = day()
         plan = load_plan(root)
+        publish_hot_kits(directory, plan)
+        if args.ids_only:
+            if len(plan) != 100:
+                raise SystemExit("热门趋势需完整的 100 款名单")
+            return
         if args.history or (root / "fixed.json").exists():
             # -I 隔离模式不修改模块搜索路径，只从脚本同目录加载。
             fixed = runpy.run_path(str(Path(__file__).with_name("fixed_market.py")))
