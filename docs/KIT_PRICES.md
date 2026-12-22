@@ -1,5 +1,20 @@
 # 模型库国内报价
 
+## 每日固定导购参考价（私有）
+
+此任务与固定店铺行情独立。运行环境为 Python 3.10+ 和 Node 22+，在仓库执行 npm ci 安装依赖。使用采集机私有目录，不能和 PocketBase 的公开快照目录共用。仅访问允许采集的虎窝淘公开商品详情，不登录、不执行脚本、不跟随跳转。任务复用站点规则检查、访问间隔和金额校验，遇到访问限制停采。
+
+私有目录放 scripts/README.md 规定的 plan.json 和 watch.json。后者是最多 300 条的数组，每行填 kit、url、mall、shop、title。只接受虎窝淘 HTTPS 商品直链，mall 为淘宝或天猫，shop 和 title 原样取自商品详情主区域。需先核实名称和版本。标题、平台或店铺改变时拒收，复核后再更新清单。副标题预订、缺货、混售、改色、错版和不明确价格均不得计价。
+
+```sh
+python3 -IB scripts/guide_watch.py 私有目录 --node /usr/bin/node
+python3 -B scripts/test_guide_watch.py
+```
+
+采集机按北京时间每天执行一次。可选系统计划任务，Windows 使用 pythonw.exe、绝对脚本路径及 --node 指向 node.exe，当前用户登录后运行，开启错过补跑。停止时禁用该任务即可。脚本写 guides.sqlite3 的 guide_checks 和 guides-YYYY-MM-DD.json。每个北京时间自然日每条链接只记一次，失败也记录原因，当日重跑只访问新增链接。退出 2 表示当日无可用价格，检查记录和站点规则。保留历史时备份私有目录。不要改动仍在运行的采集实例的目录。
+
+cents 为页面在售价或唯一可读的优惠价、低价，金额单位为分，须结合 label 查看。promo 仅在另有优惠时记录。按每款不同店铺显示名统计覆盖数，不保证独立商户或具体库存，比较同链接同标签时才有可比性。导购数据不生成现货报价、平台最低价或公开行情，也不会写入 market.sqlite3。
+
 ## 固定店铺行情
 
 沿用 lemo-quotes.timer（北京时间每天 03:10）、私有目录和只读快照挂载。更新时将 daily_quotes.py 和 fixed_market.py 一同安装到 /usr/local/lib/lemo/，更新 PocketBase 钩子并重启后发布网页。无需变更 PocketBase 表。先在独立目录试跑，再切换私有清单。不要设置 ONEBOUND_KEY 或 ONEBOUND_SECRET。固定任务不会请求万邦。

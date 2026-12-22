@@ -1,4 +1,3 @@
-import { chromium } from "playwright";
 import robots from "robots-parser";
 import { parse } from "node-html-parser";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,7 +12,7 @@ const sources = [
   ["cnmodel00000029","M5wzq5juKtXjRa803pcVV3cQtA-WkRwwpuQwp2rygqFdo"],
 ];
 
-async function download(url, limit, policy = false) {
+export async function download(url, limit, policy = false) {
   const response = await fetch(url, {
     headers:{"User-Agent":agent}, redirect:"manual", signal:AbortSignal.timeout(15000),
   });
@@ -51,16 +50,23 @@ export function accessCheck(read = download) {
   };
 }
 
-export function parseGuide(target, html) {
+/** @param {{mall:string, shop:string, title:string} | null} [pinned] 固定来源必须同时符合平台、店铺与标题。 */
+export function parseGuide(target, html, pinned = null) {
   const doc = parse(html);
   const main = doc.querySelector("article [info]");
   const title = main?.querySelector("h1")?.text.trim() || "";
   const text = main?.text || "";
-  if (!matches(target,title,true) || /截单结束|已截单|停止预订|预订结束|预售结束|已截订|金属色|佛怒红莲|改色|配色|售罄|下架|无货|缺货/.test(text))
+  // 固定清单先核对同一标题，调用者再用 Python 计划做型号和价格复核。
+  const same = pinned ? title && title === pinned.title : matches(target,title,true);
+  if (!same || /截单结束|已截单|停止预订|预订结束|预售结束|已截订|金属色|佛怒红莲|改色|配色|售罄|下架|无货|缺货/.test(text))
     return {reason:"版本或在售状态不符"};
   const fields = main.querySelectorAll("p i").map(el=>el.text.trim());
   const shop = fields.find(s=>s.startsWith("店铺："))?.slice(3).trim();
-  if (!shop || !fields.includes("商城：淘宝")) return {reason:"平台或店铺不明"};
+  const mall = pinned?.mall ?? "淘宝";
+  if (!shop || !fields.includes("商城："+mall)) return {reason:"平台或店铺不明"};
+  if (pinned && (shop !== pinned.shop || !["淘宝","天猫"].includes(mall) ||
+      fields.filter(s=>s.startsWith("店铺：")).length !== 1 ||
+      fields.filter(s=>s.startsWith("商城：")).length !== 1)) return {reason:"固定店铺不符"};
   const prices = main.querySelectorAll("em b[p]");
   const amount = prices[0]?.text.trim() || "";
   const label = prices[0]?.parentNode.querySelector("i")?.text.trim();
@@ -78,6 +84,7 @@ export function parseGuide(target, html) {
   const promo = main.querySelectorAll("em").find(el=>el.querySelector("i")?.text.trim()==="优惠价")?.querySelector("b")?.text.trim();
   if (listed && money(promo) && Number(promo)<Number(reference)) result.promoCents=Math.round(Number(promo)*100);
   const preorder = preorderInfo(title+" "+(main.querySelector("h2")?.text || ""),result.referenceCents);
+  if (pinned && preorder) return {reason:"非现货款项"};
   if (preorder) result.preorder=preorder;
   return result;
 }
@@ -113,6 +120,7 @@ export async function guides(check) {
   const rows = [];
   let browser, stopped, home;
   try {
+    const { chromium } = await import("playwright");
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({javaScriptEnabled:false,userAgent:agent,serviceWorkers:"block"});
     page.setDefaultTimeout(15000);

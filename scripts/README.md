@@ -88,6 +88,8 @@ LEMO_WEB=http://<生产IP>:3000 node scripts/gate/cdp-skeleton.mjs
 
 ## 模型库每日采价
 
+[独立追踪导购参考价](../docs/KIT_PRICES.md#每日固定导购参考价私有)使用 guide_watch.py 和 guide-pages.mjs，私有数据与下面的固定现货和搜索任务分开。
+
 独立 Linux 采集机使用 Python 3.10+ 标准库，执行 `python3 -IB scripts/daily_quotes.py 私有目录 快照目录`。测试运行 `python -B scripts/test_daily_quotes.py`。私有目录存放按型号维护的 plan.json 数组，每行包含 kit（15 位模型 ID）、name、keyword、require（每项都要命中，项内用 | 分隔同义词）、可选 exclude、low 和 high（元，含边界）。万代高达加 grade 和 scale，figma 加三位字符串 figma，豪华版 name 包含 DX。清单不超过 100 款。按真实版本校验后替换，切勿把测试结果或私有清单提交 Git。
 
 有 fixed.json 时走[固定店铺行情](../docs/KIT_PRICES.md#固定店铺行情)，同时安装 fixed_market.py。无清单时保留原搜索流程，每款每天只向购物省钱宝查询一次关键词，间隔至少 12 秒，出现限流或连续三次错误时停止。只比较有限搜索样本，无法保证全网最低和最终结算价。不同型号出现相同合格标题时拒收。私有 samples 文件保留约 30 天，用 judge 复查拒绝原因。快照按北京时间写入 all-日初小时.json，金额单位为分，复用 PocketBase 每五分钟导入。遇到同日不同内容的 all 文件则退出，不覆盖其他任务。导入后移除文件不会撤回已写入的历史报价。失败后对照 journal 和快照人工核对，禁止把空结果当零元写入。

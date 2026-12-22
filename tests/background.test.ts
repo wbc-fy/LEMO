@@ -44,6 +44,14 @@ it("照片压测只用临时库、回环对象服务和独立无头浏览器", (
   expect(replay).not.toMatch(/\b(fetch|spawn|exec|launch)\s*\(/);
 });
 
+it("导购追踪只在后台读取固定公开链接",()=>{
+  const watcher = readFileSync("scripts/guide_watch.py","utf8");
+  expect(watcher).toContain("CREATE_NO_WINDOW");
+  const reader = readFileSync("scripts/guide-pages.mjs","utf8");
+  expect(reader).toContain("accessCheck()");
+  expect(reader).not.toMatch(/launch|playwright|login|onebound/i);
+});
+
 it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {
   const files = globSync(["scripts/**/*.{mjs,cjs,js,ts}", "tests/**/*.{mjs,cjs,js,ts}"], { exclude: ["**/node_modules/**"] });
   const guarded: string[] = [];

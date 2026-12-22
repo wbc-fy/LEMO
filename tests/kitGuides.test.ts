@@ -26,6 +26,16 @@ it("拒绝其他平台、错版、配件、金额冲突和推荐位",()=>{
   }
 });
 
+it("固定导购按平台、店铺、标题绑定，拒绝改款和副标题定金",()=>{
+  const pin = {mall:"天猫",shop:"模型店",title:"现货 和模线 超限零点 第三弹 拳击手BAKI 巴奇 拼装模型"};
+  const page = html.replace("淘宝","天猫");
+  expect(parseGuide(null,page,pin)).toMatchObject({referenceCents:19950,label:"优惠价"});
+  for (const stale of [html,page.replace("模型店","新店"),page.replace("巴奇","黑色巴奇"),
+    page.replace("</h1>","</h1><h2>预定定金</h2>")]) {
+    expect(parseGuide(null,stale,pin)).toHaveProperty("reason");
+  }
+});
+
 it("同一站点每轮检查一次规则，不明确时停止访问",async()=>{
   let calls=0;
   const check=accessCheck(async()=>{
