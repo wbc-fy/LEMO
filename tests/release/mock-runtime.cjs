@@ -22,6 +22,7 @@ cp.spawnSync = (command, args, options) => {
   if (command === "docker") return reply("1");
   if (command === "node") { console.log("MOCK_DEPLOY"); return reply(); }
   if (command === "ssh") {
+    if (last.includes("127.0.0.1:8090/_/")) return reply(scenario === "adminDown" ? "503" : "200");
     if (last.includes("pgrep")) return ++probes === 2 && scenario === "offline" ? reply("", 255) : reply("IDLE");
     if (last.includes("LEMO_DOMAIN")) return reply("LEMO_DOMAIN=web.example\nLEMO_API_DOMAIN=api.example");
     if (last.includes("sh /etc/caddy/check.sh")) return reply(scenario === "missing" ? "" : "__SSH_OK__");
@@ -34,10 +35,17 @@ cp.spawnSync = (command, args, options) => {
   throw new Error("未定义的模拟命令 " + command + " " + args[0]);
 };
 syncBuiltinESMExports();
-global.fetch = async (url) => {
+global.fetch = async (url, options) => {
+  if (url.includes("/api/lemo/cabinet/")) {
+    const post = url.endsWith("/photos");
+    if (options.method !== (post ? "POST" : "GET")) throw new Error("照片探针方法错误");
+    return { status: post && scenario === "upstream401" ? 401 : 403,
+      headers: { get: name => name === "x-photo-gateway" && (post || scenario !== "upstream403") ? "denied" : "" } };
+  }
   let status = 200;
   let body = "";
   if (url.startsWith("http:") || url.includes("//www.")) status = 301;
+  else if (url.endsWith("/_/")) status = scenario === "adminOpen" ? 200 : 404;
   else if (url.includes("turnstile")) status = 400;
   else if (url.includes("perPage=20")) body = JSON.stringify({ items: [{ id: "abc", legacyId: "fixture's-id", views }] });
   else if (url.endsWith("/view")) views++;

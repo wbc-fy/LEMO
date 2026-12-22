@@ -231,7 +231,7 @@ async function step3() {
 const get = async (url, opts = {}) => {
   try {
     const r = await fetch(url, { redirect: "manual", ...opts, signal: AbortSignal.timeout(20000) });
-    return { status: r.status, loc: r.headers.get("location") || "", body: r.status < 400 && (opts.wantBody ? await r.text() : "") };
+    return { status: r.status, loc: r.headers.get("location") || "", photoGateway: r.headers.get("x-photo-gateway"), body: r.status < 400 && (opts.wantBody ? await r.text() : "") };
   } catch (e) { return { status: 0, loc: "", body: "", err: String(e.message || e).slice(0, 60) }; }
 };
 
@@ -248,7 +248,15 @@ async function step4() {
   const www1 = await get(`https://www.${ctx.domain}/`);
   ok(`www → 主域归一`, www1.status >= 300 && www1.status < 400 && www1.loc.startsWith(D), `${www1.status} → ${www1.loc || "(无)"}`);
   ok(`api 域 /api/health 200（走真证书校验）`, (await get(`${A}/api/health`)).status === 200);
-  ok(`后台 /_/ 200`, (await get(`${A}/_/`)).status === 200);
+  const admin = await get(`${A}/_/`);
+  ok("公网非白名单访问后台 /_/ 返回 404", admin.status === 404, `status=${admin.status}`);
+  const internal = ssh("curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/_/");
+  ok("服务器回环访问后台 /_/ 返回 200", internal.code === 0 && internal.out === "200");
+  // 只发匿名空请求。区分网关拒绝与应用层拒绝，避免回退到后端鉴权仍然过关。
+  for (const [method, path] of [["POST", "photos"], ["GET", "read/0000000000000000000000000000"]]) {
+    const probe = await get(`${A}/api/lemo/cabinet/${path}`, { method });
+    ok(`照片内部接口 ${method} ${path} 由网关拒绝`, probe.status === 403 && probe.photoGateway === "denied", `status=${probe.status}`);
+  }
   const ts = await get(`${D}/api/turnstile/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "" }) });
   ok(`人机验证走 Next 且已启用（空 token 期望 400）`, ts.status === 400, `status=${ts.status}`);
   const list = await get(`${A}/api/collections/posts/records?perPage=1`);
