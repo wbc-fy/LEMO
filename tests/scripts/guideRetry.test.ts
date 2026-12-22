@@ -1,9 +1,32 @@
 import {expect,it} from "vitest";
-import {catalogCny,retryMatch,retryMissing,retryPlan,searchCards,skuMap} from "../../scripts/lib/guide-retry.mjs";
+import {acceptedCandidate,alternatePlan,catalogCny,retryMatch,retryMissing,retryPlan,searchCards,skuMap} from "../../scripts/lib/guide-retry.mjs";
 import {dayOf,sameTitle} from "../../scripts/lib/price-tiers.mjs";
 
 const kit={id:"x",brand:"Good Smile Company",name:"黏土人 2814 胜利女神 妮姬 神罚"};
 const title="现货 GSC 粘土人2814 神罚";
+it("换词只扩大搜索范围，低价和错号均不纳入候选",()=>{
+  expect(alternatePlan(kit,new Map(),"粘土人 2814")).toBeUndefined();
+  const plan=alternatePlan(kit,new Map(),"GSC 2814");
+  expect(acceptedCandidate(kit,plan,title,35800)).toBe(true);
+  expect(acceptedCandidate(kit,plan,title,1000)).toBe(false);
+  expect(acceptedCandidate(kit,plan,title.replace("2814","2815"),35800)).toBe(false);
+  expect(acceptedCandidate(kit,plan,title+" 五条悟 虎杖悠仁",35800)).toBe(false);
+});
+it("一次性清单与分层复查各自保存进度，已有报价不重查",async()=>{
+  const store:Record<string,unknown[]>={"跨站补采清单.json":[{kit:"x",q:"GSC 2814"}]};
+  let calls=0;
+  const args={read:(f:string)=>store[f]||[],save:(f:string,v:unknown[])=>{store[f]=v;},
+    reserved:()=>false,order:[{kit,tier:"日"}],state:{domestic:{x:{}}},today:dayOf(Date.now()),limit:2,
+    skus:new Map(),alternate:true,get:async()=>{calls++;return '<input name="w">';}};
+  await retryMissing(args);
+  await retryMissing(args);
+  expect(store["alternate-records.json"]).toHaveLength(1);
+  expect(store["retry-records.json"]).toBeUndefined();
+  store["alternate-records.json"]=[];
+  store["retry-records.json"]=[{kit:"x",day:args.today,referenceCents:9999}];
+  await retryMissing(args);
+  expect(calls).toBe(1);
+});
 it("粘黏同义，编号必须完整且不能混售",()=>{
   const plan=retryPlan(kit);
   expect(plan?.query).toBe("粘土人 2814");
@@ -39,6 +62,17 @@ it("精简机体名仍检查等级、比例、异版和尾码",()=>{
   expect(retryMatch(item,plan,"万代 HGUC 寒地型吉姆")).toBe(true);
   for(const t of ["万代 RG 寒地型吉姆","万代 HG 1/100 寒地型吉姆","万代 HG 寒地型吉姆 武斗版","万代 HG 寒地型吉姆 RGM-79G"])
     expect(retryMatch(item,plan,t)).toBe(false);
+});
+it("包含原名的衍生型不能给普通款报价",()=>{
+  for(const [name,title] of [
+    ["HG 1/144 扎古勇士 ZGMF-1000","万代 HG 1/144 炮击型 扎古勇士"],
+    ["HG 1/144 吉姆II RMS-179","万代 HG 1/144 狙击型吉姆2 吉姆II"],
+    ["HG 1/144 精神力高达 HGUC MRX-009","万代 HG 精神力高达 MK2"],
+    ["HG 1/144 汉布拉比 RX-139","万代 HG 汉布拉比 GQ 高达G跨时"],
+  ]){
+    const model={brand:"万代",grade:"HG",name};
+    expect(retryMatch(model,retryPlan(model),title)).toBe(false);
+  }
 });
 it("资料页按原链接和全名拆分人民币定价、现货、附件和预售",()=>{
   const model={...kit,sourceUrl:"https://www.hpoi.net/hobby/123"};

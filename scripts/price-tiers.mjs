@@ -6,7 +6,7 @@ import { parse } from "node-html-parser";
 import { dayOf,rank,quote,due,domesticQuery,sameTitle } from "./lib/price-tiers.mjs";
 import { accessCheck,download,parseGuide } from "./lib/kit-guides.mjs";
 import { sources } from "../src/lib/catalogRegistry.mjs";
-import {catalogCny,compareQueries,retryMissing,retryMatch,retryPlan,searchCards,skuMap} from "./lib/guide-retry.mjs";
+import {acceptedCandidate,alternatePlan,catalogCny,compareQueries,retryMissing,retryPlan,searchCards,skuMap} from "./lib/guide-retry.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 const [root,watch,mode="report"]=process.argv.slice(2);
@@ -144,7 +144,7 @@ async function domestic(limit) {
       if(dayOf(Date.now())!==today) break;
       rows.push({kit:id,url,at:Date.now(),cards:cardCount,...result});
       save(file,rows);
-      state.domestic[id]={day:today,pin:result.reason?undefined:pin};
+      state.domestic[id]={day:today,pin:result.reason?undefined:pin,lowPrice:result.referenceCents<2500};
       save("state.json",state);
       attempts++;
       console.log(kit.name,result.reason||result.referenceCents);
@@ -164,8 +164,14 @@ async function domestic(limit) {
   if(attempts===limit&&queue.length>attempts) more=true;
   if(continuous&&!reserved()&&!(state.pause[host]>Date.now())){
     try {
-      const pending=await retryMissing({read,save,get,reserved,order,state,today,skus,limit:attempts?20:45});
-      if(pending) more=true;
+      const args={read,save,get,reserved,order,state,today,skus};
+      const limit=attempts?20:45;
+      const extra=read("跨站补采清单.json",[]).length>0;
+      const previous=read("retry-records.json",[]).length;
+      const pending=await retryMissing({...args,limit:extra?Math.ceil(limit/2):limit});
+      const used=extra?read("retry-records.json",[]).length-previous:0;
+      const remaining=extra&&await retryMissing({...args,alternate:true,limit:limit-used});
+      if(pending||remaining) more=true;
     } catch(e){stop(host,e);}
   }
 }
@@ -311,15 +317,17 @@ for(const r of history) for(const c of channels)
 for(const r of guides)
   add(r.kit,r.observed,"固定导购","CNY",(r.cents/100).toFixed(2),r.url,r.title,r.shop);
 for(const file of readdirSync(root).filter(f=>/^domestic-.*\.json$/.test(f)))
-  for(const r of read(file)) if(!r.reason&&byId.has(r.kit)&&sameTitle(byId.get(r.kit),r.title))
+  for(const r of read(file)) if(!r.reason&&r.referenceCents>=2500&&byId.has(r.kit)&&sameTitle(byId.get(r.kit),r.title))
     add(r.kit,r.at,"新导购候选","CNY",(r.referenceCents/100).toFixed(2),r.url,r.title,r.shop);
-const supplemental=read("retry-records.json",[]);
+const alternates=read("alternate-records.json",[]);
+const alternateSet=new Set(alternates);
+const supplemental=[...read("retry-records.json",[]),...alternates];
 
 for(const r of supplemental){
   const kit=byId.get(r.kit);
   if(!kit||r.reason||!r.referenceCents||!r.title||!r.shop||
      !/^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/.test(r.url)||
-     !retryMatch(kit,retryPlan(kit,skus),r.title)) continue;
+     !acceptedCandidate(kit,alternateSet.has(r)?alternatePlan(kit,skus,r.query):retryPlan(kit,skus),r.title,r.referenceCents)) continue;
   add(r.kit,r.at,"补查导购候选","CNY",(r.referenceCents/100).toFixed(2),r.url,r.title,r.shop);
 }
 for(const r of read("hp-audit.json",[])){
@@ -333,6 +341,12 @@ for(const r of read("deals.json",[])) {
   if(r.currency==="CNY"&&r.shop&&r.title&&/^https:\/\/m\.smzdm\.com\/p\/\d+\/$/.test(r.url)&&
      r.at===Date.parse(r.date)&&r.at<=Date.now()&&/^\d+(?:\.\d{1,2})?$/.test(r.amount))
     add(r.kit,r.at,"历史促销","CNY",r.amount,r.url,r.title,r.shop);
+}
+// 人工核对过的国内文章按原文发布日期保留，不进入现货池。
+for(const r of read("国内历史参考售价.json",[])){
+  if(r.currency==="CNY"&&r.title&&/^https:\/\/www\.chaihezi\.com\/node\/\d+$/.test(r.url)&&
+     r.at===Date.parse(r.date)&&r.at<=Date.now()&&/^\d+(?:\.\d{1,2})?$/.test(r.amount))
+    add(r.kit,r.at,"历史参考售价","CNY",r.amount,r.url,r.title,"拆盒 · 原文参考售价");
 }
 for(const r of archive) add(r.kit,r.at,r.state,r.currency,r.amount,r.url,r.title,r.variant);
 const db=new DatabaseSync(join(root,"prices.sqlite3"));
@@ -349,7 +363,7 @@ const count=rows=>new Set(rows.map(r=>r.kit)).size;
 const legacy=samples.filter(r=>r.kind==="旧平台待核验");
 const csv=rows=>"\ufeff"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/^\s*[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n";
 const disclaimer="公开参考，非成交价。优惠资格、库存、版本和税费请以商家结算页为准。";
-const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索","免责声明"];
+const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","历史参考售价","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索","免责声明"];
 const table=order.map(({position,tier,kit,score,reasons})=>{
   const rows=groups.get(kit.id)||[];
   function display(kind) {
@@ -360,7 +374,7 @@ const table=order.map(({position,tier,kit,score,reasons})=>{
     return r.day+" "+r.currency+" "+lo+(hi>lo?" 至 "+hi:"");
   }
   return [position,tier,kit.id,kit.brand,kit.name,score,reasons,
-    ...["店铺快照","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","目录标价","预订全价","不可售标价"].map(display),
+    ...["店铺快照","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","历史参考售价","目录标价","预订全价","不可售标价"].map(display),
     kit.priceJpy,state.domestic[kit.id]?.day,disclaimer];
 });
 save("全库覆盖.csv",csv([header,...table]));
@@ -373,10 +387,14 @@ const retryIds=new Set(supplemental.map(r=>r.kit));
 const retryRows=samples.filter(r=>r.kind==="补查导购候选");
 save("补查命中.csv",csv([["日期","型号ID","品牌","名称","店铺","参考价（元）","原始标题","来源","是否已有其他店铺或导购","免责声明"],
   ...retryRows.map(r=>[r.day,r.kit,byId.get(r.kit).brand,byId.get(r.kit).name,r.variant,r.amount,r.title,r.source,prior.has(r.kit)?"是":"否",disclaimer])]));
-const report={免责声明:disclaimer,补查款数:retryIds.size,补查复核通过款数:count(retryRows),
+const alternateTimes=new Set(alternates.map(r=>r.kit+"@"+r.at));
+const report={免责声明:disclaimer,换词已查:count(alternates),
+  换词复核通过:count(retryRows.filter(r=>alternateTimes.has(r.kit+"@"+r.at))),
+  国内历史参考售价:count(samples.filter(r=>r.kind==="历史参考售价")),
+  补查款数:retryIds.size,补查复核通过款数:count(retryRows),
   补查结果:Object.fromEntries(Array.from(Map.groupBy(supplemental,r=>r.reason||"详情通过"),([label,rows])=>[label,rows.length])),
   补查新增款数:count(samples.filter(r=>r.kind==="补查导购候选"&&!prior.has(r.kit))),
-  国内参考不含资料定价及旧库:count(samples.filter(r=>shops.includes(r.kind)||["历史促销","百科起价"].includes(r.kind))),
+  国内参考不含资料定价及旧库:count(samples.filter(r=>shops.includes(r.kind)||["历史促销","百科起价","历史参考售价"].includes(r.kind))),
   国内参考含资料定价不含旧库:count(samples.filter(r=>r.currency==="CNY"&&r.kind!=="旧平台待核验")),日期:today,总数:kits.length,有记录:groups.size,国内含旧库:count(samples.filter(r=>r.currency==="CNY")),
   国内店铺与导购:count(samples.filter(r=>shops.includes(r.kind))),
   目录合计:count(archive),仅不可售:[...groups.values()].filter(rows=>rows.every(r=>r.kind==="不可售标价")).length,

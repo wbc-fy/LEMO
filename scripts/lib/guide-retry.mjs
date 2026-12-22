@@ -112,6 +112,11 @@ export function retryMatch(kit,plan,title){
     return found.length>0&&found.every(x=>tight(x)===tight(plan.code))&&!/\d\s*[/+、&]\s*\d{2,}/.test(text.replace(/1\/\d+/g,""));
   }
   if(plan.type==="等级与机体"){
+    // 吉姆 II 与吉姆狙击型 II 等会共享连续短名，另核对派生型与系列。
+    for(const pattern of [/炮击型/,/弧光/,/狙击型|狙击手/,/高达G跨|GQUU|夸克斯|(?<![A-Z])GQ(?![A-Z])/,
+      /GP01FB|宇宙型/,/TYPEC|里歇尔C型/,/MK(?:II|2)|马克兔/,/HINU|HIΝ|海牛/,/红异端改|红色机改|P02KAI/,
+      /GNHW/,/光翼版/,/重装型/,/全装备/,/改良型/,/突击型/,/高机动型/,/陆战型/,/水中型/])
+      if(pattern.test(tight(text))!==pattern.test(name))return false;
     const expected=kit.name.match(/\b[A-Z]{1,6}-\d[\w-]*$/i)?.[0];
     if(expected&&[...text.matchAll(/\b[A-Z]{1,6}-\d[\w-]*/g)].some(m=>tight(m[0])!==tight(expected))) return false;
     return sameTitle({...kit,scale:kit.name.match(/1\/(?:144|100|60)/)?.[0]||kit.scale,name:kit.grade+" "+plan.core},title);
@@ -125,26 +130,49 @@ export function retryMatch(kit,plan,title){
   return sameTitle({...kit,brand:"GSC",name:normalize(kit.name)},text.replace(/GOOD\s*SMILE(?:\s*ARTS\s*SHANGHAI)?|良笑|好微笑/g,"GSC"));
 }
 
+// 独立的一次性换词清单。查询词只负责发现，不能替代原型号或厂商编号。
+export function alternatePlan(kit,skus,query){
+  if(typeof query!=="string"||!query.trim()||query.length>80||/[\x00-\x1f]/.test(query))return;
+  const base=retryPlan(kit,skus);
+  if([domesticQuery(kit),base?.query].some(q=>q&&normalize(q.trim())===normalize(query.trim())))return;
+  return {...(base||{type:"原名"}),query:query.trim(),alternate:true};
+}
+export function acceptedCandidate(kit,plan,title,cents){
+  return Number.isSafeInteger(cents)&&cents>=2500&&candidateTitle(kit,plan,title);
+}
+function candidateTitle(kit,plan,title){
+  if(!plan||!title)return false;
+  if(/五条悟.*虎杖悠仁|虎杖悠仁.*五条悟|大班模型|猛虎模型|高高模型|翻模|非万代|仿版|补差价/.test(title))return false;
+  if(plan.type==="原名")return !unsafe.test(normalize(title))&&sameTitle(kit,title);
+  return retryMatch(kit,plan,title);
+}
+
 // 回查只复用同一查询的当日搜索结果。详情必须重新核对，不从搜索卡片取价。
-export async function retryMissing({read,save,get,reserved,order,state,today,limit,skus}){
+export async function retryMissing({read,save,get,reserved,order,state,today,limit,skus,alternate=false}){
   const audit=new Map(read("query-audit.json",[]).map(x=>[x.kit,x]));
-  const found=read("retry-records.json",[]);
+  const filename=alternate?"alternate-records.json":"retry-records.json";
+  const found=read(filename,[]);
+  const other=read(alternate?"retry-records.json":"alternate-records.json",[]);
+  const terms=new Map(alternate?read("跨站补采清单.json",[]).map(x=>[x.kit,x.q]):[]);
   const last=new Map(found.map(x=>[x.kit,x.day]));
   const done=new Set();
   const pinned=new Map(Object.entries(state.domestic).filter(([,r])=>r.pin).map(([id,r])=>[r.pin.url,id]));
-  for(const r of [...read("国内补采候选.json",[]),...found.filter(x=>x.referenceCents)]){
+  for(const r of [...read("国内补采候选.json",[]),...[...found,...other].filter(x=>!x.reason&&x.referenceCents>=2500)]){
     if(r.kind==="百科起价") continue;
     pinned.set(r.url||r.source,r.kit);
-    if(r.day===today||(!r.day&&new Date(r.at+28800000).toISOString().startsWith(today))) done.add(r.kit);
+    if(alternate||r.day===today||(!r.day&&new Date(r.at+28800000).toISOString().startsWith(today))) done.add(r.kit);
   }
   const queue=[];
   const unique=new Map();
   for(const {kit,tier} of order){
-    const plan=retryPlan(kit,skus);
+    const plan=alternate?alternatePlan(kit,skus,terms.get(kit.id)):retryPlan(kit,skus);
+
     if(!plan) continue;
     const key=plan.query;
     unique.set(key,(unique.get(key)||0)+1);
-    if(!state.domestic[kit.id]||state.domestic[kit.id].pin||done.has(kit.id)||!due(last.get(kit.id),tier,today)||key===domesticQuery(kit))continue;
+    if(!state.domestic[kit.id]||(!alternate&&state.domestic[kit.id].pin)||done.has(kit.id)||key===domesticQuery(kit))continue;
+    if(alternate&&state.domestic[kit.id].pin&&!state.domestic[kit.id].lowPrice)continue;
+    if(alternate?last.has(kit.id):!due(last.get(kit.id),tier,today))continue;
     queue.push({kit,plan});
   }
   const eligible=queue.filter(x=>unique.get(x.plan.query)===1);
@@ -158,7 +186,7 @@ export async function retryMissing({read,save,get,reserved,order,state,today,lim
     let reason=cards.length?"标题未通过":"搜索无商品";
     let hits=0,result={};
     for(const card of cards){
-      if(!retryMatch(kit,plan,card.title)||!/^\/goods_[\w-]+\.html$/.test(card.path))continue;
+      if(!candidateTitle(kit,plan,card.title)||!/^\/goods_[\w-]+\.html$/.test(card.path))continue;
       const url="https://tao.hooos.com"+card.path;
       if(pinned.has(url)&&pinned.get(url)!==kit.id) continue;
       if(hits>=2) break;
@@ -176,12 +204,13 @@ export async function retryMissing({read,save,get,reserved,order,state,today,lim
       const field=label=>fields.find(x=>x.startsWith(label))?.slice(3).trim();
       const data=parseGuide(null,html,{title:card.title,shop:field("店铺："),mall:field("商城：")});
       if(data.reason){reason=data.reason;continue;}
+      if(!acceptedCandidate(kit,plan,data.title,data.referenceCents)){reason="低价或混款待核";continue;}
       result={...data,url};pinned.set(url,kit.id);reason=undefined;break;
     }
     if(dayOf(Date.now())!==today)return false;
     found.push({day:today,kit:kit.id,at:Date.now(),query:plan.query,type:plan.type,cards:cards.length,hits,reason,...result});
-    save("retry-records.json",found);
-    console.log("补查",kit.name,reason||result.referenceCents);
+    save(filename,found);
+    console.log(alternate?"换词":"补查",kit.name,reason||result.referenceCents);
   }
   return eligible.length>limit;
 }
