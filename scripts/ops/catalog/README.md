@@ -10,6 +10,12 @@
 - 上线时先同步脚本和依赖，再安装更新后的 lemo-catalog.timer，执行 systemctl daemon-reload 和 systemctl restart lemo-catalog.timer。复查 systemctl list-timers lemo-catalog.timer、日志及 last-scan.json 的 mode、recovery（checked 复查量、refreshed 回队量、searches 检索量、matched 新线索、errors 分站异常）。核对 daily.json 和正式档案，不能把回队当新增。回滚时先恢复旧 timer，再恢复脚本。旧代码忽略 revisit 表，无需清除队列或修改业务库。
 - 本机独立监测按公开档案最新 created 计算滚动 24 小时。正常检查间隔约一小时，设备离线时延后。告警时对照站点、压力、服务退出和最终回执。中文资料 pending 为空只表示没有待补的中文资料。
 
+### 详情页与补查统计
+
+- 仅限登记站原商品同协议同源同接口的地区或尾斜线跳转，至多两次。图片、目录、检索接口不跟随。详情页需核实规范链接，入库保留原地址。旧跳转除轮换补查外，轻量档最多再选 1 条，完整档最多 3 条，均占原深核额度。
+- 万代拼装有校验通过的条码时优先查 Gundam Store，沿用登记的图片目录和按站退避。该站不占目录轮询时段。每轮最多额外检索一次备用站。命中站内已有同码来源页则保留“同码来源已入库”标记。
+- last-scan.json 的 redirects 记录跟随和拒绝次数，recovery.redirects 和 duplicates 分别记录旧跳转复查及已收录来源命中数。outcomes 记录深核去向。部署只需随版本更新采集脚本，无须更改定时器、资源上限或业务库。回滚时恢复旧脚本，原队列和游标保留。
+
 ## 首次部署
 
 1. 先备份 PocketBase、原有图库清单和图像哈希。确认本机已有 rclone/rclone:1.76.0 和 Web 镜像。将原图与缩略图的 SHA-256（每行一个）放入 .model-sync/continuous/hashes，目录 0700，文件 0600。此目录及 public-covers 必须持久化并纳入备份。
