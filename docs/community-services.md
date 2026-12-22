@@ -36,3 +36,36 @@
 - GET /api/ready 通过服务端 PocketBase 健康接口检查就绪，响应仅含 ready。5 秒内合并探测，超时 2.2 秒或生产 mock 返回 503。Web 镜像每 30 秒检查，连续 3 次失败转为 unhealthy。容器健康状态不会自行切换流量或修复依赖，需由部署系统接入告警与摘流。
 - 运营台账的全站概览显示 UTC 近 14 天目前仍公开的创作量与发布作者数。删帖下架会改变历史值。数据接口仅限管理员，请在升级后确认普通账号返回 403。
 - 停止推送时先清空两端 LEMO_PUSH_SECRET 并重启，私有设备表可保留到订阅过期。完整回滚先退网页，再退钩子。下行迁移将删除设备订阅，重新启用需要用户再次授权。不要在旧版没有清理任务时无限期保留设备地址。
+
+## 数据库和访问日志磁盘告警
+
+这是独立的可选服务 disk-watch。默认关闭，不影响已有的 community-watch。仅启用 monitoring 不会启动它。它只查询两个空文件所在文件系统的容量，不读取文件内容，不向容器提供业务目录或 Docker 控制接口，也不自动清理日志。
+
+### 启用前
+
+1. 在部署主机用下列只读命令确认两个卷的实际位置。默认路径对应 Linux 上的 lemo 项目。若卷名、Docker 数据目录或后端不同，按真实路径调整。不能拿另一个盘的空文件代替。
+
+   ```sh
+   docker volume inspect -f '{{.Mountpoint}}' lemo_pb_data lemo_caddy_logs
+   ```
+
+2. 经授权后，在各卷根目录放置名为 .lemo-capacity 的零字节普通文件。仅创建尚不存在的文件，不覆盖已有文件，不用软链接，不把目录或业务文件作为标记。核对属主和权限。卷路径不同时，分别用 LEMO_DISK_PB_MARKER 和 LEMO_DISK_CADDY_MARKER 指定标记文件的绝对路径。不存在时 Compose 拒绝启动。更换或恢复卷后重新核对标记并重建监控容器。
+3. 若没有授权投递，保持 LEMO_OPS_WEBHOOK 留空，只看本地结构化日志。该变量与已有监控共用，已有配置会让新服务直接对外投递，启用前先确认接收端、费用和授权范围。仅通过受控配置注入，禁止把完整 URL 写进仓库或运维记录。接收端需接受 HTTPS POST 的 JSON 并返回 2xx，不支持跳转。测试仅使用模拟接收端。
+
+### 启动与回退
+
+在已获准的目标环境执行以下命令，保留现有服务配置。监控使用只读脚本挂载，脚本更新后单独重建该服务。
+
+```sh
+docker compose --profile disk-monitoring config --quiet
+docker compose --profile disk-monitoring up -d --no-deps --force-recreate disk-watch
+docker compose --profile disk-monitoring logs --tail 12 disk-watch
+```
+
+核对 disk-pb、disk-caddy 两组 freeMiB 和 usedPercent 与宿主机相应路径的 df -Pk 一致。只停用本项时执行 `docker compose --profile disk-monitoring stop disk-watch`。不要执行 down -v。无需改数据库或关掉其他告警。
+
+### 如何处置
+
+- 每轮间隔 30 秒。按普通用户可用块计算占用率并向上取整。占用达到 85%、可用不足 2 GiB、可信的 inode 剩余不超过 5%，或无法检查标记时，该卷本轮异常。inodeKnown 为 false 表示只评估字节容量。遇到 disk-unavailable 或 invalid-marker 先查挂载和权限。
+- 每卷连续 3 次异常发 down，连续 2 次成功发 recovered。仅外发 service、at、status。两个卷共用一块盘时可能各有一条告警。持续同一状态不重复发送，投递失败在后续轮次重试，重启会重置内存状态。没有配置通道时日志事件只表示本地状态变化。
+- 告警后核对数据库、访问日志、自动备份、镜像和 inode 增量，优先扩容。禁止删除留存期内日志换空间。恢复时检查两站及后端的新增记录是否连续。整机断电、进程挂起及网络中断需要独立机外监测。

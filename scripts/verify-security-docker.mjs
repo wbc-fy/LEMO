@@ -271,6 +271,11 @@ async function adminAccessScenario() {
     const audit = run(["exec", caddyName, "sh", "/etc/caddy/check.sh"]);
     check("反代：双站留存、脱敏和容量检查", audit.status === 0, String(audit.status));
     const adminDenied = curl("/_/");
+    for (const [method, path] of [["POST", "photos"], ["POST", "photos/"], ["GET", "read/test"]]) {
+      const probe = curl("/api/lemo/cabinet/" + path, ["-X", method, "-D", "-"]);
+      check(`照片网关：${method} ${path} 在反代前拒绝`,
+        probe.status === 0 && /^403$/m.test(probe.stdout) && /^x-photo-gateway: denied\r?$/im.test(probe.stdout));
+    }
     check("管理端：非白名单 /_/ 被拒（404）", /^404$/m.test(adminDenied.stdout || ""), (adminDenied.stdout || "").trim().slice(0, 80));
     const authDenied = curl("/api/collections/_superusers/auth-with-password", ["-X", "POST", "-H", "Content-Type: application/json", "-d", "{}"]);
     check("管理端：非白名单超管认证 API 被拒（404）", /^404$/m.test(authDenied.stdout || ""), (authDenied.stdout || "").trim().slice(0, 80));

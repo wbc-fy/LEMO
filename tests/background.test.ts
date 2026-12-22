@@ -68,3 +68,14 @@ it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {
     "tests/e2e/support/pocketbase.mjs", "tests/pocketbase/instance.mjs",
   ]));
 });
+
+it("磁盘巡检仅后台运行且默认不启动，不挂载整个业务卷", () => {
+  const config = readFileSync("docker-compose.yml", "utf8").split("  disk-watch:")[1].split("  web:")[0];
+  expect(config).toContain('profiles: ["disk-monitoring"]');
+  expect(config).toContain('"--disk-only"');
+  expect(config.match(/create_host_path: false/g)).toHaveLength(2);
+  expect(config.match(/read_only: true/g)).toHaveLength(3);
+  expect(config).not.toMatch(/docker\.sock|pb_data:|caddy_logs:|tty:|stdin_open:/);
+  const source = readFileSync("scripts/ops/community-watch.mjs", "utf8");
+  expect(source).not.toMatch(/child_process|playwright|puppeteer|readFile/);
+});
