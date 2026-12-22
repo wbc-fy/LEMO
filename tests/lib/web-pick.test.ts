@@ -1,3 +1,4 @@
+import { interpretKitQuestion } from "../../src/lib/agent/interpret";
 import { afterEach, expect, it, vi } from "vitest";
 import { runAgent } from "../../src/lib/agent/orchestrator";
 import type { AgentProvider } from "../../src/lib/agent/providers/types";
@@ -31,6 +32,7 @@ async function chat(
   same = true,
   question = "推荐一款适合我的拼装模型",
   fits = true,
+  rejectLocal = false,
 ) {
   vi.stubEnv("LEMO_WEB_SEARCH_URL", "https://search.test/query");
   vi.stubEnv("LEMO_PB_SERVER_URL", "http://pb.test");
@@ -47,7 +49,8 @@ async function chat(
   const signal = new AbortController().signal;
   const session = catalogTools(signal);
   const replies = [
-    { query: "万代 入门拼装" },
+    { query: "万代 入门拼装", terms: rejectLocal ? ["高达"] : [] },
+    ...(rejectLocal ? [{ index: 99, reason: "无效编号" }] : []),
     { ...product, name },
     { fits },
     { same },
@@ -78,9 +81,11 @@ async function chat(
     if (event.type === "text_delta") text += event.text;
     if (event.type === "usage") input = event.input;
   }
-  expect(new URL(api.mock.calls[0][0]).searchParams.get("q")).toBe(
-    "万代 入门拼装",
-  );
+  expect(
+    new URL(
+      api.mock.calls.find(([url]) => url.startsWith("https://search.test"))![0],
+    ).searchParams.get("q"),
+  ).toBe("万代 入门拼装");
   expect(
     api.mock.calls.every(
       ([url]) =>
@@ -102,7 +107,7 @@ it("模型生成搜索词并选出同版全称，引用真实站内档案，累�
 });
 it("不同版别只回全称，不借用普通版引用", async () => {
   const { session, text } = await chat(product.name + " 限定版");
-  expect(text).toBe("万代 HG 1/144 高达 限定版");
+  expect(text).toBe("站外推荐｜万代 HG 1/144 高达 限定版");
   expect(session.citations).toEqual([]);
 });
 it("网页没有这个名字时放弃提名，不再调用标签规划", async () => {
@@ -146,10 +151,10 @@ it("模型否决时只显示网页全称，不能退回标签选款", async () =
     undefined,
     false,
     false,
-    "想入坑高达，喜欢大翅膀的，帮我推荐一款万代MG，最好是种子里的。",
+    "请联网推荐一款万代HG。",
   );
   expect(input).toBe(80);
-  expect(text).toBe("万代 HG 1/144 高达");
+  expect(text).toBe("站外推荐｜万代 HG 1/144 高达");
   expect(session.citations).toEqual([]);
 });
 it("没有可信网页结果时不读取模型库和标签", async () => {
@@ -284,7 +289,7 @@ it("需求核对否决或缺少用户指定的编号时，不查库也不改走�
 
 it("数字货号方括号可作为商品名，网页不能引入引用标记", async () => {
   const name = "Tank #35216 - 1/35 Tiger I [35216]";
-  expect((await chat(name)).text).toBe("万代 " + name);
+  expect((await chat(name)).text).toBe("站外推荐｜万代 " + name);
   expect((await chat("高达 [S1]")).text).toContain("联网没能核实");
 });
 
@@ -295,4 +300,82 @@ it("品牌原文和译名使用同一套映射，不能跨厂牌借用标题", a
   expect(
     (await chat(product.name, "Kotobukiya " + product.name)).session.citations,
   ).toEqual([]);
+});
+
+it("识别模型语境中的口误，保留画质和版本用语", () => {
+  expect(interpretKitQuestion("我想要拼装简单的HD高的")).toBe(
+    "我想要拼装简单的HG高达",
+  );
+  expect(interpretKitQuestion("这个是什么高档", true)).toBe("这个是什么高达");
+  for (const q of [
+    "HD高达重制版",
+    "推荐HD高达动画",
+    "推荐高档剪钳",
+    "HD高清",
+    "HD-123",
+    "这是什么高档",
+  ]) {
+    expect(interpretKitQuestion(q)).toBe(q);
+  }
+});
+
+it.each([
+  "我是新手，推荐一款 HG 吧",
+  "推荐一款拼装简单的hd高达我这入门的新手",
+  "我想要拼装简单的HD高的",
+])("优先从模型库给出新手推荐与理由，跳过联网 %s", async (question) => {
+  vi.stubEnv("LEMO_WEB_SEARCH_URL", "https://search.test/query");
+  vi.stubEnv("LEMO_PB_SERVER_URL", "http://pb.test");
+  const api = vi.fn(async (_url: string) =>
+    Response.json({ items: [record], totalItems: 1 }),
+  );
+  vi.stubGlobal("fetch", api);
+  const signal = new AbortController().signal;
+  const session = catalogTools(signal);
+  const prompts: string[] = [];
+  const model: AgentProvider = {
+    async *complete({ messages }) {
+      prompts.push(messages.at(-1)!.content);
+      yield {
+        kind: "text",
+        text: JSON.stringify(
+          prompts.length === 1
+            ? { query: "入门", terms: ["HG"] }
+            : { index: 1, reason: "按经验，这款适合练习基础拼装。" },
+        ),
+      };
+      yield { kind: "finish" };
+    },
+  };
+  let answer = "";
+  for await (const event of runAgent({
+    signal,
+    provider: plannedProvider(model, session),
+    publicTools: session.tools,
+    messages: [{ role: "user", content: question }],
+  })) {
+    if (event.type === "text_delta") answer += event.text;
+  }
+  expect(prompts[0]).toContain("HG");
+  expect(answer).toContain("万代 HG 高达 [S1]。按经验");
+  expect(session.pick).toBe("S1");
+  expect(session.citations[0].href).toBe("/kits/" + record.id);
+  expect(
+    api.mock.calls.some(([url]) => url.startsWith("https://search.test")),
+  ).toBe(false);
+});
+
+it("库内候选不适合时再检索，不能把无效序号当成站内档案", async () => {
+  const { api, session, text } = await chat(
+    product.name + " 限定版",
+    undefined,
+    false,
+    true,
+    "推荐一款HG限定版",
+    true,
+    true,
+  );
+  expect(api.mock.calls[0][0]).toContain("/collections/kits/records");
+  expect(text).toBe("站外推荐｜万代 HG 1/144 高达 限定版");
+  expect(session.citations).toEqual([]);
 });

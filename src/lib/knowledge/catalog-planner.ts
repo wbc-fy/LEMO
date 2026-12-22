@@ -7,6 +7,7 @@ import {
 } from "./player-semantics";
 import "server-only";
 import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
+import { interpretKitQuestion } from "../agent/interpret";
 import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
@@ -182,6 +183,7 @@ export function plannedProvider(
 ): AgentProvider {
   let step = 0;
   let webPick: WebPick | undefined;
+  let reason = "";
   const useWeb = webPickEnabled();
   let confirmed: Awaited<ReturnType<typeof session.webCandidate>>;
   if (useWeb) session.enableWebLookup(() => confirmed);
@@ -215,7 +217,7 @@ export function plannedProvider(
                       ? "（前款" + n + "）"
                       : "",
                   )
-                : m.content.replace(/鸡娘/g, "机娘").replace(/技甲/g, "机甲"),
+                : interpretKitQuestion(m.content),
           }));
       if (!step) {
         // 切换选款任务时截断旧条件，继续比较或明确保留的偏好仍可追溯。
@@ -245,19 +247,22 @@ export function plannedProvider(
       const previous = request.messages.at(-1);
       const lastAction = request.messages.at(-2)?.toolCalls?.[0]?.name;
       if (previous?.role === "tool") results.push(JSON.parse(previous.content));
-      if (lastAction === "lookup_web_kit" && webPick) {
+      if (lastAction === "lookup_web_kit" && (webPick || confirmed)) {
         const source = session.citations[0];
         const fullName = source && confirmed
-          ? confirmed.brand + " " + confirmed.name
-          : webFullName(webPick);
+          ? [confirmed.brand,
+              reason && confirmed.grade !== "other" && !confirmed.name.toUpperCase().includes(confirmed.grade.toUpperCase()) ? confirmed.grade : "",
+              confirmed.name].filter(Boolean).join(" ")
+          : webPick ? webFullName(webPick) : "";
         if (source) session.pick = source.marker;
         const result = results.at(-1);
         const failed = result && typeof result === "object" && "error" in result;
         yield {
           kind: "text",
           text: source
-            ? fullName + " [" + source.marker + "]"
-            : failed ? fullName + "（这次没能核对模型库）" : fullName,
+            ? fullName + " [" + source.marker + "]" + (reason ? "。" + reason : "")
+            : webPick ? "站外推荐｜" + fullName + (failed ? "\n这次没能核对模型库。" : "")
+            : "这次没能核对模型库，请稍后再试。",
         };
         yield { kind: "finish" };
         return;
@@ -349,10 +354,15 @@ export function plannedProvider(
       const wantsPick = /推荐(?!的)|帮.{0,4}选|挑一|选一|求推|安利/.test(currentQuestion);
       if (useWeb && !restricted && !step && !reference.length && singleSelection(currentQuestion)
           && !(canDiscuss && !wantsPick && (asksAboutKit || explicit))) {
-        webPick = yield* selectWebKit(provider, conversation, session.originRequired, signal);
-        if (!webPick) {
+        const choice = yield* selectWebKit(provider, conversation, session.originRequired, signal);
+        if (choice && "kit" in choice) {
+          confirmed = choice.kit;
+          reason = choice.reason;
+          yield { kind: "tool", id: "lookup_" + ++step, name: "lookup_web_kit", args: "{}" };
+        } else if (!choice) {
           yield { kind: "text", text: "这次联网没能核实一款符合要求的商品全称，能再给我一个品牌或系列吗？" };
         } else {
+          webPick = choice;
           try {
             const candidate = await session.webCandidate(webPick);
             if (candidate && (yield* confirmWebKit(provider, webPick, candidate, signal))) {
@@ -361,7 +371,7 @@ export function plannedProvider(
             yield { kind: "tool", id: "lookup_" + ++step, name: "lookup_web_kit", args: "{}" };
           } catch {
             signal.throwIfAborted();
-            yield { kind: "text", text: webFullName(webPick) + "（这次没能核对模型库）" };
+            yield { kind: "text", text: "站外推荐｜" + webFullName(webPick) + "\n这次没能核对模型库。" };
           }
         }
         yield { kind: "finish" };
