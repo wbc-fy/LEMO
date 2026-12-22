@@ -21,6 +21,7 @@ import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { resolveAgentProvider, resolveProvider } from "@/lib/agent/providers";
 import { discussionEnabled, localOnly } from "@/lib/knowledge/web-discussion";
 import { webPickEnabled } from "@/lib/knowledge/web-pick";
+import { interpretKitQuestion } from "@/lib/agent/interpret";
 import { plannedProvider } from "@/lib/knowledge/catalog-planner";
 import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
 import {
@@ -392,6 +393,8 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
       }
     }
+
+    question = interpretKitQuestion(question, !!image);
 
     /* 会话置顶：历史列表按 lastMessageAt 排序；失败不挡对话（回落 updated） */
     try {

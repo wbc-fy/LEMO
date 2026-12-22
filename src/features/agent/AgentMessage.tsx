@@ -26,6 +26,10 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
   const isStreaming = msg.status === "streaming";
   const empty = !msg.content;
   const pick = msg.citations.find(c=>c.section==="小乐推荐" && /^\/kits\/[a-z0-9]{15}$/.test(c.href));
+  // 只构造固定站点的图片搜索，绝不把回答里的 URL 变成跳转目标。
+  const imageQuery = !pick && msg.status === "done"
+    ? /^站外推荐｜([^\r\n]{2,960})(?:\n|$)/.exec(msg.content)?.[1]?.trim()
+    : undefined;
   const failed = msg.status === "error";
   const aborted = msg.status === "aborted";
   const citationMarkers = new Set(msg.citations.map((citation) => citation.marker));
@@ -77,6 +81,15 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
             <span className="lm-agentpick__open">查看这款模型 →</span>
             </span>
           </Link>
+        ) : null}
+        {imageQuery ? (
+          <a className="lm-agentpick" target="_blank" rel="noopener noreferrer nofollow"
+            href={"https://www.bing.com/images/search?q=" + encodeURIComponent(imageQuery)}>
+            <span className="lm-agentpick__body">
+              <span className="lm-agentpick__open">查看这款模型的图片 →</span>
+              <span className="lm-agentpick__detail">必应图片搜索 · 请核对版本</span>
+            </span>
+          </a>
         ) : null}
         {!isStreaming && msg.citations.length > 0 ? (
           <AgentCitations
