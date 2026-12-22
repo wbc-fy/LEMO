@@ -200,14 +200,32 @@ def publish(directory, hour, offers):
         tmp.unlink(missing_ok=True)
 
 
+def publish_hot_kits(directory, plan):
+    # 与报价独立发布，缺报不影响入选。短清单试采不覆盖正式名单。
+    if len(plan) != 100:
+        return
+    path = directory / "hot-kits.json"
+    pending = path.with_suffix(".pending")
+    write(pending, [model["kit"] for model in plan])
+    pending.chmod(0o644)
+    pending.replace(path)
+
+
 def main():
     import fcntl
-    root, directory = map(Path, sys.argv[1:])
+    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ["--ids-only"]):
+        raise SystemExit("用法：daily_quotes.py 私有目录 快照目录 [--ids-only]")
+    root, directory = map(Path, sys.argv[1:3])
     os.umask(0o077)
     with (root / "daily.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         hour = day()
         plan = load_plan(root)
+        publish_hot_kits(directory, plan)
+        if sys.argv[3:] == ["--ids-only"]:
+            if len(plan) != 100:
+                raise SystemExit("热门趋势需完整的 100 款名单")
+            return
         samples = capture(root, plan, hour)
         offers = select(plan, samples)
         print("日期小时", hour, "查询", len(samples), "有效款", len({v["kit"] for v in offers}),

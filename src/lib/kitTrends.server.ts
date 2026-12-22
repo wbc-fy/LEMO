@@ -1,26 +1,13 @@
-import PocketBase from "pocketbase";
-import { currentHour, dayStart, trendIds, type Quote } from "@/lib/kitPrices";
-import { publicBase } from "@/lib/knowledge/public-index";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
 
-// 只读匿名公开价，所有访客共享同一分钟的查询。失败不缓存。
-async function load(now: number) {
-  const db = new PocketBase(publicBase());
-  const rows = await db.collection("kit_prices").getFullList<Quote>({
-    fields: "kit,hour,jd,taobao,pinduoduo", sort: "id", batch: 1000,
-    filter: "hour >= " + (dayStart(now) - 89 * 24),
-    signal: AbortSignal.timeout(12000), cache: "no-store",
-  });
-  return trendIds(rows, now);
-}
+// 每日采价计划只导出公开型号 ID。名单缺失或损坏时不按历史报价推断。
+const hotKits = z.array(z.string().regex(/^[a-z0-9]{15}$/)).length(100)
+  .refine(ids => new Set(ids).size === ids.length);
 
-let snapshot: { minute: number; task: Promise<string[]> } | undefined;
 export async function currentTrends() {
-  const minute = Math.floor(Date.now() / 60000);
-  if (snapshot?.minute !== minute) snapshot = { minute, task: load(currentHour()) };
-  try {
-    return await snapshot.task;
-  } catch (error) {
-    if (snapshot?.minute === minute) snapshot = undefined;
-    throw error;
-  }
+  const directory = process.env.LEMO_PRICE_DIR || ".model-sync/prices";
+  const data = await readFile(join(directory, "hot-kits.json"), "utf8");
+  return hotKits.parse(JSON.parse(data));
 }

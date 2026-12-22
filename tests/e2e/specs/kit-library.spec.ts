@@ -23,6 +23,29 @@ async function scanKit(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-library-open")).toHaveAttribute("href", "/kits/cnmodel00000004");
 }
 
+test("热门趋势只展示每日名单中的在库型号，缺报不影响入选", async ({ page }) => {
+  const failed: string[] = [];
+  page.on("response", res => {
+    if (res.url().includes("/_next/static/") && res.status() >= 400) failed.push(res.url());
+  });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  await expect(cards).toHaveCount(30);
+  expect(await page.evaluate(() => "next" in window)).toBe(true);
+  expect(failed).toEqual([]);
+  const filter = page.getByRole("button", { name: "热门趋势", exact: true });
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await filter.click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveAttribute("href", "/kits/cnmodel00000001");
+    await expect(page.locator(".lm-trend-tag")).toHaveText("热门趋势");
+    await expect(page).toHaveURL(/trend=1/);
+    await filter.click();
+    await expect(cards).toHaveCount(30);
+  }
+});
+
 test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍可浏览、排序和搜索", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 840 });
   await page.addInitScript(() => {
