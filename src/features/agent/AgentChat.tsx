@@ -91,6 +91,13 @@ export default function AgentChat() {
 
   const needsAttachment = lastUser?.startsWith(PHOTO_MARK) || lastUser?.startsWith(CABINET_MARK);
   const enabled = state?.enabled !== false;
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const composer = mainRef.current?.querySelector<HTMLElement>(".lm-agentcomposer") ?? null;
+    useMascotStore.setState({ composer });
+    return () => useMascotStore.setState({ composer: null });
+  }, [authed, enabled, owner, conversationId]);
+
   const statusText = streaming
     ? "正在想…"
     : !authed
@@ -105,7 +112,7 @@ export default function AgentChat() {
       <div className="lm-agentpage">
         <div className="lm-agentlayout">
           <AgentHistory variant="sidebar" />
-          <main className="lm-agentmain">
+          <main ref={mainRef} className="lm-agentmain">
             <header className="lm-agenthead">
               <Link href="/" className="lm-agenthead__back lm-only-mobile" aria-label="返回首页">
                 <IconChevronLeft size={22} strokeWidth={2} />
@@ -128,7 +135,7 @@ export default function AgentChat() {
                   className={cn("lm-agenthead__pet", !mascotEnabled && "lm-agenthead__pet--off")}
                   aria-label={mascotEnabled ? "收起桌宠" : "唤回桌宠"}
                   aria-pressed={mascotEnabled}
-                  title="控制其他页面的小乐悬浮入口，对话页自动收起"
+                  title="显示或收起小乐悬浮入口"
                   onClick={() => setMascotEnabled(!mascotEnabled)}
                 >
                   <IconSpark size={16} strokeWidth={1.9} />

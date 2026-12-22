@@ -65,7 +65,9 @@ type Bubble = { kind: "hint" | "react"; text: string };
 export default function MascotPet() {
   const pathname = usePathname() ?? "/";
   const router = useRouter();
-  const mood = useMascotStore((s) => s.mood);
+  const inAgent = pathname === "/agent";
+  const mood = useMascotStore((s) => inAgent ? s.agentMood ?? s.mood : s.mood);
+  const composer = useMascotStore((s) => inAgent ? s.composer : null);
   const pos = useMascotStore((s) => s.pos);
   const enabled = useMascotStore((s) => s.enabled);
   const setPos = useMascotStore((s) => s.setPos);
@@ -111,10 +113,10 @@ export default function MascotPet() {
   const tapGroup = useRef<{ at: number; remaining: number; mood: MascotMood; line: string } | null>(null);
   const nextLine = useRef<ReturnType<typeof createTapLines> | null>(null);
   const lastKit = useRef<string | undefined>(undefined);
-  const showPet = pathname !== "/agent" && !pathname.startsWith("/build/");
+  const showPet = !pathname.startsWith("/build/");
   useEffect(() => {
-    if (featureFlags.mascot && enabled && showPet) return watchTapLevel();
-  }, [enabled, showPet]);
+    if (featureFlags.mascot && enabled && showPet && !inAgent) return watchTapLevel();
+  }, [enabled, showPet, inAgent]);
 
   /* 软键盘：useKeyboardInset 写 html 上的 CSS 变量，这里观察变量值决定隐藏 */
   useEffect(() => {
@@ -415,14 +417,39 @@ export default function MascotPet() {
     showBubble("react", "我回来啦！", REACT_BUBBLE_MS);
   };
 
-  // 全屏工作台、对话不重复展示桌宠。
+  // 仅在输入栏与桌宠相交时临时上移。用原始位置计算，不改玩家保存的坐标。
+  useLayoutEffect(() => {
+    const pet = rootRef.current;
+    if (!pet || !composer || dragging) return;
+    const fit = () => {
+      // 固定定位的布局坐标不含上一次 translate，减少动效时也无需清除位移再强制布局。
+      const input = composer.getBoundingClientRect();
+      const left = pet.offsetLeft;
+      const top = pet.offsetTop;
+      const overlap = left < input.right && left + pet.offsetWidth > input.left;
+      const dy = overlap ? Math.min(0, Math.max(8, input.top - pet.offsetHeight - 8) - top) : 0;
+      pet.style.translate = dy ? `0 ${dy}px` : "";
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(composer);
+    observer.observe(pet);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+      pet.style.translate = "";
+    };
+  }, [composer, dragging, pos, fitted, keyboardOpen, enabled]);
+
+  // 全屏工作台仍然隐藏桌宠。
   if (!featureFlags.mascot || keyboardOpen || !showPet) return null;
 
   /* 收起态：15s 内左下角给一个「唤回小乐」胶囊；错过也不怕——/agent 头部有「唤回桌宠」，
      /me「小乐与工具」也保留稳定入口 */
   const raised = isFullscreenRoute(pathname) || pathname === "/kits" || pathname.startsWith("/kits/");
   if (!enabled) {
-    if (!recall) return null;
+    if (!recall || inAgent) return null;
     return (
       <div className={cn("lm-mascot-recall", raised && "lm-mascot--raised")}>
         <button type="button" className="lm-mascot-recall__btn" onClick={recallPet}>
@@ -514,7 +541,7 @@ export default function MascotPet() {
           closeCta={mascotConfig.closeCta}
           bubbleCloseLabel={mascotConfig.bubbleCloseLabel}
           petCloseLabel={mascotConfig.petCloseLabel}
-          onChat={openChat}
+          onChat={inAgent ? undefined : openChat}
           onCollapse={collapseBubble}
           onClose={closePet}
         />

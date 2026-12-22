@@ -55,7 +55,7 @@ test("小乐默认探身，拖动展开，换边后刷新仍贴边", async ({pag
 });
 
 for (const width of [390, 1280]) {
-  test(`小乐避开对话页，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
+  test(`小乐跟随进入对话页，收起后跨页保持并可从设置唤回（${width}）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     const pet = page.locator(".lm-mascot__pet");
@@ -73,9 +73,45 @@ for (const width of [390, 1280]) {
       await expect(pet).toBeInViewport();
       await pet.click({ trial: true });
     }
+    const saved = { x: width === 390 ? 150 : 740, y: 660 };
+    await page.evaluate(pos => localStorage.setItem("lemo.mascot.pos", JSON.stringify(pos)), saved);
+    let release!: () => void;
+    const reply = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/agent/chat", async route => {
+      await reply;
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: 'event: text_delta\ndata: {"text":"(・・"}\n\nevent: text_delta\ndata: {"text":"?)"}\n\nevent: done\ndata: {}\n\n',
+      });
+    });
     await page.goto("/agent");
-    await expect(page.locator(".lm-agentcomposer__input")).toBeVisible();
-    await expect(pet).toHaveCount(0);
+    const field = page.locator(".lm-agentcomposer__input");
+    await expect(field).toBeVisible();
+    await expect(pet).toBeInViewport();
+    const gap = () => page.evaluate(() => {
+      const input = document.querySelector(".lm-agentcomposer")!.getBoundingClientRect();
+      return input.top - document.querySelector(".lm-mascot")!.getBoundingClientRect().bottom;
+    });
+    await expect.poll(gap).toBeGreaterThanOrEqual(7);
+    const initial = (await pet.boundingBox())!;
+    await field.fill("一\n二\n三\n四\n五\n六");
+    await expect.poll(async () => (await pet.boundingBox())!.y).toBeLessThan(initial.y);
+    await expect.poll(gap).toBeGreaterThanOrEqual(7);
+    await field.fill("测试");
+    await expect.poll(async () => (await pet.boundingBox())!.y).toBeCloseTo(initial.y, 0);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("lemo.mascot.pos")!))).toEqual(saved);
+    const face = pet.locator(".lm-mascot__img");
+    try {
+      await page.locator(".lm-agentcomposer__send").click();
+      await expect(face).toHaveAttribute("data-mood", "thinking");
+    } finally {
+      release();
+    }
+    await expect(face).toHaveAttribute("data-mood", "puzzled");
+    await expect(page.locator(".lm-agentstate__img").first()).toHaveAttribute("src", "/mascot/puzzled.webp");
+    await pet.click();
+    await expect(page.locator(".lm-mascot__bubble")).toBeVisible();
+    await expect(page.locator(".lm-mascot__bubblebtn--primary")).toHaveCount(0);
     await page.goto("/about");
     await pet.click();
     await page.getByRole("button", { name: "收起小乐", exact: true }).click();
@@ -150,4 +186,27 @@ test("小乐连点每组随机保持四至十次，停顿后重新开始", async
   await page.clock.fastForward(601);
   await pet.press("Enter");
   await expect(mood).not.toHaveAttribute("data-mood", start!);
+});
+
+test("小乐连点保留每次爱心起点，分批回收", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await page.goto("/about");
+  const pet = page.locator(".lm-mascot__pet");
+  await expect(pet).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5000));
+  const box = (await pet.boundingBox())!;
+  const batches = pet.locator(".lm-mascot__hearts");
+  await page.mouse.click(box.x + 12, box.y + 28);
+  const first = await batches.first().elementHandle();
+  await page.clock.fastForward(300);
+  await page.mouse.click(box.x + 36, box.y + 44);
+  await expect(batches).toHaveCount(2);
+  expect(await first.evaluate(el => el.isConnected)).toBe(true);
+  expect(await batches.evaluateAll(els => els.map(el => (el as HTMLElement).style.top))).toEqual(["28px", "44px"]);
+  await page.clock.fastForward(1150);
+  await expect(batches).toHaveCount(1);
+  expect(await first.evaluate(el => el.isConnected)).toBe(false);
+  await page.clock.fastForward(300);
+  await expect(batches).toHaveCount(0);
 });
