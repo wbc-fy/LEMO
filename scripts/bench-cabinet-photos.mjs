@@ -1,5 +1,6 @@
 // 仅回环，真实照片客户端 + 路由 + 临时 PB。对象服务只作隔离传输测试，不代表阿里云。
 import test from "node:test";
+import { journal, partition, replay } from "./lib/photo-journal.mjs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -120,6 +121,8 @@ test("展柜照片本机隔离压测", async (t) => {
   t.after(() => browser.close());
   async function setup() {
     const page = await browser.newPage();
+    await page.route("https://photos.example.invalid/**", route =>
+      route.fulfill({ body: objects.get(new URL(route.request().url()).pathname.slice(1)), contentType: "image/jpeg" }));
     await page.goto(local);
     page.on("console", (m) => console.log(m.text()));
     await page.evaluate((prefix) => {
@@ -152,17 +155,22 @@ test("展柜照片本机隔离压测", async (t) => {
               type: "image/jpeg",
             }),
         );
-        window.client = new Function("token", "exports", code + ";return exports");
+        window.client = new Function("token", "exports", "fetch", code + ";return exports");
       },
       { code, b64: source.toString("base64") },
     );
     return page;
   }
   const collection = "owned_models";
-  for (const count of process.argv.includes("--load") ? [1, 100] : [1]) {
+  const shard = process.argv.indexOf("--shard");
+  const [run, time, size, parts, number] = process.argv.slice(shard + 1);
+  for (const total of shard >= 0 ? [Number(size)] : process.argv.includes("--load") ? [1, 100] : [1]) {
+    const nodes = shard >= 0 ? Number(parts) : 1;
+    const node = shard >= 0 ? Number(number) : 0;
+    const { offset, count } = partition(total, nodes, node);
     const users = [];
     for (let i = 0; i < count; i++) {
-      const handle = "bench" + count + "x" + i;
+      const handle = "bench" + total + "x" + (offset + i);
       const password = randomUUID();
       const u = await superuser.create("users", {
         handle,
@@ -180,71 +188,93 @@ test("展柜照片本机隔离压测", async (t) => {
         status: "display",
       });
       assert.notEqual((await user.tryUpdate(collection, row.id, { cloudPhotos: "fake" })).status, 200);
-      users.push({ token: user.token, id: row.id });
+      users.push({ token: user.token, id: row.id, index: i });
     }
-    const pages = await Promise.all(Array.from({ length: count === 1 ? 1 : 10 }, preparePage));
+    const pages = await Promise.all(Array.from({ length: Math.ceil(count / 10) }, preparePage));
     console.log("起跑", count, "原图字节", source.length);
     firstByte = Infinity;
-    const start = Date.now() + 1200;
+    const start = shard >= 0 ? Number(time) : Date.now() + 1200;
+    const log = journal(".shots/photo-runs", {
+      mode: "offline", run: shard >= 0 ? run : randomUUID(), epoch: start, total, nodes, node,
+    });
+    console.log("实时记录", log.file);
+    t.after(() => log.close());
+    await Promise.all(pages.map(page => page.exposeFunction("recordPhoto", log.record)));
+    assert.ok(start > Date.now(), "已错过统一起跑时刻");
     const groups = await Promise.all(
       pages.map((page, i) =>
         page.evaluate(
           async ({ users, start }) => {
-            const runs = users.map(({ token, id }) => ({ id, client: window.client(token, {}) }));
             const elapsed = () => Date.now() - start;
-            await new Promise((r) => setTimeout(r, start - Date.now()));
-            const orig = window.fetch;
             let first = Infinity;
-            const hd = new Map();
-            window.fetch = async (url, opts) => {
-              if (url.endsWith("/upload")) first = Math.min(first, elapsed());
-              const res = await orig(url, opts);
-              if (!res.ok) console.log("响应异常", res.status, url);
-              if (url.startsWith("/api/")) {
-                const data = JSON.parse(opts.body);
-                if (data.action === "hd") hd.get(data.recordId)(res.ok ? elapsed() : -1);
-              }
-              return res;
-            };
+            const runs = users.map(({ token, id, index }) => {
+              const writes = [];
+              const record = (stage, ms, slot = -1) => {
+                const write = window.recordPhoto(index, stage, ms, slot);
+                write.catch(() => {});
+                writes.push(write);
+              };
+              let started = false, done;
+              const complete = new Promise(resolve => { done = resolve; });
+              const track = async (url, opts) => {
+                if (url.endsWith("/upload") && !started) {
+                  started = true;
+                  const at = elapsed();
+                  first = Math.min(first, at);
+                  record("first", at);
+                }
+                const res = await fetch(url, opts);
+                if (url.startsWith("/api/") && JSON.parse(opts.body).action === "hd") {
+                  const at = elapsed();
+                  record(res.ok ? "hd" : "failed", at);
+                  done(res.ok ? at : -1);
+                }
+                return res;
+              };
+              return { id, client: window.client(token, {}, track), record, writes, complete };
+            });
+            await new Promise((r) => setTimeout(r, start - Date.now()));
             const out = await Promise.all(
-              runs.map(async ({ id, client }) => {
-                const complete = new Promise((resolve) => hd.set(id, resolve));
+              runs.map(async ({ id, client, record, writes, complete }) => {
+                record("start", elapsed());
                 const add = await client.prepareDirect(
                   window.sources,
                   new AbortController().signal,
                   () => {},
                 );
                 const encoded = elapsed();
+                record("encoded", encoded);
                 const row = await client.commitDirect("owned_models", id, { add, keep: [], remove: [] });
                 const saved = elapsed();
+                record("saved", saved);
                 const ids = row.cloudPhotos.split(",");
                 if (ids.length !== 9) throw Error("照片数量错误");
                 await Promise.all(
-                  ids.map(async (key) => {
+                  ids.map(async (key, slot) => {
                     const image = new Image();
                     const display = new URL(client.currentDisplayUrl("/api/cabinet/photos?id=" + key + "&edge=1440"));
                     if (display.hostname !== "photos.example.invalid" || !display.searchParams.has("auth_key"))
                       throw Error("缺少展示图签名");
-                    image.src = display.pathname;
+                    image.src = display.href;
                     await image.decode();
+                    if (image.naturalWidth !== 1440) throw Error("展示图尺寸错误");
+                    record("decoded", elapsed(), slot);
                   }),
                 );
                 const available = elapsed();
-                return {
-                  encoded,
-                  saved,
-                  available,
-                  hd: await Promise.race([complete, new Promise((r) => setTimeout(() => r(-1), 90000))]),
-                };
+                const hd = await Promise.race([complete, new Promise((r) => setTimeout(() => r(-1), 180000))]);
+                await Promise.all(writes);
+                return { encoded, saved, available, hd };
               }),
             );
-            window.fetch = orig;
             return { first, out };
           },
           { users: users.slice(i * 10, i * 10 + 10), start },
         ),
       ),
     );
+    log.close();
+    assert.equal(replay([log.file]).timing.available.count, count);
     const timings = { first: Math.min(...groups.map((g) => g.first)), out: groups.flatMap((g) => g.out) };
     await Promise.all(pages.map((page) => page.close()));
     const check = async (user, body) =>

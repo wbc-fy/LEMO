@@ -39,6 +39,9 @@ it("照片压测只用临时库、回环对象服务和独立无头浏览器", (
   expect(source).toContain("headless: true");
   expect(source).toContain("server.closeAllConnections()");
   expect(source).toContain("browser.close()");
+  expect(source).toContain('page.exposeFunction("recordPhoto"');
+  const replay = readFileSync("scripts/lib/photo-journal.mjs", "utf8");
+  expect(replay).not.toMatch(/\b(fetch|spawn|exec|launch)\s*\(/);
 });
 
 it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {
