@@ -218,13 +218,29 @@ async function adminAccessScenario() {
     const pb = run([
       "run", "-d", "--rm", "--name", pbName, "--network", net, "--network-alias", "pocketbase",
       "-e", `SUPERUSER_EMAIL=${SUPER_EMAIL}`, "-e", `SUPERUSER_PASSWORD=${SUPER_PASS}`,
+      "-e", "LEMO_SECURITY_STRICT=1", "-e", "LOGS_MAX_DAYS=180",
+      "-e", "TURNSTILE_SECRET=verify-fixture-only",
       "-p", "127.0.0.1:18111:8090",
       "-v", `${dataDir}:/pb/pb_data`, PB_IMAGE,
     ]);
     if (pb.status !== 0) { fail("管理端：启动上游 PB", (pb.stderr || "").slice(0, 200)); return; }
     check("管理端：上游 PB 健康", await waitHttp("http://127.0.0.1:18111/api/health"), "");
 
-    const caddyfile = path.resolve("proxy", "Caddyfile");
+    const base = "http://127.0.0.1:18111";
+    const auth = await jsonFetch(base + "/api/collections/_superusers/auth-with-password", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: SUPER_EMAIL, password: SUPER_PASS }),
+    });
+    // HTTP 健康先于 setup。只读取临时库设置做断言，不打印响应。
+    let ready = false;
+    for (let attempt = 0; attempt < 30 && !ready; attempt++) {
+      const res = await jsonFetch(base + "/api/settings", { headers: { Authorization: auth.body?.token } });
+      const logs = res.body?.logs;
+      ready = logs?.maxDays === 200 && logs.logIP && logs.logAuthId && logs.minLevel <= 0;
+      if (!ready) await new Promise((r) => setTimeout(r, 500));
+    }
+    check("严格模式：旧 180 天升级为 200 天并记录 IP、身份", ready);
+    const caddyfile = path.resolve("proxy");
     const startCaddy = (allow) => {
       run(["rm", "-f", caddyName]);
       return run([
@@ -232,8 +248,8 @@ async function adminAccessScenario() {
         "-e", "LEMO_DOMAIN=localhost", "-e", "LEMO_API_DOMAIN=api.localhost",
         "-e", `LEMO_ADMIN_ALLOW_IPS=${allow}`,
         "-p", "127.0.0.1:18443:443",
-        "-v", `${caddyfile}:/etc/caddy/Caddyfile:ro`,
-        CADDY_IMAGE,
+        "-v", `${caddyfile}:/etc/caddy:ro`,
+        "--tmpfs", "/var/log/caddy:size=3g", CADDY_IMAGE, "sh", "/etc/caddy/start.sh",
       ]);
     };
 
@@ -252,12 +268,25 @@ async function adminAccessScenario() {
       { windowsHide: true, encoding: "utf8", timeout: 60000 },
     );
 
+    const audit = run(["exec", caddyName, "sh", "/etc/caddy/check.sh"]);
+    check("反代：双站留存、脱敏和容量检查", audit.status === 0, String(audit.status));
     const adminDenied = curl("/_/");
     check("管理端：非白名单 /_/ 被拒（404）", /^404$/m.test(adminDenied.stdout || ""), (adminDenied.stdout || "").trim().slice(0, 80));
     const authDenied = curl("/api/collections/_superusers/auth-with-password", ["-X", "POST", "-H", "Content-Type: application/json", "-d", "{}"]);
     check("管理端：非白名单超管认证 API 被拒（404）", /^404$/m.test(authDenied.stdout || ""), (authDenied.stdout || "").trim().slice(0, 80));
     const apiDenied = curl("/api/health");
     check("管理端：普通 /api/* 不受 /_/ 限制", /"code":200/.test(apiDenied.stdout || "") || /^200$/m.test(apiDenied.stdout || ""), (apiDenied.stdout || "").trim().slice(0, 80));
+
+    // 用唯一的无敏感信息标记确认写入，避免“空文件里没有凭据”误判通过。
+    const marker = "probe" + Date.now();
+    const probe = curl("/api/health?audit=" + marker, ["-H", "Authorization: Bearer synthetic-" + marker,
+      "-H", "Cookie: test=synthetic-" + marker, "-H", "X-Lemo-Internal-Key: synthetic-" + marker]);
+    const file = "/var/log/caddy/access-api.log";
+    const has = (word) => run(["exec", caddyName, "grep", "-Fq", word, file]).status;
+    check("访问日志：真实写入且测试凭据未落盘", probe.stdout === "200" && has(marker) === 0 && has("synthetic-" + marker) === 1);
+    run(["exec", caddyName, "rm", "-f", "/tmp/lemo-caddy.sha256"]);
+    const stale = run(["exec", caddyName, "sh", "/etc/caddy/check.sh"]);
+    check("反代：缺少启动配置指纹时拒绝通过", stale.status === 1 && stale.stderr.includes("config-drift"));
 
     const allowed = startCaddy("172.16.0.0/12");
     if (allowed.status !== 0) { fail("管理端：启动 Caddy(allow)", (allowed.stderr || "").slice(0, 200)); return; }

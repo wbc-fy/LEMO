@@ -24,9 +24,9 @@ cp.spawnSync = (command, args, options) => {
   if (command === "ssh") {
     if (last.includes("pgrep")) return ++probes === 2 && scenario === "offline" ? reply("", 255) : reply("IDLE");
     if (last.includes("LEMO_DOMAIN")) return reply("LEMO_DOMAIN=web.example\nLEMO_API_DOMAIN=api.example");
-    if (last.includes("stat -c")) return reply(scenario === "missing" ? "" : "FILE=1\nPROC=2");
+    if (last.includes("sh /etc/caddy/check.sh")) return reply(scenario === "missing" ? "" : "__SSH_OK__");
     if (last.includes("access-api.log")) return reply("HIT=0\nLASTHDRS=");
-    if (last.includes("设置注入")) return reply("✓ 设置注入");
+    if (last.includes("设置注入")) return reply("✓ 设置注入 · 日志留存 " + (scenario === "short" ? "180" : "200") + "天(logIP=true)");
     if (last.includes("--data-binary @-") && !last.includes("fixture") &&
         JSON.parse(options.input).legacyId === "fixture's-id") { views++; return reply(); }
     if (last === "echo __SSH_OK__") return reply("__SSH_OK__");

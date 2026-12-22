@@ -42,13 +42,13 @@
 #
 # ⚠️ 那段 filter 是**凭据防线，不是可选优化**：实测 2.4.6 会把 Authorization / Cookie 的
 #   **原值**写进日志（新版才默认 REDACTED，本镜像是 2021 年的版本，不认）。PocketBase 的
-#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 183 天的文件里。
+#   JWT 是 bearer 凭据，落盘等于把用户登录态写进一个要保留 200 天的文件里。
 #   不加 filter → Authorization/Cookie 值原样可见；加上 → 凭据零残留，而
 #   User-Agent / Accept / remote_addr / host / method / uri / status / duration 全部保留
 #   （remote_addr 记的是真实对端，伪造 X-Forwarded-For 改不动它，取证源干净）。
 #
-# 轮转与容量：roll_size 50mb × roll_keep 20 × roll_keep_for 4380h（=183 天 > 六个月），
-#   单文件上限约 1GB；落独立卷 caddy_logs:/var/log/caddy，不与 caddy_data 证书目录混写。
+# 两站按轮转时间保留 200 天。计数设为 32 位正整数上限，避免高流量先触发份数清理。
+# 不能填 0（2.4.6 会回退到 10 份）。独立卷 caddy_logs 需监控余量，禁止按容量删近期日志。
 #   runtime 日志仍走 stderr（docker compose logs caddy），与访问日志互不干扰。
 #
 # ⚠️ 另记一笔待办：`caddy:2` 这个 tag 在本机镜像源上解析到的是 **v2.4.6（2021 年）**。
@@ -59,8 +59,8 @@
 	log {
 		output file /var/log/caddy/access-main.log {
 			roll_size 50mb
-			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep 2147483647
+			roll_keep_for 4800h
 		}
 		format filter {
 			fields {
@@ -151,8 +151,8 @@ www.{$LEMO_DOMAIN} {
 	log {
 		output file /var/log/caddy/access-api.log {
 			roll_size 50mb
-			roll_keep 20
-			roll_keep_for 4380h
+			roll_keep 2147483647
+			roll_keep_for 4800h
 		}
 		format filter {
 			fields {
