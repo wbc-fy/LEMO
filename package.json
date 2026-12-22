@@ -41,6 +41,7 @@
     "verify:security-docker": "node scripts/verify-security-docker.mjs",
     "verify:head": "node scripts/git-head-integrity.mjs",
     "drill:migrations": "node scripts/migration-drill.mjs",
+    "drill:log-vault": "node --test scripts/ops/log-vault.test.mjs",
     "drill:restore": "node scripts/restore-drill.mjs",
     "drill:all": "npm run drill:migrations && npm run drill:restore",
     "ops:ai-reconcile": "node scripts/ai-reserved-sweep.mjs",
