@@ -84,7 +84,7 @@ class TestBatch(unittest.TestCase):
             db.close()
             target.write_text('{"version":"search-v1","rows":{}}', "utf8")
             with patch.object(batch, "OUTPUT", target), patch.object(batch, "WORK", work), \
-                 patch.object(batch, "snapshot", return_value=[row]), patch("pressure.check"), \
+                 patch.object(batch, "snapshot", return_value=[row]), patch("pressure.check"), patch.object(batch, "night_window", return_value=True), \
                  patch("sys.argv", ["tag_batch.py", "--automatic"]), \
                  patch.object(batch, "search", return_value=[{"status": "ok", "hits": []}]) as search, \
                  patch.object(batch, "materialize", side_effect=lambda db, rows, **kwargs: original(db, rows, target, work, **kwargs)):
@@ -95,13 +95,19 @@ class TestBatch(unittest.TestCase):
                 search.assert_not_called()
                 self.assertEqual(json.loads(target.read_text("utf8"))["rows"][row["id"]]["version"], "新款")
 
+    def test_skip_automatic_tags_outside_window(self):
+        with patch.object(batch, "night_window", return_value=False), patch.object(batch, "snapshot") as read, \
+                patch("sys.argv", ["tag_batch.py", "--automatic"]):
+            batch.main()
+            read.assert_not_called()
+
     def test_auto_no_repeat(self):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
             target = work / "out.json"
             row = kit()
             with patch.object(batch, "OUTPUT", target), patch.object(batch, "WORK", work), \
-                 patch.object(batch, "snapshot", return_value=[row]), patch("pressure.check"), \
+                 patch.object(batch, "snapshot", return_value=[row]), patch("pressure.check"), patch.object(batch, "night_window", return_value=True), \
                  patch("sys.argv", ["tag_batch.py", "--automatic"]), patch.object(batch, "search") as search, \
                  patch.object(batch, "materialize", side_effect=lambda db, rows, **kwargs: original(db, rows, target, work, **kwargs)):
                 batch.main()
