@@ -141,7 +141,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
         {picked.map(id => {
           const label = id === brand ? brand : id === productLine ? line : names[id] || (id === kitId ? "已选型号" : "已选改件");
           return <button type="button" key={id} onClick={() => remove(id)} aria-label={"移除" + label}>
-            <span className="lm-ellipsis-1">#{label}</span><IconClose size={13} />
+            <span className="lm-ellipsis-1">{label}</span><IconClose size={13} />
           </button>;
         })}
       </div>}

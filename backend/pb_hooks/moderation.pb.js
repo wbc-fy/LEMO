@@ -293,7 +293,7 @@ onRecordCreateRequest((e) => {
     const submittedKind = rec.getString("targetType");
     const kind = submittedKind || "post";
     const targetId = rec.getString("postId");
-    if (kind !== "post" && kind !== "mod_part" && kind !== "kit") throw new BadRequestError("评论目标类型无效");
+    if (kind !== "post" && kind !== "mod_part" && kind !== "kit" && kind !== "owned") throw new BadRequestError("评论目标类型无效");
     let target;
     try {
       if (kind === "post") {
@@ -301,17 +301,19 @@ onRecordCreateRequest((e) => {
         if (posts.length !== 1) throw new Error("帖子编号不可解析");
         target = posts[0];
       } else {
-        target = e.app.findRecordById(kind === "kit" ? "kits" : "mod_parts", targetId);
+        target = e.app.findRecordById(kind === "owned" ? "owned_models" : kind === "kit" ? "kits" : "mod_parts", targetId);
       }
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (kind !== "kit" && target.getString("status") !== "published" &&
+    if (kind === "owned" && (target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
+    rec.set("ownedRecord", kind === "owned" ? target.id : "");
     rec.set("kitRecord", kind === "kit" ? target.id : "");
     rec.set("partRecord", kind === "mod_part" ? target.id : "");
     rec.set("authorId", actor.id);
@@ -437,7 +439,7 @@ onRecordUpdateRequest((e) => {
     if (!e.auth || e.auth.collection().name !== "users") throw new BadRequestError("请登录后编辑评论");
     const rec = e.record;
     const original = rec.original();
-    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "kitRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
+    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "kitRecord", "ownedRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
       if (rec.getString(field) !== original.getString(field)) throw new BadRequestError("评论归属和作者信息不可修改");
     }
     if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
@@ -445,15 +447,17 @@ onRecordUpdateRequest((e) => {
     const kind = original.getString("targetType") || "post";
     let target;
     try {
-      if (kind !== "post" && kind !== "mod_part" && kind !== "kit") throw new Error("未知评论类型");
+      if (kind !== "post" && kind !== "mod_part" && kind !== "kit" && kind !== "owned") throw new Error("未知评论类型");
       target = kind === "post"
         ? e.app.findRecordById("posts", original.getString("postRecord"))
+        : kind === "owned" ? e.app.findRecordById("owned_models", original.getString("ownedRecord"))
         : kind === "kit" ? e.app.findRecordById("kits", original.getString("kitRecord"))
         : e.app.findRecordById("mod_parts", original.getString("partRecord"));
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (kind !== "kit" && target.getString("status") !== "published" &&
+    if (kind === "owned" && (target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         target.getString("authorId") !== e.auth.id && !e.auth.getBool("isAdmin")) {
       throw new BadRequestError("评论目标不存在或不可见");
     }

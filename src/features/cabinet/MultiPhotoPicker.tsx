@@ -113,9 +113,9 @@ export default function MultiPhotoPicker({
             </>
           ) : (
             <>
-              <IconGallery size={23} />
+              <IconCamera size={24} />
               <strong>添加藏品照片</strong>
-              <span>最多 {maxFiles} 张 · 大图自动压缩</span>
+              <span>最多 {maxFiles} 张 · 自动压缩</span>
             </>
           )}
           {fileInput}
@@ -127,7 +127,11 @@ export default function MultiPhotoPicker({
   return (
     <section className="lm-col" style={{ gap: 8 }}>
       <span className="lm-field__label">
-        {cabinet ? <>藏品照片 <small>{entries.length} / {maxFiles}</small></> : label}
+        {cabinet ? <>藏品照片
+          <small className={styles.photoTools}>
+            {entries.length} / {maxFiles}
+            {canAdd && <label>＋ 继续添加{fileInput}</label>}
+          </small></> : label}
       </span>
 
       {!hasEntries && (!showPresets || compact) ? (
@@ -185,7 +189,7 @@ export default function MultiPhotoPicker({
                 </div>
               );
             })}
-            {canAdd ? (
+            {!cabinet && canAdd ? (
               <label className="lm-mpp-add" style={{ cursor: busy ? "wait" : "pointer" }}>
                 + 添加图片
                 {fileInput}

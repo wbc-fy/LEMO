@@ -52,8 +52,6 @@ export const addItemFormSchema = z.object({
    *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
   modPartIds: z.array(z.string()).max(collectionPartLimit, "最多关联 20 件改件"),
   modNote: z.string().trim().max(200, "改件备注不超过 200 字"),
-  /** 选填区折叠状态（随草稿保留） */
-  showMore: z.boolean(),
 }).refine(data => data.modPartIds.length + (data.marketPartIds?.length ?? 0) <= collectionPartLimit,
   { path: ["modPartIds"], message: "最多关联 20 件改件" });
 export type AddItemFormValues = z.infer<typeof addItemFormSchema>;
@@ -72,7 +70,6 @@ export const ADD_ITEM_DEFAULT: AddItemFormValues = {
   craftNote: "",
   modPartIds: [],
   modNote: "",
-  showMore: false,
 };
 
 /* ---------- 发布笔记（/publish） ---------- */

@@ -1,7 +1,7 @@
 "use client";
 import { featureFlags } from "@/lib/config";
 import { useState } from "react";
-import { IconArchive, IconGallery } from "@/components/ui/Icons";
+import { IconGallery } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import type { OwnedModel } from "@/lib/types";
 import type { Ctx } from "./Journal";
@@ -76,7 +76,8 @@ export function Poster({
 }
 
 // 逐字段构建静态文件，禁止序列化整份展柜、表单或浏览器状态。
-async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
+/** 旧版 HTML 导出已封存，无用户入口。 */
+export async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
   const doc = document.implementation.createHTMLDocument(cabinetName(c));
   doc.documentElement.lang = "zh-CN";
   const meta = doc.createElement("meta");
@@ -217,36 +218,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
     cabinetName(c) + ".html",
   );
 }
-export function ShareExtras({ c, current, photos }: { c: Ctx; current?: OwnedModel; photos: OwnedModel[] }) {
-  const [busy, wait] = useState(false);
-  const { show } = useToast();
-  return (
-    <>
-      {current && (
-        <Poster
-          title={current.modelName}
-          by={cabinetName(c)}
-          single
-          label="保存当前作品海报"
-          cards={[{ name: current.modelName, src: (c.stage.includes(current.id) && c.state.art[current.id]?.banner) || coverSource(current) }]}
-        />
-      )}
-      <button
-        disabled={busy || !c.ready}
-        onClick={async () => {
-          wait(true);
-          try {
-            await exportCabinet(c, photos);
-          } catch {
-            show("有图片无法读取，未导出，请检查图片后重试", "error");
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <IconArchive size={18} />
-        {busy ? "整理公开照片…" : "导出只读展柜"}
-      </button>
-    </>
-  );
+export function ShareExtras({ c, current }: { c: Ctx; current?: OwnedModel }) {
+  return current ? <Poster title={current.modelName} by={cabinetName(c)} single label="保存当前作品海报"
+    cards={[{ name: current.modelName, src: (c.stage.includes(current.id) && c.state.art[current.id]?.banner) || coverSource(current) }]} /> : null;
 }

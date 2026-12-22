@@ -22,6 +22,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { cardPhoto } from "@/lib/cardPhoto";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { JournalContext } from "./Journal";
+import dynamic from "next/dynamic";
 import StageAction from "./StageAction";
 import { SameKit } from "./SameKit";
 import Cover from "@/components/ui/Cover";
@@ -39,6 +40,8 @@ import { currentDisplayUrl } from "@/lib/cabinetPhotos";
 import { preloadPhotoTiers } from "@/lib/image";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
 import { copyText, formatDate } from "@/lib/utils";
+
+const Guestbook = dynamic(() => import("./Guestbook"));
 
 interface ModelDetailSheetProps {
   model: OwnedModel | null;
@@ -63,7 +66,6 @@ export default function ModelDetailSheet({
   onDelete,
 }: ModelDetailSheetProps) {
   /* 当前主图索引（多图切换；切换藏品时重置） */
-  const [full, setFull] = useState(false);
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -163,8 +165,8 @@ export default function ModelDetailSheet({
   ) : null;
 
   return (
-    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情" full={full} onFullChange={setFull}
-      className={full ? `${styles.detail} ${styles.full}` : styles.detail}
+    <Sheet open={Boolean(model)} onClose={onClose} title="藏品详情" full dismissFromFull toggleOnGrip={false}
+      className={`${styles.detail} ${styles.full}`}
       hideClose
       headerExtra={canEdit && model && (
           <Menu.Root>
@@ -189,12 +191,12 @@ export default function ModelDetailSheet({
       )}
     >
       {model ? (
-        <div className={styles.layout} onScroll={({ currentTarget }) => {
+        <div className={styles.layout} data-detail-scroll onScroll={({ currentTarget }) => {
           currentTarget.toggleAttribute("data-scrolled", currentTarget.scrollTop > 0);
         }}>
           <div className={styles.reading}>
           <div className={styles.media}>
-          <div className={`lm-photo-frame ${styles.photo}`} data-drawer-grip={full ? undefined : true} data-drawer-action
+          <div className={`lm-photo-frame ${styles.photo}`} data-drawer-pull data-drawer-action
             onDragStart={event => event.preventDefault()}>
             <Cover
               key={model.id}
@@ -230,6 +232,7 @@ export default function ModelDetailSheet({
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
+          <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />
           </div>
         </div>
       ) : null}
