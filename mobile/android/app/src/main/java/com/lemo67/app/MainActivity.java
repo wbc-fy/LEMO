@@ -61,6 +61,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(LemoPush.class);
+        registerPlugin(CabinetQueue.class);
         super.onCreate(savedInstanceState);
         configureSystemBars();
         applyWindowInsets();

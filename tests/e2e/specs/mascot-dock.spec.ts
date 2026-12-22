@@ -117,3 +117,37 @@ test("偏好无法保存时，仍能当场收起和唤回小乐", async ({ page 
   await page.getByRole("button", { name: /唤回小乐/ }).click();
   await expect(pet).toBeVisible();
 });
+
+test("小乐连点每组随机保持四至十次，停顿后重新开始", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/about");
+  const pet = page.locator(".lm-mascot__pet");
+  await expect(pet).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5000));
+  const mood = page.locator(".lm-mascot__img");
+  const line = page.locator(".lm-mascot__bubbletext");
+  let previous = "";
+  for (const count of [4, 10, 7]) {
+    await page.evaluate(value => { Math.random = () => value; }, (count - 4 + 0.5) / 7);
+    await pet.press("Enter");
+    const pose = await mood.getAttribute("data-mood");
+    const text = await line.innerText();
+    expect(pose).not.toBe(previous);
+    previous = pose!;
+    // 组内改变随机值，确认不会重新抽取次数。
+    await page.evaluate(() => { Math.random = () => 0; });
+    for (let i = 1; i < count; i++) {
+      await page.clock.fastForward(100);
+      await pet.press("Enter");
+      await expect(mood).toHaveAttribute("data-mood", previous);
+      await expect(line).toHaveText(text);
+    }
+  }
+  await page.clock.fastForward(100);
+  await pet.press("Enter");
+  const start = await mood.getAttribute("data-mood");
+  expect(start).not.toBe(previous);
+  await page.clock.fastForward(601);
+  await pet.press("Enter");
+  await expect(mood).not.toHaveAttribute("data-mood", start!);
+});

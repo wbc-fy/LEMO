@@ -2,7 +2,7 @@
 
 /**
  * 添加藏品抽屉（规范 §05.3 / §07.3 最短任务流）—— M4：react-hook-form + zod
- * 流程：选照片或填名称 → 保存（其他属性折叠为选填）
+ * 流程：选照片或填名称 → 保存（其他属性直接展示，均为选填）
  * 鲁棒性要求（与首版一致，改由 RHF 承接）：
  * - 草稿自动保留（storageKeys.addItemDraft）：watch 订阅即写；打开时 reset 恢复
  * - 保存失败：错误 Toast + 重试入口，且不清空表单
@@ -40,6 +40,8 @@ import { productTags } from "@/lib/collectionTags";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
+import { cabinetBridge } from "@/lib/nativeCabinet";
+import { enqueue } from "./offline";
 import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
 import { welcomeLine } from "@/features/mascot/collectionLines";
 import { useMascotStore } from "@/features/mascot/mascotStore";
@@ -87,7 +89,7 @@ function presetIndexOf(cover?: CoverStyle | null): number {
   );
 }
 
-/** OwnedModel → 表单初值（编辑预填）：封面映射回预设索引，选填区默认展开。
+/** OwnedModel → 表单初值（编辑预填）：封面映射回预设索引。
  *  批次13④：customCoverDataUrl 键退役——旧图预填走 photos 状态机（见 open effect），
  *  不再经表单值（File/dataURL 不进 RHF 的新契约）。 */
 function modelToForm(m: OwnedModel): AddItemFormValues {
@@ -107,14 +109,13 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     craftNote: m.craftNote ?? "",
     modPartIds: [], // 标签不在 owned_models 行上，编辑预填走 listModTagsByLegacy
     modNote: "",
-    showMore: true, // 编辑态展开选填区，方便一次看全所有字段
   };
 }
 
 export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
-  const photos = usePhotoEditState({ preparePhotos: true, onError: (m) => toast.show(m, "error") });
+  const photos = usePhotoEditState({ preparePhotos: true, localFirst: !isEdit, onError: (m) => toast.show(m, "error") });
   const canAutoName = !isEdit && photos.entries.length > 0;
   // 临时名称仅用于本次提交，不写进文字草稿，移除照片后仍要求填写名称。
   const suggestedName = useMemo(() => {
@@ -190,9 +191,9 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const entry = photos.entries.find(e => e.key === photos.effectiveCoverKey()) ?? photos.entries[0];
   const previewItems = useMemo(() => entry ? [{id:entry.key, title:name.trim() || suggestedName, src:entry.src}] : [], [entry,name,suggestedName]);
   const status = watch("status");
-  const showMore = watch("showMore");
   const isPrivate = watch("privateThought") === true;
   const textField = isPrivate ? "note" : "craftNote";
+  const thoughtLength = watch(textField)?.length ?? 0;
   const [bothTexts, setBothTexts] = useState(false);
   function changeVisibility(nextPrivate: boolean) {
     if (nextPrivate === isPrivate) return;
@@ -204,9 +205,6 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     }
     setValue("privateThought", nextPrivate, { shouldDirty: true });
   }
-  useEffect(() => {
-    if (errors.boxes || errors.price || errors.modNote) setValue("showMore", true);
-  }, [errors, setValue]);
 
   /* 打开时初始化：编辑态预填藏品字段 + **旧图**（photos 三档派生；无 photos 但
      cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
@@ -243,7 +241,10 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       return;
     }
     const saved = draft.readDraft();
-    if (saved) {
+    // 空白草稿不继承上一次的收藏状态。有实际内容时保留用户的选择。
+    if (saved && (saved.name?.trim() || saved.brand || saved.note?.trim() || saved.craftNote?.trim() ||
+        saved.kitId || saved.price != null || saved.modNote || saved.productLine || saved.modPartIds?.length ||
+        saved.marketPartIds?.length || saved.coverIndex || (saved.boxes && saved.boxes !== 1))) {
       setBothTexts(Boolean(saved.craftNote && saved.note));
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
       // 旧草稿的空价格经 JSON 序列化后为 null，0 元仍是有效价格。
@@ -253,12 +254,8 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         price: saved.price ?? undefined,
         status: saved.status ? normalizeCabinetStatus(saved.status) : ADD_ITEM_DEFAULT.status,
       });
-      if (saved.name || saved.brand || saved.note || saved.craftNote || saved.kitId || saved.price != null ||
-          saved.modNote || saved.productLine || saved.modPartIds?.length || saved.marketPartIds?.length ||
-          saved.coverIndex || (saved.boxes && saved.boxes !== 1) || (saved.status && saved.status !== ADD_ITEM_DEFAULT.status)) {
-        toast.show("已恢复上次未提交的草稿", "info");
-      }
-    } else reset(ADD_ITEM_DEFAULT);
+      toast.show("已恢复上次未提交的草稿", "info");
+    } else reset({ ...ADD_ITEM_DEFAULT, privateThought: saved?.privateThought ?? false });
     // 仅在打开（或编辑目标变化）时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editModel, reset]);
@@ -355,7 +352,29 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         const files = photos.entries
           .filter((e) => e.kind === "new" && e.file)
           .map((e) => e.file as File);
-        const saved = await addOwnedModel(newItem, files.length ? files : null, photos.coverIndexOf() ?? 0);
+        const coverIndex = photos.coverIndexOf() ?? 0;
+        const storeForLater = async () => {
+          const local = await enqueue({
+            item: newItem, files, coverIndex, parts: data.modPartIds ?? [], modNote: data.modNote ?? "",
+          });
+          saveLabels(local.id);
+          if (!initialKit) draft.clearDraft();
+          reset(ADD_ITEM_DEFAULT);
+          photos.reset();
+          onAdded(local);
+          onClose();
+          toast.show(navigator.onLine ? "已入柜，照片正在后台上传" : "已存本机，联网后自动上传", "info");
+        };
+        if (!navigator.onLine || (files.length && cabinetBridge())) return await storeForLater();
+        let saved: OwnedModel;
+        try {
+          saved = await addOwnedModel(newItem, files.length ? files : null, coverIndex, apiConfig.backend !== "mock");
+        } catch (error) {
+          const status = (error as { status?: number })?.status;
+          if (status && status >= 400 && status < 500 && status !== 408) throw error;
+          if (apiConfig.backend === "mock") throw error;
+          return await storeForLater();
+        }
         saveLabels(saved.id);
         await syncTags(saved.id, data);
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
@@ -365,7 +384,9 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         photos.reset();
         if (apiConfig.backend === "mock" && entry && !saved.cover.url) {
           // 演示页只在内存中显示照片，避免把大图写入本地草稿或占满存储。
-          toast.show("已入柜，照片仅在当前页面预览");
+          const pet = useMascotStore.getState();
+          if (featureFlags.mascot && pet.enabled) pet.setBubble(welcomeLine(saved.modelName) + " 照片仅在当前页面预览");
+          else toast.show("已入柜，照片仅在当前页面预览");
           onAdded({
             ...saved,
             cover: { ...saved.cover, url: entry.src, photo: entry.key },
@@ -398,7 +419,8 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const statusChips = cabinetStatusFilters.filter((f) => f.key !== "all");
 
   return (
-    <Sheet className={styles.sheet} open={open} onClose={picking ? finishPicking : onClose}
+    <Sheet className={isEdit ? styles.sheet : [styles.sheet, styles.create].join(" ")} open={open} full={isEdit ? undefined : true} dismissFromFull={!isEdit}
+      toggleOnGrip={isEdit} onClose={picking ? finishPicking : onClose}
       onStepBack={picking ? finishPicking : undefined} title={picking ? "从模型库选择" : isEdit ? "编辑藏品" : "添加藏品"}>
       {picking && <CollectionTagPicker library={{ owned, selected: catalogKit }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
         allowParts={modPartsOn && tagStatus === "ready"} cancel={finishPicking}
@@ -413,57 +435,60 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           finishPicking();
         }} />}
       <div className={styles.fields} hidden={picking}>
-        {/* ---- 第一步：照片（批次13④ 多图：≤9 张、点图设封面、删光回落预设） ---- */}
-        <MultiPhotoPicker
-          cabinet
-          libraryImage={libraryImage}
-          entries={photos.entries}
-          coverKey={photos.effectiveCoverKey()}
-          presets={PRESET_COVERS}
-          presetIndex={coverIndex}
-          maxFiles={uploadConfig.maxPhotos}
-          busy={isSubmitting || photos.reading}
-          onAddFiles={photos.addFiles}
-          onRemove={photos.removeEntry}
-          onPickCover={photos.pickCover}
-          onSelectPreset={i => setValue("coverIndex", i)}
-        />
-        <section>
-          <KitSelector library label="从模型库选择" owned={owned} triggerRef={tagTrigger}
-            hint={kitId ? undefined : entry ? "补全名称和标签" : "带入图片、名称和标签"}
-            onOpenLibrary={() => setPicking(true)}
-            selected={catalogKit} value={kitId ? [kitId] : []}
-            onChange={ids => {
-              if (ids.length) return;
-              setValue("kitId", "");
-              if (name === catalogKit?.name.slice(0, 60)) setValue("name", "");
-              if (brand === catalogKit?.brand) {
-                setValue("brand", "");
-                setValue("productLine", "");
-              }
-              setChosenKit(undefined);
-            }}
+        <div className={styles.sources} data-empty={!entry && !libraryImage && !kitId}>
+          <MultiPhotoPicker
+            cabinet
+            libraryImage={libraryImage}
+            entries={photos.entries}
+            coverKey={photos.effectiveCoverKey()}
+            presets={PRESET_COVERS}
+            presetIndex={coverIndex}
+            maxFiles={uploadConfig.maxPhotos}
+            busy={isSubmitting || photos.reading}
+            onAddFiles={photos.addFiles}
+            onRemove={photos.removeEntry}
+            onPickCover={photos.pickCover}
+            onSelectPreset={i => setValue("coverIndex", i)}
           />
-          {!!libraryLabels.length && (
-            <div className={styles.libraryLabels} aria-label="模型标签">
-              {[...new Set(libraryLabels)].map(text => <span key={text}>#{text}</span>)}
-            </div>
-          )}
-          {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
-          {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
-            <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
-        </section>
+          <section>
+            <KitSelector library label="从模型库选择" owned={owned} triggerRef={tagTrigger}
+              hint={kitId ? undefined : entry ? "保留照片，补全资料" : "带入图片、名称和标签"}
+              onOpenLibrary={() => setPicking(true)}
+              selected={catalogKit} value={kitId ? [kitId] : []}
+              onChange={ids => {
+                if (ids.length) return;
+                setValue("kitId", "");
+                if (name === catalogKit?.name.slice(0, 60)) setValue("name", "");
+                if (brand === catalogKit?.brand) {
+                  setValue("brand", "");
+                  setValue("productLine", "");
+                }
+                setChosenKit(undefined);
+              }}
+            />
+            {!!libraryLabels.length && (
+              <div className={styles.libraryLabels} aria-label="模型标签">
+                {[...new Set(libraryLabels)].map(text => <span key={text}>#{text}</span>)}
+              </div>
+            )}
+            {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
+            {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
+              <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
+          </section>
+        </div>
 
         {/* ---- 第二步：名称（新建有图时可留空） ---- */}
         <section className="lm-field">
           <label className="lm-field__label" htmlFor="item-name">藏品名称 <small>{kitId ? "可修改" : suggestedName ? "留空自动命名" : isEdit ? "必填" : "选模型自动填写"}</small></label>
-          <input
-            id="item-name"
-            className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
-            maxLength={60}
-            aria-invalid={Boolean(errors.name && !suggestedName)}
-            {...register("name")}
-          />
+          <div className={styles.nameLine}>
+            <input
+              id="item-name"
+              className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
+              maxLength={60}
+              aria-invalid={Boolean(errors.name && !suggestedName)}
+              {...register("name")}
+            />
+          </div>
           {errors.name && !suggestedName ? <span className="lm-field__error">{errors.name.message}</span> : null}
         </section>
 
@@ -493,80 +518,67 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             aria-invalid={Boolean(errors[textField])}
             {...register(textField)}
           />
+          {!isEdit && <span className={styles.count}>{thoughtLength} / 500</span>}
           {errors[textField] && <span className="lm-field__error">{errors[textField]?.message}</span>}
         </section>
 
 
-        {/* ---- 选填属性（默认折叠，保持轻量流程） ---- */}
-        <section className="lm-col" style={{ gap: 8 }}>
-          {/* 折叠开关：aria-expanded 供读屏；默认收起选填项 */}
-          <button
-            type="button"
-            className={styles.row}
-            onClick={() => setValue("showMore", !showMore)}
-            aria-expanded={showMore}
-          >
-            更多属性 <small>状态、价格等</small><IconChevronRight size={16} />
-          </button>
-          {showMore ? (
-            <div className="lm-col" style={{ gap: 12 }}>
-              <section className="lm-col" style={{ gap: 8 }}>
-                <span className="lm-field__label">收藏状态</span>
-                <ChipRow
-                  className={styles.status}
-                  items={statusChips.map((s) => ({ key: s.key, label: s.label }))}
-                  activeKey={status}
-                  onChange={(key) => setValue("status", key as CabinetStatus)}
-                  ariaLabel="藏品状态"
-                />
-              </section>
+        <section className={styles.attributes}>
+          <section className="lm-col" style={{ gap: 8 }}>
+            <span className="lm-field__label">收藏状态</span>
+            <ChipRow
+              className={styles.status}
+              items={statusChips.map((s) => ({ key: s.key, label: s.label }))}
+              activeKey={status}
+              onChange={(key) => setValue("status", key as CabinetStatus)}
+              ariaLabel="藏品状态"
+            />
+          </section>
 
-              {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>
-                <input
-                  id="item-price"
-                  className={`lm-input ${errors.price ? "lm-input--error" : ""}`}
-                  type="number"
-                  min={0}
-                  max={9999999}
-                  placeholder="如：299"
-                  aria-invalid={Boolean(errors.price)}
-                  {...register("price", { setValueAs: value => value === "" || value == null ? undefined : Number(value) })}
-                />
-                {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
-              </div>
-              {journal?.own&&journal.ready&&<label className="lm-field__label">自定义标签（访客可见）<input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
-              {modPartsOn && tagStatus === "ready" ? (
-                <div className="lm-field">
-                  <label className="lm-field__label" htmlFor="item-modnote">其他改件（选填）</label>
-                  <input
-                    id="item-modnote"
-                    className="lm-input"
-                    placeholder="其他改件（选填）"
-                    maxLength={200}
-                    {...register("modNote")}
-                  />
-                  {errors.modNote ? <span className="lm-field__error">{errors.modNote.message}</span> : null}
-                </div>
-              ) : null}
-              {/* 盒数 1-99 与提交侧 clamp 上限一致（§04.1：输入约束前后双保险） */}
-              <div className="lm-field">
-                <label className="lm-field__label" htmlFor="item-boxes">同型号盒数</label>
-                <input
-                  id="item-boxes"
-                  className={`lm-input ${errors.boxes ? "lm-input--error" : ""}`}
-                  type="number"
-                  min={1}
-                  max={99}
-                  aria-invalid={Boolean(errors.boxes)}
-                  {...register("boxes", { valueAsNumber: true })}
-                />
-                {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
-              </div>
-              {!isEdit && !initialKit && <BatchEntry close={onClose} />}
+          {/* 入手价格（选填）：用于展柜"按入手价格排序"与详情展示；清空 = 未填 */}
+          <div className="lm-field">
+            <label className="lm-field__label" htmlFor="item-price">入手价格（元，选填）</label>
+            <input
+              id="item-price"
+              className={`lm-input ${errors.price ? "lm-input--error" : ""}`}
+              type="number"
+              min={0}
+              max={9999999}
+              placeholder="如：299"
+              aria-invalid={Boolean(errors.price)}
+              {...register("price", { setValueAs: value => value === "" || value == null ? undefined : Number(value) })}
+            />
+            {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
+          </div>
+          {journal?.own&&journal.ready&&<label className={styles.customTags}><span className="lm-field__label">自定义标签（访客可见）</span><input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
+          {modPartsOn && tagStatus === "ready" ? (
+            <div className="lm-field">
+              <label className="lm-field__label" htmlFor="item-modnote">其他改件（选填）</label>
+              <input
+                id="item-modnote"
+                className="lm-input"
+                placeholder="其他改件（选填）"
+                maxLength={200}
+                {...register("modNote")}
+              />
+              {errors.modNote ? <span className="lm-field__error">{errors.modNote.message}</span> : null}
             </div>
           ) : null}
+          {/* 盒数 1-99 与提交侧 clamp 上限一致（§04.1：输入约束前后双保险） */}
+          <div className="lm-field">
+            <label className="lm-field__label" htmlFor="item-boxes">同型号盒数</label>
+            <input
+              id="item-boxes"
+              className={`lm-input ${errors.boxes ? "lm-input--error" : ""}`}
+              type="number"
+              min={1}
+              max={99}
+              aria-invalid={Boolean(errors.boxes)}
+              {...register("boxes", { valueAsNumber: true })}
+            />
+            {errors.boxes ? <span className="lm-field__error">{errors.boxes.message}</span> : null}
+          </div>
+          {!isEdit && !initialKit && <BatchEntry close={onClose} />}
         </section>
         {featureFlags.cabinetPosters && open && entry && (
           <details className={styles.poster} onToggle={event => {
@@ -583,7 +595,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
 
       </div>
       {!picking && <footer className={styles.footer}>
-        <span>{entry ? "原照可能公开" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : "文字自动存草稿"}</span>
+        <span>{entry ? "原照可能公开" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
           {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
