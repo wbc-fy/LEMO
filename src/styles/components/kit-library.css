@@ -417,6 +417,7 @@
 .lm-prices-tabs a { border: 0; cursor: pointer; flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); border-radius: var(--lemo-radius-sm); background: var(--lemo-bg); font-size: var(--lemo-fs-aux); }
 .lm-prices dl { margin: 0; }
 .lm-prices dl div { display: flex; justify-content: space-between; align-items: baseline; padding-block: var(--lemo-space-2); }
+.lm-prices dt time { display: block; font-size: var(--lemo-fs-meta); margin-top: var(--lemo-space-1); }
 .lm-prices dd { color: var(--lemo-text); font-weight: 700; margin: 0; }
 .lm-prices p, .lm-prices table { font-size: var(--lemo-fs-meta); }
 .lm-prices summary { cursor: pointer; line-height: var(--lemo-touch-min); color: var(--lemo-text); }
