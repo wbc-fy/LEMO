@@ -201,13 +201,29 @@ def publish(directory, hour, offers):
 
 
 def main():
-    import fcntl
-    root, directory = map(Path, sys.argv[1:])
+    import argparse
+    import runpy
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--history", type=Path)
+    args = parser.parse_args()
+    root, directory = args.root, args.directory
     os.umask(0o077)
     with (root / "daily.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         hour = day()
         plan = load_plan(root)
+        if args.history or (root / "fixed.json").exists():
+            # -I 隔离模式不修改模块搜索路径，只从脚本同目录加载。
+            fixed = runpy.run_path(str(Path(__file__).with_name("fixed_market.py")))
+            fixed["run"](root, directory, plan, judge, args.history)
+            return
         samples = capture(root, plan, hour)
         offers = select(plan, samples)
         print("日期小时", hour, "查询", len(samples), "有效款", len({v["kit"] for v in offers}),
