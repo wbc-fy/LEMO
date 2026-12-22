@@ -266,6 +266,39 @@ services:
         max-size: "5m"
         max-file: "3"
 
+  disk-watch:
+    profiles: ["disk-monitoring"]
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    environment:
+      LEMO_OPS_WEBHOOK: ${LEMO_OPS_WEBHOOK:-}
+    volumes:
+      - ./scripts/ops/community-watch.mjs:/opt/community-watch.mjs:ro
+      # 禁止挂载数据目录或 Docker socket。缺少标记时必须启动失败。
+      - type: bind
+        source: ${LEMO_DISK_PB_MARKER:-/var/lib/docker/volumes/lemo_pb_data/_data/.lemo-capacity}
+        target: /capacity/pb
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LEMO_DISK_CADDY_MARKER:-/var/lib/docker/volumes/lemo_caddy_logs/_data/.lemo-capacity}
+        target: /capacity/caddy
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["node", "/opt/community-watch.mjs", "--disk-only"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   web:
     build:
       context: .
