@@ -44,12 +44,11 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   expect(broken).toEqual([]);
   const ownerTools = page.getByRole("group", { name: "展柜操作" });
   await ownerTools.getByRole("button", { name: "分享" }).click();
-  const preview = page.getByRole("link", { name: "公开版" });
+  const preview = page.getByRole("button", { name: "预览访客视角" });
   await expect(ownerTools.getByRole("button", { name: "管理" })).toHaveCount(0);
-  await expect(preview).toHaveAttribute(
-    "href",
-    "/u/" + state.accounts.alice.handle + "/cabinet",
-  );
+  await expect(preview).toBeEnabled();
+  await expect(page.getByText("打开公开链接", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "复制展柜链接" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   async function checkPreview() {

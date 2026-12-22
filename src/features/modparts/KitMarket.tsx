@@ -1,11 +1,11 @@
 "use client";
 
-import { IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
+import { IconBuild, IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { bindCabinetKit, cabinetKitReferences } from "@/lib/api/cabinet";
-import KitSelector, { useKitRecords } from "./KitSelector";
+import KitSelector from "./KitSelector";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { productTags } from "@/lib/collectionTags";
 import { fitLabel } from "@/lib/modPartFits";
@@ -51,7 +51,6 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
   const [failed, setFailed] = useState(false);
   const legacy = readLinks(model.ownerId).get(model.id);
   const id = model.kitId ?? legacy ?? "";
-  const [kit] = useKitRecords([id]);
   async function bind(value: string) {
     if (busy) return;
     setBusy(true);
@@ -69,12 +68,18 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
   }
   return (
     <div className="lm-kit-picker">
-      <KitSelector label="关联机体" selected={kit?.id === id ? kit : undefined} owned={owned}
-        value={id ? [id] : []} onChange={ids => void bind(ids[0] ?? "")} />
+      {id ? (
+        <div className="lm-kit-trigger">
+          <Link className="lm-kit-open" href={"/kits/" + encodeURIComponent(id)}>
+            <IconBuild size={18} /><strong>关联机体</strong>
+          </Link>
+        </div>
+      ) : (
+        <KitSelector label="关联机体" owned={owned} value={[]} onChange={ids => void bind(ids[0] ?? "")} />
+      )}
       {busy && <span role="status">保存中…</span>}
       {failed && <span role="alert">关联未完成，请刷新藏品后重试</span>}
       {legacy && !model.kitId && <button className="lm-btn lm-btn--soft" onClick={() => void bind(legacy)}>确认原本机关联</button>}
-      {id && <Link className="lm-kit-row" href={"/kits/" + encodeURIComponent(id)}>查看商品资料 <IconChevronRight size={16} /></Link>}
       <Link className="lm-kit-row" href={kitUrl(id || model.productLine || "")}>
         <IconPuzzle size={18} /><span>{id || model.productLine ? "查看适配改件" : "浏览改件市场"}</span><IconChevronRight size={16} />
       </Link>

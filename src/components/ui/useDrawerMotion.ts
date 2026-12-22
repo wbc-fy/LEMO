@@ -20,7 +20,7 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
 export function useDrawerMotion(
   level: DrawerLevel,
   change: (next: DrawerLevel) => void,
-  options: { onDrag?: (active: boolean) => void; dismiss?: () => void },
+  options: { onDrag?: (active: boolean) => void; dismiss?: () => void; dismissFromFull?: boolean },
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -52,13 +52,24 @@ export function useDrawerMotion(
     const el = ref.current;
     if (!el) return;
     const start = el.getBoundingClientRect().height;
+    if (options.dismissFromFull && level === "full" && next === "open") next = "collapsed";
     if (level === next) return animate(start);
     if (next === "collapsed" && options.dismiss) {
       if (reduced()) return options.dismiss();
       const exit = el.animate([{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
         { duration: 135, easing: "ease-in", fill: "forwards" });
       animation.current = exit;
-      exit.onfinish = options.dismiss;
+      const dismiss = options.dismiss;
+      exit.onfinish = () => {
+        dismiss();
+        // 多步表单下拉可能只返回上一步，清理仍在复用的面板上的退场状态。
+        requestAnimationFrame(() => {
+          if (!el.isConnected || animation.current !== exit) return;
+          exit.cancel();
+          delete el.dataset.dragging;
+          el.style.removeProperty("--drawer-height");
+        });
+      };
       return;
     }
     from.current = start;

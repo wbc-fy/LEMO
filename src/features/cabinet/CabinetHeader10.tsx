@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconGlobe } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconShare } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
@@ -68,6 +68,7 @@ export default function CabinetHeader10({
   const [settings,edit]=useState(false);
   const [viewer,watch]=useState(false);
   const [small,setSmall]=useState(true);
+  const [sample, setSample] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [poster,print]=useState<"wall"|"three">();
   const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
@@ -114,6 +115,25 @@ export default function CabinetHeader10({
   const turn = (step: number) => setSelected(photos[(index + step + photos.length) % photos.length].id);
   // 镇柜作品属于整个展柜，分区只切换下方列表。
   const show = !!(current || add);
+  async function sendCabinet() {
+    if (c.status === "local" || ["localhost", "127.0.0.1"].includes(location.hostname)) {
+      setSample(v => !v);
+      return;
+    }
+    const title = cabinetName(c) + " · 乐模";
+    const url = new URL("/u/" + encodeURIComponent(owner.handle) + "/cabinet", location.origin).href;
+    const data = { title, text: "来看看「" + cabinetName(c) + "」里的模型收藏", url };
+    try {
+      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+        await navigator.share(data);
+        setSharing(false);
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+    await onShare();
+  }
   const share = (
     <button type="button" className={s.share} onClick={() => setSharing(true)}>
       <IconForward size={18} />分享
@@ -149,11 +169,15 @@ export default function CabinetHeader10({
             </>:<button type="button" onClick={c.retry}>重试同步</button>)}
             {preview&&<button disabled={blocked} type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
             {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>navigateFromLayer("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
-            {add && !blocked && owner.handle && (
-              <a href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
-                <IconGlobe size={19} />打开公开链接
-              </a>
-            )}
+            <button type="button" disabled={blocked || !owner.handle} onClick={sendCabinet}>
+              <IconShare size={19} />分享给好友
+            </button>
+            {sample && <div className={s.sample}>
+              {image && <img src={image} alt="" />}
+              <strong>{cabinetName(c)}</strong>
+              <span>{c.data.modelsTotal + c.data.virtualTotal} 件收藏 · 乐模 LEMO</span>
+              <small>分享样式预览 · 本机地址仅供调试，未发送</small>
+            </div>}
             <button type="button" disabled={blocked} onClick={() => { setSharing(false); void onShare(); }}>
               <IconForward size={19} />复制展柜链接
             </button>
@@ -166,7 +190,7 @@ export default function CabinetHeader10({
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("three")}}><IconGallery size={19}/>人生三柜海报</button>
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("wall")}}><IconGallery size={19}/>全柜合影</button>
             </>}
-            {add&&<ShareExtras c={c} current={current} photos={photos}/>}
+            {add&&<ShareExtras key={owner.id} c={c} current={current}/>}
             {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}公开心得会随藏品展示。入手价、私人心得和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
