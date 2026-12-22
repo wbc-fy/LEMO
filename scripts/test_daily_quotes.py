@@ -17,6 +17,15 @@ class DailyTest(unittest.TestCase):
                           require=["冰感工作室|SexyIce", "蚂蚁", "B006"], low=180, high=1500)
         self.offer = dict(platform="pinduoduo", title="冰感工作室 B006 蚂蚁 现货", price="414.01")
 
+    def test_hot_kits(self):
+        plan = [dict(self.model, kit=f"{i:015}") for i in range(100)]
+        dq.write(self.root / "plan.json", plan)
+        dq.publish_hot_kits(self.root, dq.load_plan(self.root))
+        path = self.root / "hot-kits.json"
+        self.assertEqual(dq.read(path), [m["kit"] for m in plan])
+        dq.publish_hot_kits(self.root, plan[:10])
+        self.assertEqual(len(dq.read(path)), 100)
+
     def test_judge(self):
         for extra in ["预定", "订金", "尾款", "配件", "祖国版", "拆封", "任选", "补件", "代拼", "水贴"]:
             self.assertIsInstance(dq.judge(self.model, dict(self.offer, title=self.offer["title"]+extra)), str)

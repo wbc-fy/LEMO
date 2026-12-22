@@ -320,6 +320,7 @@ services:
       - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     volumes:
       - ./docs/help:/app/docs/help:ro
+      - ./.model-sync/prices:/app/.model-sync/prices:ro
       - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
       # 只挂载可分发事实，避免暴露整个采集目录。
       - ./.model-sync/kit-facts:/app/.model-sync/kit-facts:ro

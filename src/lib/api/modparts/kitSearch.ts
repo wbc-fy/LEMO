@@ -97,7 +97,7 @@ export async function libraryCandidates(query: KitQuery & { trend: boolean }, tr
       fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
     }));
   const allowed = query.trend && trends ? new Set(trends) : null;
-  if (query.trend && !allowed) throw Error("走势暂不可用");
+  if (query.trend && !allowed) throw Error("热门趋势暂不可用");
   const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
   const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
   const { rows, kind } = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, true);
