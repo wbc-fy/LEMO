@@ -80,6 +80,25 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
   }
   const [alice, bob] = await Promise.all([account("cite_alice"), account("cite_bob")]);
 
+  await t.test("小乐长期偏好只能由本人创建、修改和清除，不能转让", async () => {
+    const path = "/api/collections/agent_memories/records";
+    const data = { ownerId: alice.user.id, preference: "喜欢 MG" };
+    rejected(await raw(baseUrl, "POST", path, bob.token, data), 400, 403);
+    const created = ok(await raw(baseUrl, "POST", path, alice.token, data));
+    const row = path + "/" + created.id;
+    assert.equal(ok(await raw(baseUrl, "GET", row, alice.token)).preference, data.preference);
+    assert.equal(ok(await raw(baseUrl, "GET", path, bob.token)).totalItems, 0);
+    assert.equal(ok(await raw(baseUrl, "GET", path, "")).totalItems, 0);
+    rejected(await raw(baseUrl, "GET", row, bob.token), 404, 403);
+    rejected(await raw(baseUrl, "PATCH", row, bob.token, { preference: "改写" }), 404, 403);
+    rejected(await raw(baseUrl, "DELETE", row, bob.token), 404, 403);
+    rejected(await raw(baseUrl, "PATCH", row, alice.token, {ownerId: bob.user.id}), 404, 403, 400);
+    rejected(await raw(baseUrl, "POST", path, alice.token, data), 400);
+    assert.equal(ok(await raw(baseUrl, "PATCH", row, alice.token, {preference:"喜欢 RG"})).preference, "喜欢 RG");
+    ok(await raw(baseUrl, "DELETE", row, alice.token), 204);
+    assert.equal(ok(await raw(baseUrl, "GET", path, alice.token)).totalItems, 0);
+  });
+
   async function conversation(user) {
     return ok(await user.request("POST", "/api/collections/agent_conversations/records", {
       ownerId: user.user.id,

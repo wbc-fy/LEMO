@@ -92,6 +92,12 @@ export function toWire(m: ChatMessage): Record<string, unknown> {
     };
   }
   if (m.role === "tool") return { role: "tool", tool_call_id: m.toolCallId, content: m.content };
+  if (m.role === "user" && m.image) {
+    return { role: "user", content: [
+      { type: "text", text: m.content },
+      { type: "image_url", image_url: { url: m.image } },
+    ] };
+  }
   return { role: m.role, content: m.content };
 }
 
