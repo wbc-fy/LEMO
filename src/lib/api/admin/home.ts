@@ -14,6 +14,7 @@ import { requireRemote, utcMidnight } from "./shared";
 export interface AdminHomeMetrics {
   /** 待处理举报 */
   pending: number;
+  tickets?: number;
   overdue: number;
   rejected: number;
   /** 待核实（待审组织认领） */
@@ -41,12 +42,15 @@ async function countOf(collection: string, filter?: string): Promise<number> {
 
 export async function getAdminHomeMetrics(): Promise<AdminHomeMetrics> {
   await requireRemote();
-  const [pending, verify, doneToday, overdue, rejected] = await Promise.all([
+  const [pending, verify, doneToday, overdue, rejected, tickets] = await Promise.all([
     countOf("reports", 'status="pending"'),
     countOf("org_claims", 'status="pending"'),
     countOf("reports", `status="resolved" && resolvedAt>="${utcDayStart()}"`),
     countOf("reports", 'status="pending" && created<="' + waitingSince() + '"'),
     countOf("reports", 'status="rejected" && resolvedAt>="' + utcDayStart() + '"'),
+    pb().send<{ pending:number }>("/api/lemo/safety/review", {
+      method:"POST", body:{ countOnly:true }, requestKey:null,
+    }).then(data => data.pending).catch(() => undefined),
   ]);
-  return { pending, verify, doneToday, overdue, rejected };
+  return { tickets, pending, verify, doneToday, overdue, rejected };
 }
