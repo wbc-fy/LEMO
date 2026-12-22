@@ -816,7 +816,7 @@ export function catalogTools(
     },
     // 仅允许发布本轮快照中核验过的档案。模型不能传入 ID 或引用内容。
     enableWebLookup(getConfirmed: () => Kit | undefined) {
-      register("lookup_web_kit", "核对联网选出的单款", z.strictObject({}), async () => {
+      register("lookup_web_kit", "核对选出的单款", z.strictObject({}), async () => {
         const kit = getConfirmed();
         if (!kit) return { hits: 0 };
         return cite(kitSource(kit), "模型档案", kit.text);
