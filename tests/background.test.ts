@@ -6,6 +6,15 @@ import { DatabaseSync } from "node:sqlite";
 import { spawnTestPocketBase } from "../scripts/lib/test-pocketbase.mjs";
 import { sanitizeE2EEnv } from "./e2e/support/env.mjs";
 
+it("分层报价由无登录用户限额运行，不能读取生产数据库或付费密钥", () => {
+  const service = readFileSync("scripts/ops/lemo-market.service","utf8");
+  for (const line of ["User=lemo-quotes","CPUQuota=20%","MemoryMax=192M","ProtectSystem=strict",
+    "InaccessiblePaths=-/opt/lemo/.env -/var/lib/docker","NoNewPrivileges=yes"]) {
+    expect(service).toContain(line);
+  }
+  expect(service).not.toContain("EnvironmentFile=");
+});
+
 it("临时库缺少指定测试超管时在创建进程前失败，禁止回退到安装流程", () => {
   const dir = mkdtempSync(join(tmpdir(), "lemo-no-window-"));
   try {
@@ -42,6 +51,14 @@ it("照片压测只用临时库、回环对象服务和独立无头浏览器", (
   expect(source).toContain('page.exposeFunction("recordPhoto"');
   const replay = readFileSync("scripts/lib/photo-journal.mjs", "utf8");
   expect(replay).not.toMatch(/\b(fetch|spawn|exec|launch)\s*\(/);
+});
+
+it("导购追踪只在后台读取固定公开链接",()=>{
+  const watcher = readFileSync("scripts/guide_watch.py","utf8");
+  expect(watcher).toContain("CREATE_NO_WINDOW");
+  const reader = readFileSync("scripts/guide-pages.mjs","utf8");
+  expect(reader).toContain("accessCheck()");
+  expect(reader).not.toMatch(/launch|playwright|login|onebound/i);
 });
 
 it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {

@@ -42,11 +42,14 @@ def load_plan(root):
     return plan
 
 
-def search(keyword):
+def search(keyword, limit=390000):
     request = urllib.request.Request(API, data=json.dumps({"keyword": keyword}).encode(),
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=40) as response:
-        data = json.loads(response.read(1000000))
+        body = response.read(limit+1)
+        if len(body) > limit:
+            raise RuntimeError("超过单次响应上限")
+        data = json.loads(body)
     if data.get("keyword", keyword) != keyword or not data.get("success") or not isinstance(data.get("comparison"), list):
         raise RuntimeError("接口拒绝或格式异常，停止本轮")
     return [{"platform": v.get("platform_code"), "title": v["goods_name"],
@@ -88,7 +91,7 @@ def capture(root, plan, hour):
 
 # 不把定金、替代品、混售的起步价和拆封品写入全新整盒价格。
 BLOCK = re.compile(
-    "预[订定售购约付]|先行|订金|定金|尾款|补款|补差|意向金|拍下改价|代[拼工组]|素组|成品代|"
+    "成品脸|专用脸|脸部套|表情包|胸部盖板|非万代|预[订定售购约付]|先行|订金|定金|尾款|补款|补差|意向金|拍下改价|代[拼工组]|素组|成品代|"
     "水[贴帖]|贴纸|改件|改造|改装|补件|零件|配件|扩展包|特效件|武器包|支架|地台|展示盒|"
     "保护盒|空盒|外盒|说明书|图纸|头雕|散件|仅售|单卖|单出|头部|手型|配套工具|改件包|拼装服务|拆售|代做|空箱|模型盒|灯组|灯效|骨架件|展示架|格纳库|散货|无盒|补邮|首款|特典单卖|预付款|单独|拆卖|不含本体|替换|衣服|服装|"
     "二手|中古|拆封|已拆|拆摆|瑕疵|残缺|翻模|祖国版|国产|高仿|盗版|精致版|仿制|复刻版|"
@@ -103,24 +106,39 @@ def normalized(title):
     return re.sub(r"[\s·・\-_./]", "", unicodedata.normalize("NFKC", title).upper())
 
 
+def contains_term(title, term):
+    # 版本号保留小数点和数字边界，不能把 X20A、20.0 当成 2.0。
+    token = unicodedata.normalize("NFKC", term).upper()
+    if re.search(r"\d\.\d", token):
+        pattern = r"\s*".join(re.escape(part) for part in re.findall(r"\d+|[^\s\d]", token))
+        return re.search(r"(?<!\d)" + pattern + r"(?!\d)", title) is not None
+    return bool(normalized(term)) and normalized(term) in normalized(title)
+
+
 def matches(title, groups):
-    return all(any(normalized(w) and normalized(w) in title for w in g.split("|")) for g in groups)
+    return all(any(contains_term(title, w) for w in g.split("|")) for g in groups)
 
 
 def judge(model, offer):
-    title = normalized(offer["title"])
-    if BLOCK.search(title.replace("全新未拆封", "全新").replace("未拆封", "")) or re.search(r"\d+元起|低至|最低仅", title):
+    raw = unicodedata.normalize("NFKC", offer["title"]).upper()
+    title = normalized(raw)
+    check = title.replace("全新未拆封", "全新").replace("未拆封", "")
+    check = check.replace("万代拼装", "万代模型")
+    # 仅放行哪吒整盒的特定套件描述，独立地台、补件和代拼仍走原拦截。
+    if ("摩动核" in title and "MNPXH04" in title and "哪吒" in title and
+            "拼装" in title and "六臂合金骨架莲花地台多武器模型" in title):
+        check = check.replace("六臂合金骨架莲花地台多武器模型", "六臂合金骨架多武器模型", 1)
+    if BLOCK.search(check) or re.search(r"\d+元起|低至|最低仅", title):
         return "非整盒现货或混售"
     if any(word in title and word not in model["name"] for word in VARIANTS):
         return "其他版本"
-    if not matches(title, model["require"]):
+    if not matches(raw, model["require"]):
         return "型号未确认"
-    if any(normalized(word) in title for word in model.get("exclude", [])):
+    if any(contains_term(raw, word) for word in model.get("exclude", [])):
         return "冲突型号"
     if "grade" in model:
         # HGUC、HGCE 等仍按 HG 处理，MGEX 不与 MG 互认。
         # 保留英文词边界，避免 Freedom Gundam 和 Noir Gundam 拼接出 MG、RG。
-        raw = unicodedata.normalize("NFKC", offer["title"]).upper()
         tokens = re.sub(r"PG[ -]*UNLEA[ -]*SHED", "PGU", raw)
         tokens = re.sub(r"RGM[- ]?(?=[0-9])", "吉姆编号", tokens)
         grades = set()
@@ -135,7 +153,7 @@ def judge(model, offer):
         numbers = set(re.findall(r"(?<!\d)(\d{3})(?!\d)", title))
         # 仅白名单允许缺号，仍要求品牌、作品、角色和版本；错号不能降级匹配。
         fallback = model.get("without_number")
-        if not numbers and fallback and matches(title, fallback):
+        if not numbers and fallback and matches(raw, fallback):
             if not re.search("MAXFACTORY|GSC|GOODSMILE", title) or re.search(r"\d", title):
                 return "无编号且厂商或款式不明确"
         elif numbers != {model["figma"]}:
@@ -212,19 +230,35 @@ def publish_hot_kits(directory, plan):
 
 
 def main():
-    import fcntl
-    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ["--ids-only"]):
-        raise SystemExit("用法：daily_quotes.py 私有目录 快照目录 [--ids-only]")
-    root, directory = map(Path, sys.argv[1:3])
+    import argparse
+    import runpy
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("directory", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--history", type=Path)
+    mode.add_argument("--ids-only", action="store_true")
+    args = parser.parse_args()
+    root, directory = args.root, args.directory
     os.umask(0o077)
     with (root / "daily.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         hour = day()
         plan = load_plan(root)
         publish_hot_kits(directory, plan)
-        if sys.argv[3:] == ["--ids-only"]:
+        if args.ids_only:
             if len(plan) != 100:
                 raise SystemExit("热门趋势需完整的 100 款名单")
+            return
+        if args.history or (root / "fixed.json").exists():
+            # -I 隔离模式不修改模块搜索路径，只从脚本同目录加载。
+            fixed = runpy.run_path(str(Path(__file__).with_name("fixed_market.py")))
+            fixed["run"](root, directory, plan, judge, args.history)
             return
         samples = capture(root, plan, hour)
         offers = select(plan, samples)

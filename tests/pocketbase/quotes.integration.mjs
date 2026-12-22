@@ -1,7 +1,31 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { startPocketBase } from "./instance.mjs";
+
+test("固定行情仅公开日汇总，缺报不回填且不允许路径穿越", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "lemo-market-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const {api} = await startPocketBase(t, {LEMO_PRICE_DIR:dir});
+  const kit = "bandai002316367";
+  const url = "/api/lemo/kit-market?kit=";
+  assert.equal((await api.request("GET",url+"..")).status,400);
+  assert.deepEqual((await api.request("GET",url+kit)).body.days,[]);
+  const day = {hour:480016,count:3,cents:12300,comparable:false};
+  const path = join(dir,"market-"+kit+".json");
+  await writeFile(join(dir,"reference-"+kit+".json"),
+    JSON.stringify({kit,days:[{...day,count:1,comparable:true,shop:"private"}]}));
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[{...day,count:1}],reference:true});
+  await writeFile(path,JSON.stringify({kit,days:[{...day,shop:"private"}]}));
+  const response = await api.request("GET",url+kit);
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body.days,[day]);
+  await writeFile(path,JSON.stringify({kit,days:[{...day,count:1}]}));
+  assert.equal((await api.request("GET",url+kit)).status,503);
+});
 
 test("浏览器报价需本人提交，审核前不可见，定金不公开为现货",async t=>{
   const { api, superuser }=await startPocketBase(t);
