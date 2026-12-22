@@ -809,6 +809,11 @@ export function catalogTools(
       const checked = withSpecs(kit, covers, rows);
       if (!checked.pendingVerification) return checked;
     },
+    disableOnline() { onlineLeft = 0; },
+    enableDiscussion(run: (query: string, signal: AbortSignal) => Promise<unknown>) {
+      register("search_web", "按上文型号和当前问题查网页摘要，限一次，只传公开关键词",
+        z.strictObject({ query: z.string().max(96) }), ({ query }) => run(query, signal));
+    },
     // 仅允许发布本轮快照中核验过的档案。模型不能传入 ID 或引用内容。
     enableWebLookup(getConfirmed: () => Kit | undefined) {
       register("lookup_web_kit", "核对联网选出的单款", z.strictObject({}), async () => {

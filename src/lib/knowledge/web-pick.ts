@@ -1,4 +1,5 @@
 import "server-only";
+import { publicQuery } from "./web-discussion";
 import { z } from "zod";
 import type {
   AgentProvider,
@@ -219,12 +220,7 @@ export async function* selectWebKit(
   }
   if (!queries) return;
   for (const query of new Set([queries.query, queries.alternate])) {
-    if (
-      !query?.trim() ||
-      query.length > 96 ||
-      /[\r\n@]|https?:|\d{11}/i.test(query)
-    )
-      continue;
+    if (!query || !publicQuery(query)) continue;
     signal.throwIfAborted();
     const results = await searchWeb(query.trim(), signal);
     signal.throwIfAborted();
