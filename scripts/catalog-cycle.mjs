@@ -4,7 +4,7 @@ import {domesticCycle} from "./lib/domestic-cycle.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {existsSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {sources} from "../src/lib/catalogRegistry.mjs";
-import {advance,catalogPage,catalogRow,pageSize,recover,reviewReason,stores} from "./lib/catalog-recovery.mjs";
+import {advance,catalogPage,catalogRow,lookupStores,pageSize,pendingRows,recover,redirects,reviewReason,stores} from "./lib/catalog-recovery.mjs";
 import {downloader} from "./lib/catalog-download.mjs";
 import {prepare,shortlist,sha} from "./lib/catalog-prepare.mjs";
 import {focusQueue,hotTopic} from "./lib/model-focus.mjs";
@@ -21,7 +21,7 @@ const db=new DatabaseSync("/state/queue.db");
 db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS cursor(k TEXT PRIMARY KEY,page INTEGER,next INTEGER,head INTEGER);"+
   "CREATE TABLE IF NOT EXISTS queue(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER);"+
   "CREATE TABLE IF NOT EXISTS evidence(page TEXT PRIMARY KEY,row TEXT,seen INTEGER);");
-const now=Date.now(),hour=3600000,get=downloader(),summary={batchLimit,sources:{},checked:0,retail:{scanned:0,scope:0,existing:0,eligible:0}};
+const now=Date.now(),hour=3600000,redirectStats={followed:0,rejected:0},get=downloader(redirectStats),summary={redirects:redirectStats,batchLimit,sources:{},checked:0,retail:{scanned:0,scope:0,existing:0,eligible:0}};
 const records=JSON.parse(readFileSync("/input/kits.json")),kits=identities(records);
 const hashes=new Set(readFileSync("/input/hashes","utf8").trim().split(/\s+/));
 const light=batchLimit===2;
@@ -40,7 +40,8 @@ function failure(error,k) {
 const upsert=db.prepare("INSERT INTO queue VALUES(?,?,?,?,?) ON CONFLICT(page) DO UPDATE SET "+
   "row=excluded.row,seen=excluded.seen,reason=CASE WHEN row=excluded.row THEN reason ELSE excluded.reason END,"+
   "next=CASE WHEN row=excluded.row THEN next ELSE excluded.next END");
-for(const k of stores) {
+for(const k of lookupStores) {
+  db.prepare("INSERT OR IGNORE INTO cursor VALUES(?,1,0,0)").run(k);
   const c=db.prepare("SELECT * FROM cursor WHERE k=?").get(k)??{page:1,next:0,head:0};
   if(c.next>now){blocked.add(k);summary.sources[k]="cooldown";continue;}
   if(!scanStores.includes(k))continue;
@@ -74,12 +75,13 @@ db.prepare("DELETE FROM queue WHERE seen<?").run(now-90*24*hour);
 const {stats,priority}=await recover({db,get,now,blocked,kits,failure,limit:light?2:5});
 summary.recovery=stats;
 const pending=[],remove=db.prepare("DELETE FROM queue WHERE page=?");
-for(const entry of db.prepare("SELECT row FROM queue WHERE next<=? ORDER BY seen DESC,next,rowid DESC LIMIT ?").all(now,light?96:5000)) {
+for(const entry of pendingRows(db,now,priority,light)) {
   const r=JSON.parse(entry.row);
   if(kits.has(r)) remove.run(r.page);
   else if(!blocked.has(r.k)) pending.push(r);
 }
 const batch=[];
+summary.outcomes={};
 function saveFor(r) {
   const dir="/output/"+sha(r.page);
   mkdirSync(dir,{recursive:true});
@@ -113,7 +115,11 @@ while(queue.length) {
   let reason="",next=now+hour;
   try {
     r.code=detailCode(r,JSON.parse(await get(r.page+".js")));
-    if(kits.has(r)) {remove.run(r.page);continue;}
+    if(kits.has(r)) {
+      remove.run(r.page);
+      summary.outcomes["已收录"]=(summary.outcomes["已收录"]??0)+1;
+      continue;
+    }
     const result=await prepare(r,get,saveFor(r));
     const images=result.photos.flatMap(p=>[p.sha,p.thumb]);
     if(new Set(images).size!==images.length||images.some(h=>hashes.has(h))) {
@@ -143,8 +149,11 @@ while(queue.length) {
     }
   }catch(error){
     reason=failure(error,r.k);
-    if(/HTTP (302|404|410)$/.test(reason))next=now+24*hour;
+    if(redirects.some(end=>reason.endsWith(end))||/HTTP (404|410)$/.test(reason))next=now+24*hour;
   }
+  const outcome=/HTTP [0-9]{3}$/.exec(reason)?.[0]??(
+    ["等待第二来源","图片重复","等待发布","高清图不足或无法对应详情页","单品页不匹配","详情或版本变动"].includes(reason)?reason:"其他未核实");
+  summary.outcomes[outcome]=(summary.outcomes[outcome]??0)+1;
   db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run(reason,next,r.page);
 }
 summary.queue=db.prepare("SELECT reason,count(*) AS n FROM queue GROUP BY reason ORDER BY n DESC LIMIT 12").all();
