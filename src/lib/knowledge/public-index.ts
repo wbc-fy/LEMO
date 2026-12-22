@@ -12,6 +12,9 @@ type Row = Record<string, string>;
 export type Kit = {
   identityHash?: string;
   tagEdition?: string;
+  machineCode?: string;
+  version?: string;
+  englishName?: string;
   zh?: string;
   visual?: string;
   pageNote?: string;
@@ -115,6 +118,9 @@ export function indexKit(row: Row): Kit {
     scale,
     productType: clean(row.productType),
     productNo: clean(row.productNo),
+    machineCode: clean(row.machineCode),
+    version: clean(row.version),
+    englishName: clean(row.englishName),
     priceJpy: /^[1-9][0-9]{0,6}$/.test(row.priceJpy)
       ? Number(row.priceJpy)
       : null,

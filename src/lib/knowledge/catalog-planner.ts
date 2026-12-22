@@ -10,6 +10,7 @@ import { MOOD_NAMES, moodFace } from "../agent/kaomoji";
 import { XIAOLE_VOICE, XIAOLE_ADVICE } from "../agent/prompts";
 import { hobbyContext } from "./hobby";
 import { localizedName } from "./kit-chinese";
+import { webFullName, singleSelection, confirmWebKit, selectWebKit, webPickEnabled, type WebPick } from "./web-pick";
 import { intentSearchArgs } from "./tag-first";
 import { z } from "zod";
 import {
@@ -178,6 +179,10 @@ export function plannedProvider(
   session: ReturnType<typeof catalogTools>,
 ): AgentProvider {
   let step = 0;
+  let webPick: WebPick | undefined;
+  const useWeb = webPickEnabled();
+  let confirmed: Awaited<ReturnType<typeof session.webCandidate>>;
+  if (useWeb) session.enableWebLookup(() => confirmed);
   let anchored = false;
   const results: unknown[] = [];
   let conversation: ChatMessage[] = [];
@@ -223,6 +228,23 @@ export function plannedProvider(
       const previous = request.messages.at(-1);
       const lastAction = request.messages.at(-2)?.toolCalls?.[0]?.name;
       if (previous?.role === "tool") results.push(JSON.parse(previous.content));
+      if (lastAction === "lookup_web_kit" && webPick) {
+        const source = session.citations[0];
+        const fullName = source && confirmed
+          ? confirmed.brand + " " + confirmed.name
+          : webFullName(webPick);
+        if (source) session.pick = source.marker;
+        const result = results.at(-1);
+        const failed = result && typeof result === "object" && "error" in result;
+        yield {
+          kind: "text",
+          text: source
+            ? fullName + " [" + source.marker + "]"
+            : failed ? fullName + "（这次没能核对模型库）" : fullName,
+        };
+        yield { kind: "finish" };
+        return;
+      }
       const finalize =
         !request.tools.length ||
         (anchored && !request.tools.some((t) => t.name === "compare_models")) ||
@@ -296,17 +318,36 @@ export function plannedProvider(
       }
       const available = request.tools.filter(
         (t) =>
-          !step ||
+          (t.name !== "lookup_web_kit" && !step) ||
           t.name === "compare_models" ||
           t.name === "search_appearance" ||
           t.name === "search_models",
       );
+      const currentQuestion = conversation.at(-1)?.content ?? "";
+      const reference = referencedModels(session.previous, currentQuestion);
+      if (useWeb && !step && !reference.length && singleSelection(currentQuestion)) {
+        webPick = yield* selectWebKit(provider, conversation, session.originRequired, signal);
+        if (!webPick) {
+          yield { kind: "text", text: "这次联网没能核实一款符合要求的商品全称，能再给我一个品牌或系列吗？" };
+        } else {
+          try {
+            const candidate = await session.webCandidate(webPick);
+            if (candidate && (yield* confirmWebKit(provider, webPick, candidate, signal))) {
+              confirmed = candidate;
+            }
+            yield { kind: "tool", id: "lookup_" + ++step, name: "lookup_web_kit", args: "{}" };
+          } catch {
+            signal.throwIfAborted();
+            yield { kind: "text", text: webFullName(webPick) + "（这次没能核对模型库）" };
+          }
+        }
+        yield { kind: "finish" };
+        return;
+      }
       const domain = hobbyContext(
         conversation.filter((m) => m.role === "user").map((m) => m.content),
       );
 
-      const currentQuestion = conversation.at(-1)?.content ?? "";
-      const reference = referencedModels(session.previous, currentQuestion);
       const previousCount = new Set(session.previous.values()).size;
       const hints = conceptHints(conversation.at(-1)?.content ?? "");
       const input = JSON.stringify({

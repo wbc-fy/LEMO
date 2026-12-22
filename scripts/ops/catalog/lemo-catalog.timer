@@ -2,10 +2,13 @@
 Description=LEMO continuous catalog scan
 
 [Timer]
-# 只在夜间资源窗口内跑：北京时间 03:00–05:55，每 5 分钟一轮。
-# 白天不再唤醒（新目录条目会等到当晚 03:00 批量发布；需要立即发布时手动
-# `systemctl start lemo-catalog.service`）。
-OnCalendar=*-*-* 03..05:0/5:00 Asia/Shanghai
+# 错开 03:06 备份、03:10 报价和 04:00–04:30 异地同步。
+OnCalendar=*-*-* 03:19/5:00 Asia/Shanghai
+OnCalendar=*-*-* 04:49/5:00 Asia/Shanghai
+OnCalendar=*-*-* 05:04/5:00 Asia/Shanghai
+# 窗口外每小时一次轻量补查，受相同的压力与健康检查保护。
+OnCalendar=*-*-* 00..02:37:00 Asia/Shanghai
+OnCalendar=*-*-* 06..23:37:00 Asia/Shanghai
 Persistent=false
 AccuracySec=15s
 
