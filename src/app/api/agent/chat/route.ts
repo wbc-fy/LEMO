@@ -17,6 +17,7 @@ import { runAgent } from "@/lib/agent/orchestrator";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
 import { resolveAgentProvider, resolveProvider } from "@/lib/agent/providers";
+import { discussionEnabled, localOnly } from "@/lib/knowledge/web-discussion";
 import { webPickEnabled } from "@/lib/knowledge/web-pick";
 import { plannedProvider } from "@/lib/knowledge/catalog-planner";
 import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
@@ -471,7 +472,7 @@ export async function POST(req: Request) {
             );
             /* tag-first 实验（默认关闭）：先让模型结合可选联网资料整理标签和候选名，
                再交给规划器回库核对。失败时 intent 为空，行为与原来完全一致。 */
-            if (!webPickEnabled() && tagFirstEnabled() && shouldExtractIntent(question)) {
+            if (!localOnly(question) && !discussionEnabled() && !webPickEnabled() && tagFirstEnabled() && shouldExtractIntent(question)) {
               const intentChannel = resolveProvider();
               if (intentChannel.ok && intentChannel.name === "deepseek") {
                 const cached = cachedIntent(question);
