@@ -104,7 +104,7 @@ export default function KitPrices({ id }: { id: string }) {
     let active = true;
     const db = pb();
     // 最近报价可能早于图表窗口，只取当前型号的报价字段。
-    const filter = db.filter("kit={:id}", { id });
+    const filter = db.filter("kit={:id} && hour >= {:start}", { id, start: today - 90 * 24 });
     void db.collection("kit_prices").getFullList<Quote>({
       filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
       signal: timeoutSignal(12000),
@@ -113,11 +113,35 @@ export default function KitPrices({ id }: { id: string }) {
         if (active) setSnapshot(prev => ({ id, data: prev?.id === id ? prev.data : [], failed: true }));
       });
     return () => { active = false; };
-  }, [id, stamp]);
+  }, [id, stamp, today]);
 
   const current = snapshot?.id === id ? snapshot : undefined;
   const rows = dailyPrices(current?.data ?? [], now);
-  const past = history ? rows.filter(row => row.hour < today) : [];
+  const [archive, setArchive] = useState<{ key: string; data: Quote[] | null }>();
+  const key = id + "/" + today;
+  const older = archive?.key === key ? archive.data : undefined;
+  const missing = platforms.some(m => !rows.some(row => row[m]));
+  // 近期无记录也可能有长期未更新的型号。历史按型号及北京日期复用，不随每次轮询重复拉取。
+  const needOlder = history || (missing && current && (!current.failed || rows.length > 0));
+  const loadOlder = Boolean(needOlder && older === undefined);
+  useEffect(() => {
+    if (!loadOlder) return;
+    let active = true;
+    const db = pb();
+    const filter = db.filter("kit={:id} && hour < {:start}", { id, start: today - 90 * 24 });
+    void db.collection("kit_prices").getFullList<Quote>({
+      filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
+      signal: timeoutSignal(12000),
+    }).then(data => { if (active) setArchive({ key, data }); })
+      .catch(() => { if (active) setArchive({ key, data: null }); });
+    return () => { active = false; };
+  }, [id, key, loadOlder, today]);
+  useEffect(() => {
+    setArchive(prev => prev?.data === null ? undefined : prev);
+  }, [stamp]);
+  const latest = latestPlatformPrices([...(current?.data ?? []), ...(older ?? [])], now);
+  const hasPrice = latest.some(quote => quote.cents);
+  const past = history ? [...rows.filter(row => row.hour < today), ...dailyPrices(older ?? [], today - 1)] : [];
 
   return <>
     <MarketChart key={id} id={id} stamp={stamp} today={today} />
@@ -125,15 +149,15 @@ export default function KitPrices({ id }: { id: string }) {
     <section className="lm-product-panel lm-prices" id="kit-prices">
     <div className="lm-library-head"><h2>平台低价参考</h2><span>仅供参考</span></div>
     <p>各平台独立显示最近一次有效报价，采集日期按北京时间计算。超过 7 天标为已过期。</p>
-    {current?.failed && <p role="status">{rows.length ? "刷新失败，暂时显示上次加载的报价。" : "报价暂时无法加载"}</p>}
-    {!current ? <p role="status">正在加载报价…</p> : (!current.failed || rows.length > 0) && <>
-      <dl aria-live="polite">{latestPlatformPrices(current.data, now).map(({market, cents, date, status}) =>
+    {current?.failed && <p role="status">{hasPrice ? "刷新失败，暂时显示上次加载的报价。" : "报价暂时无法加载"}</p>}
+    {!current ? <p role="status">正在加载报价…</p> : (!current.failed || hasPrice) && <>
+      <dl aria-live="polite">{latest.map(({market, cents, date, status}) =>
         <div key={market}>
           <dt>{markets[market]}{date && <time dateTime={date}>{date} · {status}</time>}</dt>
-          <dd>{money(cents ?? 0)}</dd>
+          <dd>{cents ? money(cents) : older === undefined ? "查询中…" : older === null ? "查询失败" : "暂无报价"}</dd>
         </div>
       )}</dl>
-      <p>仅收录部分商品，报价可能延迟或有误，不代表实时库存、成交价或全网最低价。运费和个人优惠可能另计，请核对版本和规格，以商家结算页为准。历史曲线只显示实际采集日的低价。</p>
+      <p>数据来自拼多多、淘宝、京东的部分商品报价，可能延迟或有误。报价不代表全网最低价、实时库存或成交价。运费和个人优惠可能另计，请核对版本和规格，以商家结算页为准。历史曲线只显示实际采集日的低价。</p>
       <PriceChart key={today} rows={rows} today={today} />
       <details onToggle={event => { setHistory(event.currentTarget.open); }}>
         <summary>历史价格</summary>
@@ -144,7 +168,7 @@ export default function KitPrices({ id }: { id: string }) {
               {platforms.map(m => <td key={m}>{row[m] ? money(row[m]) : "—"}</td>)}
             </tr>)}</tbody>
           </table></div>}
-        {!past.length && <p>暂无历史报价</p>}
+        {older === undefined ? <p>正在加载更早记录…</p> : older === null ? <p>更早的价格暂时无法加载</p> : !past.length && <p>暂无历史报价</p>}
       </details>
     </>}
     </section>
