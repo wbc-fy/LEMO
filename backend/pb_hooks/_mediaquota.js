@@ -36,6 +36,7 @@
  */
 const MEDIA = [
   { collection: "posts", owner: "authorId", fields: ["photo"] },
+  { collection: "owned_albums", owner: "ownerId", fields: ["photo"] },
   { collection: "owned_models", owner: "ownerId", fields: ["photo"] },
   { collection: "virtual_collectibles", owner: "ownerId", fields: ["photo"] },
   { collection: "mod_parts", owner: "authorId", fields: ["effectPhotos"] },
@@ -56,8 +57,8 @@ function numberEnv(key, fallback) {
 
 function caps() {
   return {
-    bytes: numberEnv("LEMO_MEDIA_MAX_BYTES", 268435456), // 256MB
-    files: numberEnv("LEMO_MEDIA_MAX_FILES", 500),
+    bytes: numberEnv("LEMO_MEDIA_MAX_BYTES", 2147483648), // 2 GiB
+    files: numberEnv("LEMO_MEDIA_MAX_FILES", Number.MAX_SAFE_INTEGER),
     /* R-11：无图片内容的业务行数总量配额。按 ownerId/authorId 统计 posts、
        owned_models、virtual_collectibles、mod_parts 的行数；附件列由 media_usage
        账本另外限制。环境变量可单独覆盖，0/非法值回落默认 2000。 */
@@ -69,7 +70,7 @@ function caps() {
 const ROW_QUOTAS = MEDIA
   /* users 是身份表不是内容行：每个账号恒有 1 行，计入会让配额基线整体偏移 1。
      媒体字节/文件数仍按 users 的头像/封面计入账本。 */
-  .filter((rule) => rule.collection !== "users")
+  .filter((rule) => rule.collection !== "users" && rule.collection !== "owned_albums")
   .map((rule) => ({ collection: rule.collection, owner: rule.owner }));
 
 /** 当前 owner 在四张业务表里的总行数；分页读取，禁止一次性全量截断。 */
@@ -553,14 +554,16 @@ function reserve(ownerId, addBytes, addFiles) {
       "INSERT INTO `media_usage` " +
       "(`id`, `ownerId`, `bytes`, `files`, `reservedBytes`, `reservedFiles`, `version`, `created`, `updated`) " +
       "SELECT substr(lower(hex(randomblob(8))), 1, 15), {:o}, 0, 0, {:rb}, {:rf}, 0, {:now}, {:now} " +
-      "WHERE {:rb} <= {:capb} AND {:rf} <= {:capf} " +
+      // 与直传共用总量，直传草稿和未清理对象同样占用额度。与预留放在同一条写语句。
+      "WHERE {:rb} + (SELECT COALESCE(SUM(bytes),0) FROM cabinet_objects WHERE owner={:o} AND target!='purged') <= {:capb} " +
+      "AND {:rf} + (SELECT COUNT(*) FROM cabinet_objects WHERE owner={:o} AND target!='purged') <= {:capf} " +
       "ON CONFLICT(`ownerId`) DO UPDATE SET " +
       "`reservedBytes` = COALESCE(`media_usage`.`reservedBytes`, 0) + {:rb}, " +
       "`reservedFiles` = COALESCE(`media_usage`.`reservedFiles`, 0) + {:rf}, " +
       "`version` = COALESCE(`media_usage`.`version`, 0) + 1, " +
       "`updated` = {:now} " +
-      "WHERE COALESCE(`media_usage`.`bytes`, 0) + COALESCE(`media_usage`.`reservedBytes`, 0) + {:rb} <= {:capb} " +
-      "AND COALESCE(`media_usage`.`files`, 0) + COALESCE(`media_usage`.`reservedFiles`, 0) + {:rf} <= {:capf}"
+      "WHERE COALESCE(`media_usage`.`bytes`, 0) + COALESCE(`media_usage`.`reservedBytes`, 0) + {:rb} + (SELECT COALESCE(SUM(bytes),0) FROM cabinet_objects WHERE owner={:o} AND target!='purged') <= {:capb} " +
+      "AND COALESCE(`media_usage`.`files`, 0) + COALESCE(`media_usage`.`reservedFiles`, 0) + {:rf} + (SELECT COUNT(*) FROM cabinet_objects WHERE owner={:o} AND target!='purged') <= {:capf}"
     )
     .bind({
       o: ownerId,
@@ -693,11 +696,13 @@ function buildPlan(e, mode, rule) {
     unknownFiles: 0,
   };
   for (const field of rule.fields) {
-    const uploads = uploadsOf(body[field]);
+    const uploads = uploadsOf(rule.collection === "owned_albums" ? record.getUploadedFiles(field) : body[field]);
     const markedDelete = Object.prototype.hasOwnProperty.call(body, field + "-");
     const cleared = Object.prototype.hasOwnProperty.call(body, field) &&
       (body[field] === null || body[field] === "");
-    const touched = uploads.count > 0 || markedDelete || cleared;
+    const albumRemoval = rule.collection === "owned_albums" && original && Array.isArray(body.photoOrder) &&
+      body.photoOrder.length < original.getStringSlice(field).length;
+    const touched = uploads.count > 0 || markedDelete || cleared || albumRemoval;
     /* 原值**无论字段是否被本次请求触碰都要读**：未触碰字段的库内文件名是"合法旧值"，
        不能算成"无法确知大小的新文件"（否则任何 JSON PATCH 都会被误判 503）。 */
     let oldNames = [];
@@ -820,6 +825,10 @@ function commit(e, mode) {
     }
   }
 
+  if (plan.newFiles > 0 && !isSuperuser(e) && e.auth && ["owned_albums", "owned_models", "virtual_collectibles"].includes(cname)) {
+    require(__hooks + "/_cabinetUploadLimit.js")(e, e.auth.id);
+  }
+
   const hasWork = mode === "create"
     ? (plan.newFiles > 0 || plan.unknownFiles > 0 || !!plan.suspiciousFiles)
     : Object.keys(plan.affected).length > 0 || !!plan.suspiciousFiles;
@@ -859,8 +868,11 @@ function commit(e, mode) {
       console.log("[mediaquota] 旧文件统计失败，拒绝: " + err);
       throw quotaError(503, "暂时无法校验媒体配额，请稍后重试");
     }
-    addBytes = Math.max(0, addBytes - creditBytes);
-    addFiles = Math.max(0, addFiles - creditFiles);
+    // 图集只追加，旧图没有释放空间；仍保留 oldBytes 供落库后结算增量。
+    if (cname !== "owned_albums") {
+      addBytes = Math.max(0, addBytes - creditBytes);
+      addFiles = Math.max(0, addFiles - creditFiles);
+    }
   }
 
   /* 预留：只有普通用户才做（超管/运营代建不拦，但照常结算入账）。 */

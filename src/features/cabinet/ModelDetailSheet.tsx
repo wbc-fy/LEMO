@@ -2,9 +2,9 @@
 
 /**
  * 藏品详情抽屉（点击实体卡片进入）。
- * 半屏和全屏共用主图与信息区，展开时保持阅读位置和当前照片。
+ * 全屏展示，照片相册位于留言区上方。
  * 批次3：own 模式（/cabinet）解禁编辑与删除；public 只读浏览（/u/[handle]）不显示动作。
- * 批次14：own 模式加「分享这件展品」——先探服务器有没有行再复制 /u/[handle]/collectibles/[id]
+ * 批次14：own 模式加「分享这件展品」——确认服务器存在该藏品后展示 /u/[handle]/collectibles/[id]
  *   详情页链接（落点页见该路由；探测与页面共用同一读取口，判定不会两侧漂移）。
  * 2026-10 模块化重构自 CabinetView.tsx 拆出，DOM 与文案逐字迁移。
  *
@@ -33,13 +33,14 @@ import CollectionTagLinks from "./CollectionTagLinks";
 import { CabinetKitPicker } from "@/features/modparts/KitMarket";
 import { featureFlags } from "@/lib/config";
 import { IconMore, IconGallery, IconShare, IconEdit, IconTrash } from "@/components/ui/Icons";
-import { useToast } from "@/components/ui/Toast";
+import ItemShare from "./ItemShare";
+import { AlbumLeadProvider, useAlbumLead } from "./AlbumLead";
+import ModelAlbum from "./ModelAlbum";
 import { useAuth } from "@/features/auth/useAuth";
-import { isOwnedModelOnServer } from "@/lib/api";
 import { currentDisplayUrl } from "@/lib/cabinetPhotos";
 import { preloadPhotoTiers } from "@/lib/image";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
-import { copyText, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 
 const Guestbook = dynamic(() => import("./Guestbook"));
 
@@ -55,7 +56,11 @@ interface ModelDetailSheetProps {
   onDelete?: (model: OwnedModel) => void;
 }
 
-export default function ModelDetailSheet({
+export default function ModelDetailSheet(props: ModelDetailSheetProps) {
+  return <AlbumLeadProvider key={(props.model?.ownerId ?? "") + ":" + props.model?.id + ":" + !!props.canEdit}><Detail {...props} /></AlbumLeadProvider>;
+}
+
+function Detail({
   model,
   onClose,
   canEdit,
@@ -70,24 +75,29 @@ export default function ModelDetailSheet({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const { user } = useAuth();
-  const toast = useToast();
+
   const modelId = model?.id ?? null;
   const tags = useContext(JournalContext)?.state.tags[modelId ?? ""];
   useEffect(() => {
+    setSharing(false);
     setIdx(0);
     setLightboxOpen(false);
   }, [modelId]);
 
   /* 展示图集：photos 三档派生优先；本地副本/mock 行回落 cover.url 合成单图 */
+  const lead = useAlbumLead()?.photos;
   const photos = useMemo<ModelPhoto[]>(() => {
     if (!model) return [];
+    if (lead?.length) return lead;
     if (model.photos?.length) return model.photos;
     if (model.cover?.url) {
       const u = model.cover.url;
       return [{ filename: model.cover.photo ?? "", url: u, urlLg: u, urlFull: u }];
     }
     return [];
-  }, [model]);
+  }, [model, lead]);
+  const leadKey = lead?.map(p => p.filename).join(",");
+  useEffect(() => { setIdx(0); }, [leadKey]);
   const safeIdx = photos.length ? Math.min(Math.max(idx, 0), photos.length - 1) : 0;
   const main = photos[safeIdx];
   /* 主图 cover 对象：选中图 urlLg（1080x0 详情档）盖在藏品渐变上；无图 = 原 cover 渐变 */
@@ -105,29 +115,6 @@ export default function ModelDetailSheet({
     const neighbors = [photos[(safeIdx + 1) % n], photos[(safeIdx - 1 + n) % n]];
     preloadPhotoTiers(neighbors.filter(p => p.urlLg !== p.urlFull).map(p => currentDisplayUrl(p.urlLg)));
   }, [photos, safeIdx]);
-
-  /**
-   * 分享这件展品（批次14）：探测 → 复制详情页链接。
-   * 探测不能跳：本机未写穿的副本（saveOwnedModel 远程失败仍留本地行）与 om1-om11
-   * 演示种子在**访客端根本不存在**，跳过探测就等于把一张 404 发进群里。
-   * 复制用既有 copyText（与展柜级分享同一条路，全仓不引 navigator.share）。
-   */
-  const onShare = async () => {
-    if (!model || !user?.handle) return;
-    setSharing(true);
-    try {
-      const synced = await isOwnedModelOnServer(model.ownerId, model.id);
-      if (!synced) {
-        toast.show("这件还没同步到服务器，分享出去别人看不到——先编辑保存一次", "error");
-        return;
-      }
-      const url = `${window.location.origin}/u/${user.handle}/collectibles/${model.id}`;
-      const ok = await copyText(url);
-      toast.show(ok ? "展品链接已复制，发给朋友就能看这一件" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
-    } finally {
-      setSharing(false);
-    }
-  };
 
   const thumbnails = photos.length > 1 ? (
     <div
@@ -179,7 +166,7 @@ export default function ModelDetailSheet({
                   <IconEdit size={17} />编辑
                 </Menu.Item>
                 <StageAction inMenu model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
-                <Menu.Item className="lm-choice-item" disabled={sharing} onSelect={() => void onShare()}>
+                <Menu.Item className="lm-choice-item" disabled={sharing} onSelect={() => setSharing(true)}>
                   <IconShare size={17} />{sharing ? "准备中…" : "分享"}
                 </Menu.Item>
                 <Menu.Item className="lm-choice-item" onSelect={() => onDelete?.(model)}>
@@ -232,6 +219,7 @@ export default function ModelDetailSheet({
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
+          <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} />
           <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />
           </div>
         </div>
@@ -239,6 +227,7 @@ export default function ModelDetailSheet({
 
       {/* 灯箱叠在抽屉之上（z 95/96 > Sheet 90/91，lightbox.css 层序注释）；
           Esc 只关最顶层灯箱（Radix DismissableLayer 栈语义），抽屉保留 */}
+      {sharing && model && <ItemShare model={model} close={() => setSharing(false)} />}
       <Lightbox
         open={lightboxOpen}
         onClose={() => setLightboxOpen(false)}
