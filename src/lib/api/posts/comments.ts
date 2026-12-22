@@ -24,7 +24,7 @@ import { uid } from "../../utils";
 
 /** 目标类型（迁移 1797100000）：帖子评论是缺省 `post`；站内作品与模型分别为 `mod_part`、`kit`。
  *  存量行 targetType 为空串（迁移回填前写入的），帖子侧查询把空串一并算作 post。 */
-export type CommentTarget = "post" | "mod_part" | "kit";
+export type CommentTarget = "post" | "mod_part" | "kit" | "owned";
 
 function targetFilter(targetId: string, target: CommentTarget): string {
   const id = `postId=${q(targetId)}`;

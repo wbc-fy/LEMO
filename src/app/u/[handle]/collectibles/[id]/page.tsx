@@ -1,3 +1,4 @@
+import Guestbook from "@/features/cabinet/Guestbook";
 import { OwnerStageAction } from "@/features/cabinet/StageAction";
 /**
  * 公开展品页（指南 11）——/u/[handle]/collectibles/[id]
@@ -136,6 +137,7 @@ export default async function CollectiblePage({ params }: Props) {
           查看 TA 的展柜
         </Link>
         <p className="lm-detail__meta-foot">入柜 {formatDate(model.addedAt)}</p>
+        <Guestbook modelId={model.id} ownerId={model.ownerId} />
       </div>
     </>
   );

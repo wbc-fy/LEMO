@@ -14,6 +14,7 @@
  *   （服务端本无此图可保/可删；提交只带 add 时它自然被 REPLACE 语义替换掉——
  *   离线本地图在联网编辑后由服务端真图接管，语义诚实）。
  */
+import { cabinetBridge } from "@/lib/nativeCabinet";
 import { directEnabled, prepareDirect, cancelPhoto } from "@/lib/cabinetPhotos";
 import { useEffect, useCallback, useRef, useState } from "react";
 import type { PhotoEdit } from "@/lib/api";
@@ -75,6 +76,7 @@ export interface PhotoEditState {
 export function usePhotoEditState(opts: {
   maxFiles?: number;
   preparePhotos?: boolean;
+  localFirst?: boolean;
   onError: (msg: string) => void;
 }): PhotoEditState {
   const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
@@ -177,7 +179,7 @@ export function usePhotoEditState(opts: {
       });
       const prepare = async () => {
         if (!opts.preparePhotos) return Promise.all(accepted.map(read));
-        if (directEnabled()) {
+        if (directEnabled() && navigator.onLine && !(opts.localFirst && cabinetBridge())) {
           if (accepted.some(f=>f.type==="image/gif")) throw Error("直传暂不支持动图，请选择静态照片");
           const files=await prepareDirect(accepted,batch.controller.signal,msg=>{
             if(pending.current===batch) setProgress(msg);

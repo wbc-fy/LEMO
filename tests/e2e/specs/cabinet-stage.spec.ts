@@ -44,12 +44,11 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   expect(broken).toEqual([]);
   const ownerTools = page.getByRole("group", { name: "展柜操作" });
   await ownerTools.getByRole("button", { name: "分享" }).click();
-  const preview = page.getByRole("link", { name: "公开版" });
+  const preview = page.getByRole("button", { name: "预览访客视角" });
   await expect(ownerTools.getByRole("button", { name: "管理" })).toHaveCount(0);
-  await expect(preview).toHaveAttribute(
-    "href",
-    "/u/" + state.accounts.alice.handle + "/cabinet",
-  );
+  await expect(preview).toBeEnabled();
+  await expect(page.getByText("打开公开链接", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "复制展柜链接" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   async function checkPreview() {
@@ -71,7 +70,8 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
     await expect(page.getByText("海报工坊")).toHaveCount(0);
     await expect(page.locator("#item-note")).toBeVisible();
     await expect(page.locator("#item-craft-note")).toHaveCount(0);
-    await expect(page.locator("#item-boxes")).toHaveCount(0);
+    await expect(page.locator("#item-boxes")).toBeVisible();
+    await expect(page.getByRole("button", { name: /更多属性/ })).toHaveCount(0);
     await page.getByRole("button", { name: "保存入库", exact: true }).click();
     await expect(input).toBeHidden();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -232,7 +232,7 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await expect(page.locator("#item-name")).toHaveValue("补图测试");
   await page.keyboard.press("Escape");
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
-  await expect(detail).toHaveAttribute("data-full", "false");
+  await expect(detail).toHaveAttribute("data-full", "true");
   await detail.getByRole("tab", { name: /查看第 2 张图/ }).click();
   await expect(detail.getByText("原图", { exact: true })).toHaveCount(0);
   const heading = detail.getByRole("heading", { name: "补图测试" });
@@ -269,10 +269,9 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(actions).toHaveCount(0);
   await expect(detail).toBeVisible();
-  await pull(20, 90);
-  await expect(detail).toHaveAttribute("data-full", "false");
-  await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
-  await page.keyboard.press("Escape");
+  await expect(detail.getByRole("region", { name: "藏品留言" })).toBeVisible();
+  await pull(20, 180);
+  await expect(detail).toBeHidden();
   await logout(page);
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
