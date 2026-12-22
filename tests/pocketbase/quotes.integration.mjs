@@ -16,6 +16,9 @@ test("固定行情仅公开日汇总，缺报不回填且不允许路径穿越",
   assert.deepEqual((await api.request("GET",url+kit)).body.days,[]);
   const day = {hour:480016,count:3,cents:12300,comparable:false};
   const path = join(dir,"market-"+kit+".json");
+  await writeFile(join(dir,"reference-"+kit+".json"),
+    JSON.stringify({kit,days:[{...day,count:1,comparable:true,shop:"private"}]}));
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[{...day,count:1}],reference:true});
   await writeFile(path,JSON.stringify({kit,days:[{...day,shop:"private"}]}));
   const response = await api.request("GET",url+kit);
   assert.equal(response.status,200);

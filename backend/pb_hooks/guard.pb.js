@@ -182,7 +182,7 @@ onRecordCreateRequest((e) => {
     console.log("[guard] 处罚记录读取失败，拒绝注册: " + err);
     throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
-  // 敏感词：独立 try，词表读不到=全站已瘫，按可用性优先放行（与 moderation 同口径）
+  // 词表异常时阻止写入。
   let hitWord = "";
   try {
     // 批次10③：注册资料敏感词（name 主要来自注册表单；bio 注册不写、防御性同检）。
@@ -190,21 +190,11 @@ onRecordCreateRequest((e) => {
     if (!admin) {
       const text = (rec.getString("name") || "") + "\n" + (rec.getString("bio") || "");
       if (text.trim()) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            hitWord = w.getString("word") || word;
-            break;
-          }
-        }
+        hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
       }
     }
   } catch (err) {
-    console.log("[guard] users create 敏感词检查异常，放行（可用性优先）: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
@@ -285,7 +275,7 @@ onRecordUpdateRequest((e) => {
     console.log("[guard] users update avatarStyle 清洗失败，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验账号资料，请稍后重试");
   }
-  // 敏感词：独立 try，读不到词表按可用性优先放行（内容审核，不是权限边界）
+  // 词表异常时阻止写入。
   let hitWord = "";
   try {
     if (!admin) {
@@ -296,21 +286,11 @@ onRecordUpdateRequest((e) => {
       if (nameNow !== (orig.getString("name") || "")) text += nameNow + "\n";
       if (bioNow !== (orig.getString("bio") || "")) text += bioNow;
       if (text.trim()) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            hitWord = w.getString("word") || word;
-            break;
-          }
-        }
+        hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
       }
     }
   } catch (err) {
-    console.log("[guard] users update 敏感词检查异常，放行（可用性优先）: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）

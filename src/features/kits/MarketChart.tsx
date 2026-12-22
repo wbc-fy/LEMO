@@ -9,15 +9,16 @@ const money = (cents: number) => "¥" + (cents / 100).toFixed(2);
 
 export default function MarketChart({ id, stamp, today }: { id:string; stamp:number; today:number }) {
   const [rows, setRows] = useState<Observation[] | null>();
+  const [reference, setReference] = useState(false);
   const [period, setPeriod] = useState<typeof periods[number]>("日线");
   const [range, setRange] = useState(365);
   const [selected, select] = useState<number>();
   useEffect(() => {
     let active = true;
-    void pb().send<{days:Observation[]}>("/api/lemo/kit-market", {
+    void pb().send<{days:Observation[];reference?:boolean}>("/api/lemo/kit-market", {
       method:"GET", query:{kit:id}, requestKey:null,
     }).then(data => {
-      if (active) setRows(Array.isArray(data.days) ? data.days : null);
+      if (active) { setReference(data.reference === true); setRows(Array.isArray(data.days) ? data.days : null); }
     }).catch(() => { if (active) setRows(null); });
     return () => { active = false; };
   }, [id, stamp]);
@@ -39,35 +40,35 @@ export default function MarketChart({ id, stamp, today }: { id:string; stamp:num
     select(points.reduce((best,p,i) => Math.abs(x(p.index)-at) < Math.abs(x(points[best].index)-at) ? i : best, 0));
   }
 
-  return <section className="lm-product-panel lm-prices" aria-label="固定店铺行情">
-    <div className="lm-library-head"><h2>现货行情</h2><span>人民币 · 北京时间</span></div>
-    <p>每店每天取最后一笔整盒现货标价，满 3 家取中位数。缺报留空，样本变动或缺日时不算涨跌。</p>
+  return <section className="lm-product-panel lm-prices" aria-label={reference ? "平台参考行情" : "固定店铺行情"}>
+    <div className="lm-library-head"><h2>{reference ? "平台参考行情" : "现货行情"}</h2><span>人民币 · 北京时间</span></div>
+    {reference ? <p>取通过核验的平台标价中位数，仅供参考。店铺、优惠和库存可能变化，非成交价，不计算涨跌。</p> : <p>每店每天取最后一笔整盒现货标价，满 3 家取中位数。缺报留空，样本变动或缺日时不算涨跌。</p>}
     <div className="lm-price-chart">
       <div className="lm-prices-tabs" role="group" aria-label="行情周期">
         {periods.map(p => <button key={p} aria-pressed={period === p}
           onClick={() => { setPeriod(p); select(undefined); }}>{p}</button>)}
       </div>
       <div className="lm-price-toolbar">
-        <span>{rows ? "今日 " + count + " 家" + (count < 3 ? " · 样本不足" : "") : "今日样本待确认"}</span>
+        <span>{rows ? "今日 " + count + (reference ? " 个平台" : " 家" + (count < 3 ? " · 样本不足" : "")) : "今日样本待确认"}</span>
         <div role="group" aria-label="行情范围">
           {[30,90,365,0].map(n => <button key={n} aria-pressed={range === n}
             onClick={() => { setRange(n); select(undefined); }}>{n ? n + "日" : "全部"}</button>)}
         </div>
       </div>
       {!current ? <p role="status">{rows === null ? "行情暂时无法加载" : !rows ? "正在读取行情…" :
-        "所选范围暂无足够的同款现货报价"}</p> : <>
+        reference ? "所选范围暂无平台参考价" : "所选范围暂无足够的同款现货报价"}</p> : <>
         <div className="lm-price-value" data-trend={Math.sign(current.change ?? 0)}>
           <strong>{money(current.close)}</strong>
           {current.change === null ? <span>暂无可比涨跌</span> :
             <b>{current.change > 0 && "+"}{current.change.toFixed(2)}%</b>}
         </div>
         <div className="lm-price-row"><span>{barLabel(current)}</span>
-          <span>{current.days} 个报价日 · 最近报价日 {current.count} 家</span></div>
+          <span>{current.days} 个报价日 · 最近报价日 {current.count} {reference ? "个平台" : "家"}</span></div>
         <div className="lm-price-row">
           <span>开 {money(current.open)}</span><span>高 {money(current.high)}</span>
           <span>低 {money(current.low)}</span><span>收 {money(current.close)}</span>
         </div>
-        <div className="lm-price-plot" tabIndex={0} role="slider" aria-label="查看现货行情"
+        <div className="lm-price-plot" tabIndex={0} role="slider" aria-label={reference ? "查看平台参考行情" : "查看现货行情"}
           aria-valuemin={0} aria-valuemax={points.length-1} aria-valuenow={cursor}
           aria-valuetext={barLabel(current) + " " + money(current.close)}
           onKeyDown={e => {

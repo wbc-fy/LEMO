@@ -229,3 +229,5 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: node scripts/restore-drill.mjs
+      - name: 离线合成日志加密归档与防篡改恢复演练
+        run: npm run drill:log-vault

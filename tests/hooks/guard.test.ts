@@ -133,13 +133,13 @@ describe("update：特权字段「改值续行」静默回滚", () => {
     expect(ev.nextCount()).toBe(1);
   });
 
-  it("词表读取异常 → 放行 + next（可用性优先）", () => {
+  it("词表读取异常 → 503 拒绝", () => {
     const hook = loadHook("guard.pb.js");
     const app = makeApp({ failFindAll: ["sensitive_words"] });
     const rec = new MockRecord({ data: { ...orig, name: "新名字" }, original: orig });
     const ev = makeRecordEvent({ collection: "users", record: rec, auth: authOf({}, { id: "u1" }), app });
-    handlerOf(hook, UPDATE)(ev.e);
-    expect(ev.nextCount()).toBe(1);
+    expect(() => handlerOf(hook, UPDATE)(ev.e)).toThrow(/无法审核/);
+    expect(ev.nextCount()).toBe(0);
   });
 
   /* V3.1.1：权限边界的回滚失败必须拒绝，不能"回滚不了就放行"（提权落库窗口）。 */

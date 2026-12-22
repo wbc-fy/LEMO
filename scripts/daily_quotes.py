@@ -42,11 +42,14 @@ def load_plan(root):
     return plan
 
 
-def search(keyword):
+def search(keyword, limit=390000):
     request = urllib.request.Request(API, data=json.dumps({"keyword": keyword}).encode(),
                                      headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=40) as response:
-        data = json.loads(response.read(1000000))
+        body = response.read(limit+1)
+        if len(body) > limit:
+            raise RuntimeError("超过单次响应上限")
+        data = json.loads(body)
     if data.get("keyword", keyword) != keyword or not data.get("success") or not isinstance(data.get("comparison"), list):
         raise RuntimeError("接口拒绝或格式异常，停止本轮")
     return [{"platform": v.get("platform_code"), "title": v["goods_name"],
@@ -88,7 +91,7 @@ def capture(root, plan, hour):
 
 # 不把定金、替代品、混售的起步价和拆封品写入全新整盒价格。
 BLOCK = re.compile(
-    "非万代|预[订定售购约付]|先行|订金|定金|尾款|补款|补差|意向金|拍下改价|代[拼工组]|素组|成品代|"
+    "成品脸|专用脸|脸部套|表情包|胸部盖板|非万代|预[订定售购约付]|先行|订金|定金|尾款|补款|补差|意向金|拍下改价|代[拼工组]|素组|成品代|"
     "水[贴帖]|贴纸|改件|改造|改装|补件|零件|配件|扩展包|特效件|武器包|支架|地台|展示盒|"
     "保护盒|空盒|外盒|说明书|图纸|头雕|散件|仅售|单卖|单出|头部|手型|配套工具|改件包|拼装服务|拆售|代做|空箱|模型盒|灯组|灯效|骨架件|展示架|格纳库|散货|无盒|补邮|首款|特典单卖|预付款|单独|拆卖|不含本体|替换|衣服|服装|"
     "二手|中古|拆封|已拆|拆摆|瑕疵|残缺|翻模|祖国版|国产|高仿|盗版|精致版|仿制|复刻版|"

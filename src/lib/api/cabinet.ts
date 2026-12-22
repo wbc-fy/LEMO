@@ -147,8 +147,9 @@ export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pic
  * 获取某用户的实体藏品：远程入库记录（权威）+ 本地副本（离线兜底）
  * + mock 内容，按 id 去重合并、用户新增置顶。
  */
-export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
+export async function getOwnedModels(ownerId: string, requireServer = false): Promise<OwnedModel[]> {
   const remote = await remoteBoot();
+  if (requireServer && !remote) throw Error("无法连接展柜");
   let added: OwnedModel[] = [];
   const legacyRows = new Set<string>();
   if (remote) {
@@ -164,7 +165,7 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
           return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
         })
         .filter((m): m is OwnedModel => m !== null);
-    } catch { added = []; }
+    } catch (error) { if (requireServer) throw error; added = []; }
   }
   /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
   const localAdded = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
@@ -643,17 +644,28 @@ function patchLocalModel(item: OwnedModel): OwnedModel {
 export async function addOwnedModel(
   item: OwnedModel,
   photos?: File[] | null,
-  coverIndex = 0
+  coverIndex = 0,
+  requireServer = false
 ): Promise<OwnedModel> {
   if(photos?.length) await (await import("../cabinetPhotos")).waitForDisplay(photos);
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
+  const localOk = !requireServer && storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   let rowId = "";
+  let uploadedBefore: ModelPhoto[] = [];
+  const verifyOwner = () => {
+    if (requireServer && (!remote || sessionUserId() !== item.ownerId)) throw Error("等待原账号联网");
+  };
+  verifyOwner();
   if (remote) {
     try {
       const dup = await rowByLegacyId("owned_models", item.id);
+      verifyOwner();
+      if (requireServer && dup) {
+        if (dup.ownerId !== item.ownerId) throw Error("藏品归属不符");
+        uploadedBefore = derivePhotoList(dup);
+      }
       if (dup) {
         rowId = dup.id; // 幂等：同 legacyId 已存在（重复提交/迁移残留）直接复用
       } else {
@@ -663,13 +675,17 @@ export async function addOwnedModel(
         rowId = created.id;
       }
       remoteOk = true;
-    } catch { remoteOk = false; }
+    } catch (error) { if (requireServer) throw error; remoteOk = false; }
   }
+  verifyOwner();
   let saved = item;
   const files = (photos ?? []).filter((f): f is File => Boolean(f));
   if ((!remoteOk || !rowId) && files.length && (await import("../cabinetPhotos")).hasDirect(files)) throw Error("照片尚未同步，请检查网络后重试");
   if (files.length && remoteOk && rowId) {
-    const uploaded = await uploadPhotoMulti("owned_models", rowId, files);
+    // 断线重试时已写入的照片不能重复提交或覆盖。
+    const uploaded = uploadedBefore.length ? { photos: uploadedBefore } : await uploadPhotoMulti("owned_models", rowId, files);
+    verifyOwner();
+    if (requireServer && uploaded?.photos.length !== files.length) throw Error("照片尚未同步");
     if (uploaded && uploaded.photos.length) {
       const list = uploaded.photos;
       // coverIndex<0 = 用户选了预设渐变封面（图只进相册不当封面）——不回写 photo 选中键
@@ -678,7 +694,7 @@ export async function addOwnedModel(
         const cover: CoverStyle = { ...item.cover, photo: chosen.filename, url: chosen.url };
         try {
           await pb().collection("owned_models").update(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
-        } catch { /* 选中键回写失败：读取端 photos[0] 兜底，不阻断入库 */ }
+        } catch (error) { if (requireServer) throw error; /* 选中键回写失败：读取端 photos[0] 兜底，不阻断入库 */ }
         saved = patchLocalModel({ ...item, cover, photos: list });
       } else {
         saved = patchLocalModel({ ...item, photos: list });
@@ -688,6 +704,11 @@ export async function addOwnedModel(
   if (!remote) await delay(150); // 纯本地路径模拟提交延迟，让加载态可见
   if (!remoteOk && !localOk) {
     throw new Error("藏品未保存：服务器与本地存储均写入失败，请检查网络或浏览器存储设置后重试");
+  }
+  if (requireServer) {
+    verifyOwner();
+    const current = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
+    storageSet(storageKeys.addedModels, [saved, ...current.filter(m => m.id !== item.id || m.ownerId !== item.ownerId)]);
   }
   return saved;
 }

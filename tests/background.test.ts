@@ -6,6 +6,15 @@ import { DatabaseSync } from "node:sqlite";
 import { spawnTestPocketBase } from "../scripts/lib/test-pocketbase.mjs";
 import { sanitizeE2EEnv } from "./e2e/support/env.mjs";
 
+it("分层报价由无登录用户限额运行，不能读取生产数据库或付费密钥", () => {
+  const service = readFileSync("scripts/ops/lemo-market.service","utf8");
+  for (const line of ["User=lemo-quotes","CPUQuota=20%","MemoryMax=192M","ProtectSystem=strict",
+    "InaccessiblePaths=-/opt/lemo/.env -/var/lib/docker","NoNewPrivileges=yes"]) {
+    expect(service).toContain(line);
+  }
+  expect(service).not.toContain("EnvironmentFile=");
+});
+
 it("临时库缺少指定测试超管时在创建进程前失败，禁止回退到安装流程", () => {
   const dir = mkdtempSync(join(tmpdir(), "lemo-no-window-"));
   try {
@@ -78,4 +87,13 @@ it("磁盘巡检仅后台运行且默认不启动，不挂载整个业务卷", (
   expect(config).not.toMatch(/docker\.sock|pb_data:|caddy_logs:|tty:|stdin_open:/);
   const source = readFileSync("scripts/ops/community-watch.mjs", "utf8");
   expect(source).not.toMatch(/child_process|playwright|puppeteer|readFile/);
+});
+
+it("归档演练默认走本地模拟，外运入口必须显式开启并隐藏窗口", () => {
+  const job = readFileSync("scripts/ops/log-vault-job.mjs", "utf8");
+  expect(job).toContain('args[1] === "--confirm-locked-offsite"');
+  expect(job).toContain("shell: false, windowsHide: true");
+  const drill = readFileSync("scripts/ops/log-vault.test.mjs", "utf8");
+  expect(drill).not.toMatch(/process\.env|child_process|https?:|fetch\(|--confirm-locked-offsite/);
+  expect(drill).toContain("deliver(args, invoke)");
 });

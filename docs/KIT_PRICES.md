@@ -1,5 +1,15 @@
 # 模型库国内报价
 
+## 服务器分层参考行情
+
+扩库的 systemd 单元在扫描结束后执行免费标签任务。北京时间 03 至 06 点检查压力和目录版本，生成 public-covers/kit-search-tags.json 与 quote-index.json。首次可从 /opt/lemo 运行 python3 -B scripts/ops/catalog/tag_batch.py，不传搜索参数。标签仅辅助查询，不代替完整品牌和型号校验。
+
+安装 scripts 下的 daily_quotes.py、fixed_market.py、market_chain.py 到 /usr/local/lib/lemo，沿用 lemo-quotes 账户与原服务的私有目录。将 scripts/ops 中 lemo-market.service 和 timer、lemo-quotes.service 及 catalog/lemo-catalog.service 安装至 /etc/systemd/system，校验后 daemon-reload 并 enable --now lemo-market.timer。首轮可按服务命令附加 --offline，只复查私有样本。tiers.json 为私有型号 ID 到日、周、月的映射，新型号默认进入月队列，首次无需等到下月。原 100 款计划仍走独立日任务，分层任务与之共享锁并跳过计划内型号。
+
+每批最多 20 次串行查询。日程避开备份、原日采及图片清理。请求间隔至少 12 秒，响应最多读取 390001 字节，按 eth0 双向计数、负载、可用内存与磁盘退让，属于应用层节流，非整机硬带宽上限。受限或连续错误暂停分层请求六小时。队列、待复核和短期明细见私有 reference.sqlite3。按平台唯一报价算中位数，平台价差超过 30% 或距上次通过值变化达到 15% 时留待人工核对。无明细不补点，日内重跑去重。固定行情文件优先，缺少时只展示 reference-型号.json，平台参考价不推算涨跌，不写回固定店铺表。原有平台最低价面板仍使用 kit_prices。
+
+部署先备份服务与快照，再更新后端和前端，核对公开接口没有商品标题及私有链接。检查 journalctl -u lemo-market.service 和实际定时器。回滚先停用 lemo-market.timer，等待运行结束，恢复旧单元、脚本和镜像。私有账本留存，不覆盖已有同日报价。
+
 ## 本地全库分层试采
 
 使用 Node 24 和仓库锁定依赖。运行 `node scripts/price-tiers.mjs 数据目录 固定导购目录 run`。两个目录均在仓库外，第二个目录需有下节的 watch.json 和按日导购文件。首轮从乐模公开接口取型号、展柜型号关联、帖子关联与历史报价，之后每日同步一次，失败保留对应集合旧快照。也可预置同结构的 kits.json、owned_models.json、posts.json、kit_prices.json。可选 stock.json 仅放人工核实的人民币现货记录数组，observed 为 Unix 秒。可选 deals.json 只导入人工核对的什么值得买历史促销数组，含 kit、title、url、shop、currency、amount、date（带时区）、at（发布日期毫秒）。report 只离线重建报表，trial 另试查最多 25 款国内导购。

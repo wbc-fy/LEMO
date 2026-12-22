@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {sources,catalogSource} from "../../src/lib/catalogRegistry.mjs";
+import {productRedirect} from "./catalog-download.mjs";
 import {modelFocus} from "./model-focus.mjs";
 import {validPhoto} from "./catalog-index.mjs";
 
@@ -20,14 +21,22 @@ export function shortlist(rows,exclude){
   }
   return [...brands.values()].map(arr=>arr.sort((a,b)=>b.score-a.score).map(r=>r.row));
 }
+// 地区版必须同时满足实际跳转和规范链接两项证据，不从正文猜测地址。
+export function canonicalMatches(page,finalUrl,canonical){
+  const clean=url=>url.split("?")[0].replace(/\/$/,"");
+  if(!canonical)return false;
+  if(clean(canonical)===page)return true;
+  return !!finalUrl&&productRedirect(page,page,finalUrl)===finalUrl&&clean(canonical)===clean(finalUrl);
+}
 export async function prepare(row,fetchBytes,save,verifyPage=true){
   const id=rowId(row), k=catalogSource(row.page);
   if(k!==row.k||!k||row.issue) throw Error("无效来源");
   let html;
   if(verifyPage){
-  html=(await fetchBytes(row.page,false)).toString("utf8");
-  const canonical=html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)/i)?.[1];
-  if(!canonical||canonical.split("?")[0].replace(/\/$/,"")!==row.page) throw Error("单品页不匹配");
+    const trace={};
+    html=(await fetchBytes(row.page,false,trace)).toString("utf8");
+    const canonical=html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)/i)?.[1];
+    if(!canonicalMatches(row.page,trace.finalUrl,canonical)) throw Error("单品页不匹配");
   }
   const urls=row.photos.slice(0,6).filter(([url])=>validPhoto(k,url)&&(!html||html.includes(url.split("?")[0].split("/").pop())));
   const photos=await buildGallery(id,urls,fetchBytes,save);

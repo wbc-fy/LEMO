@@ -73,7 +73,7 @@ export function identities(kits) {
     }
   }
   for(const kit of kits) add(kit);
-  return {add,has(r) {
+  return {add,hasPage:page=>pages.has(page),has(r) {
     const name=key(r.name);
     return catalogTerms.has(r.brand+":"+orderedTerms(r.name))||ids.has(rowId(r))||pages.has(r.page)||names.has(name)||codes.has(r.code)||
       (name.length>=8&&titles.get(r.brand)?.some(t=>t.includes(name)||(t.length>=8&&name.includes(t))));
