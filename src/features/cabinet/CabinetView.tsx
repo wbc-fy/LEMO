@@ -22,6 +22,8 @@ import { navigateFromLayer } from "@/components/ui/useBackLayer";
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { saveSnapshot } from "./offline";
+import { rememberPhotos } from "./offlineAssets";
 import { CollectIntent } from "./SameKit";
 import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
 import { LibrarySection } from "./Series";
@@ -45,6 +47,7 @@ import useCabinetData from "./useCabinetData";
 
 
 interface CabinetViewProps {
+  pendingIds?: string[];
   references?: (OwnedModel|VirtualCollectible)[];
   publicJournal?: Partial<Journal>;
   leavePreview?: () => void;
@@ -82,7 +85,7 @@ function useVisited(active: boolean) {
   return active || visited.current;
 }
 
-export default function CabinetView({ references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+export default function CabinetView({ pendingIds, references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
   const journal=useJournal(owner.id,mode==="own",!!leavePreview,publicJournal);
   const [preview,setPreview]=useState(false);
   const backY=useRef(0);
@@ -144,6 +147,21 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
     if (own && (location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock")) setPins(storageGet<string[]>(preferenceKey, []));
   }, [own, preferenceKey]);
   const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
+
+  // 入柜、编辑或移除后同步更新断网首屏，不能持久化临时 blob 地址或待传行。
+  useEffect(() => {
+    if (!own || !navigator.onLine || pendingIds?.length || !initialModels) return;
+    if ([...data.models, ...data.virtual].some(m => m.cover.url?.startsWith("blob:"))) return;
+    const timer = window.setTimeout(() => {
+      const snapshot = {
+        models: data.models, virtual: data.virtual, sets: data.sets,
+        stage: pins.flatMap(id => data.models.find(m => m.id === id) ?? []),
+      };
+      void saveSnapshot(owner.id, snapshot)?.catch(() => {});
+      void rememberPhotos(owner.id, snapshot).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [own, owner.id, data.models, data.virtual, data.sets, pins, initialModels, pendingIds]);
 
   // 个人中心的藏品链接只在本人展柜中解析，直接使用该账号加载完成的数据。
   const {setDetailModel} = data;
@@ -234,7 +252,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         <PhysicalSection
           captureLayout={captureLayout}
           featured={own ? ids : []}
-          onAddPhoto={mode === "own" ? data.onEditModel : undefined}
+          onAddPhoto={mode === "own" ? model => pendingIds?.includes(model.id) ? data.setDetailModel(model) : data.onEditModel(model) : undefined}
           data={data}
           mode={mode}
           onOpenDetail={data.setDetailModel}
@@ -255,7 +273,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
       {data.detailModel && <ModelDetailSheet
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
-        canEdit={own}
+        canEdit={own && !pendingIds?.includes(data.detailModel.id)}
         featured={ids}
         onFeatured={next => {
           setPins(next);
