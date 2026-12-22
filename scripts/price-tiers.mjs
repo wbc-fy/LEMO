@@ -113,6 +113,7 @@ async function domestic(limit) {
     const id=kit.id;
     let pin=state.domestic[id]?.pin;
     let url=pin?.url;
+    let detail=false;
     try {
       if(!pin) {
         const doc=parse(await get(base+"/search?w="+encodeURIComponent(domesticQuery(kit))));
@@ -124,6 +125,7 @@ async function domestic(limit) {
       }
       let result={reason:"无精确匹配"};
       if(url && /^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/.test(url)) {
+        detail=true;
         const html=await get(url);
         const body=parse(html).querySelector("article [info]");
         const title=body?.querySelector("h1")?.text.trim()||"";
@@ -143,7 +145,18 @@ async function domestic(limit) {
       save("state.json",state);
       attempts++;
       console.log(kit.name,result.reason||result.referenceCents);
-    } catch(e) {stop(host,e);break;}
+    } catch(e) {
+      // 搜索正常但商品已撤下时，只标记本条失效，保留型号、链接与日期。
+      if(!detail||e.message!=="HTTP 404"||e.retryMs||dayOf(Date.now())!==today){
+        stop(host,e);break;
+      }
+      rows.push({kit:id,url,at:Date.now(),reason:"商品详情 HTTP 404"});
+      save(file,rows);
+      state.domestic[id]={day:today};
+      attempts++;
+      save("state.json",state);
+      console.log(kit.name,"商品详情 HTTP 404");
+    }
   }
   if(attempts===limit&&queue.length>attempts) more=true;
 }
