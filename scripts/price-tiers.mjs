@@ -6,6 +6,7 @@ import { parse } from "node-html-parser";
 import { dayOf,rank,quote,due,domesticQuery,sameTitle } from "./lib/price-tiers.mjs";
 import { accessCheck,download,parseGuide } from "./lib/kit-guides.mjs";
 import { sources } from "../src/lib/catalogRegistry.mjs";
+import {catalogCny,compareQueries,retryMissing,retryMatch,retryPlan,searchCards,skuMap} from "./lib/guide-retry.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 const [root,watch,mode="report"]=process.argv.slice(2);
@@ -99,6 +100,10 @@ async function domestic(limit) {
     return continuous&&minutes>=540&&minutes<625;
   }
   if(state.pause[host]>Date.now()||reserved()) return;
+  if(continuous){
+    try {await compareQueries({read,save,byId,get,reserved});}
+    catch(e) {stop(host,e);return;}
+  }
   for(const [id,entry] of Object.entries(state.domestic)){
     if(entry.pin&&byId.has(id)&&!sameTitle(byId.get(id),entry.pin.title)) delete entry.pin;
   }
@@ -113,17 +118,15 @@ async function domestic(limit) {
     const id=kit.id;
     let pin=state.domestic[id]?.pin;
     let url=pin?.url;
-    let detail=false;
+    let detail=false,cardCount,card;
     try {
       if(!pin) {
-        const doc=parse(await get(base+"/search?w="+encodeURIComponent(domesticQuery(kit))));
-        if(!doc.querySelector('input[name="w"],a[href^="/goods_"]')||/访问过于频繁|安全验证|请完成验证|滑动验证|访问受限/.test(doc.querySelector("title")?.text||""))
-          throw Error("导购页面异常");
-        const card=doc.querySelectorAll('a[href^="/goods_"]').find(a=>sameTitle(kit,a.querySelector("h4")?.text||""));
-        const path=card?.attributes.href;
-        if(path && /^\/goods_[\w-]+\.html$/.test(path)) url=base+path;
+        const cards=await searchCards(get,domesticQuery(kit),Infinity);
+        cardCount=cards.length;
+        card=cards.find(c=>sameTitle(kit,c.title));
+        if(card) url=base+card.path;
       }
-      let result={reason:"无精确匹配"};
+      let result={reason:url?"详情标题不符":cardCount?"标题未通过":"搜索无商品"};
       if(url && /^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/.test(url)) {
         detail=true;
         const html=await get(url);
@@ -132,14 +135,14 @@ async function domestic(limit) {
         const fields=body?.querySelectorAll("p i").map(el=>el.text.trim())||[];
         const field=label=>fields.find(t=>t.startsWith(label))?.slice(3).trim();
         if(!body && /安全验证|滑动验证|访问过于频繁|访问受限/.test(html)) throw Error("导购验证页");
-        if(sameTitle(kit,title)) {
+        if((!card||title===card.title)&&sameTitle(kit,title)) {
           const candidate=pin||{url,title,shop:field("店铺："),mall:field("商城：")};
           result=parseGuide(null,html,candidate);
           if(!result.reason) pin=candidate;
         }
       }
       if(dayOf(Date.now())!==today) break;
-      rows.push({kit:id,url,at:Date.now(),...result});
+      rows.push({kit:id,url,at:Date.now(),cards:cardCount,...result});
       save(file,rows);
       state.domestic[id]={day:today,pin:result.reason?undefined:pin};
       save("state.json",state);
@@ -159,6 +162,12 @@ async function domestic(limit) {
     }
   }
   if(attempts===limit&&queue.length>attempts) more=true;
+  if(continuous&&!reserved()&&!(state.pause[host]>Date.now())){
+    try {
+      const pending=await retryMissing({read,save,get,reserved,order,state,today,skus,limit:attempts?20:45});
+      if(pending) more=true;
+    } catch(e){stop(host,e);}
+  }
 }
 
 // 登记来源按原链接精确归属。初采按站点游标推进，后续按到期型号单独读取。
@@ -173,10 +182,13 @@ for(const row of order) {
   items.set(m[2],items.has(m[2])?null:row);
 }
 const archive=[];
+// 从原登记目录提取规格号，不把外币金额带入国内搜索或报价。
+const catalogCodes=[];
 function ingest(host,currency,rows) {
   for(const r of rows) {
     const handle=r.url.split("/").pop();
     if(!handle||sites.get(host)?.get(handle)?.kit.id!==r.kit) continue;
+    if(host==="kotobukiya-us.com"&&Array.isArray(r.variants))catalogCodes.push(r);
     const q=quote(r,currency);
     if(!q) continue;
     const prev=state.catalog[r.kit];
@@ -193,6 +205,7 @@ for(const day of readdirSync(join(root,"catalog")).sort()) {
     ingest(host,currency,rows);
   }
 }
+const skus=skuMap(catalogCodes);
 async function scan(host,items) {
   if(state.pause[host]>Date.now()) return;
   const base="https://"+host+(locale[host]||"");
@@ -209,7 +222,7 @@ async function scan(host,items) {
   function record(p,kit) {
     if(!Array.isArray(p.variants)) return;
     rows.push({kit,at:Date.now(),url:base+"/products/"+p.handle,title:p.title,product:p.id,
-      variants:p.variants.map(({id,title,price,available})=>({id,title,price,available}))});
+      variants:p.variants.map(({id,title,price,available,sku})=>({id,title,price,available,sku}))});
   }
   try {
     currency=(await get(base+"/")).match(/Shopify\.currency\s*=\s*\{\s*"active":\s*"([A-Z]{3})"/)?.[1];
@@ -249,6 +262,28 @@ async function scan(host,items) {
   }
   save("state.json",state);
 }
+// 只访问模型库登记的资料页，不使用站内搜索或跳转到外部店铺。
+async function profiles(){
+  const host="www.hpoi.net";
+  if(state.pause[host]>Date.now()) return;
+  const rows=read("hp-audit.json",[]);
+  const last=new Map(rows.map(r=>[r.kit,dayOf(r.at)]));
+  const queue=order.filter(({kit,tier})=>/^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(kit.sourceUrl)&&due(last.get(kit.id),tier,today));
+  try {
+    for(const {kit} of queue.slice(0,8)){
+      const url=kit.sourceUrl;
+      const doc=parse(await get(url));
+      const page=doc.querySelector("title")?.text||"";
+      if(!page.includes("Hpoi")||!page.includes("|")) throw Error("资料页异常");
+      const desc=doc.querySelector('meta[name="description"]')?.attributes.content||"";
+      const offer=doc.querySelectorAll(".hpoi-hpoiself .hpoiself-dropdown a.track-hobby-btn").map(a=>a.text.trim());
+      if(dayOf(Date.now())!==today) return;
+      rows.push({kit:kit.id,at:Date.now(),url,title:page.split("|")[0].trim(),list:desc.match(/定价: ([^,]+)/)?.[1],offer});
+      save("hp-audit.json",rows);
+    }
+    if(queue.length>8) more=true;
+  } catch(e){stop(host,e);}
+}
 if(mode==="run") {
   mkdirSync(join(root,"catalog",today),{recursive:true});
   const queue=Array.from(sites);
@@ -259,7 +294,7 @@ if(mode==="run") {
     }
   }
   // 每个站点只入队一次，单进程写状态。初采可与不同域名的目录并行。
-  if(continuous) await Promise.all([domestic(65),catalogWorker(),catalogWorker()]);
+  if(continuous) await Promise.all([domestic(65),profiles(),catalogWorker(),catalogWorker()]);
   else {await domestic(65);await catalogWorker();}
 } else if(mode==="trial") {
   await domestic(25);
@@ -278,6 +313,19 @@ for(const r of guides)
 for(const file of readdirSync(root).filter(f=>/^domestic-.*\.json$/.test(f)))
   for(const r of read(file)) if(!r.reason&&byId.has(r.kit)&&sameTitle(byId.get(r.kit),r.title))
     add(r.kit,r.at,"新导购候选","CNY",(r.referenceCents/100).toFixed(2),r.url,r.title,r.shop);
+const supplemental=read("retry-records.json",[]);
+
+for(const r of supplemental){
+  const kit=byId.get(r.kit);
+  if(!kit||r.reason||!r.referenceCents||!r.title||!r.shop||
+     !/^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/.test(r.url)||
+     !retryMatch(kit,retryPlan(kit,skus),r.title)) continue;
+  add(r.kit,r.at,"补查导购候选","CNY",(r.referenceCents/100).toFixed(2),r.url,r.title,r.shop);
+}
+for(const r of read("hp-audit.json",[])){
+  for(const [kind,amount] of catalogCny(byId.get(r.kit),r))
+    add(r.kit,r.at,kind,"CNY",amount,r.url,r.title,"Hpoi");
+}
 for(const r of read("stock.json",[])) if(r.kind==="stock"&&r.currency==="CNY")
   add(r.kit,r.observed*1000,"店铺快照","CNY",r.price,r.url,r.title,r.sku);
 // 仅导入人工对过版型、发布日期和金额的促销快照。保留实际发布时刻，不延展到有效期。
@@ -289,7 +337,7 @@ for(const r of read("deals.json",[])) {
 for(const r of archive) add(r.kit,r.at,r.state,r.currency,r.amount,r.url,r.title,r.variant);
 const db=new DatabaseSync(join(root,"prices.sqlite3"));
 db.exec("CREATE TABLE IF NOT EXISTS samples(kit TEXT, day TEXT, at INTEGER, kind TEXT, currency TEXT, amount TEXT, source TEXT, title TEXT, variant TEXT, PRIMARY KEY(kit,at,kind,source)); BEGIN");
-db.exec("DELETE FROM samples WHERE kind='新导购候选'");
+db.exec("DELETE FROM samples WHERE kind IN ('新导购候选','补查导购候选')");
 const insert=db.prepare("INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?,?)");
 for(const r of records) insert.run(r.kit,r.day,r.at,r.kind,r.currency,r.amount,r.source,r.title,r.variant);
 db.exec("COMMIT");
@@ -301,7 +349,7 @@ const count=rows=>new Set(rows.map(r=>r.kit)).size;
 const legacy=samples.filter(r=>r.kind==="旧平台待核验");
 const csv=rows=>"\ufeff"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/^\s*[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n";
 const disclaimer="公开参考，非成交价。优惠资格、库存、版本和税费请以商家结算页为准。";
-const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","旧平台待核验","历史促销","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索","免责声明"];
+const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索","免责声明"];
 const table=order.map(({position,tier,kit,score,reasons})=>{
   const rows=groups.get(kit.id)||[];
   function display(kind) {
@@ -312,15 +360,25 @@ const table=order.map(({position,tier,kit,score,reasons})=>{
     return r.day+" "+r.currency+" "+lo+(hi>lo?" 至 "+hi:"");
   }
   return [position,tier,kit.id,kit.brand,kit.name,score,reasons,
-    ...["店铺快照","固定导购","新导购候选","旧平台待核验","历史促销","目录标价","预订全价","不可售标价"].map(display),
+    ...["店铺快照","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价","资料定价","旧平台待核验","历史促销","目录标价","预订全价","不可售标价"].map(display),
     kit.priceJpy,state.domestic[kit.id]?.day,disclaimer];
 });
 save("全库覆盖.csv",csv([header,...table]));
 save("每日100款.csv",csv([header,...table.slice(0,100)]));
 save("国内历史.csv",csv([["日期","型号ID","型号","类别","元","来源","店铺或规格","标题","免责声明"],
   ...samples.filter(r=>r.currency==="CNY").map(r=>[r.day,r.kit,byId.get(r.kit)?.name,r.kind,r.amount,r.source,r.variant,r.title,disclaimer])]));
-const report={免责声明:disclaimer,日期:today,总数:kits.length,有记录:groups.size,国内含旧库:count(samples.filter(r=>r.currency==="CNY")),
-  国内店铺与导购:count(samples.filter(r=>["店铺快照","固定导购","新导购候选"].includes(r.kind))),
+const shops=["店铺快照","固定导购","新导购候选","别名导购候选","补查导购候选","资料页现货标价"];
+const prior=new Set(samples.filter(r=>shops.includes(r.kind)&&r.kind!=="补查导购候选").map(r=>r.kit));
+const retryIds=new Set(supplemental.map(r=>r.kit));
+const retryRows=samples.filter(r=>r.kind==="补查导购候选");
+save("补查命中.csv",csv([["日期","型号ID","品牌","名称","店铺","参考价（元）","原始标题","来源","是否已有其他店铺或导购","免责声明"],
+  ...retryRows.map(r=>[r.day,r.kit,byId.get(r.kit).brand,byId.get(r.kit).name,r.variant,r.amount,r.title,r.source,prior.has(r.kit)?"是":"否",disclaimer])]));
+const report={免责声明:disclaimer,补查款数:retryIds.size,补查复核通过款数:count(retryRows),
+  补查结果:Object.fromEntries(Array.from(Map.groupBy(supplemental,r=>r.reason||"详情通过"),([label,rows])=>[label,rows.length])),
+  补查新增款数:count(samples.filter(r=>r.kind==="补查导购候选"&&!prior.has(r.kit))),
+  国内参考不含资料定价及旧库:count(samples.filter(r=>shops.includes(r.kind)||["历史促销","百科起价"].includes(r.kind))),
+  国内参考含资料定价不含旧库:count(samples.filter(r=>r.currency==="CNY"&&r.kind!=="旧平台待核验")),日期:today,总数:kits.length,有记录:groups.size,国内含旧库:count(samples.filter(r=>r.currency==="CNY")),
+  国内店铺与导购:count(samples.filter(r=>shops.includes(r.kind))),
   目录合计:count(archive),仅不可售:[...groups.values()].filter(rows=>rows.every(r=>r.kind==="不可售标价")).length,
   促销起止:[samples.findLast(r=>r.kind==="历史促销")?.day,samples.find(r=>r.kind==="历史促销")?.day],旧库起止:[legacy.at(-1)?.day,legacy[0]?.day],旧库日期数:new Set(legacy.map(r=>r.day)).size,
   多日旧库:[...Map.groupBy(legacy,r=>r.kit).values()].filter(rows=>new Set(rows.map(r=>r.day)).size>1).length,
