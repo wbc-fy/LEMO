@@ -60,6 +60,8 @@ services:
       LEMO_LIMIT_REPEAT_PER_10MIN: ${LEMO_LIMIT_REPEAT_PER_10MIN:-3}
       LEMO_SMS_ENABLED: ${LEMO_SMS_ENABLED:-0}
       LEMO_SMS_DAILY_LIMIT: ${LEMO_SMS_DAILY_LIMIT:-100}
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_GC_URL: http://web:3000/api/cabinet/photos
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
       # ---- R-01/R-06/R-08：生产安全基线（严格模式 fail-closed） ----
@@ -268,6 +270,8 @@ services:
     build:
       context: .
       args:
+        NEXT_PUBLIC_PHOTO_CDN: ${NEXT_PUBLIC_PHOTO_CDN:-}
+        NEXT_PUBLIC_PHOTO_UPLOAD: ${NEXT_PUBLIC_PHOTO_UPLOAD:-0}
         NEXT_PUBLIC_POCKETBASE_URL: ${NEXT_PUBLIC_POCKETBASE_URL:-http://localhost:8090}
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
@@ -300,6 +304,13 @@ services:
       # M1-c 改件文件直传（私有桶）。运行时键，不过 Dockerfile/deploy.mjs 那条构建期链
       # （那条四键同步只管 NEXT_PUBLIC_* 内联值，见 a5a6c50/b992243）。
       # 缺值 = 签发路由返回 503「未配置」，不影响其他任何功能。
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_BUCKET: ${PHOTO_BUCKET:-}
+      PHOTO_ENDPOINT: ${PHOTO_ENDPOINT:-}
+      PHOTO_PREFIX: ${PHOTO_PREFIX:-}
+      PHOTO_CDN_KEY: ${PHOTO_CDN_KEY:-}
+      PHOTO_AK: ${PHOTO_AK:-}
+      PHOTO_SK: ${PHOTO_SK:-}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}

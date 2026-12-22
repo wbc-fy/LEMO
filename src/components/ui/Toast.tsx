@@ -11,6 +11,7 @@
 import * as RadixToast from "@radix-ui/react-toast";
 import {
   createContext,
+  useEffect,
   useCallback,
   useContext,
   useRef,
@@ -51,6 +52,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const id = ++idRef.current;
     setToasts((list) => [...list.slice(-(MAX_VISIBLE - 1)), { id, message, kind, onRetry }]);
   }, []);
+
+  useEffect(()=>{
+    const update=(e:Event)=>show((e as CustomEvent<string>).detail,"info");
+    window.addEventListener("lemo-photo",update);
+    return ()=>window.removeEventListener("lemo-photo",update);
+  },[show]);
 
   return (
     <RadixToast.Provider swipeDirection="down">

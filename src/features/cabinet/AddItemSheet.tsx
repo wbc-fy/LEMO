@@ -153,6 +153,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     const tags=[...new Set(labels.split(/[\s,，]+/).map(v=>v.replace(/^#+/,"")).filter(Boolean))];
     if(tags.length||journal.state.tags[id]) journal.save({tags:{...journal.state.tags,[id]:tags}});
   }
+  const creationId = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
@@ -211,7 +212,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
      cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
-    if (!open) return;
+    if (!open) { creationId.current=""; photos.reset(); return; }
     setPicking(false);
     setTagStatus("ready");
     setBothTexts(Boolean(editModel?.craftNote && editModel.note));
@@ -335,7 +336,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         onClose();
       } else {
         const newItem: OwnedModel = {
-          id: uid("om"),
+          id: creationId.current ||= uid("om"),
           ownerId,
           kitId: data.kitId,
           productLine: data.productLine,
@@ -584,7 +585,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       {!picking && <footer className={styles.footer}>
         <span>{entry ? "原照可能公开" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
-          {photos.reading ? photos.progress || "读取中…" : isSubmitting ? "保存中…" : isEdit ? "保存修改" : "保存入库"}
+          {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
       </footer>}
     </Sheet>

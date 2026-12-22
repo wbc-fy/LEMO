@@ -216,7 +216,7 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
     process.exit(2);
   }
-  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY|ASSETS_BASE|ASSET_PREFIX)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
+  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY|ASSETS_BASE|ASSET_PREFIX|PHOTO_CDN|PHOTO_UPLOAD)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
   if (!envOut) {
     console.error(`✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 连发 3 发均不可达）；--server-build 可绕过`);
     process.exit(2);
@@ -241,6 +241,8 @@ if (!INIT && !SERVER_BUILD) {
       "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSETS_BASE=${pub.NEXT_PUBLIC_ASSETS_BASE || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSET_PREFIX=${pub.NEXT_PUBLIC_ASSET_PREFIX || ""}`,
+      "--build-arg", `NEXT_PUBLIC_PHOTO_CDN=${pub.NEXT_PUBLIC_PHOTO_CDN || ""}`,
+      "--build-arg", `NEXT_PUBLIC_PHOTO_UPLOAD=${pub.NEXT_PUBLIC_PHOTO_UPLOAD || "0"}`,
       /* R-01：生产镜像绝不内联 demo 口令（服务器 .env 即使残留该键也强制清空）。 */
       "--build-arg", "NEXT_PUBLIC_LEMO_DEMO_PASSWORD=",
       "-t", "lemo-web:latest",

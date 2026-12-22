@@ -645,8 +645,9 @@ export async function addOwnedModel(
   photos?: File[] | null,
   coverIndex = 0
 ): Promise<OwnedModel> {
+  if(photos?.length) await (await import("../cabinetPhotos")).waitForDisplay(photos);
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [item, ...existing]);
+  const localOk = storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   let rowId = "";
@@ -666,6 +667,7 @@ export async function addOwnedModel(
   }
   let saved = item;
   const files = (photos ?? []).filter((f): f is File => Boolean(f));
+  if ((!remoteOk || !rowId) && files.length && (await import("../cabinetPhotos")).hasDirect(files)) throw Error("照片尚未同步，请检查网络后重试");
   if (files.length && remoteOk && rowId) {
     const uploaded = await uploadPhotoMulti("owned_models", rowId, files);
     if (uploaded && uploaded.photos.length) {
@@ -709,6 +711,7 @@ export async function saveOwnedModel(
 ): Promise<OwnedModel> {
   // 本地副本也盖当前会话 ownerId（与远程序列化器一致）：编辑 mock 种子项（ownerId=u1）
   // 时若不盖，刷新后 getOwnedModels 按 owner.id 过滤本地行会漏掉它（远程行已盖故不受影响）
+  if(edit?.add.length) await (await import("../cabinetPhotos")).waitForDisplay(edit.add);
   const stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
   const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
   const localOk = storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
@@ -743,6 +746,7 @@ export async function saveOwnedModel(
       remoteOk = false;
     }
   }
+  if (edit && (!remoteOk || !rowId) && (await import("../cabinetPhotos")).hasDirect(edit.add)) throw Error("照片尚未同步，请检查网络后重试");
   let saved = stamped;
   if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
     const updated = await applyPhotoEdit("owned_models", rowId, edit, "photo", baseUpdated || undefined);

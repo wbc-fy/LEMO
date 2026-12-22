@@ -114,7 +114,7 @@ function visible(app, owner, v) {
   const models = new Set(rows.map(id));
   const stage = app.findRecordsByFilter("cabinet_stages", "owner={:owner}", "", 1, 0, { owner })[0];
   const selected = new Set(stage ? stage.getStringSlice("items") : []);
-  const photos = rows.filter((m) => m.getStringSlice("photo").length > 0);
+  const photos = rows.filter((m) => (m.getStringSlice("photo").length || m.getString("cloudPhotos").length) > 0);
   const pinned = photos.filter((m) => selected.has(m.id));
   const shown = new Set(pinned.map(id));
   for (const field of ["tags", "stories", "boxes", "art"]) {

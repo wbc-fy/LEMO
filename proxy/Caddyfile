@@ -70,6 +70,8 @@
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
 				resp_headers>Set-Cookie delete
+				resp_headers>Location delete
+				request>headers>X-Photo-Key delete
 			}
 			wrap json
 		}
@@ -91,6 +93,8 @@
 	# 内部投递只允许容器网络调用。外部仅读取公钥与可用状态。
 	# 短信适配器只允许内部服务调用。
 	respond /api/internal/sms* 403
+	respond /api/cabinet/photos/purge* 403
+	request_header -X-Photo-Key
 	@pushDelivery {
 		path /api/push/deliver /api/push/deliver/
 		not method GET HEAD
@@ -141,6 +145,9 @@ www.{$LEMO_DOMAIN} {
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
 # 仅集合 GET 允许压缩，SSE 使用独立连接池。
 {$LEMO_API_DOMAIN} {
+	request_header -X-Photo-Key
+	respond /api/lemo/cabinet/read/* 403
+	respond /api/lemo/cabinet/photos* 403
 	log {
 		output file /var/log/caddy/access-api.log {
 			roll_size 50mb

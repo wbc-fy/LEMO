@@ -14,7 +14,8 @@
  *   （服务端本无此图可保/可删；提交只带 add 时它自然被 REPLACE 语义替换掉——
  *   离线本地图在联网编辑后由服务端真图接管，语义诚实）。
  */
-import { useCallback, useRef, useState } from "react";
+import { directEnabled, prepareDirect, cancelPhoto } from "@/lib/cabinetPhotos";
+import { useEffect, useCallback, useRef, useState } from "react";
 import type { PhotoEdit } from "@/lib/api";
 import { prepareCabinetPhoto } from "@/lib/image";
 import { uploadConfig } from "@/lib/config";
@@ -77,7 +78,8 @@ export function usePhotoEditState(opts: {
   onError: (msg: string) => void;
 }): PhotoEditState {
   const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
-  const pending = useRef({ count: 0 });
+  const pending = useRef({ count: 0, controller:new AbortController() });
+  useEffect(()=>()=>pending.current.controller.abort(),[]);
   const [progress, setProgress] = useState("");
   const [reading, setReading] = useState(false);
   const [entries, setEntries] = useState<PhotoEntry[]>([]);
@@ -88,7 +90,8 @@ export function usePhotoEditState(opts: {
   const [originalOrder, setOriginalOrder] = useState<string[]>([]);
 
   const init = useCallback((photos?: ModelPhoto[] | null, fallbackUrl?: string, coverFilename?: string) => {
-    pending.current = { count: 0 };
+    pending.current.controller.abort();
+    pending.current = { count: 0, controller:new AbortController() };
     setReading(false);
     setProgress("");
     setRemovedFilenames([]);
@@ -108,7 +111,8 @@ export function usePhotoEditState(opts: {
 
   const reset = useCallback(() => {
     setEntries([]);
-    pending.current = { count: 0 };
+    pending.current.controller.abort();
+    pending.current = { count: 0, controller:new AbortController() };
     setReading(false);
     setProgress("");
     setRemovedFilenames([]);
@@ -173,6 +177,13 @@ export function usePhotoEditState(opts: {
       });
       const prepare = async () => {
         if (!opts.preparePhotos) return Promise.all(accepted.map(read));
+        if (directEnabled()) {
+          if (accepted.some(f=>f.type==="image/gif")) throw Error("直传暂不支持动图，请选择静态照片");
+          const files=await prepareDirect(accepted,batch.controller.signal,msg=>{
+            if(pending.current===batch) setProgress(msg);
+          });
+          return Promise.all(files.map(read));
+        }
         // 手机逐张解码，避免九张高像素原图同时占用内存。
         const results: (PhotoEntry | null)[] = [];
         for (const [index, source] of accepted.entries()) {
@@ -190,11 +201,14 @@ export function usePhotoEditState(opts: {
         }
         return results;
       };
-      void prepare().then((results) => {
+      void prepare().catch((err): (PhotoEntry|null)[]=>{
+        if(pending.current===batch) opts.onError(err instanceof Error?err.message:"照片处理失败");
+        return [];
+      }).then((results) => {
         if (pending.current !== batch) return;
         batch.count -= accepted.length;
         setReading(batch.count > 0);
-        if (!batch.count) setProgress("");
+        if (!batch.count && (!opts.preparePhotos || !directEnabled() || !results.length)) setProgress("");
         const added = results.filter((entry) => entry !== null);
         if (!added.length) return;
         setEntries((cur) => [...cur, ...added].slice(0, maxFiles));
@@ -205,6 +219,8 @@ export function usePhotoEditState(opts: {
   );
 
   const removeEntry = useCallback((key: string) => {
+    cancelPhoto(entries.find(e=>e.key===key)?.file);
+    setProgress("");
     setEntries((prev) => {
       const target = prev.find((e) => e.key === key);
       if (!target || target.kind === "local") return prev; // 离线展示项不可删（服务端无对应图）
@@ -215,7 +231,7 @@ export function usePhotoEditState(opts: {
     });
     setCoverKey((c) => (c === key ? null : c)); // 删的是封面 → 回落首图
     setTouched(true);
-  }, []);
+  }, [entries]);
 
   const pickCover = useCallback((key: string) => {
     setCoverKey(key);

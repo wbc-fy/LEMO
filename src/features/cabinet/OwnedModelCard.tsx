@@ -109,7 +109,7 @@ export function VirtualCard({
       return;
     }
     setBusy(true);
-    const saved = await saveVirtualPhotos(item, edit, photos.coverIndexOf());
+    const saved = await saveVirtualPhotos(item, edit, photos.coverIndexOf()).catch(()=>null);
     setBusy(false);
     if (saved) {
       onCoverChanged?.(saved);
@@ -157,7 +157,7 @@ export function VirtualCard({
       </div>
 
       {/* 管理图片抽屉（own 模式专属；模态不嵌套——与实体详情抽屉互斥出现） */}
-      <Sheet open={manageOpen} onClose={() => setManageOpen(false)} title="管理图片">
+      <Sheet open={manageOpen} onClose={() => { photos.reset(); setManageOpen(false); }} title="管理图片">
         <div className="lm-col" style={{ gap: 16 }}>
           <MultiPhotoPicker
             entries={photos.entries}
