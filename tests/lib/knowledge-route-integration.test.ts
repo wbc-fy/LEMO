@@ -418,6 +418,7 @@ it("联网单款走真实编排和 SSE，只把已核对的模型库档案发为
   vi.stubEnv("LEMO_PB_SERVER_URL", "http://pb.test");
   vi.stubEnv("LEMO_AI_PROVIDER", "deepseek");
   vi.stubEnv("LEMO_AGENT_TAG_FIRST", "1");
+  vi.stubEnv("LEMO_AGENT_WEB_DISCUSSION", "1");
   vi.stubEnv("LEMO_WEB_SEARCH_URL", "https://search.test/query");
   const kit = { id: "bandai002304000", brand: "万代", name: "HG 扎古", updated: "v1" };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
@@ -447,6 +448,42 @@ it("联网单款走真实编排和 SSE，只把已核对的模型库档案发为
       citations: [{ href: "/kits/" + kit.id, section: "小乐推荐" }],
     });
     expect(JSON.stringify(events)).not.toContain("example.org");
+  } finally {
+    mock.mockRestore();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("讨论搜索经过真实工具循环和 SSE，网摘不生成站内卡片，不回传搜索词或原始链接", async () => {
+  vi.stubEnv("LEMO_KNOWLEDGE_ENABLED", "true");
+  vi.stubEnv("LEMO_KNOWLEDGE_MODE", "answer");
+  vi.stubEnv("LEMO_KNOWLEDGE_BACKEND", "public");
+  vi.stubEnv("LEMO_AI_PROVIDER", "deepseek");
+  vi.stubEnv("LEMO_AGENT_WEB_DISCUSSION", "1");
+  vi.stubEnv("LEMO_WEB_SEARCH_URL", "https://search.test/query");
+  const search = vi.fn(async () => Response.json({results:[
+    {title:"关节实测",url:"https://example.org/details?private=1",snippet:"个别反馈偏紧"},
+  ]}));
+  vi.stubGlobal("fetch", search);
+  const deepseek = await import("@/lib/agent/providers/deepseek");
+  const replies = [JSON.stringify({action:"search_web",args:{query:"万代 自由 MG 关节 评测"}}), "PICK=NONE\n有玩家反馈偏紧〔网1〕"];
+  const mock = vi.spyOn(deepseek, "createDeepSeekProvider").mockReturnValue({
+    async *complete() {
+      yield {kind:"text",text:replies.shift()!};
+      yield {kind:"finish"};
+    },
+  });
+  const actual = await vi.importActual<typeof import("@/lib/agent/orchestrator")>("@/lib/agent/orchestrator");
+  mocks.run.mockImplementationOnce(actual.runAgent);
+  try {
+    const { text, events } = await invoke({message:"帮我搜一下 MG 自由 2.0 的关节口碑"});
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(text).toContain("〔网1〕example.org");
+    expect(events.some(e=>e.event==="citations")).toBe(false);
+    expect(events.find(e=>e.event==="knowledge_status" && (e.data as {tool?:string}).tool==="search_web")?.data)
+      .toMatchObject({online:1, hits:0, outcome:"ok"});
+    expect(JSON.stringify(events)).not.toMatch(/private=1|万代 自由 MG 关节 评测|个别反馈偏紧/);
   } finally {
     mock.mockRestore();
     vi.unstubAllGlobals();
