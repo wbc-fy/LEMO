@@ -1,5 +1,5 @@
 import "server-only";
-import { publicQuery } from "./web-discussion";
+import { publicQuery, searchRequested } from "./web-discussion";
 import { z } from "zod";
 import type {
   AgentProvider,
@@ -9,7 +9,10 @@ import type {
 import { brandVariants, sameBrand } from "./hobby";
 import { localizedName } from "./kit-chinese";
 import { brandOrigin, type Origin } from "./origin";
-import { compact, type Kit } from "./public-index";
+import { allCovers } from "../makerCovers";
+import { details } from "./kit-detail";
+import { withSpecs } from "./visual-index";
+import { compact, refreshCatalog, type Kit } from "./public-index";
 import { searchWeb, type WebSnippet } from "./tag-first";
 
 export function webPickEnabled() {
@@ -21,7 +24,7 @@ export function webPickEnabled() {
   );
 }
 
-// 只分流任务，不拆解外观、题材或玩家偏好。明确单款即锁定联网，不再生成站内查询计划。
+// 只分流任务，不拆解外观、题材或玩家偏好。单款优先查库，明确要求联网时保留网页核验。
 export function singleSelection(question: string) {
   const q = question.normalize("NFKC");
   if (
@@ -37,7 +40,7 @@ export function singleSelection(question: string) {
     !/推荐.{0,12}(?:模型|机甲|拼装|高达|手办|机娘)/.test(q)
   )
     return false;
-  return /推荐(?!的|过|吗|么)|安利|求推|给我来|帮.{0,5}(?:选|挑|找|搜)|(?:想|打算)(?:买|拼|入手)|(?:换|来|找|挑|选|搜|推|给)(?:我)?(?:个|[一1]个|[一1]?(?:款|盒|只|台))|买哪款|选哪款|有什么.{0,10}适合|(?:想要|想入|求|给我|来).{0,8}[一1](?:款|盒|台|只)|(?:买|入)什么好|有没有.{0,12}适合我的|选哪盒|哪盒好/.test(
+  return /想要.{0,14}(?:拼装|高达|机甲|机娘)|推荐(?!的|过|吗|么)|安利|求推|给我来|帮.{0,5}(?:选|挑|找|搜)|(?:想|打算)(?:买|拼|入手)|(?:换|来|找|挑|选|搜|推|给)(?:我)?(?:个|[一1]个|[一1]?(?:款|盒|只|台))|买哪款|选哪款|有什么.{0,10}适合|(?:想要|想入|求|给我|来).{0,8}[一1](?:款|盒|台|只)|(?:买|入)什么好|有没有.{0,12}适合我的|选哪盒|哪盒好/.test(
     q,
   );
 }
@@ -196,27 +199,114 @@ export function webFullName(pick: WebPick) {
   return [...prefix, pick.name].join(" ");
 }
 
+// 仅将有限数量的公开档案交给模型。匹配词负责召回，硬条件另行判断。
+async function shortlist(terms: string[], question: string, origin?: Origin) {
+  const grades = question.match(
+    /(?<![a-z0-9])(?:HG|MG|RG|PG|EG|SD)(?![a-z])/gi,
+  );
+  const grade =
+    grades?.length === 1 && !/不要|不想|排除|除了|不选|别推/.test(question)
+      ? grades[0].toUpperCase()
+      : undefined;
+  const keys = [...new Set(terms.map(compact).filter((k) => k.length >= 2))];
+  if (!grade && !keys.length) return [];
+  const beginner = /新手|入门|简单|好拼/.test(question);
+  const { kits } = await refreshCatalog();
+  const ranked: { kit: Kit; score: number }[] = [];
+  for (const kit of kits.values()) {
+    if (kit.pendingVerification || (origin && kit.origin !== origin)) continue;
+    const series = /^(?:other|)$/i.test(kit.grade) ? kit.name : kit.grade;
+    if (grade && !series.toUpperCase().startsWith(grade)) continue;
+    const hits = keys.filter((key) => kit.search.includes(key));
+    if (!hits.length && !grade) continue;
+    let score = hits.length * 3;
+    if (beginner) {
+      if (/入门|新手|易拼|简单|免工具/.test(kit.text)) score += 5;
+      if (/限定|透明|电镀|特别版|套装|扩展|武器包|涂装版/.test(kit.name))
+        score -= 6;
+      if (/RX[- ]?78[- ]?2|水星的魔女.*风灵|巴巴托斯/.test(kit.name))
+        score += 2;
+    }
+    ranked.push({ kit, score });
+  }
+  if (!ranked.length) return [];
+  const [covers, rows] = await Promise.all([allCovers(), details()]);
+  return ranked
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 32)
+    .map(({ kit }) => withSpecs(kit, covers, rows))
+    .filter((k) => !k.pendingVerification)
+    .slice(0, 12);
+}
+
 export async function* selectWebKit(
   provider: AgentProvider,
   conversation: ChatMessage[],
   origin: Origin | undefined,
   signal: AbortSignal,
-): AsyncGenerator<ProviderEvent, WebPick | undefined> {
+): AsyncGenerator<
+  ProviderEvent,
+  WebPick | { kit: Kit; reason: string } | undefined
+> {
   const schema = z.object({
     query: z.string().trim().min(1).max(96),
     alternate: z.string().optional(),
+    terms: z.array(z.string().max(48)).max(10).catch([]),
   });
   let queries: z.infer<typeof schema> | undefined;
   for (let attempt = 0; attempt < 2 && !queries; attempt++) {
     signal.throwIfAborted();
     const plan = yield* ask(
       provider,
-      '为单款实体模型推荐生成一份公开搜索计划。严格只返回一个对象 {"query":"品牌 题材 特征 等级 版本","alternate":"品牌 具体商品名 品番"}。第一组保留用户的核心特征、颜色、系列和版本，别用猜测的商品名替换这些条件。第二组推测最符合全部特征的真实商品并搜原厂名称和品番。尊重排除项。不得出现私人信息、网址、对话原文或站内数据。',
+      '结合上文理解口误、同音字和等级缩写，仅在意图明确时纠正。先为模型库提取检索词 terms，分别列品牌、系列、等级、机体及最适合的真实款式别名，不要整句。再为单款实体模型推荐生成一份备用公开搜索计划。严格只返回一个对象 {"terms":["系列","具体型号"],"query":"品牌 题材 特征 等级 版本","alternate":"品牌 具体商品名 品番"}。第一组保留用户的核心特征、颜色、系列和版本，别用猜测的商品名替换这些条件。第二组推测最符合全部特征的真实商品并搜原厂名称和品番。尊重排除项。不得出现私人信息、网址、对话原文或站内数据。',
       { conversation, origin },
       signal,
       true,
     );
     queries = schema.safeParse(plan).data;
+  }
+  const question = conversation.at(-1)?.content ?? "";
+  if (
+    !searchRequested(question) &&
+    !/最新|刚发售|实时|在售|现货|行情/.test(question)
+  ) {
+    const candidates = await shortlist(
+      queries?.terms ?? [],
+      question,
+      origin,
+    ).catch(() => [] as Kit[]);
+    signal.throwIfAborted();
+    if (candidates.length) {
+      const decision = yield* ask(
+        provider,
+        '从模型库选择符合玩家需求的一款，返回 {"index":1,"reason":"一句具体的推荐理由"}，序号从1开始。结合上下文和常见输入错误，严格核对品类、机体、等级、版本、预算、产地、排除项等硬条件。不要推荐配件代替整机。新手优先容易拼装的普通版，经验判断请用“按经验”说明，不捏造价格和参数，不复述商品标题。没有合适款或不能确认硬条件时返回 {}。',
+        {
+          conversation,
+          candidates: candidates.map((k, i) => ({
+            index: i + 1,
+            info: k.text.slice(0, 380),
+          })),
+        },
+        signal,
+      );
+      const chosen = z
+        .object({
+          index: z.number().int().positive().max(candidates.length),
+          reason: z
+            .string()
+            .trim()
+            .min(1)
+            .max(160)
+            .regex(/^[^\r\n[\]<>]*$/)
+            .refine((s) => !/https?:|www\./i.test(s)),
+        })
+        .safeParse(decision);
+      if (chosen.success)
+        return {
+          kit: candidates[chosen.data.index - 1],
+          reason: chosen.data.reason,
+        };
+    }
   }
   if (!queries) return;
   for (const query of new Set([queries.query, queries.alternate])) {

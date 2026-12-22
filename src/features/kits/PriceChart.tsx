@@ -51,9 +51,9 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         </button>)}
     </div>
     {!current ? <p role="status">近 {days} 天暂无对应报价</p> : <>
-      <div className="lm-price-value" data-trend={current.move?.trend}>
+      <div className="lm-price-value">
         <strong>¥{money(current.price)}</strong>
-        {current.move ? <b>{current.move.amount}　{current.move.percent}</b> : <span>暂无前日报价</span>}
+        <span>{current.previous ? "最低报价 · 店铺可能变化" : "暂无前日报价"}</span>
       </div>
       <div className="lm-price-row">
         <span>{dateLabel(current.hour)} · {markets[current.source]}</span>
@@ -63,7 +63,7 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         <span>前一日 {current.previous ? money(current.previous) : "—"}</span>
         <span>最高 {money(high)}</span><span>最低 {money(low)}</span>
       </div>
-      <div className="lm-price-plot" data-trend={latest?.move?.trend}
+      <div className="lm-price-plot"
         role="slider" tabIndex={0} aria-label="查看每日参考价"
         aria-valuemin={0} aria-valuemax={points.length - 1}
         aria-valuenow={active ? cursor : points.length - 1}
@@ -99,8 +99,8 @@ export default function PriceChart({ rows, today }: { rows: Quote[]; today: numb
         <span>{points.length === 1 ? "仅一天报价" : "滑动查看"}</span>
         <span>{dateLabel(today).slice(5)}</span>
       </div>
-      {points.length === 1 && <p>目前仅有一天报价，连续两天有报价后显示折线和涨跌幅。</p>}
-      <p>综合价取当日已收录报价的最低值，不代表全网最低价。涨跌与前一日相比，缺报日断线。</p>
+      {points.length === 1 && <p>目前仅有一天报价，连续两天有报价后显示折线。</p>}
+      <p>综合价取当日已收录报价的最低值，不代表全网最低价。样本可能变化，不计算市场涨跌，缺报日断线。</p>
     </>}
   </div>;
 }

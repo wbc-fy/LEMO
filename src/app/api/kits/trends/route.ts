@@ -6,6 +6,6 @@ export async function GET() {
   try {
     return Response.json(await currentTrends());
   } catch {
-    return Response.json({ error: "走势暂不可用" }, { status: 503 });
+    return Response.json({ error: "热门趋势暂不可用" }, { status: 503 });
   }
 }

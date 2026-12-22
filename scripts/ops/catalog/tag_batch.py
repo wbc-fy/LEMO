@@ -33,7 +33,7 @@ def snapshot(path):
     with sqlite3.connect(DB, uri=True, timeout=5) as db:
         db.row_factory = sqlite3.Row
         return [dict(r) for r in db.execute(
-            "SELECT id,brand,name,sourceUrl,productNo,version,aliases,englishName,jan,intro,productType "
+            "SELECT id,brand,name,sourceUrl,productNo,version,grade,scale,aliases,englishName,jan,intro,productType "
             "FROM kits WHERE sourceUrl != '' ORDER BY created DESC,id")]
 
 
@@ -171,6 +171,12 @@ def materialize(db, rows, target=OUTPUT, work=WORK):
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists() or load(target) != payload:
         publish(target, payload)
+    # 仅发布公开型号与检索线索。采价用户不持有数据库权限。
+    queue = [{"kit": r["id"], "name": r["name"], "brand": r["brand"],
+              "grade": r.get("grade", ""), "scale": r.get("scale", ""),
+              "code": r.get("productNo", ""), "terms": records[r["id"]]["aliases"][:2]}
+             for r in rows]
+    publish(target.with_name("quote-index.json"), queue)
     # 摘要和证据只留在私有目录。public-covers 仅含短检索词与版本标识。
     for name, obj in [("tag-evidence", evidence), ("tag-report", totals), ("tag-review", review)]:
         (work / (name + ".json")).write_text(json.dumps(obj, ensure_ascii=False), "utf8")
@@ -213,7 +219,7 @@ def main():
     try:
         if args.automatic:
             previous = load(OUTPUT)["rows"] if OUTPUT.exists() else {}
-            if len(previous) == len(rows) and all(
+            if OUTPUT.with_name("quote-index.json").exists() and len(previous) == len(rows) and all(
                     identity(r) == identity(previous.get(r["id"], {})) and
                     previous[r["id"]].get("revision") == revision(r) for r in rows):
                 return

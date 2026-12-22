@@ -2,6 +2,7 @@
 
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useRef, useState } from "react";
+import MarketChart from "./MarketChart";
 import DealerPrices from "./DealerPrices";
 import PriceChart from "./PriceChart";
 import { pb } from "@/lib/pocketbase";
@@ -126,9 +127,10 @@ export default function KitPrices({ id }: { id: string }) {
   const past = [...recent, ...(older ?? [])];
 
   return <>
+    <MarketChart key={id} id={id} stamp={stamp} today={today} />
     <DealerPrices id={id} today={today} stamp={stamp} />
     <section className="lm-product-panel lm-prices" id="kit-prices">
-    <div className="lm-library-head"><h2>平台参考价</h2><span>仅供参考</span></div>
+    <div className="lm-library-head"><h2>平台低价参考</h2><span>仅供参考</span></div>
     <p>数据来自拼多多、淘宝、京东的部分商品报价，可能有遗漏、延迟或误差。请核对款式和优惠条件，以实际结算价为准。</p>
     {rows == null ? <p role="status">{rows === null ? "报价暂时无法加载" : "正在加载报价…"}</p> : <>
       <dl>{platforms.map(m => <div key={m}>
