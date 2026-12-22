@@ -177,6 +177,10 @@ def materialize(db, rows, target=OUTPUT, work=WORK):
     return dict(totals)
 
 
+def night_window():
+    return 3 <= time.gmtime(time.time()+8*3600).tm_hour < 6
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--rows", type=Path)
@@ -193,6 +197,8 @@ def main():
     if args.approved_calls < 0 or (args.cap and not 0 < args.limit <= args.approved_calls):
         p.error("需要本次用户明确授权的请求次数，累计预算不能代替同意")
     os.umask(0o077)
+    if args.automatic and not night_window():
+        return
     WORK.mkdir(parents=True, exist_ok=True)
     if args.automatic:
         from pressure import Deferred, check

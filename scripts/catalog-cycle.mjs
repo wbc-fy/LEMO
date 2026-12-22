@@ -4,10 +4,10 @@ import {domesticCycle} from "./lib/domestic-cycle.mjs";
 import {DatabaseSync} from "node:sqlite";
 import {existsSync,readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {sources} from "../src/lib/catalogRegistry.mjs";
-import {candidate,normalizeProduct} from "./lib/catalog-index.mjs";
+import {advance,catalogPage,catalogRow,pageSize,recover,reviewReason,stores} from "./lib/catalog-recovery.mjs";
 import {downloader} from "./lib/catalog-download.mjs";
 import {prepare,shortlist,sha} from "./lib/catalog-prepare.mjs";
-import {focusQueue,modelFocus,hotTopic} from "./lib/model-focus.mjs";
+import {focusQueue,hotTopic} from "./lib/model-focus.mjs";
 import {compatible,detailCode,hold,identities,line,official} from "./lib/catalog-rules.mjs";
 
 // 在小内存采集容器中只解码一张图，不缓存已处理的像素。
@@ -24,7 +24,10 @@ db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS cursor(k TEXT PRIM
 const now=Date.now(),hour=3600000,get=downloader(),summary={batchLimit,sources:{},checked:0,retail:{scanned:0,scope:0,existing:0,eligible:0}};
 const records=JSON.parse(readFileSync("/input/kits.json")),kits=identities(records);
 const hashes=new Set(readFileSync("/input/hashes","utf8").trim().split(/\s+/));
+const light=batchLimit===2;
 const blocked=new Set();
+const scanStores=light?[stores[Math.floor(now/hour)%stores.length]]:stores;
+summary.mode=light?"light":"full";
 const cursors=db.prepare("INSERT OR REPLACE INTO cursor VALUES (?,?,?,?)");
 function failure(error,k) {
   if(/HTTP (401|403|429)/.test(error.message)){
@@ -37,28 +40,27 @@ function failure(error,k) {
 const upsert=db.prepare("INSERT INTO queue VALUES(?,?,?,?,?) ON CONFLICT(page) DO UPDATE SET "+
   "row=excluded.row,seen=excluded.seen,reason=CASE WHEN row=excluded.row THEN reason ELSE excluded.reason END,"+
   "next=CASE WHEN row=excluded.row THEN next ELSE excluded.next END");
-for(const k of ["fig","kot","good","kit","usa","gs","jap"]) {
+for(const k of stores) {
   const c=db.prepare("SELECT * FROM cursor WHERE k=?").get(k)??{page:1,next:0,head:0};
   if(c.next>now){blocked.add(k);summary.sources[k]="cooldown";continue;}
-  const page=now-c.head>=hour?1:c.page;
+  if(!scanStores.includes(k))continue;
+  const page=catalogPage(c,now);
   try {
-    const url="https://"+sources[k][0]+"/products.json?limit=100&page="+page;
+    const url="https://"+sources[k][0]+"/products.json?limit="+pageSize+"&page="+page;
     const products=JSON.parse(await get(url)).products;
-    if(!Array.isArray(products)||products.length>100) throw Error("无效目录");
+    if(!Array.isArray(products)||products.length>pageSize) throw Error("无效目录");
     db.exec("BEGIN");
     for(const p of products) {
-      const r=candidate(k,normalizeProduct(p));
+      const r=catalogRow(k,p);
       summary.retail.scanned++;
-      if(!r||!modelFocus(r)) continue;
+      if(!r) continue;
       summary.retail.scope++;
       if(kits.has(r)){summary.retail.existing++;continue;}
-      Object.assign(r,{title:p.title,pid:p.id,vid:p.variants[0]?.id,variants:p.variants.length});
-      const reason=hold(r)||(!shortlist([r],new Set()).length?"需人工审核":"");
+      const reason=reviewReason(r);
       if(!reason)summary.retail.eligible++;
       upsert.run(r.page,JSON.stringify(r),reason,reason?Number.MAX_SAFE_INTEGER:0,now);
     }
-    const next=products.length<100?1:page===1?Math.max(2,c.page):page+1;
-    cursors.run(k,next,products.length<100?now+hour:0,page===1?now:c.head);
+    cursors.run(k,...advance(c,page,products.length,now));
     db.exec("COMMIT");
     summary.sources[k]=[page,products.length];
   } catch(error) {
@@ -69,8 +71,10 @@ for(const k of ["fig","kot","good","kit","usa","gs","jap"]) {
 }
 db.prepare("DELETE FROM evidence WHERE seen<?").run(now-30*24*hour);
 db.prepare("DELETE FROM queue WHERE seen<?").run(now-90*24*hour);
+const {stats,priority}=await recover({db,get,now,blocked,kits,failure,limit:light?2:5});
+summary.recovery=stats;
 const pending=[],remove=db.prepare("DELETE FROM queue WHERE page=?");
-for(const entry of db.prepare("SELECT row FROM queue WHERE next<=? ORDER BY seen DESC,next LIMIT 5000").all(now)) {
+for(const entry of db.prepare("SELECT row FROM queue WHERE next<=? ORDER BY seen DESC,next,rowid DESC LIMIT ?").all(now,light?96:5000)) {
   const r=JSON.parse(entry.row);
   if(kits.has(r)) remove.run(r.page);
   else if(!blocked.has(r.k)) pending.push(r);
@@ -81,8 +85,8 @@ function saveFor(r) {
   mkdirSync(dir,{recursive:true});
   return (name,data)=>writeFileSync(dir+"/"+name,data);
 }
-await weiboCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
-await domesticCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
+if(!light)await weiboCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
+if(!light)await domesticCycle({db,get,now,hour,records,hashes,saveFor,summary,batch,kits});
 // 热门线索优先，其次是本轮多站同时出现的同名产品；每四次留一次给积压记录。
 const signals=new Map();
 const title=r=>r.brand+":"+r.name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
@@ -91,16 +95,16 @@ for(const r of pending) {
   if(!signals.has(key))signals.set(key,new Set());
   signals.get(key).add(r.k);
 }
-const rank=r=>hotTopic(r)?0:signals.get(title(r)).size>1?1:2;
+const rank=r=>priority.has(r.page)?-1:hotTopic(r)?0:signals.get(title(r)).size>1?1:2;
 const queue=focusQueue(shortlist(pending,new Set())).sort((a,b)=>rank(a)-rank(b));
-const oldest=[...pending].reverse(),attempted=new Set();
+const oldest=pending.filter(r=>!priority.has(r.page)).reverse(),attempted=new Set();
 while(queue.length) {
   const r=summary.checked%4===3&&oldest.length ? oldest.shift() : queue.shift();
   if(attempted.has(r.page))continue;
   attempted.add(r.page);
-  if(summary.checked>=24||batch.length>=summary.batchLimit||Date.now()-now>380000)break;
+  if(summary.checked>=(light?4:24)||batch.length>=summary.batchLimit||Date.now()-now>(light?90000:380000))break;
   if(kits.has(r)||blocked.has(r.k))continue;
-  const review=hold(r)||(!shortlist([r],new Set()).length?"需人工审核":"");
+  const review=reviewReason(r);
   if(review) {
     db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run(review,Number.MAX_SAFE_INTEGER,r.page);
     continue;
@@ -137,7 +141,10 @@ while(queue.length) {
         reason="等待发布";next=now+600000;
       }
     }
-  }catch(error){reason=failure(error,r.k);}
+  }catch(error){
+    reason=failure(error,r.k);
+    if(/HTTP (302|404|410)$/.test(reason))next=now+24*hour;
+  }
   db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run(reason,next,r.page);
 }
 summary.queue=db.prepare("SELECT reason,count(*) AS n FROM queue GROUP BY reason ORDER BY n DESC LIMIT 12").all();

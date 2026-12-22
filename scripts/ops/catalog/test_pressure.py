@@ -19,8 +19,9 @@ class LoadTests(unittest.TestCase):
             return pressure.check("scan")
 
     def test_limits(self):
-        self.assertEqual(pressure.limits(stats(), 1), (".35", 8))
-        self.assertEqual(pressure.limits(stats(), 7), (".20", 4))
+        self.assertEqual(pressure.limits(stats(), 3), (".35", 8))
+        for hour in (0, 1, 2, 6, 7, 23):
+            self.assertEqual(pressure.limits(stats(), hour), (".15", 2))
         self.assertEqual(pressure.limits(stats(mem=450), 2), (".15", 2))
         self.assertEqual(pressure.limits(stats(cpu=55), 14), (".15", 2))
 
