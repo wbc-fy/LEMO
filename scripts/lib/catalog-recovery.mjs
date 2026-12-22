@@ -5,6 +5,7 @@ import {shortlist} from "./catalog-prepare.mjs";
 import {modelFocus} from "./model-focus.mjs";
 
 export const stores=["fig","kot","good","kit","usa","gs","jap"];
+export const lookupStores=[...stores,"gund"];
 export const pageSize=100;
 const lastPage=Math.floor(25000/pageSize);
 const hour=3600000;
@@ -32,7 +33,7 @@ export function reviewReason(r) {
 }
 
 async function product(k,page,get) {
-  if(!stores.includes(k)||catalogSource(page)!==k)throw Error("来源未登记");
+  if(!lookupStores.includes(k)||catalogSource(page)!==k)throw Error("来源未登记");
   const {product:p}=JSON.parse(await get(page+".json"));
   // 单品页描述可能把规格表放在长篇介绍之后。仍使用原有解析和冲突检查。
   const r=catalogRow(k,p,20000);
@@ -42,7 +43,7 @@ async function product(k,page,get) {
 
 // 搜索结果只提取 handle，不能充当独立证据，也不跟随返回的地址。
 export async function findPeer(row,code,k,get) {
-  if(!stores.includes(k)||k===row.k)return;
+  if(!lookupStores.includes(k)||k===row.k)return;
   const host="https://"+sources[k][0];
   const query=host+"/search/suggest.json?q="+encodeURIComponent(code||row.name)+
     "&resources[type]=product&resources[options][fields]="+(code?"variants.barcode":"title");
@@ -56,19 +57,47 @@ export async function findPeer(row,code,k,get) {
   if(code ? detailCode(r,p)===code : r.name===row.name)return r;
 }
 
-const reasons=["等待第二来源","待补参数","高清图不足","待补规格","待核产品线","待核版本","版本待拆分","存在多种比例","配件或组合待核","需人工审核"];
+function preferredStore(r,code){
+  if(code&&r.brand==="万代"&&r.productType==="拼装")return "gund";
+  if(r.brand==="寿屋")return "kot";
+  if(["Good Smile","Max Factory","Good Smile Arts Shanghai"].includes(r.brand))return "good";
+  return "usa";
+}
+
+export const redirects=[301,302,303,307,308].map(n=>" HTTP "+n);
+// 给已到期的旧跳转保留深核机会，避免一个站把正常候选挤出窗口。
+export function pendingRows(db,now,priority,light){
+  const marks=redirects.map(()=>"?").join(",");
+  const args=[now,...redirects];
+  const normal=db.prepare(`SELECT row FROM queue WHERE next<=? AND substr(reason,-9) NOT IN (${marks})
+    ORDER BY page IN (SELECT value FROM json_each(?)) DESC,seen DESC,next,rowid DESC LIMIT ?`)
+    .all(...args,JSON.stringify([...priority]),light?96:5000);
+  const retry=db.prepare(`SELECT q.row FROM queue q LEFT JOIN revisit v USING(page)
+    WHERE q.next<=? AND substr(q.reason,-9) IN (${marks}) AND coalesce(v.at,0)<=?
+    ORDER BY q.next,q.rowid LIMIT ?`).all(...args,now,light?1:3);
+  return normal.concat(retry);
+}
+
+const reasons=["等待第二来源","高清图不足或无法对应详情页","待补参数","高清图不足","待补规格","待核产品线","待核版本","版本待拆分","存在多种比例","配件或组合待核","需人工审核"];
 export async function recover({db,get,now,blocked,kits,failure,limit}) {
   db.exec("CREATE TABLE IF NOT EXISTS revisit(page TEXT PRIMARY KEY,at INTEGER,turn INTEGER);"+
     "DELETE FROM revisit WHERE page NOT IN (SELECT page FROM queue)");
-  const due=db.prepare("SELECT q.page,q.reason,coalesce(v.turn,0) AS turn FROM queue q LEFT JOIN revisit v USING(page) "+
-    "WHERE q.reason IN ("+reasons.map(()=>"?").join(",")+") AND coalesce(v.at,0)<=? "+
-    "ORDER BY (q.reason='等待第二来源') DESC,coalesce(v.at,0),q.rowid");
+  // 保留一个第二来源名额，其余按各类上次服务时间轮换。
+  const due=db.prepare(`WITH candidates AS (
+    SELECT q.page,q.rowid AS id,q.next,v.at,coalesce(v.turn,0) AS turn,
+      CASE WHEN substr(q.reason,-9) IN (${redirects.map(()=>"?")}) THEN '详情重定向' ELSE q.reason END AS reason
+    FROM queue q LEFT JOIN revisit v USING(page)
+  ), ranked AS (
+    SELECT *,max(at) OVER (PARTITION BY reason) AS served FROM candidates
+    WHERE reason IN (${reasons.map(()=>"?")},'详情重定向')
+  ) SELECT page,reason,turn FROM ranked WHERE coalesce(at,0)<=? AND (reason!='详情重定向' OR next<=?)
+    ORDER BY (reason='等待第二来源') DESC,coalesce(served,0),(reason='详情重定向') DESC,coalesce(at,0),id`);
   const read=db.prepare("SELECT row FROM queue WHERE page=?");
   const mark=db.prepare("INSERT OR REPLACE INTO revisit VALUES(?,?,?)");
-  const stats={checked:0,refreshed:0,searches:0,matched:0,errors:{}};
+  const stats={checked:0,refreshed:0,searches:0,matched:0,duplicates:0,redirects:0,errors:{}};
   const chosen=[],groups=new Set(),extra=[];
   // 不用 seen 作轮转时钟，重扫首页不应挤掉旧记录。
-  for(const entry of due.iterate(...reasons,now)){
+  for(const entry of due.iterate(...redirects,...reasons,now,now)){
     if(blocked.has(catalogSource(entry.page)))continue;
     if(groups.has(entry.reason)){
       if(extra.length<limit)extra.push(entry);
@@ -83,10 +112,12 @@ export async function recover({db,get,now,blocked,kits,failure,limit}) {
     chosen.push({...entry,row:JSON.parse(read.get(entry.page).row)});
   }
   const priority=new Set();
-  for(const {row,turn} of chosen){
-    let k=row.k;
+  let spare=true;
+  for(const {row,turn,reason:prior} of chosen){
+    const k=row.k;
     if(blocked.has(k))continue;
     stats.checked++;
+    if(prior==="详情重定向")stats.redirects++;
     mark.run(row.page,now+24*hour,turn+1);
     try {
       const {r,p}=await product(k,row.page,get);
@@ -103,13 +134,33 @@ export async function recover({db,get,now,blocked,kits,failure,limit}) {
         stats.refreshed++;
       }
       if(reason && !["待补参数","高清图不足","待补规格"].includes(reason))continue;
-      const first=r.brand==="寿屋"?"kot":["Good Smile","Max Factory","Good Smile Arts Shanghai"].includes(r.brand)?"good":"usa";
+      const first=preferredStore(r,code);
       const peers=[...new Set([first,"kit","usa","gs",...stores])].filter(s=>s!==k);
-      k=peers.slice(turn%peers.length).concat(peers).find(s=>!blocked.has(s));
-      if(!k)continue;
-      stats.searches++;
-      const peer=await findPeer(r,code,k,get);
-      if(!peer||kits.has({...peer,code}))continue;
+      // 整轮最多多查一个备用站，仍须唯一命中并核对详情。
+      let peer;
+      const offset=turn%peers.length;
+      for(const site of [...peers.slice(offset),...peers.slice(0,offset)]){
+        if(blocked.has(site))continue;
+        stats.searches++;
+        try{
+          peer=await findPeer(r,code,site,get);
+        }catch(error){
+          failure(error,site);
+          stats.errors[site]=/HTTP \d{3}/.exec(error.message)?.[0]??"未能核实";
+        }
+        if(peer||!spare)break;
+        spare=false;
+      }
+      if(!peer)continue;
+      if(kits.has({...peer,code})){
+        // 同码且站内已有对应详情页，禁止以另一站标题重复发布。
+        if(code&&kits.hasPage?.(peer.page)){
+          db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run("同码来源已入库",Number.MAX_SAFE_INTEGER,row.page);
+          if(priority.delete(row.page))stats.refreshed--;
+          stats.duplicates++;
+        }
+        continue;
+      }
       // 不向缺规格/图片的原记录移植资料，合格新线索必须自行取得独立证据。
       const existing=db.prepare("SELECT row,reason FROM queue WHERE page=?").get(peer.page);
       if(existing){

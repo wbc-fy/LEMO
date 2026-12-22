@@ -1,6 +1,9 @@
-import {expect,it} from "vitest";
+import {identities} from "../scripts/lib/catalog-rules.mjs";
+import {canonicalMatches} from "../scripts/lib/catalog-prepare.mjs";
+import {downloader,productRedirect} from "../scripts/lib/catalog-download.mjs";
+import {expect,it,vi} from "vitest";
 import {DatabaseSync} from "node:sqlite";
-import {advance,catalogPage,catalogRow,findPeer,recover,reviewReason} from "../scripts/lib/catalog-recovery.mjs";
+import {advance,catalogPage,catalogRow,findPeer,pendingRows,recover,reviewReason} from "../scripts/lib/catalog-recovery.mjs";
 import {normalizeProduct} from "../scripts/lib/catalog-index.mjs";
 
 const now=1800000000000;
@@ -63,5 +66,109 @@ it("永久等待的候选按单品详情补查，成功只回队，不跳过深�
     expect((await run([],p,now+1000)).stats.checked).toBe(0);
     expect((await run([],{...p,id:555},now+86400000)).stats.refreshed).toBe(0);
     expect(db.prepare("SELECT reason FROM queue WHERE page=?").get(old.page)?.reason).toBe("待补规格");
+  }finally{db.close()}
+});
+
+it("只允许登记站同款同接口的地区跳转",()=>{
+  const original=row.page+".js";
+  const safe="/en-us/products/exia.js?country=US";
+  expect(productRedirect(original,original,safe)).toBe("https://www.usagundamstore.com"+safe);
+  for(const target of ["//other.test/products/exia.js","http://www.usagundamstore.com/products/exia.js",
+    "https://a@www.usagundamstore.com/products/exia.js","/products/exia.json","/products/other.js",
+    "/products/exia.js?variant=2","/challenge","/account/login","https://["]){
+    expect(productRedirect(original,original,target)).toBeUndefined();
+  }
+  expect(productRedirect("https://unlisted.test/products/exia",original,"/products/exia")).toBeUndefined();
+});
+
+it("跳转成环立即停止，限流后同站不再发请求",async()=>{
+  const stats={followed:0,rejected:0};
+  const get=downloader(stats);
+  const fetcher=vi.fn()
+    .mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"/en/products/exia"}}))
+    .mockResolvedValueOnce(new Response(null,{status:307,headers:{location:row.page}}))
+    .mockResolvedValueOnce(new Response(null,{status:429}));
+  vi.stubGlobal("fetch",fetcher);
+  try{
+    await expect(get(row.page)).rejects.toThrow("HTTP 307");
+    expect(stats).toEqual({followed:1,rejected:1});
+    const host="https://www.gundamplanet.com/products/exia";
+    await expect(get(host)).rejects.toThrow("429");
+    await expect(get(host+".js")).rejects.toThrow("暂停");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  }finally{vi.unstubAllGlobals()}
+});
+
+it("旧跳转冷却后轮转补查，备用站唯一命中只回队，不覆盖变更版本",async()=>{
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec("CREATE TABLE queue(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER)");
+    const add=db.prepare("INSERT INTO queue VALUES(?,?,?,?,?)");
+    add.run(row.page,JSON.stringify(row),"www.usagundamstore.com HTTP 302",now,1);
+    const other={...row,page:row.page+"2"};
+    add.run(other.page,JSON.stringify(other),"www.usagundamstore.com HTTP 307",now+500,1);
+    const run=(at:number)=>recover({db,now:at,limit:2,blocked:new Set(),kits:{has:()=>false},failure:()=>{},
+      get:async (url:string)=>{
+        if(url.startsWith("https://gundam-store.dk/"))return JSON.stringify({resources:{results:{products:[]}}});
+        if(url.includes("/search/"))return JSON.stringify(hit);
+        const p=fixture();
+        if(url.startsWith("https://www.gundamplanet.com/")){
+          for(const im of p.images)im.src=im.src.replace("0727/8355","0671/4769/4277");
+        }
+        return JSON.stringify({product:p});
+      }});
+    const first=await run(now);
+    expect(first.stats).toMatchObject({checked:1,redirects:1,refreshed:1,searches:2,matched:1});
+    expect(first.priority.size).toBe(2);
+    expect((await run(now+600)).stats).toMatchObject({checked:1,refreshed:0,matched:0});
+    expect((await run(now+601)).stats.checked).toBe(0);
+  }finally{db.close()}
+});
+
+it("旧跳转不挤占普通队列，补查命中在截断前置顶，尚未到期不重试",()=>{
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec("CREATE TABLE queue(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER);"+
+      "CREATE TABLE revisit(page TEXT PRIMARY KEY,at INTEGER,turn INTEGER)");
+    const add=db.prepare("INSERT INTO queue VALUES(?,?,?,?,?)");
+    for(let i=0;i<105;i++)add.run(String(i),String(i),"",0,i);
+    for(const key of ["a","b","c"])add.run(key,key,"japan-figure.com HTTP 302",0,99);
+    db.prepare("INSERT INTO revisit VALUES(?,?,1)").run("a",now+1);
+    const pending=pendingRows(db,now,new Set(["0"]),true);
+    expect(pending).toHaveLength(97);
+    expect(pending[0].row).toBe("0");
+    expect(pending.at(-1)?.row).toBe("b");
+  }finally{db.close()}
+});
+
+it("地区版规范链接必须和实际登记站落地页对应",()=>{
+  const page="https://japan-figure.com/products/exia";
+  const dest="https://japan-figure.com/en-cn/products/exia";
+  expect(canonicalMatches(page,dest,dest)).toBe(true);
+  expect(canonicalMatches(page,dest,page)).toBe(true);
+  expect(canonicalMatches(page,page,dest)).toBe(false);
+  expect(canonicalMatches(page,dest,dest+"-dx")).toBe(false);
+  expect(canonicalMatches(page,dest+"-dx",dest+"-dx")).toBe(false);
+  expect(canonicalMatches(page,"https://other.test/products/exia","https://other.test/products/exia")).toBe(false);
+});
+
+it("万代拼装优先按条码查登记站，已有同码来源页时不以异名再入库",async()=>{
+  const db=new DatabaseSync(":memory:");
+  try{
+    db.exec("CREATE TABLE queue(page TEXT PRIMARY KEY,row TEXT,reason TEXT,next INTEGER,seen INTEGER)");
+    db.prepare("INSERT INTO queue VALUES(?,?,?,?,?)").run(row.page,JSON.stringify(row),"等待第二来源",now,1);
+    const peer=fixture();
+    for(const im of peer.images)im.src=im.src.replace("0727/8355","0268/6179/7421");
+    const sourceUrl="https://gundam-store.dk/products/exia";
+    const kits=identities([{name:"其他标题",sourceUrl,brand:row.brand}]);
+    const result=await recover({db,now,limit:2,blocked:new Set(),kits,failure:()=>{},get:async (url:string)=>{
+      if(url===row.page+".json")return JSON.stringify({product:fixture()});
+      if(url===sourceUrl+".json")return JSON.stringify({product:peer});
+      expect(url.startsWith("https://gundam-store.dk/search/suggest.json?q="+code)).toBe(true);
+      return JSON.stringify(hit);
+    }});
+    expect(result.stats).toMatchObject({checked:1,duplicates:1,matched:0,refreshed:0});
+    expect(result.priority.size).toBe(0);
+    expect(db.prepare("SELECT reason FROM queue").get()?.reason).toBe("同码来源已入库");
   }finally{db.close()}
 });
