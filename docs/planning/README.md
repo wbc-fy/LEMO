@@ -10,6 +10,7 @@
 | [EXPERIENCE-ROADMAP.md](EXPERIENCE-ROADMAP.md) | 全站体验与后端完善计划（分页面、分批次） | 以批次「退出条件」为开工/收口依据 |
 | [METRICS.md](METRICS.md) | 指标字典与实测台账 | 只记口径与实测；LIVE 块由 `scripts/metrics-refresh.mjs` 刷新 |
 | [MARKET.md](MARKET.md) | 市场调研（外部事实层） | 只陈述外部资料，不翻转 PLAN 的待验证假设 |
+| [国内模型收藏与查价工具调查](2026-12-22-model-app-research.md) | 展柜、型号资料和价格追踪竞品对比 | 2026-12-22 调查快照，含试用反馈与验证建议 |
 | [COMMUNITY.md](COMMUNITY.md) | 社区公约、防骗提示与平台监管规则 | 每条机制都要对应已实现行为；未收口写进文末 |
 | [LEMO-产品规划-V1.0.docx](LEMO-产品规划-V1.0.docx) | 2026-10-16 产品功能规划基线（Word 原件） | 历史基线；新决策以 PLAN.md 为准 |
 | [V3-NEXT.md](V3-NEXT.md) | V3.0 下一阶段产品优先级：设计师投稿/认领、无文件改件、实装关联、看板指标、Agent 只读检索 | 只定优先级与判据；开工拆 PR 后回写状态 |
