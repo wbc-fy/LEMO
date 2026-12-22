@@ -17,7 +17,11 @@ export async function download(url, limit, policy = false) {
     headers:{"User-Agent":agent}, redirect:"manual", signal:AbortSignal.timeout(15000),
   });
   if (policy && response.status === 404) return "";
-  if (response.status !== 200 || !response.body) throw Error("HTTP "+response.status);
+  if (response.status !== 200 || !response.body) {
+    const retry=response.headers.get("retry-after");
+    const retryMs=retry && (/^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now());
+    throw Object.assign(Error("HTTP "+response.status),{retryMs:Math.max(0,retryMs||0)});
+  }
   if (policy && response.headers.get("content-type")?.includes("html")) throw Error("规则页无效");
   const chunks = [];
   let bytes = 0;
@@ -39,7 +43,10 @@ export function accessCheck(read = download) {
       try {
         const rules = robots(path, await read(path, 512000, true));
         policies.set(host,{rules,last:Date.now()});
-      } catch { policies.set(host,null); }
+      } catch(e) {
+        policies.set(host,null);
+        if(e.retryMs) throw e;
+      }
     }
     const entry = policies.get(host);
     if (!entry) return "无法读取站点规则";

@@ -55,8 +55,9 @@ export function domesticQuery(kit) {
 // 仅做候选发现。宁可留下缺口也不从系列名、同机体或相似版本推算价格。
 export function sameTitle(kit, title) {
   const text=compact(title), name=compact(kit.name);
-  if (!kit.brand || !text.includes(compact(kit.brand)) || /预售|预定|预订|订金|定金|尾款|补款|二手|头像|胸像|头雕|改件|补件|散件|配件|适用|水贴|盲盒|随机|拆卖|支架|灯组|代工|代拼服务|喷涂|多款|混售|售罄|无货|下架|改色|高仿|包邮补差|空盒|贴纸|专用|任选|福袋|地台/.test(text)) return false;
-  for (const word of ["透明","电镀","限定","金属色","特典","豪华","强袭","异色","套装","DX","2.0","VER.KA","全装甲","非凡","完美","扩展","武器包","彩透","联名","加强版","黑豹","矛隼"])
+  if (/\d号机[&+和及]\d号机/.test(text)&&!/(套组|套装)/.test(name)) return false;
+  if (!kit.brand || !text.includes(compact(kit.brand)) || /未启动|失活|未激活|休眠|预售|预定|预订|订金|定金|尾款|补款|二手|头像|胸像|充电器|充电中心|小夜灯|钥匙扣|鼠标垫|手机壳|展示盒|头雕|改件|补件|散件|配件|适用|水贴|盲盒|随机|拆卖|支架|灯组|代工|代拼服务|喷涂|多款|混售|售罄|无货|下架|改色|高仿|包邮补差|空盒|贴纸|专用|任选|福袋|地台/.test(text)) return false;
+  for (const word of ["透明","电镀","限定","金属色","特典","豪华","强袭","异色","套装","套组","双机","组合包","两款","双人","二合一","DX","2.0","VER.KA","全装甲","非凡","完美","扩展","武器包","彩透","联名","加强版","黑豹","矛隼"])
     if (text.includes(word)!==name.includes(word)) return false;
   const grade=kit.grade;
   if (["PG","RG","MG","HG","MGEX"].includes(grade)) {

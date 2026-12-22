@@ -10,12 +10,20 @@ import { DatabaseSync } from "node:sqlite";
 
 const [root,watch,mode="report"]=process.argv.slice(2);
 const today=dayOf(Date.now());
+const continuous=mode==="run"&&process.argv.includes("--continuous");
+const before=Date.now();
+let more=false;
+let attempts=0;
 const load=file=>JSON.parse(readFileSync(file,"utf8"));
 const read=(name,defaultValue)=>existsSync(join(root,name))?load(join(root,name)):defaultValue;
 function save(name,data) {
   const file=join(root,name);
   writeFileSync(file+".tmp",typeof data==="string"?data:JSON.stringify(data),{mode:0o600});
-  renameSync(file+".tmp",file);
+  try {renameSync(file+".tmp",file);}
+  catch(e) {
+    if(!name.endsWith(".csv")||!["EPERM","EBUSY","EACCES"].includes(e.code)) throw e;
+    console.warn(name,"被占用，下批重试导出");
+  }
 }
 // 每天只同步一次乐模公开字段。任一页失败就沿用此前完整快照。
 async function refresh() {
@@ -70,21 +78,30 @@ const state=read("state.json",{domestic:{},catalog:{},pause:{},cursor:{}});
 const order=rank(kits,signals,today);
 
 async function get(url) {
-  await wait(3000);
+  await wait(continuous&&url.startsWith("https://tao.hooos.com/")?2000:3000);
   if(dayOf(Date.now())!==today) throw Error("跨日停止");
   const reason=await check(url);
   if(reason) throw Error(reason);
   return download(url,9500000);
 }
 function stop(host,e) {
-  state.pause[host]=Date.now()+21600000;
+  if(e.message==="跨日停止") return;
+  state.pause[host]=Date.now()+Math.max(21600000,e.retryMs||0);
   console.warn(host,e.message);
   save("state.json",state);
 }
 // 发现页只用于选链接。详情的型号、店铺、币种和结构化金额须再次一致。
 async function domestic(limit) {
   const host="tao.hooos.com", base="https://"+host;
-  if(state.pause[host]>Date.now()) return;
+  // 给固定导购任务预留时间，避免同一域名并发。
+  function reserved(){
+    const minutes=(Math.floor(Date.now()/60000)+480)%1440;
+    return continuous&&minutes>=540&&minutes<625;
+  }
+  if(state.pause[host]>Date.now()||reserved()) return;
+  for(const [id,entry] of Object.entries(state.domestic)){
+    if(entry.pin&&byId.has(id)&&!sameTitle(byId.get(id),entry.pin.title)) delete entry.pin;
+  }
   const file="domestic-"+today+".json", rows=read(file,[]);
   const last=r=>state.domestic[r.kit.id]?.day||"";
   // 日更在前，已到期的复查优先于首次发现，避免全库首轮挤掉每周复查。
@@ -92,12 +109,15 @@ async function domestic(limit) {
   const queue=order.filter(r=>!signals.get(r.kit.id).pinned&&domesticQuery(r.kit)&&due(last(r),r.tier,today))
     .sort((a,b)=>priority(a)-priority(b)||last(a).localeCompare(last(b)));
   for(const {kit} of queue.slice(0,limit)) {
+    if(reserved()||dayOf(Date.now())!==today) break;
     const id=kit.id;
     let pin=state.domestic[id]?.pin;
     let url=pin?.url;
     try {
       if(!pin) {
         const doc=parse(await get(base+"/search?w="+encodeURIComponent(domesticQuery(kit))));
+        if(!doc.querySelector('input[name="w"],a[href^="/goods_"]')||/访问过于频繁|安全验证|请完成验证|滑动验证|访问受限/.test(doc.querySelector("title")?.text||""))
+          throw Error("导购页面异常");
         const card=doc.querySelectorAll('a[href^="/goods_"]').find(a=>sameTitle(kit,a.querySelector("h4")?.text||""));
         const path=card?.attributes.href;
         if(path && /^\/goods_[\w-]+\.html$/.test(path)) url=base+path;
@@ -109,21 +129,24 @@ async function domestic(limit) {
         const title=body?.querySelector("h1")?.text.trim()||"";
         const fields=body?.querySelectorAll("p i").map(el=>el.text.trim())||[];
         const field=label=>fields.find(t=>t.startsWith(label))?.slice(3).trim();
+        if(!body && /安全验证|滑动验证|访问过于频繁|访问受限/.test(html)) throw Error("导购验证页");
         if(sameTitle(kit,title)) {
           const candidate=pin||{url,title,shop:field("店铺："),mall:field("商城：")};
           result=parseGuide(null,html,candidate);
           if(!result.reason) pin=candidate;
         }
       }
+      if(dayOf(Date.now())!==today) break;
       rows.push({kit:id,url,at:Date.now(),...result});
       save(file,rows);
       state.domestic[id]={day:today,pin:result.reason?undefined:pin};
       save("state.json",state);
+      attempts++;
       console.log(kit.name,result.reason||result.referenceCents);
     } catch(e) {stop(host,e);break;}
   }
+  if(attempts===limit&&queue.length>attempts) more=true;
 }
-if(mode==="trial"||mode==="run") await domestic(mode==="trial"?25:65);
 
 // 登记来源按原链接精确归属。初采按站点游标推进，后续按到期型号单独读取。
 const allowed=new Set(Object.values(sources).map(s=>s[0]));
@@ -215,7 +238,18 @@ async function scan(host,items) {
 }
 if(mode==="run") {
   mkdirSync(join(root,"catalog",today),{recursive:true});
-  for(const [host,items] of sites) await scan(host,items);
+  const queue=Array.from(sites);
+  async function catalogWorker(){
+    while(queue.length){
+      const [host,items]=queue.shift();
+      await scan(host,items);
+    }
+  }
+  // 每个站点只入队一次，单进程写状态。初采可与不同域名的目录并行。
+  if(continuous) await Promise.all([domestic(65),catalogWorker(),catalogWorker()]);
+  else {await domestic(65);await catalogWorker();}
+} else if(mode==="trial") {
+  await domestic(25);
 }
 save("state.json",state);
 
@@ -253,7 +287,8 @@ const groups=Map.groupBy(samples,r=>r.kit);
 const count=rows=>new Set(rows.map(r=>r.kit)).size;
 const legacy=samples.filter(r=>r.kind==="旧平台待核验");
 const csv=rows=>"\ufeff"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/^\s*[=+@\-\t\r]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n";
-const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","旧平台待核验","历史促销","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索"];
+const disclaimer="公开参考，非成交价。优惠资格、库存、版本和税费请以商家结算页为准。";
+const header=["优先级","频率","型号ID","品牌","名称","评分","依据","国内店铺","固定导购","新导购候选","旧平台待核验","历史促销","目录标价","预订全价","不可售标价","厂商日元建议价","最近国内检索","免责声明"];
 const table=order.map(({position,tier,kit,score,reasons})=>{
   const rows=groups.get(kit.id)||[];
   function display(kind) {
@@ -265,13 +300,13 @@ const table=order.map(({position,tier,kit,score,reasons})=>{
   }
   return [position,tier,kit.id,kit.brand,kit.name,score,reasons,
     ...["店铺快照","固定导购","新导购候选","旧平台待核验","历史促销","目录标价","预订全价","不可售标价"].map(display),
-    kit.priceJpy,state.domestic[kit.id]?.day];
+    kit.priceJpy,state.domestic[kit.id]?.day,disclaimer];
 });
 save("全库覆盖.csv",csv([header,...table]));
 save("每日100款.csv",csv([header,...table.slice(0,100)]));
-save("国内历史.csv",csv([["日期","型号ID","型号","类别","元","来源","店铺或规格","标题"],
-  ...samples.filter(r=>r.currency==="CNY").map(r=>[r.day,r.kit,byId.get(r.kit)?.name,r.kind,r.amount,r.source,r.variant,r.title])]));
-const report={日期:today,总数:kits.length,有记录:groups.size,国内含旧库:count(samples.filter(r=>r.currency==="CNY")),
+save("国内历史.csv",csv([["日期","型号ID","型号","类别","元","来源","店铺或规格","标题","免责声明"],
+  ...samples.filter(r=>r.currency==="CNY").map(r=>[r.day,r.kit,byId.get(r.kit)?.name,r.kind,r.amount,r.source,r.variant,r.title,disclaimer])]));
+const report={免责声明:disclaimer,日期:today,总数:kits.length,有记录:groups.size,国内含旧库:count(samples.filter(r=>r.currency==="CNY")),
   国内店铺与导购:count(samples.filter(r=>["店铺快照","固定导购","新导购候选"].includes(r.kind))),
   目录合计:count(archive),仅不可售:[...groups.values()].filter(rows=>rows.every(r=>r.kind==="不可售标价")).length,
   促销起止:[samples.findLast(r=>r.kind==="历史促销")?.day,samples.find(r=>r.kind==="历史促销")?.day],旧库起止:[legacy.at(-1)?.day,legacy[0]?.day],旧库日期数:new Set(legacy.map(r=>r.day)).size,
@@ -279,3 +314,10 @@ const report={日期:today,总数:kits.length,有记录:groups.size,国内含旧
   按类型款数:Object.fromEntries([...Map.groupBy(samples,r=>r.kind)].map(([k,v])=>[k,count(v)]))};
 save("本轮报告.json",JSON.stringify(report,null,2));
 console.log(report);
+if(continuous){
+  const remaining=order.filter(r=>!signals.get(r.kit.id).pinned&&!state.domestic[r.kit.id]);
+  save("continuous.json",{day:today,started:before,ended:Date.now(),attempts,more,
+    searched:kits.filter(k=>state.domestic[k.id]&&!signals.get(k.id).pinned).length,
+    pinned:kits.filter(k=>signals.get(k.id).pinned).length,
+    total:kits.length,remaining:remaining.length,pausedUntil:state.pause["tao.hooos.com"]||0});
+}
