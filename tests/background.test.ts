@@ -71,3 +71,12 @@ it("磁盘巡检仅后台运行且默认不启动，不挂载整个业务卷", (
   const source = readFileSync("scripts/ops/community-watch.mjs", "utf8");
   expect(source).not.toMatch(/child_process|playwright|puppeteer|readFile/);
 });
+
+it("归档演练默认走本地模拟，外运入口必须显式开启并隐藏窗口", () => {
+  const job = readFileSync("scripts/ops/log-vault-job.mjs", "utf8");
+  expect(job).toContain('args[1] === "--confirm-locked-offsite"');
+  expect(job).toContain("shell: false, windowsHide: true");
+  const drill = readFileSync("scripts/ops/log-vault.test.mjs", "utf8");
+  expect(drill).not.toMatch(/process\.env|child_process|https?:|fetch\(|--confirm-locked-offsite/);
+  expect(drill).toContain("deliver(args, invoke)");
+});
