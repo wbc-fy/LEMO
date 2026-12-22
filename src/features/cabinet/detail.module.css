@@ -118,6 +118,8 @@
     top: 0;
   }
 
+  /* 左侧主图吸顶，图集和留言留在右侧，避免滚动后被主图挡住。 */
+  .full .reading > :not(.media) { grid-column: 2; min-width: 0; }
   .full .record { align-self: start; padding-top: 12px; }
 }
 @media (max-height: 580px) {

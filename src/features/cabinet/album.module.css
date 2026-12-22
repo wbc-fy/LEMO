@@ -1,0 +1,55 @@
+.album { grid-column: 1 / -1; padding: 12px 0 4px; border-top: 1px solid var(--lemo-border); min-width: 0; }
+.album header, .share header, .line, .buttons { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.album h3, .share h2 { margin: 0; font-size: 16px; }
+.album button, .share button, .share a { display: inline-flex; align-items: center; justify-content: center; gap: 4px; background: transparent; border: 0; color: var(--lemo-text-secondary); font: inherit; font-size: 13px; min-height: var(--lemo-touch-min); cursor: pointer; padding: 0 6px; }
+.album small, .share p, .album time { font-size: 12px; color: var(--lemo-text-secondary); }
+.album .add { color: var(--lemo-primary); font-weight: 600; }
+.batch { margin: 4px 0 14px; }
+.line { min-height: 32px; justify-content: flex-start; }
+.line button:first-of-type { margin-left: auto; }
+.grid { display: grid; gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.grid button { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border-radius: 9px; overflow: hidden; background: var(--lemo-surface-soft); }
+.grid img { width: 100%; height: 100%; object-fit: cover; }
+.form { background: var(--lemo-surface-soft); padding: 12px; border-radius: 14px; }
+.form .buttons { margin-top: 10px; }
+.buttons button,.buttons a { flex: 1; border-radius: 22px; }
+.buttons button[aria-pressed=true] { color: var(--lemo-primary); background: var(--lemo-surface); font-weight: 600; box-shadow: inset 0 0 0 1px var(--lemo-primary); }
+.buttons .primary { color: white; background: var(--lemo-primary); font-weight: 600; }
+.shade { position: fixed; inset: 0; background: rgb(0 0 0 / 34%); z-index: 95; }
+.share { position: fixed; z-index: 96; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(92vw,400px); padding: 14px 20px 20px; background: var(--lemo-surface); border-radius: 20px; color: var(--lemo-text); overflow-wrap: anywhere; }
+.share strong { display: block; margin-top: 12px; }
+.share input { width: 100%; border: 1px solid var(--lemo-border); background: var(--lemo-surface-soft); border-radius: 10px; color: var(--lemo-text); padding: 12px; font-size: 14px; margin-bottom: 16px; }
+@media (min-width: 960px) { :global(.lm-page--collectible) .grid { grid-template-columns: repeat(5,minmax(0,1fr)); } }
+
+.share p { margin: 8px 0 12px; }
+
+.album .row { display: flex; width: 100%; padding: 10px 0; gap: 12px; text-align: left; }
+.row > img { width: 62px; height: 62px; border-radius: 10px; object-fit: cover; }
+.row > span { flex: 1; min-width: 0; }
+.row strong, .line small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row strong { font-size: 15px; margin-bottom: 5px; color: var(--lemo-text); }
+.row b { color: var(--lemo-primary); font-size: 12px; font-weight: 500; }
+.row[aria-expanded=true] > svg { transform: rotate(90deg); }
+.album .row:disabled { opacity: 1; cursor: default; }
+.batch { border-bottom: 1px solid var(--lemo-border); margin: 0; }
+.batch:last-of-type { border: 0; }
+.line button { flex: none; white-space: nowrap; }
+.form .title { width: 100%; color: var(--lemo-text); font-size: 16px; padding: 10px 12px; border-radius: 10px; background: var(--lemo-surface); border: 1px solid var(--lemo-border); }
+.grid { margin: 10px 0; }
+.grid button span { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; color: white; background: rgb(0 0 0 / 40%); width: 23px; height: 23px; border-radius: 50%; border: 1px solid white; }
+.grid button[aria-pressed=true] span { background: var(--lemo-primary); }
+.grid button[aria-pressed=true] { outline: 2px solid var(--lemo-primary); outline-offset: -2px; }
+.grid .tile { display: flex; flex-direction: column; background: var(--lemo-surface); border: 1px dashed var(--lemo-border); font-size: 12px; }
+.toolbar { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; background: var(--lemo-surface); }
+.buttons .primary:disabled { color: var(--lemo-text-secondary); background: var(--lemo-border); }
+
+.emptyAlbum { width: 62px; height: 62px; border-radius: 10px; background: var(--lemo-surface-soft); display: grid; place-items: center; }
+.slot { min-width: 0; position: relative; aspect-ratio: 1; }
+.moving { position: absolute; inset: 0; user-select: none; -webkit-touch-callout: none; }
+.moving img { pointer-events: none; }
+.moving[data-held] { z-index: 4; outline: 2px solid var(--lemo-primary); border-radius: 9px; box-shadow: 0 6px 20px rgb(0 0 0 / 22%); }
+@media (prefers-reduced-motion: no-preference) {
+  .slot[data-moving] .moving:not([data-held]) { transition: transform 150ms ease-out; }
+}
+.grid .removePhoto { display: grid; place-items: center; position: absolute; top: 0; right: 0; width: 38px; height: 38px; min-height: 0; background: transparent; color: white; }
+.removePhoto svg { box-sizing: content-box; padding: 4px; border-radius: 50%; background: rgb(0 0 0 / 50%); pointer-events: none; }

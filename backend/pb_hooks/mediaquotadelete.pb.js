@@ -17,4 +17,4 @@
  */
 onRecordDeleteRequest((e) => {
   require(__hooks + "/_mediaquota.js").commitDelete(e);
-}, "posts", "owned_models", "virtual_collectibles", "mod_parts");
+}, "posts", "owned_albums", "owned_models", "virtual_collectibles", "mod_parts");

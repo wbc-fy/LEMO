@@ -1,3 +1,5 @@
+import { AlbumLeadProvider } from "@/features/cabinet/AlbumLead";
+import ModelAlbum from "@/features/cabinet/ModelAlbum";
 import Guestbook from "@/features/cabinet/Guestbook";
 import { OwnerStageAction } from "@/features/cabinet/StageAction";
 /**
@@ -65,7 +67,7 @@ export default async function CollectiblePage({ params }: Props) {
   const statusLabel = cabinetStatusMeta[model.status]?.label ?? "";
 
   return (
-    <>
+    <AlbumLeadProvider key={model.id}>
       <TopBar title="藏品详情" showBack backHref={`/u/${handle}/cabinet`}>
         <CollectibleOwnerEdit ownerId={user.id} variant="icon" />
         <PageShareButton title={`${model.modelName} · ${user.name} 的展品`} ariaLabel="分享这件展品" labeled={false} />
@@ -137,8 +139,9 @@ export default async function CollectiblePage({ params }: Props) {
           查看 TA 的展柜
         </Link>
         <p className="lm-detail__meta-foot">入柜 {formatDate(model.addedAt)}</p>
+        <ModelAlbum model={model} editable={false} />
         <Guestbook modelId={model.id} ownerId={model.ownerId} />
       </div>
-    </>
+    </AlbumLeadProvider>
   );
 }

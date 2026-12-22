@@ -8,6 +8,7 @@ routerAdd(
     if (!secret || secret !== e.request.header.get("X-Photo-Key")) throw new ForbiddenError();
     const { action, items, collection, recordId, keep, remove, base } = e.requestInfo().body;
     const owner = e.auth.id;
+    if (action === "reserve") require(__hooks + "/_cabinetUploadLimit.js")(e, owner);
     let result;
     e.app.runInTransaction((tx) => {
       const user = tx.findRecordById("users", owner);
@@ -16,13 +17,16 @@ routerAdd(
         throw new ForbiddenError();
       const query = (sql, args) => tx.db().newQuery(sql).bind(args);
       if (action === "reserve") {
-        // 独立照片桶配额，草稿与已绑定对象同计，事务防止并发双放行。
+        // 同时计入本地存储已用和正在预留的额度。
         const usage = new DynamicModel({ n: 0, b: 0 });
         query("SELECT count(*) n, coalesce(sum(bytes),0) b FROM cabinet_objects WHERE owner={:owner} AND target!='purged'", {
           owner,
         }).one(usage);
         const bytes = items.reduce((n, s) => n + s[0] + s[1] + s[2], 0);
-        if (usage.n + items.length > 500 || usage.b + bytes > 268435456)
+        const local = new DynamicModel({ n: 0, b: 0 });
+        query("SELECT coalesce(sum(files+reservedFiles),0) n, coalesce(sum(bytes+reservedBytes),0) b FROM media_usage WHERE ownerId={:owner}", {owner}).one(local);
+        const cap = require(__hooks + "/_mediaquota.js").caps();
+        if (local.n + usage.n + items.length > cap.files || local.b + usage.b + bytes > cap.bytes)
           throw new ApiError(429, "照片空间不足");
         result = items.map((s) => {
           const id = $security.randomString(28);
