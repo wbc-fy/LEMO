@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { dailyPrices, priceSeries } from "../src/lib/kitPrices";
+import { latestPlatformPrices, dailyPrices, priceSeries } from "../src/lib/kitPrices";
 
 const quote = (hour:number,jd:number,taobao=0)=>({kit:"a",hour,jd,taobao,pinduoduo:0});
 describe("模型每日最低价",()=>{
+  it("各平台按最新有效时点展示，零点换日、七天边界和超出图表窗口不回填",()=>{
+    const now = 2416;
+    const data = [quote(now-1,300),quote(now-2,100),quote(now,0,-1),
+      quote(now+1,1),quote(now-7*24,0,80),{...quote(16,0),pinduoduo:40}];
+    expect(latestPlatformPrices(data, now)).toEqual([
+      {market:"pinduoduo",cents:40,date:"1970-01-02",status:"已过期"},
+      {market:"taobao",cents:80,date:"1970-04-05",status:"7天前采集"},
+      {market:"jd",cents:300,date:"1970-04-11",status:"昨日采集"},
+    ]);
+    expect(latestPlatformPrices([quote(now,50)],now)[0]).toEqual({market:"pinduoduo"});
+    expect(latestPlatformPrices([quote(now,50)],now)[2].status).toBe("今日采集");
+    expect(priceSeries(dailyPrices(data,now),now,1,"all")).toEqual([]);
+  });
+
   it("北京时间零点换日，旧小时记录按平台取最低，忽略空值与未来报价",()=>{
     const data = [quote(40,300),quote(16,110,90),quote(15,100),quote(14,120),quote(18,80,100),
       quote(41,1),quote(12,0),{...quote(16,1),kit:"b"}];
