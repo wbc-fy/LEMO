@@ -5,7 +5,8 @@ import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
 import { uid } from "@/lib/utils";
-import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
+import { replyExpression } from "@/lib/agent/kaomoji";
+import { mascotReact } from "@/features/mascot/mascotStore";
 import { readEntryContext } from "./entry";
 
 export type ToolCard = { name: string; result: unknown | null };
@@ -79,6 +80,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     // 账号切换使对话、附件、旧请求和历史列表一起失效。
     lifecycle++;
     controller?.abort();
+    mascotReact(null);
     set({ owner, messages: [], streaming:false, conversationId:null, error:null,
       conversations:[], histOpen:false, state:null });
   },
@@ -108,7 +110,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       streaming: true,
       error: null,
     });
-    useMascotStore.getState().setMood("thinking");
+    mascotReact("thinking", 0);
 
     const ctrl = new AbortController();
     controller = ctrl;
@@ -126,6 +128,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         ),
       }));
 
+    let replyTail = "";
     let failed = false;
     let httpFailed = false;
     let persistFailed = false;
@@ -135,7 +138,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       failed = true;
       failureMessage = message;
       patchBot({ status });
-      if (life === lifecycle) set({ error: message });
+      if (life !== lifecycle) return;
+      set({ error: message });
       mascotReact("confused");
     };
 
@@ -189,7 +193,14 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           if (event === "start") {
             if (life === lifecycle) set({ conversationId: String(j.conversationId ?? "") || null });
           } else if (event === "text_delta") {
-            patchBot((m) => ({ content: m.content + String(j.text ?? "") }));
+            const delta = String(j.text ?? "");
+            replyTail = (replyTail + delta).slice(-40);
+            patchBot((m) => ({ content: m.content + delta }));
+            // 只在可能收到完整颜文字时检查末尾，支持跨片段的表情。
+            if (!failed && !doneReceived && /[)）]\s*$/u.test(delta)) {
+              const face = replyExpression(replyTail);
+              if (face) mascotReact(face, 0);
+            }
           } else if (event === "tool_start") {
             patchBot((m) => ({ tools: [...m.tools, { name: String(j.name), result: null }] }));
           } else if (event === "tool_result") {
@@ -213,7 +224,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             }
             doneReceived = true;
             patchBot({ status: "done" });
-            mascotReact("answer");
+            mascotReact(replyExpression(replyTail) ?? "answer");
             void get().refreshHistory();
             void get().fetchState();
           }
@@ -257,8 +268,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         }
         if (persistFailed) set({ error: failureMessage || "重新生成失败，已保留上一次回答" });
       }
-      const mood = useMascotStore.getState().mood;
-      if (mood === "thinking") useMascotStore.getState().setMood("idle");
+      if (life === lifecycle && !failed && !doneReceived) mascotReact(null);
     }
   },
 
@@ -296,6 +306,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   newChat: () => {
     if (get().streaming) return;
+    mascotReact(null);
     lifecycle += 1;
     set({ messages: [], conversationId: null, error: null, histOpen: false });
   },
@@ -303,6 +314,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   loadConversation: async (cid) => {
     if (get().streaming) return;
     /* 请求世代：两个历史请求乱序返回、历史加载与生成交错时，过期响应不得覆盖新状态。 */
+    mascotReact(null);
     const life = ++lifecycle;
     try {
       const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });

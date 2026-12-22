@@ -27,7 +27,7 @@ const moods: Record<string, readonly string[]> = {
   得意洋洋: ["(๑✧∀✧๑)", "(๑•̀ᴗ•́✧)", "(✧◡✧)", "(๑˃ᴗ˂๑)", "(๑>◡<๑)"],
 };
 
-// 只认小乐回复末尾的已知颜文字。复杂表情仅在对话状态卡显示。
+// 只认小乐回复末尾的已知颜文字。复杂表情仅在对话页显示。
 const expressionByFace = new Map<string, string>();
 for (const [name, sprite] of Object.entries({
   困惑: "puzzled", 生气: "angry", 害怕: "scared", 嫌弃: "disgusted",

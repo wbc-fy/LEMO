@@ -15,7 +15,7 @@ interface MascotBubbleProps {
   closeCta: string;
   bubbleCloseLabel: string;
   petCloseLabel: string;
-  onChat: () => void;
+  onChat?: () => void;
   onCollapse: () => void;
   onClose: () => void;
 }
@@ -43,9 +43,11 @@ export default function MascotBubble({
       </p>
       {kind === "react" ? (
         <div className="lm-mascot__bubbleactions">
-          <button type="button" className="lm-mascot__bubblebtn lm-mascot__bubblebtn--primary" onClick={onChat}>
-            {chatCta}
-          </button>
+          {onChat && (
+            <button type="button" className="lm-mascot__bubblebtn lm-mascot__bubblebtn--primary" onClick={onChat}>
+              {chatCta}
+            </button>
+          )}
           <button
             type="button"
             className="lm-mascot__bubblebtn"
