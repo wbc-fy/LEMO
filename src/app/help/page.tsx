@@ -7,6 +7,7 @@
  *   举报记录 / 小乐助手），不给"即将上线"的承诺，不做客服邮箱占位
  * - 页面为纯静态服务端组件：无登录要求、无请求，离线也照常渲染
  */
+import { SafetyTickets } from "@/features/reports/SafetyTickets";
 import Link from "next/link";
 import FilingLinks from "@/components/ui/FilingLinks";
 import TopBar from "@/components/ui/TopBar";
@@ -37,6 +38,7 @@ export default function HelpPage() {
       <TopBar title="帮助中心" showBack backHref="/me" />
 
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+        <SafetyTickets />
         <section className="lm-col" style={{ gap: 8 }}>
           <h2 className="lm-section-title">常见问题</h2>
           <div className="lm-panel">
