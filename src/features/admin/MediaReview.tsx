@@ -7,7 +7,8 @@ import { pb } from "@/lib/pocketbase";
 import { askReason, errText } from "./shared";
 
 type Props = {
-  kind: "posts" | "mod_parts";
+  kind: string;
+  blocked?: boolean;
   id: string;
   updated?: string;
   title: string;
@@ -44,7 +45,17 @@ function Preview({ path, mark }: { path: string; mark: () => void }) {
     <span>读取图片中…</span>
   );
 }
-export function MediaReview({ kind, id, updated, title, files, attachment, processed, done }: Props) {
+export function MediaReview({
+  kind,
+  id,
+  updated,
+  title,
+  files,
+  attachment,
+  processed,
+  done,
+  blocked,
+}: Props) {
   const [ready, set] = useState<string[]>([]);
   const [checked, check] = useState(false);
   const [busy, lock] = useState(false);
@@ -103,7 +114,15 @@ export function MediaReview({ kind, id, updated, title, files, attachment, proce
       await pb().send("/api/lemo/patrol", {
         method: "POST",
         requestKey: null,
-        body: { kind, id, updated, action, note, checked: true, attachmentChecked: checked },
+        body: {
+          kind,
+          id,
+          updated,
+          action,
+          note,
+          checked: true,
+          attachmentChecked: checked || (kind !== "mod_parts" && !blocked),
+        },
       });
       done();
     } catch (e) {
@@ -123,7 +142,12 @@ export function MediaReview({ kind, id, updated, title, files, attachment, proce
         files.map((file) => (
           <Preview
             key={file}
-            path={"/api/files/" + kind + "/" + encodeURIComponent(id) + "/" + encodeURIComponent(file)}
+            path={
+              (kind === "owned_albums" ? "/api/lemo/patrol/album/" : "/api/files/" + kind + "/") +
+              encodeURIComponent(id) +
+              "/" +
+              encodeURIComponent(file)
+            }
             mark={() => set((old) => (old.includes(file) ? old : [...old, file]))}
           />
         ))}
@@ -155,7 +179,9 @@ export function MediaReview({ kind, id, updated, title, files, attachment, proce
         <Button
           size="sm"
           variant="primary"
-          disabled={busy || !updated || ready.length !== files.length || (!!attachment && !checked)}
+          disabled={
+            busy || blocked || !updated || ready.length !== files.length || (!!attachment && !checked)
+          }
           onClick={() => void decide("approve")}
         >
           放行

@@ -29,7 +29,7 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     }
     if (ids.some(id => !current.includes(id))) {
       require(__hooks + "/_phoneGate.js").check(e.auth);
-      require(__hooks + "/_patrol.js").guard(tx, "media");
+
     }
     const records = ids.map(key => {
       const rows = tx.findRecordsByFilter("owned_models",
@@ -41,6 +41,8 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     });
     stage.set("owner", owner);
     stage.set("items", records);
+    if (ids.some(id => !current.includes(id))) require(__hooks + "/_patrol.js").review(tx,stage,"cabinet_stages",!!stage.id,true);
+    else if (!ids.length) stage.set("reviewKey","");
     tx.save(stage);
   });
   return e.json(200, { ids });

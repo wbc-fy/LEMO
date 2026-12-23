@@ -5,7 +5,7 @@ onRecordCreateRequest((e) => {
   if (!title || title.length > 40) throw new BadRequestError("请填写 1～40 字的图集名称");
   if (e.record.getBool("published") && require(__hooks + "/_wordFilter.js").match(e.app, [title]))
     throw new BadRequestError("请修改公开图集名称");
-  if (e.record.getBool("published")) require(__hooks + "/_patrol.js").guard(e.app, "media");
+  require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_albums", false);
   e.record.set("title", title);
   e.record.set("lead", "");
   require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -40,9 +40,10 @@ onRecordUpdateRequest(e => {
     e.record.set("photo", photoOrder);
   } else {
     if (!files.length || photos.length + files.length > 9) throw new BadRequestError("每个图集最多 9 张");
-    if (old.getBool("published")) require(__hooks + "/_patrol.js").guard(e.app, "media");
+
     e.record.set("photo", photos.concat(files));
   }
+  require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_albums", true);
   e.record.set("revision", old.getInt("revision") + 1);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "owned_albums");

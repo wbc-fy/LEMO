@@ -70,8 +70,7 @@ routerAdd(
         result = { ready: true };
         return;
       }
-      if (collection === "owned_models" && items.length)
-        require(__hooks + "/_patrol.js").stageMedia(tx, row);
+
       const current = old.concat(ids.map((id) => "oss:" + id));
       const wanted = keep.concat(items.map((id) => "oss:" + id));
       if (!same(current, wanted)) {
@@ -92,6 +91,7 @@ routerAdd(
           old.filter((k) => keep.includes(k)),
         );
         row.set("cloudPhotos", retained.concat(items).join(","));
+        require(__hooks + "/_patrol.js").review(tx,row,collection,true,true);
         tx.save(row);
         for (const id of items)
           query("UPDATE cabinet_objects SET target={:target} WHERE id={:id}", { target, id }).execute();
@@ -115,7 +115,7 @@ routerAdd("GET", "/api/lemo/cabinet/read/{id}", (e) => {
     if (!["owned_models", "virtual_collectibles"].includes(collection)) throw new NotFoundError();
     const row = e.app.findRecordById(collection, recordId);
     const photos = row.getString("cloudPhotos").split(",");
-    if (row.getString("ownerId") !== obj.owner || !e.app.canAccessRecord(row, e.requestInfo(), row.collection().viewRule) ||
+    if (row.getString("ownerId") !== obj.owner || !(e.auth && e.auth.getBool("isAdmin") && !e.auth.getBool("isBanned") && row.getString("reviewKey").startsWith("wait_")) && !e.app.canAccessRecord(row, e.requestInfo(), row.collection().viewRule) ||
         !(photos.includes(id) || photos.includes(id + "+"))) throw new NotFoundError();
     return e.json(200, { hd: photos.includes(id + "+") });
   } catch {

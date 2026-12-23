@@ -186,10 +186,7 @@ describe("create：posts 特权/计数五字段压制（批次11）", () => {
 describe("create：私信拉黑双向校验（批次12，先于敏感词）", () => {
   function blockedBy(blockerId: string) {
     return load(["坏词"], {
-      findFirst: (coll) => {
-        if (coll === "user_blocks") return new MockRecord({ data: { blockerId } });
-        return undefined;
-      },
+      byFilter: (coll) => coll==="user_blocks"?[new MockRecord({data:{blockerId}})]:[],
     });
   }
 

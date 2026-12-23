@@ -62,7 +62,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  /* 私信上下文抽屉目标（批次12：message 行「查看上下文」，null=关闭） */
+  /* 私信上下文抽屉目标（批次12：message 行「核查举报消息」，null=关闭） */
   const [ctxMsgId, setCtxMsgId] = useState<string | null>(null);
   /* 竞态闸：快切筛选时两个 load 在途，晚到的旧响应会覆盖新筛选结果
      （隔离 UI 腿实锤：pending 空响应盖掉 all 的行列表）——seq 只认最后一次 */
@@ -275,7 +275,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
                         disabled={busyId !== null}
                         onClick={() => setCtxMsgId(r.targetId)}
                       >
-                        查看上下文
+                        核查举报消息
                       </Button>
                     ) : null}
                     {r.status === "pending" ? (

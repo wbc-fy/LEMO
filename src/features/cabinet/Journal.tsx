@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 import { canPublish } from "@/lib/phoneGate";
 import { useCloudJournal } from "./useCloudJournal";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -352,7 +353,7 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
           <button key={it.id} onClick={() => pick(it.id)}>
             <div>
               {(c.state.stories[it.id]?.images[0] || it.cover.url) && (
-                <img src={c.state.stories[it.id]?.images[0] || it.cover.url} alt="" />
+                <ReviewImage src={c.state.stories[it.id]?.images[0] || it.cover.url} alt="" />
               )}
               <small>{pad(i)}</small>
             </div>
@@ -367,7 +368,7 @@ export function Treasures({ models }: { models: OwnedModel[] }) {
         <Sheet open title={"镇柜之宝　" + pad(pos) + " / " + items.length} onClose={() => pick(undefined)}>
           <div className={s.body}>
             {(story?.images[0] || m.cover.url) && (
-              <img className={s.art} src={story?.images[0] || m.cover.url} alt="" />
+              <ReviewImage className={s.art} src={story?.images[0] || m.cover.url} alt="" />
             )}
             <h2>{m.modelName}</h2>
             {c.state.tributes?.[m.id]?.label && <strong>{c.state.tributes[m.id].label}</strong>}
@@ -852,7 +853,7 @@ function Archive({
             <h3>分盒记录</h3>
             {rows.map((b, i) => (
               <button className={s.line} key={i} onClick={() => select(i)}>
-                {(b.photo || m.cover.url) && <img className={s.thumb} src={b.photo || m.cover.url} alt="" />}
+                {(b.photo || m.cover.url) && <ReviewImage className={s.thumb} src={b.photo || m.cover.url} alt="" />}
                 <div>
                   第 {pad(i)} 盒
                   <small>
@@ -1035,7 +1036,7 @@ export function NextBuild() {
           {x ? (
             <>
               {(x.b.photo || x.m.cover.url) && (
-                <img className={s.art} src={x.b.photo || x.m.cover.url} alt="" />
+                <ReviewImage className={s.art} src={x.b.photo || x.m.cover.url} alt="" />
               )}
               <small>
                 {x.m.brand} · 第 {pad(x.i)} 盒{x.b.date ? " · 堆积 " + days(x.b.date, today()) + " 天" : ""}

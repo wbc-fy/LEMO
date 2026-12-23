@@ -40,7 +40,7 @@ const MEDIA = [
   { collection: "owned_models", owner: "ownerId", fields: ["photo"] },
   { collection: "virtual_collectibles", owner: "ownerId", fields: ["photo"] },
   { collection: "mod_parts", owner: "authorId", fields: ["effectPhotos"] },
-  { collection: "users", owner: "id", fields: ["avatar", "cover"] },
+  { collection: "users", owner: "id", fields: ["avatar", "cover","pending_avatar","pending_cover"] },
 ];
 
 /** 崩溃残留预留的清理阈值（毫秒）。 */
@@ -696,7 +696,8 @@ function buildPlan(e, mode, rule) {
     unknownFiles: 0,
   };
   for (const field of rule.fields) {
-    const uploads = uploadsOf(rule.collection === "owned_albums" ? record.getUploadedFiles(field) : body[field]);
+    const staging=rule.collection==="users"&&record.getString("reviewKey")&&typeof record.getUnsavedFiles==="function"
+    const uploads = uploadsOf(staging?record.getUnsavedFiles(field):rule.collection === "owned_albums" ? record.getUploadedFiles(field) : body[field]);
     const markedDelete = Object.prototype.hasOwnProperty.call(body, field + "-");
     const cleared = Object.prototype.hasOwnProperty.call(body, field) &&
       (body[field] === null || body[field] === "");

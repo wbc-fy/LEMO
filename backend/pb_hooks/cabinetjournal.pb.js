@@ -52,7 +52,7 @@ routerAdd(
       const previous = row.getString("showcase");
       const changed = project.changedText(previous ? JSON.parse(previous) : {}, JSON.parse(showcase));
       if (changed.length) {
-        require(__hooks + "/_patrol.js").guard(tx, "text");
+
         let hit;
         try {
           hit = require(__hooks + "/_wordFilter.js").match(tx, changed);
@@ -62,14 +62,15 @@ routerAdd(
         if (hit) throw new BadRequestError("展柜公开内容包含违规词，请修改后重试");
       }
       const gate = require(__hooks + "/_phoneGate.js");
-      if (gate.publishing(previous ? JSON.parse(previous) : {}, JSON.parse(showcase))) {
-        gate.check(e.auth);
-        require(__hooks + "/_patrol.js").guard(tx, "media");
-      }
+      const publishing = gate.publishing(previous ? JSON.parse(previous) : {}, JSON.parse(showcase));
+      if (publishing) gate.check(e.auth);
       row.set("owner", owner);
       row.set("version", version + 1);
       row.set("payload", payload);
       row.set("showcase", showcase);
+      if (changed.length || publishing) {
+        require(__hooks+"/_patrol.js").review(tx,row,"cabinet_journals",!!row.id,showcase.includes("data:image/"));
+      }
       tx.save(row);
     });
     return e.json(200, { owner, version: version + 1 });
@@ -85,7 +86,7 @@ routerAdd("GET", "/api/lemo/cabinet/showcase", (e) => {
   if (typeof owner !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(owner))
     throw new BadRequestError("柜主无效");
   const row = e.app.findRecordsByFilter("cabinet_journals", "owner={:owner}", "", 1, 0, { owner })[0];
-  if (!row) return e.json(200, { owner, view: null });
+  if (!row || row.getString("reviewKey")) return e.json(200, { owner, view: null });
   const view = JSON.parse(row.getString("showcase"));
   const api = require(__hooks + "/_cabinetjournal.js");
   return e.json(200, { owner, view: api.visible(e.app, owner, view) });

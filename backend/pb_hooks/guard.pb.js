@@ -202,6 +202,7 @@ onRecordCreateRequest((e) => {
   }
   // 此处只校验普通新注册，旧账号登录和资料更新不受影响，发布与互动由写入入口校验。
   if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
+  require(__hooks + "/_patrol.js").profile(e, false);
   /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
      文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -296,11 +297,7 @@ onRecordUpdateRequest((e) => {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
-  if (orig && ["name", "bio", "avatarStyle", "avatar", "cover"].some(key =>
-    rec.getString(key) && rec.getString(key) !== orig.getString(key))) {
-    require(__hooks + "/_patrol.js").guard(e.app,
-      ["avatar", "cover"].some(key => rec.getString(key) && rec.getString(key) !== orig.getString(key)) ? "media" : "text");
-  }
+  require(__hooks + "/_patrol.js").profile(e, true);
   /* R-11：换头像/封面计入用户媒体总容量（原子预留 → 放行 → 按真实文件大小结算）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "users");

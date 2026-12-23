@@ -15,6 +15,8 @@ test("值守面板在窄屏与桌面登记巡查，不改变共享实例开关",
     .click();
   const panel = page.getByRole("region", { name: "社区值守" });
   await panel.getByText(/正常模式下按北京时间/).click();
+  await panel.getByRole("button", { name: "查看待审评论、资料与展柜" }).click();
+  await expect(panel.getByText(/按提交时间审核/)).toBeVisible();
   await panel.getByText("管理员巡查台账").click();
   await panel.getByLabel("巡查范围").fill("巡查测试队列");
   await panel.getByLabel("检查条数").fill("2");

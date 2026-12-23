@@ -361,7 +361,7 @@ export async function getOwnedModelsPage(
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const list = (legacy: boolean) => (typeof window==="undefined"?pb():pbPublic()).collection("owned_models").getList<Row>(page, perPage, {
+    const list = (legacy: boolean) => (typeof window==="undefined" || sessionUserId()===ownerId?pb():pbPublic()).collection("owned_models").getList<Row>(page, perPage, {
       filter: ownedModelFilter(ownerId, query, legacy),
       sort: cabinetSort(CABINET_SORTS, DEFAULT_CABINET_SORT, query.sortKey, query.sortDir),
       requestKey: rk(),

@@ -257,9 +257,10 @@ onRecordCreateRequest(
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
       if (published) {
         require(__hooks + "/_phoneGate.js").check(e.auth);
-        require(__hooks + "/_patrol.js").guard(e.app, "text");
+
       }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",false);
     e.next();
   },
   "mod_part_kits"
@@ -282,10 +283,11 @@ onRecordUpdateRequest(
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
         if (published) {
           require(__hooks + "/_phoneGate.js").check(e.auth);
-          require(__hooks + "/_patrol.js").guard(e.app, "text");
+
         }
       }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",true);
     e.next();
   },
   "mod_part_kits"

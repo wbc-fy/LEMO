@@ -6,7 +6,13 @@ export async function privatePicture(path: string, signal: AbortSignal) {
   const client = pb();
   const base = new URL(client.buildURL("/api/files/"), window.location.href);
   const url = new URL(path, base);
-  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname) || url.username || url.password)
+  const albums = new URL(client.buildURL("/api/lemo/patrol/album/"), window.location.href);
+  if (
+    url.origin !== base.origin ||
+    !(url.pathname.startsWith(base.pathname) || url.pathname.startsWith(albums.pathname)) ||
+    url.username ||
+    url.password
+  )
     throw new Error("无效的图片地址");
   const res = await fetch(url, {
     headers: { Authorization: client.authStore.token },

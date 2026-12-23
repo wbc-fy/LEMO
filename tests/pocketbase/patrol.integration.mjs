@@ -226,3 +226,207 @@ test("北京时间跨日、同日及优先级", () => {
   assert.equal(at("12:00", { start: 720, end: 750 }), "night");
   assert.equal(at("12:30", { start: 720, end: 750 }), "normal");
 });
+
+test("公开内容预审、收件人举报与双入口私信频控", { timeout: 120000 }, async (t) => {
+  let db;
+  t.after(() => db?.close());
+  const { api: guest, superuser, baseUrl, dataDir } = await startPocketBase(t);
+  db = new DatabaseSync(join(dataDir, "data.db"));
+  async function login(handle, isAdmin) {
+    const password = randomBytes(18).toString("hex");
+    await superuser.create("users", { handle, name: handle, password, passwordConfirm: password, isAdmin });
+    return guest.signIn("users", handle, password);
+  }
+  const user = await login("safety_user", false);
+  const admin = await login("safety_mod", true);
+
+  const path = "/api/lemo/patrol";
+  const run = (body = {}, actor = admin) => actor.request("POST", path, body);
+  const ok = (res) => {
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+  assert.equal((await run({}, guest)).status, 401);
+  assert.equal((await run({}, user)).status, 403);
+  const initial = ok(await run());
+  assert.equal(initial.mode, "normal");
+  const note = "检查结果符合要求";
+  const setup = (mode, revision, extra = {}) =>
+    run({
+      action: "configure",
+      settings: { ...initial.settings, mode, ...extra },
+      revision,
+      note,
+      confirmed: true,
+    });
+  const authorId = user.user.id;
+  let seq = 0;
+  const post = (status = "published") => ({
+    legacyId: "patrol_" + ++seq,
+    authorId,
+    title: "巡查测试",
+    kind: "text",
+    status,
+  });
+
+  const peer = await login("otherpeer", false);
+  const visible = await user.create("posts", post());
+  ok(await setup("away", 0));
+  const queue = async () => ok(await run({ action: "queue" })).items;
+  const decide = (item, action = "approve") =>
+    run({ action, kind: item.kind, id: item.id, updated: item.updated, note, checked: true });
+  const comment = await user.create("comments", {
+    legacyId: "pending_comment",
+    authorId,
+    postId: visible.legacyId,
+    targetType: "post",
+    text: "待审评论",
+  });
+  assert.ok(comment.reviewKey);
+  assert.equal((await peer.tryGet("comments", comment.id)).status, 404);
+  assert.equal((await guest.get("posts", visible.id)).repliesCount, 0);
+  const [first] = await queue();
+  assert.equal(first.kind, "comments");
+  const edited = await user.update("comments", comment.id, { text: "修改待审评论", reviewKey: "" });
+  assert.ok(edited.reviewKey);
+  assert.equal((await decide(first)).status, 409);
+  ok(await decide((await queue())[0]));
+  assert.equal((await guest.get("comments", comment.id)).text, "修改待审评论");
+  assert.equal((await guest.get("posts", visible.id)).repliesCount, 1);
+  const reply = await peer.create("comments", {
+    legacyId: "pending_reply",
+    authorId: peer.user.id,
+    postId: visible.legacyId,
+    targetType: "post",
+    text: "待审回复",
+    parentId: comment.legacyId,
+  });
+  ok(await decide((await queue())[0], "return"));
+  assert.equal((await guest.tryGet("comments", reply.id)).status, 404);
+  await peer.remove("comments", reply.id);
+  assert.equal((await guest.get("posts", visible.id)).repliesCount, 1);
+  const name = "审核昵称";
+  const saved = await user.update("users", authorId, { name, bio: "待审介绍" });
+  assert.notEqual(saved.name, name);
+  assert.notEqual((await guest.get("users", authorId)).name, name);
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const img = new FormData();
+  img.set("avatar", new Blob([bytes], { type: "image/png" }), "face.png");
+  await user.update("users", authorId, img);
+  const [profile] = await queue();
+  assert.equal(profile.data.name, name);
+  assert.equal(profile.files.length, 1);
+  const url = baseUrl + "/api/files/users/" + authorId + "/" + profile.files[0];
+  assert.equal((await fetch(url)).status, 404);
+  assert.equal((await fetch(url, { headers: { Authorization: admin.token } })).status, 200);
+  ok(await decide(profile));
+  const active = await guest.get("users", authorId);
+  assert.equal(active.name, name);
+  assert.ok(active.avatar);
+  const item = await user.create("owned_models", {
+    ownerId: authorId,
+    legacyId: "public_hold",
+    modelName: "模型",
+    note: "私密笔记",
+    status: "done",
+    addedAt: new Date().toISOString(),
+    cover: { gradient: ["#112233", "#223344"] },
+  });
+  assert.equal((await guest.tryGet("owned_models", item.id)).status, 404);
+  const [model] = await queue();
+  assert.ok(!JSON.stringify(model).includes("私密笔记"));
+  await user.update("owned_models", item.id, { note: "私人更改" });
+  ok(await decide(model));
+  assert.equal((await guest.get("owned_models", item.id)).note, undefined);
+  const collection = await user.create("collection_sets", {
+    legacyId: "pubtest",
+    ownerId: authorId,
+    title: "公开合集",
+    updatedAt: new Date().toISOString(),
+    isPublic: true,
+  });
+  assert.equal((await guest.tryGet("collection_sets", collection.id)).status, 404);
+  ok(await decide((await queue())[0]));
+  assert.equal((await guest.get("collection_sets", collection.id)).title, "公开合集");
+  const album = new FormData();
+  album.set("title", "公开相册");
+  album.set("ownerId", authorId);
+  album.set("model", item.id);
+  album.set("published", "true");
+  album.append("photo", new Blob([bytes], { type: "image/png" }), "sample.png");
+  const posted = await user.create("owned_albums", album);
+  assert.equal((await guest.tryGet("owned_albums", posted.id)).status, 404);
+  const previewUrl = baseUrl + "/api/lemo/patrol/album/" + posted.id + "/" + posted.photo[0];
+  assert.equal((await fetch(previewUrl, { headers: { Authorization: admin.token } })).status, 200);
+  assert.equal((await fetch(previewUrl, { headers: { Authorization: user.token } })).status, 403);
+  ok(await decide((await queue())[0]));
+  assert.equal((await guest.get("owned_albums", posted.id)).title, "公开相册");
+  const journal = (version, secretNote) =>
+    user.request("PUT", "/api/lemo/cabinet/journal", {
+      owner: authorId,
+      version,
+      payload: JSON.stringify({
+        boxes: {},
+        plans: {},
+        goals: {},
+        favorites: [],
+        tags: {},
+        art: {},
+        albums: [],
+        following: [],
+        virtual: [],
+        stories: {
+          public_hold: { text: "公开故事", images: [], public: true },
+          hidden: { text: secretNote, images: [], public: false },
+        },
+      }),
+    });
+  const showcase = async () =>
+    ok(await guest.request("GET", "/api/lemo/cabinet/showcase?owner=" + authorId)).view;
+  ok(await journal(0, "柜主日记"));
+  assert.equal(await showcase(), null);
+  const [story] = await queue();
+  assert.equal(story.kind, "cabinet_journals");
+  assert.ok(!JSON.stringify(story).includes("柜主日记"));
+  ok(await journal(1, "修改日记"));
+  ok(await decide(story));
+  assert.equal((await showcase()).stories.public_hold.text, "公开故事");
+  const shop = await user.create("shops", {
+    ownerId: authorId,
+    platform: "other",
+    url: "https://example.invalid/shop",
+    label: "店铺",
+  });
+  assert.equal((await guest.tryGet("shops", shop.id)).status, 404);
+  ok(await decide((await queue())[0]));
+  assert.equal((await guest.get("shops", shop.id)).needsReview, false);
+  const recipientId = peer.user.id;
+  const dm = await user.create("private_messages", { senderId: authorId, recipientId, text: "私信一" });
+  const send = (text) => user.request("POST", "/api/lemo/messages/send", { recipientId, text });
+  ok(await send("私信二"));
+  ok(await send("私信三"));
+  assert.equal((await send("私信四")).status, 429);
+  const check = () => admin.request("GET", "/api/lemo/admin/message-context?messageId=" + dm.id);
+  assert.equal((await check()).status, 404);
+  const report = (who) =>
+    who.tryCreate("reports", {
+      reporterId: who.user.id,
+      targetKind: "message",
+      targetId: dm.id,
+      postId: dm.id,
+      reason: "ad",
+    });
+  assert.ok((await report(user)).status >= 400);
+  const ticket = ok(await report(peer));
+  assert.equal(ok(await check()).context.length, 1);
+  await admin.update("reports", ticket.id, {
+    status: "resolved",
+    resultNote: "已核实",
+    handleNote: "按规定核实",
+  });
+  assert.equal((await check()).status, 404);
+  assert.equal((await queue()).length, 0);
+});

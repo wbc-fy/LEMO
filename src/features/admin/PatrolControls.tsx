@@ -4,6 +4,7 @@ import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { errText } from "./shared";
+import { PublicQueue } from "./PublicQueue";
 import { MediaReview } from "./MediaReview";
 
 type Settings = { mode: string; night: boolean; start: number; end: number; media: boolean };
@@ -41,6 +42,7 @@ const describe = (s: Settings) =>
   ].join(" · ");
 function detail(row: Entry) {
   const data = JSON.parse(row.detail);
+  if (row.action === "messageReview") return "仅查看收件人举报的单条消息";
   if (row.action === "configure") return describe(data.before) + " → " + describe(data.after);
   if (row.action === "inspect") return modes[data.mode] + " · " + data.count + " 条";
   return data.images + " 张图片" + (data.attachment ? " · 含模型附件" : "") + " · 版本 " + data.version;
@@ -168,7 +170,7 @@ export function PatrolControls() {
       {s && state && (
         <>
           <p className="lm-meta">
-            无人值守或夜间，笔记和改件先审后发，暂停评论、私信及其他公开投稿。紧急停写还会暂停放行、点赞和关注。私人草稿、收藏、举报和申诉仍可用。
+            无人值守和夜审期间，公开内容可照常提交，通过后展示。私信正常收发，仅核查收件人举报的消息。紧急停写会暂停发布、放行、私信发送、点赞和关注。私人草稿、收藏、举报和申诉仍可用。
           </p>
           <ChipRow
             ariaLabel="值守模式"
@@ -205,7 +207,7 @@ export function PatrolControls() {
               checked={s.media}
               onChange={(e) => set({ ...s, media: e.target.checked })}
             />{" "}
-            全天预审带图笔记与改件附件，暂停其他公开传图
+            全天预审公开图片和改件附件
           </label>
           <input
             className="lm-input"
@@ -228,6 +230,7 @@ export function PatrolControls() {
           >
             保存值守设置
           </Button>
+          <PublicQueue onChange={() => void run()} />
           <p className="lm-meta">笔记请到「稿件处置 → 待审稿件」逐张核对。无法核验的文件请退回。</p>
           <Button variant="soft" disabled={busy} onClick={() => void open(1)}>
             查看待审改件与附件
@@ -308,7 +311,7 @@ export function PatrolControls() {
               {state.items.map((item) => (
                 <article key={item.id}>
                   <strong>
-                    {actions[item.action]} · {item.scope}
+                    {item.action === "messageReview" ? "私信核查" : actions[item.action]} · {item.scope}
                   </strong>
                   <p>{item.note}</p>
                   <div className="lm-meta">

@@ -54,7 +54,7 @@ onRecordCreateRequest((e) => {
   if (banned) throw new BadRequestError("账号已被封禁", null);
   if (e.collection.name === "collection_sets" && e.record.getBool("isPublic")) {
     require(__hooks + "/_phoneGate.js").check(e.auth);
-    require(__hooks + "/_patrol.js").guard(e.app, "text");
   }
+  if (col !== "build_sessions") require(__hooks + "/_patrol.js").review(e.app, rec, col, false);
   e.next();
 }, "virtual_collectibles", "collection_sets", "build_sessions");

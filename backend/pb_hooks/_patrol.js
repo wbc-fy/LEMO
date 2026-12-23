@@ -35,23 +35,11 @@ function guard(app, kind) {
   if (c.mode !== "normal" || (kind === "media" && c.settings.media))
     throw new ForbiddenError("当前为人工审核时段，此入口暂停公开写入，请稍后再试");
 }
-// 私人展柜仍可更新。已登上公开展台的藏品只拦新增图片，不拦删除、排序和私人备注。
-function stageMedia(app, row) {
-  const c = config(app);
-  if (c.mode === "normal" && !c.settings.media) return;
-  const stage = app.findRecordsByFilter("cabinet_stages", "owner={:owner}", "", 1, 0, {
-    owner: row.getString("ownerId"),
-  })[0];
-  if (stage && stage.getStringSlice("items").includes(row.id))
-    throw new ForbiddenError("请先撤下公开展台，再私下添加图片");
-}
 function content(e, editing, collection) {
   const r = e.record,
     col = collection || e.collection.name;
-  if (col !== "posts" && col !== "mod_parts") {
-    guard(e.app);
-    return;
-  }
+  if (col === "private_messages") return guard(e.app, "reaction");
+  if (col === "comments") return review(e.app, r, col, editing);
   const part = col === "mod_parts",
     status = r.getString("status"),
     old = editing ? r.original().getString("status") : "";
@@ -121,6 +109,7 @@ function manage(e) {
   if (!e.auth.getBool("isAdmin") || e.auth.getBool("isBanned")) throw new ForbiddenError();
   const b = e.requestInfo().body,
     actor = e.auth.id;
+  if (b.action === "queue") return require(__hooks + "/_publicReview.js").list(e.app, b.cursor);
   if (b.action) {
     const note = typeof b.note === "string" ? b.note.trim() : "";
     if (!note || note.length > 300) throw new BadRequestError("请填写 1～300 字说明");
@@ -153,8 +142,10 @@ function manage(e) {
         )
           throw new BadRequestError("请填写巡查范围与数量");
         log(tx, actor, b.action, b.scope.trim(), note, { count: b.count, mode: c.mode });
-      } else if (["approve", "return"].includes(b.action)) decide(tx, b, actor, note);
-      else throw new BadRequestError();
+      } else if (["approve", "return"].includes(b.action)) {
+        if (["posts", "mod_parts"].includes(b.kind)) decide(tx, b, actor, note);
+        else require(__hooks + "/_publicReview.js").decide(tx, b, actor, note);
+      } else throw new BadRequestError();
     });
   }
   const items = arrayOf(
@@ -167,4 +158,80 @@ function manage(e) {
     .all(items);
   return Object.assign(config(e.app), { items: Array.from(items).slice(0, 10), more: items.length > 10 });
 }
-module.exports = { guard, content, manage, effective, stageMedia };
+module.exports = { guard, content, manage, effective, review, profile, config, log };
+
+// 不信任客户端提供的审核标记。待审/退回稿跨时段保留，只有复核事务能放行。
+function marker(prefix) {
+  return prefix + "_" + Date.now() + "_" + $security.randomString(16);
+}
+function review(app, r, kind, editing, forceMedia) {
+  const old = editing ? r.original() : null;
+  const key = old ? old.getString("reviewKey") : "";
+  if (r.getString("reviewKey") !== key) r.set("reviewKey", key);
+  if (kind === "collection_sets" && !r.getBool("isPublic")) {
+    if (key) r.set("reviewKey", "");
+    return;
+  }
+  if (kind === "owned_albums" && !r.getBool("published")) return;
+  const model = kind === "owned_models" || kind === "virtual_collectibles";
+  if (
+    model &&
+    old &&
+    !forceMedia &&
+    !r.getUnsavedFiles?.("photo")?.length &&
+    [
+      "modelName",
+      "brand",
+      "cover",
+      "craftNote",
+      "productLine",
+      "photo",
+      "cloudPhotos",
+      "marketPartIds",
+      "kitId",
+      "modelId",
+      "mode",
+      "achievementIds",
+    ].every((k) => r.getString(k) === old.getString(k))
+  )
+    return;
+  const c = config(app);
+  if (c.mode === "stop" && !model) throw new ForbiddenError("社区紧急停写中，请先保留草稿");
+  const media =
+    forceMedia ||
+    kind === "owned_albums" ||
+    kind === "collection_sets" ||
+    (model && (r.getString("photo") || r.getString("cloudPhotos") || r.getString("cover")));
+  if (c.mode !== "normal" || key || (c.settings.media && media)) {
+    const uncounted = kind === "comments" && (!old || key.startsWith("new_") || key.startsWith("deniedNew_"));
+    r.set("reviewKey", marker(uncounted ? "new" : "wait"));
+  }
+}
+function profile(e, editing) {
+  const r = e.record,
+    old = editing ? r.original() : null;
+  const key = old ? old.getString("reviewKey") : "";
+  if (r.getString("reviewKey") !== key) r.set("reviewKey", key);
+  const keys = ["name", "bio", "gender", "region", "avatarStyle", "avatar", "cover"];
+  const changed = keys.filter(
+    (k) =>
+      r.getString(k) !== (old ? old.getString(k) : "") ||
+      (["avatar", "cover"].includes(k) && r.getUnsavedFiles?.(k)?.length),
+  );
+  if (!changed.length) return;
+  const c = config(e.app);
+  const media = changed.some((k) => ["avatar", "cover", "avatarStyle"].includes(k));
+  if (!key && c.mode === "normal" && !(media && c.settings.media)) return;
+  if (editing && c.mode === "stop") throw new ForbiddenError("社区紧急停写中，暂停修改公开资料");
+  const data = JSON.parse((old && old.getString("profileProposal")) || "{}");
+  for (const k of changed) {
+    if (k === "avatar" || k === "cover") {
+      const file = r.getUnsavedFiles(k)[0];
+      r.set("pending_" + k, file || "");
+      data[k] = file ? "待审图片" : "";
+    } else data[k] = k === "avatarStyle" ? r.publicExport().avatarStyle || null : r.getString(k);
+    r.set(k, old ? old.get(k) : k === "name" ? "乐模用户" : k === "avatarStyle" ? null : "");
+  }
+  r.set("profileProposal", JSON.stringify(data));
+  r.set("reviewKey", marker("wait"));
+}
