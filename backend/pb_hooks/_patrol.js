@@ -35,6 +35,13 @@ function guard(app, kind) {
   if (c.mode !== "normal" || (kind === "media" && c.settings.media))
     throw new ForbiddenError("当前为人工审核时段，此入口暂停公开写入，请稍后再试");
 }
+function aiMode() {
+  const value = $os.getenv("LEMO_AI_REVIEW");
+  return value === "relaxed" || value === "manual" ? value : "off";
+}
+function enqueue(r, waitingForPhotos = false) {
+  r.set("aiTicket", !waitingForPhotos && aiMode() === "relaxed" ? marker("ai") : "");
+}
 function content(e, editing, collection) {
   const r = e.record,
     col = collection || e.collection.name;
@@ -47,8 +54,13 @@ function content(e, editing, collection) {
   if (old === "pending" && status !== "pending") throw new ForbiddenError("请在待审队列中复核");
   const c = config(e.app);
   if (c.mode === "stop") throw new ForbiddenError("社区紧急停写中，请先保留草稿");
-  if (status === "pending") return;
+  if (status === "pending") {
+    if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
+      enqueue(r, e.requestInfo().body.hasImages === true);
+    return;
+  }
   if (
+    aiMode() !== "off" ||
     c.mode !== "normal" ||
     (c.settings.media &&
       (part ||
@@ -58,6 +70,8 @@ function content(e, editing, collection) {
   ) {
     if (old === "removed" || old === "hidden") throw new ForbiddenError("审核期间暂停直接恢复");
     r.set("status", "pending");
+    if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
+      enqueue(r, e.requestInfo().body.hasImages === true);
   }
 }
 function log(tx, actor, action, scope, note, detail) {
@@ -156,9 +170,13 @@ function manage(e) {
     .newQuery("SELECT * FROM lemo_patrol_log WHERE id<{:cursor} ORDER BY id DESC LIMIT 11")
     .bind({ cursor: Number.isSafeInteger(b.cursor) && b.cursor > 0 ? b.cursor : Number.MAX_SAFE_INTEGER })
     .all(items);
-  return Object.assign(config(e.app), { items: Array.from(items).slice(0, 10), more: items.length > 10 });
+  return Object.assign(config(e.app), {
+    ai: aiMode() === "off" ? null : require(__hooks + "/_green.js").summary(e.app),
+    items: Array.from(items).slice(0, 10),
+    more: items.length > 10,
+  });
 }
-module.exports = { guard, content, manage, effective, review, profile, config, log };
+module.exports = { aiMode, decide, guard, content, manage, effective, review, profile, config, log };
 
 // 不信任客户端提供的审核标记。待审/退回稿跨时段保留，只有复核事务能放行。
 function marker(prefix) {
@@ -206,9 +224,14 @@ function review(app, r, kind, editing, forceMedia) {
     kind === "owned_albums" ||
     kind === "collection_sets" ||
     (model && (r.getString("photo") || r.getString("cloudPhotos") || r.getString("cover")));
-  if (c.mode !== "normal" || key || (c.settings.media && media)) {
+  if (aiMode() !== "off" || c.mode !== "normal" || key || (c.settings.media && media)) {
     const uncounted = kind === "comments" && (!old || key.startsWith("new_") || key.startsWith("deniedNew_"));
     r.set("reviewKey", marker(uncounted ? "new" : "wait"));
+    if (
+      (aiMode() !== "off" || r.getString("aiTicket")) &&
+      ["comments", "owned_albums", "owned_models", "virtual_collectibles", "collection_sets"].includes(kind)
+    )
+      enqueue(r);
   }
 }
 function profile(e, editing) {
@@ -225,7 +248,7 @@ function profile(e, editing) {
   if (!changed.length) return;
   const c = config(e.app);
   const media = changed.some((k) => ["avatar", "cover", "avatarStyle"].includes(k));
-  if (!key && c.mode === "normal" && !(media && c.settings.media)) return;
+  if (aiMode() === "off" && !key && c.mode === "normal" && !(media && c.settings.media)) return;
   if (editing && c.mode === "stop") throw new ForbiddenError("社区紧急停写中，暂停修改公开资料");
   const data = JSON.parse((old && old.getString("profileProposal")) || "{}");
   for (const k of changed) {
@@ -238,4 +261,5 @@ function profile(e, editing) {
   }
   r.set("profileProposal", JSON.stringify(data));
   r.set("reviewKey", marker("wait"));
+  if (aiMode() !== "off" || r.getString("aiTicket")) enqueue(r);
 }

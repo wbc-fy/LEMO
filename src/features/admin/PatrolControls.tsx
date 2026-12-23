@@ -17,7 +17,14 @@ type Entry = {
   note: string;
   detail: string;
 };
-type Snapshot = { mode: string; settings: Settings; revision: number; items: Entry[]; more: boolean };
+type Snapshot = {
+  ai?: { mode: string; used: number; limit: number } | null;
+  mode: string;
+  settings: Settings;
+  revision: number;
+  items: Entry[];
+  more: boolean;
+};
 const modes: Record<string, string> = {
   normal: "正常",
   away: "无人值守",
@@ -25,6 +32,7 @@ const modes: Record<string, string> = {
   night: "夜间审核",
 };
 const actions: Record<string, string> = {
+  aiReview: "机审转人工",
   configure: "调整值守",
   inspect: "巡查",
   approve: "放行",
@@ -42,6 +50,7 @@ const describe = (s: Settings) =>
   ].join(" · ");
 function detail(row: Entry) {
   const data = JSON.parse(row.detail);
+  if (row.action === "aiReview") return "请在对应队列人工核查";
   if (row.action === "messageReview") return "仅查看收件人举报的单条消息";
   if (row.action === "configure") return describe(data.before) + " → " + describe(data.after);
   if (row.action === "inspect") return modes[data.mode] + " · " + data.count + " 条";
@@ -167,6 +176,12 @@ export function PatrolControls() {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
+      {state?.ai && (
+        <p className="lm-meta">
+          {state.ai.mode === "manual" ? "全天人工预审" : "宽松机审 · 未检出风险自动放行，存疑转人工"} ·
+          本月预扣上限用量 {(state.ai.used / 100).toFixed(2)} / {state.ai.limit / 100} 元（非账单）
+        </p>
+      )}
       {s && state && (
         <>
           <p className="lm-meta">
