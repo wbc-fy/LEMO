@@ -171,7 +171,7 @@ function manage(e) {
     .bind({ cursor: Number.isSafeInteger(b.cursor) && b.cursor > 0 ? b.cursor : Number.MAX_SAFE_INTEGER })
     .all(items);
   return Object.assign(config(e.app), {
-    ai: aiMode() === "off" ? null : require(__hooks + "/_green.js").summary(e.app),
+    ai: require(__hooks + "/_green.js").summary(e.app),
     items: Array.from(items).slice(0, 10),
     more: items.length > 10,
   });

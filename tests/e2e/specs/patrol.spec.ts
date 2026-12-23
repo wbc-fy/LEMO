@@ -14,6 +14,13 @@ test("值守面板在窄屏与桌面登记巡查，不改变共享实例开关",
     .first()
     .click();
   const panel = page.getByRole("region", { name: "社区值守" });
+  const budget = panel.getByRole("region", { name: "AI 审核用量" });
+  await expect(budget.getByText("已关闭")).toBeVisible();
+  await expect(budget).toContainText("已审文字 0 次");
+  await expect(budget).toContainText("图片 0 张");
+  await expect(budget).toContainText("预计费用 0.00 元");
+  await expect(budget).toContainText("剩余额度 25.00 元");
+  await expect(budget).toContainText("预留 5.00 元");
   await panel.getByText(/正常模式下按北京时间/).click();
   await panel.getByRole("button", { name: "查看待审评论、资料与展柜" }).click();
   await expect(panel.getByText(/按提交时间审核/)).toBeVisible();
@@ -25,6 +32,8 @@ test("值守面板在窄屏与桌面登记巡查，不改变共享实例开关",
   for (const width of [360, 390, 960, 1280]) {
     await page.setViewportSize({ width, height: 760 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(budget).toBeVisible();
+    expect(await budget.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await submit.scrollIntoViewIfNeeded();
     const color = () => submit.evaluate((el) => getComputedStyle(el).backgroundColor);
     const before = await color();

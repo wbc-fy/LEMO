@@ -84,7 +84,7 @@ export function detector(client, makeOSS = (opts) => new OSS(opts)) {
       await oss.put(key, clean, { mime: "image/png" });
       check();
       const req = new green.ImageModerationRequest({
-        service: "baselineCheck",
+        service: "postImageCheckByVL",
         serviceParameters: JSON.stringify({ ossBucketName: t.bucketName, ossObjectName: key }),
       });
       return verdict(await client.imageModerationWithOptions(req, runtime));

@@ -29,6 +29,9 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
   assert.equal((await run({}, user)).status, 403);
   const initial = ok(await run());
   assert.equal(initial.mode, "normal");
+  assert.equal(initial.ai.mode, "off");
+  assert.equal(initial.ai.reserved, 0);
+  assert.equal(initial.ai.remaining, 250000);
   const note = "检查结果符合要求";
   const setup = (mode, revision, extra = {}) =>
     run({
@@ -278,6 +281,13 @@ test("公开内容预审、收件人举报与双入口私信频控", { timeout: 
   assert.equal((await run({}, user)).status, 403);
   const initial = ok(await run());
   assert.equal(initial.mode, "normal");
+  // 即使关闭机审，管理员也要看到旧版曾占用的额度。余额不能变成负数。
+  db.prepare("INSERT INTO lemo_green_jobs(ticket,month,cents) VALUES('legacy',?,2600)").run(initial.ai.month);
+  const migrated = ok(await run()).ai;
+  assert.equal(migrated.mode, "off");
+  assert.equal(migrated.reserved, 260000);
+  assert.equal(migrated.remaining, 0);
+  assert.equal(migrated.texts + migrated.images, 0);
   const note = "检查结果符合要求";
   const setup = (mode, revision, extra = {}) =>
     run({
