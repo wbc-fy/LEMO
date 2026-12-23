@@ -1,0 +1,36 @@
+import { readFile } from "node:fs/promises";
+import { test, expect } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("九张入柜照独立保留，图集使用小预览并可切换主图集", async ({ page }) => {
+  await loginAs(page, state.accounts.raceNew);
+  await page.goto("/cabinet");
+  await page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first().click();
+  await page.locator("#item-name").fill("原图集测试");
+  const buffer = await readFile("public/cabinet/gt.webp");
+  const files = Array.from({ length: 9 }, (_, i) => ({ name: i + ".webp", mimeType: "image/webp", buffer }));
+  await page.locator("input.lm-mpp-file-input").first().setInputFiles(files);
+  await expect(page.locator(".lm-mpp-thumb")).toHaveCount(9);
+  await page.getByRole("button", { name: "保存入库", exact: true }).click();
+  await expect(page.locator("#item-name")).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "藏品 原图集测试", exact: true }).first().click();
+  const detail = page.getByRole("dialog", { name: "藏品详情" });
+  const albums = detail.getByRole("region", { name: "藏品图集" });
+  await albums.getByRole("button", { name: "新建图集" }).click();
+  await albums.getByLabel("图集名称").fill("外拍");
+  await albums.locator("input[type=file]").setInputFiles(["public/cabinet/gt.webp", "public/cabinet/blue.webp"]);
+  const previewPhoto = albums.getByRole("button", { name: "移除照片 1" }).locator("img");
+  await expect.poll(() => previewPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await previewPhoto.evaluate((img: HTMLImageElement) => Math.max(img.naturalWidth, img.naturalHeight))).toBeLessThanOrEqual(320);
+  await albums.getByRole("button", { name: "移除照片 2" }).click();
+  await albums.getByRole("button", { name: "创建图集", exact: true }).click();
+  await albums.getByRole("button", { name: /外拍.*1 张/ }).click();
+  const setMain = albums.getByRole("button", { name: "设为主图集" });
+  await setMain.click();
+  await expect(detail.getByRole("tab", { name: /查看第 9 张图/ })).toHaveCount(0);
+  await albums.getByRole("button", { name: /原图集.*9 张/ }).click();
+  await expect(albums.getByRole("button", { name: /查看原图集第/ })).toHaveCount(9);
+  await setMain.click();
+  await expect(detail.getByRole("tab", { name: /查看第 9 张图/ })).toBeVisible();
+});
