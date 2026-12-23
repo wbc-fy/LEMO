@@ -52,6 +52,7 @@ routerAdd(
       const previous = row.getString("showcase");
       const changed = project.changedText(previous ? JSON.parse(previous) : {}, JSON.parse(showcase));
       if (changed.length) {
+        require(__hooks + "/_patrol.js").guard(tx, "text");
         let hit;
         try {
           hit = require(__hooks + "/_wordFilter.js").match(tx, changed);
@@ -60,13 +61,10 @@ routerAdd(
         }
         if (hit) throw new BadRequestError("展柜公开内容包含违规词，请修改后重试");
       }
-      if ($os.getenv("LEMO_SMS_ENABLED") === "1") {
-        const gate = require(__hooks + "/_phoneGate.js");
-        if (!gate.bound(e.auth)) {
-          const prior = row.getString("payload");
-          const before = prior ? project.publicFields(JSON.parse(prior)) : {};
-          if (gate.publishing(before, JSON.parse(showcase))) gate.check(e.auth);
-        }
+      const gate = require(__hooks + "/_phoneGate.js");
+      if (gate.publishing(previous ? JSON.parse(previous) : {}, JSON.parse(showcase))) {
+        gate.check(e.auth);
+        require(__hooks + "/_patrol.js").guard(tx, "media");
       }
       row.set("owner", owner);
       row.set("version", version + 1);

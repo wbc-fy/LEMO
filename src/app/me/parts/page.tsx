@@ -23,6 +23,7 @@ import type { ModPart } from "@/lib/types";
 const statusLabels = {
   published: "已发布",
   draft: "草稿",
+  pending: "待审",
   hidden: "下架",
 } as const;
 type Status = keyof typeof statusLabels;
@@ -31,6 +32,7 @@ const filters: { key: Filter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "published", label: statusLabels.published },
   { key: "draft", label: statusLabels.draft },
+  { key: "pending", label: statusLabels.pending },
   { key: "hidden", label: statusLabels.hidden },
 ];
 const uploadOpen = featureFlags.modPartsUpload;
@@ -148,9 +150,9 @@ function MySubmissions() {
         return;
       }
       setRows((current) => current?.map((row) => row.id === part.id
-        ? { ...row, status: action, rev: result.data?.rev ?? row.rev }
+        ? { ...row, status: result.data?.pending ? "pending" : action, rev: result.data?.rev ?? row.rev }
         : row) ?? null);
-      toast(action === "published" ? "作品已发布" : "已撤回为草稿", "success");
+      toast(result.data?.pending ? "已提交审核，通过后公开" : action === "published" ? "作品已发布" : "已撤回为草稿", "success");
     } finally {
       busyRef.current = false;
       setBusy("");
@@ -158,7 +160,7 @@ function MySubmissions() {
   }
 
   const all = rows ?? [];
-  const counts: Record<Filter, number> = { all: all.length, published: 0, draft: 0, hidden: 0 };
+  const counts: Record<Filter, number> = { all: all.length, published: 0, draft: 0, pending: 0, hidden: 0 };
   for (const part of all) counts[part.status ?? "draft"]++;
   const keyword = query.trim().toLowerCase();
   const visible = all.filter((part) =>
@@ -233,7 +235,7 @@ function MySubmissions() {
                             {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
                               <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
                             ) : null}
-                            {status === "published" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
+                            {status === "published" || status === "pending" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
                             {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (
                               <button type="button" disabled={loading || loadingJobs || Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>刷新加工状态</button>
                             ) : null}

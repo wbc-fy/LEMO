@@ -234,7 +234,7 @@ export const modPartRowSchema = z.object({
   //   status  → draft（还没发布）：未知状态不能冒充已上架。
   license: z.enum(["online", "display", "original"]).catch("online"),
   // draft = 设计师自己还没发布（迁移 1793770001 新增；游客恒不可见，靠 listRule 挡）
-  status: z.enum(["draft", "published", "hidden"]).catch("draft"),
+  status: z.enum(["draft", "published", "hidden", "pending"]).catch("draft"),
   created: textOpt,
   // M1-g 摆位 transform（迁移 1794400000 的 json 列）。形状镜像 placement.ts：
   // p/r 三元数组（r 弧度）+ 等比 s + 支架版本 standV。脏值 .catch(undefined) =

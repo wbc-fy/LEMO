@@ -121,8 +121,9 @@ describe("评论限流：独立原子计数表（moderation）", () => {
     const e = commentEvent({ app });
     handlerOf(hook(), "onRecordCreateRequest")(e.e);
     expect(e.nextCount()).toBe(1);
-    expect(app.queries.length).toBe(2);
-    for (const q of app.queries) expect(q.sql).toMatch(ATOMIC_SQL);
+    const counters = app.queries.filter(q => !q.sql.includes("lemo_patrol_config"));
+    expect(counters.length).toBe(2);
+    for (const q of counters) expect(q.sql).toMatch(ATOMIC_SQL);
   });
 
   it("阈值 env 覆盖 + 窗口缩放只认显式 LEMO_LIMIT_WINDOW_SCALE", () => {

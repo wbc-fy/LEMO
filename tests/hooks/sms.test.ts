@@ -17,6 +17,7 @@ function setup(enabled = "1", limit = "100") {
   databases.push(db);
   const migration = readFileSync("backend/pb_migrations/1800012400_sms.js", "utf8");
   db.exec(migration.match(/CREATE TABLE lemo_sms [^"]+/)![0]);
+  db.exec("CREATE TABLE lemo_patrol_config(id,revision,settings)");
   db.exec("CREATE TABLE rate_counters(id,bucket,windowStart,count,created,updated,UNIQUE(bucket,windowStart));" +
     "CREATE TABLE users(id,smsReceipt); INSERT INTO users VALUES('legacy','')");
   const stmt = (sql: string) => db.prepare(sql.replace(/\{:(\w+)\}/g, ":$1"));

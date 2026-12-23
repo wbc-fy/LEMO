@@ -212,7 +212,7 @@ export interface ModPart {
   displayBody?: ModDisplayBody | "";
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
-  status?: "draft" | "published" | "hidden";
+  status?: "draft" | "published" | "hidden" | "pending";
   /** 点赞/收藏计数（迁移 1797400000；钩子原子增减，公开可读） */
   likeCount?: number;
   favoriteCount?: number;

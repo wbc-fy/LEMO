@@ -94,5 +94,6 @@ onRecordCreateRequest((e) => {
     );
     if (me === target || !rows.length || blocks.length) throw new BadRequestError("当前无法关注该用户");
   }
+  require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   e.next();
 }, "follows");

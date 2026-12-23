@@ -347,6 +347,7 @@ onRecordCreateRequest((e) => {
   }
   /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "posts", "comments", "private_messages");
 
@@ -466,5 +467,6 @@ onRecordUpdateRequest((e) => {
   // 必须在作者状态回滚后判断，防止伪造 draft 编辑已公开的帖子。
   if (e.collection.name === "comments" || !["draft", "removed"].includes(e.record.getString("status")))
     require(__hooks + "/_phoneGate.js").check(e.auth);
+  require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "posts", "comments");

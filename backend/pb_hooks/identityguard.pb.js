@@ -52,6 +52,9 @@ onRecordCreateRequest((e) => {
     throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
   if (banned) throw new BadRequestError("账号已被封禁", null);
-  if (e.collection.name === "collection_sets" && e.record.getBool("isPublic")) require(__hooks + "/_phoneGate.js").check(e.auth);
+  if (e.collection.name === "collection_sets" && e.record.getBool("isPublic")) {
+    require(__hooks + "/_phoneGate.js").check(e.auth);
+    require(__hooks + "/_patrol.js").guard(e.app, "text");
+  }
   e.next();
 }, "virtual_collectibles", "collection_sets", "build_sessions");

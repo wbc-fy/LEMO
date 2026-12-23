@@ -30,7 +30,8 @@ import {
 } from "@/lib/api";
 import { recycleRetentionDays } from "@/lib/config";
 import { timeAgo } from "@/lib/utils";
-import { askReason, errText, isNotFound } from "./shared";
+import { MediaReview } from "./MediaReview";
+import { errText, isNotFound } from "./shared";
 
 const PER_PAGE = 20;
 const DAY_MS = 86_400_000;
@@ -117,32 +118,19 @@ export default function RecyclePanel() {
   };
 
   /** 状态转移（恢复 / 放行 / 再退回）；成功后离开当前队列 */
-  const onAct = async (row: AdminPostRow, action: "restore" | "approve" | "return") => {
-    const q = queue;
-    let reason: string | undefined;
-    if (action === "return") {
-      const asked = await askReason("再退回草稿箱", row.title);
-      if (!asked) return;
-      reason = asked;
-    }
-    const noun = action === "restore" ? "恢复" : action === "approve" ? "放行" : "再退回";
+  const restore = async (row: AdminPostRow) => {
+    const q = "removed";
+    const noun = "恢复";
     try {
-      await moderatePost(row.id, action, reason);
+      await moderatePost(row.id, "restore");
       drop(q, row.id);
-      toast.show(
-        action === "restore"
-          ? "已恢复为公开可见（评论与点赞原样回来）"
-          : action === "approve"
-            ? "已放行，稿件重新公开"
-            : "已退回作者草稿箱，作者已收到通知",
-        "success"
-      );
+      toast.show("已恢复为公开可见（评论与点赞原样回来）", "success");
     } catch (err) {
       if (isNotFound(err)) {
         drop(q, row.id);
         toast.show("内容已不存在，已从列表移除", "info");
       } else {
-        toast.show(`${noun}失败：${errText(err)}`, "error", () => void onAct(row, action));
+        toast.show(`${noun}失败：${errText(err)}`, "error", () => void restore(row));
       }
     }
   };
@@ -176,7 +164,7 @@ export default function RecyclePanel() {
       <p className="lm-meta" style={{ margin: 0 }}>
         {queue === "removed"
           ? `回收站保留 ${recycleRetentionDays} 天，到期由服务端自动彻底删除；期间恢复即回到公开可见，评论与点赞原样保留。`
-          : "作者把被退回的草稿重新发布后进这里，放行才重新公开；先提交的排在前面。"}
+          : "值守待审、带图预审及退回重投稿件，人工放行后才公开；先提交的排在前面。"}
       </p>
       <ChipRow
         items={QUEUES}
@@ -209,25 +197,21 @@ export default function RecyclePanel() {
                     <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
                       {queue === "removed" ? (
                         <>
-                          <Button size="sm" variant="soft" onClick={() => void onAct(row, "restore")}>
+                          <Button size="sm" variant="soft" onClick={() => void restore(row)}>
                             恢复
                           </Button>
                           <Button size="sm" variant="danger" onClick={() => void onPurge(row)}>
                             彻底删除
                           </Button>
                         </>
-                      ) : (
-                        <>
-                          <Button size="sm" variant="soft" onClick={() => void onAct(row, "return")}>
-                            再退回
-                          </Button>
-                          <Button size="sm" variant="primary" onClick={() => void onAct(row, "approve")}>
-                            放行
-                          </Button>
-                        </>
-                      )}
+                      ) : null}
                     </span>
                   </div>
+                  {queue === "pending" && <>
+                    <p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.reviewText}</p>
+                    <MediaReview key={row.id + row.updated} kind="posts" id={row.id} updated={row.updated} title={row.title}
+                      files={row.reviewPhotos ?? []} done={() => drop("pending", row.id)} />
+                  </>}
                   <div className="lm-row lm-row--between" style={{ gap: 8, alignItems: "center" }}>
                     <span className="lm-meta lm-ellipsis-1" style={{ minWidth: 0 }}>
                       {row.board ? `${row.board} · ` : ""}

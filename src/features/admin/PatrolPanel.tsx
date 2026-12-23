@@ -18,6 +18,7 @@
  * record 级越权/不存在统一 404，非 403）。
  */
 import { confirmAction } from "@/components/ui/ActionDialog";
+import { PatrolControls } from "./PatrolControls";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
@@ -167,6 +168,7 @@ export default function PatrolPanel() {
 
   return (
     <div className="lm-col" style={{ gap: 12 }}>
+      <PatrolControls />
       <p className="lm-meta" style={{ margin: 0 }}>
         全站线上内容按发布时间倒序巡查（不含草稿与回收站）。帖子处置<b>均可逆</b>：退回 = 回作者草稿箱、
         移除 = 进回收站（30 天内可恢复），两者都要填原因；评论删除仍是最终操作，请谨慎。

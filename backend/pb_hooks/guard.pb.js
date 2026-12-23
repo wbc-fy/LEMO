@@ -296,6 +296,11 @@ onRecordUpdateRequest((e) => {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
+  if (orig && ["name", "bio", "avatarStyle", "avatar", "cover"].some(key =>
+    rec.getString(key) && rec.getString(key) !== orig.getString(key))) {
+    require(__hooks + "/_patrol.js").guard(e.app,
+      ["avatar", "cover"].some(key => rec.getString(key) && rec.getString(key) !== orig.getString(key)) ? "media" : "text");
+  }
   /* R-11：换头像/封面计入用户媒体总容量（原子预留 → 放行 → 按真实文件大小结算）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "users");

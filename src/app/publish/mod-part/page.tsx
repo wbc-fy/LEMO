@@ -1,5 +1,6 @@
 "use client";
 
+import { editorPictures } from "@/lib/api/privatePictures";
 import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -37,7 +38,7 @@ const CATEGORY_ITEMS = [
 interface SavedWork {
   id: string;
   rev: number;
-  status: "draft" | "published" | "hidden";
+  status: "draft" | "published" | "hidden" | "pending";
   glbKey?: string;
 }
 
@@ -94,18 +95,21 @@ export default function ModPartUploadPage() {
     setAccount(id);
     if (!id || !featureFlags.modPartsUpload) return;
     let active = true;
+    const pictures = new AbortController();
     const editId = new URLSearchParams(window.location.search).get("draftId");
     void listShopsByOwner(id).then((result) => {
       if (active) setShops(result.filter((shop) => shop.status !== "disabled"));
     });
     if (editId) {
       setLoadingWork(true);
-      void getMyModPart(editId).then(({ data, error }) => {
+      void getMyModPart(editId).then(async ({ data, error }) => {
         if (!active) return;
         if (!data) {
           setLoadError(error || "读不到这条投稿");
           return;
         }
+        const previews = data.status === "published" ? data.effectPhotos : await editorPictures(data.effectPhotos, pictures.signal);
+        if (!active) return;
         setWork({ id: data.id, rev: data.rev ?? 0, status: data.status ?? "draft", glbKey: data.glbKey });
         setTitle(data.title);
         setIntro(data.intro ?? "");
@@ -117,7 +121,7 @@ export default function ModPartUploadPage() {
         setLicense(data.license);
         setDisplayBody(data.displayBody ?? "none");
         setCoverFocus(data.coverFocus);
-        setKept(data.effectPhotos);
+        setKept(previews);
         setKitSel(data.kitIds);
         kitBaseline.current = data.kitIds;
         setShopIds(data.shopIds ?? []);
@@ -127,7 +131,7 @@ export default function ModPartUploadPage() {
         if (active) setLoadingWork(false);
       });
     }
-    return () => { active = false; };
+    return () => { active = false; pictures.abort(); };
   }, []);
 
   function pickPhotos(files: File[]) {
@@ -253,8 +257,8 @@ export default function ModPartUploadPage() {
         setBusy("正在发布作品…");
         const result = await setModPartStatus(current.id, "published", current.rev);
         if (!result.ok) throw new Error(result.error || "作品尚未发布，可继续编辑或重试。");
-        toast("改件作品已发布", "success");
-        router.push("/mod-parts/" + encodeURIComponent(current.id));
+        toast(result.data?.pending ? "改件已提交审核，通过后公开" : "改件作品已发布", "success");
+        router.push(result.data?.pending ? "/me/parts" : "/mod-parts/" + encodeURIComponent(current.id));
       } else {
         toast(current.status === "draft" ? "已保存到我的投稿" : "改件作品已保存", "success");
         router.push("/me/parts");

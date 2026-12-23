@@ -70,6 +70,8 @@ routerAdd(
         result = { ready: true };
         return;
       }
+      if (collection === "owned_models" && items.length)
+        require(__hooks + "/_patrol.js").stageMedia(tx, row);
       const current = old.concat(ids.map((id) => "oss:" + id));
       const wanted = keep.concat(items.map((id) => "oss:" + id));
       if (!same(current, wanted)) {
