@@ -49,6 +49,10 @@ routerAdd(
         tx.findRecordsByFilter("cabinet_journals", "owner={:owner}", "", 1, 0, { owner })[0] ||
         new Record(tx.findCollectionByNameOrId("cabinet_journals"));
       if (row.getInt("version") !== version) throw new ApiError(409, "其他设备已更新展柜");
+      // 仅将可展示的投影送入审核。私人标签、故事和制作进度仍完整保存在本人的 payload。
+      const projected = project.visible(tx, owner, JSON.parse(showcase));
+      delete projected.ownedKits;
+      showcase = JSON.stringify(projected);
       const previous = row.getString("showcase");
       const changed = project.changedText(previous ? JSON.parse(previous) : {}, JSON.parse(showcase));
       if (changed.length) {

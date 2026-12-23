@@ -63,6 +63,7 @@ function version(kind, r) {
   return kind === "posts" ? r.getString("updated") : r.getString("reviewKey");
 }
 function eligible(kind, r) {
+  if (["owned_models", "virtual_collectibles"].includes(kind) && !r.getBool("isPublic")) return false;
   if (kind === "posts") return r.getString("status") === "pending";
   if (
     (kind === "collection_sets" && !r.getBool("isPublic")) ||
@@ -87,6 +88,8 @@ function claim(tx) {
         k +
         " WHERE aiTicket!='' AND " +
         (k === "posts" ? "status='pending'" : "(reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')") +
+        (k === "owned_albums" ? " AND model IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey='')" : "") +
+        (k === "comments" ? " AND (targetType!='owned' OR ownedRecord IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey=''))" : "") +
         " AND NOT EXISTS (SELECT 1 FROM lemo_green_jobs WHERE ticket=" +
         k +
         ".aiTicket)",
@@ -146,6 +149,10 @@ function current(tx, b) {
     .bind({ t: b.ticket, n: $security.sha256(b.nonce), cut: Date.now() - 90000 })
     .one(job);
   const r = tx.findRecordById(job.kind, job.record);
+  if (job.kind === "owned_albums" || (job.kind === "comments" && r.getString("targetType") === "owned")) {
+    const parent = tx.findRecordById("owned_models", r.getString(job.kind === "owned_albums" ? "model" : "ownedRecord"));
+    if (!parent.getBool("isPublic") || parent.getString("reviewKey")) throw new ApiError(409, "已失效");
+  }
   if (
     r.getString("aiTicket") !== b.ticket ||
     version(job.kind, r) !== job.version ||

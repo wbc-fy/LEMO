@@ -88,7 +88,7 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
       " WHERE c.id = comment_reactions.commentRecord AND c.postId = comment_reactions.postId" +
       " AND (((c.targetType = '' OR c.targetType = 'post') AND p.id IS NOT NULL" +
       " AND (p.status = 'published' OR ({:me} != '' AND p.authorId = {:me}) OR {:moderator} = 1))" +
-      " OR (c.targetType = 'owned' AND EXISTS (SELECT 1 FROM owned_models o WHERE o.id = c.ownedRecord))" +
+      " OR (c.targetType = 'owned' AND EXISTS (SELECT 1 FROM owned_models o WHERE o.id = c.ownedRecord AND o.isPublic=1 AND o.reviewKey=''))" +
       " OR (c.targetType = 'kit' AND k.id IS NOT NULL)" +
       " OR (c.targetType = 'mod_part' AND m.id IS NOT NULL" +
       " AND (m.status = 'published' OR ({:me} != '' AND m.authorId = {:me}) OR {:moderator} = 1))))";

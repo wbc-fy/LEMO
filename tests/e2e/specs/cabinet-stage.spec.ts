@@ -64,6 +64,8 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
       .click();
     const input = page.locator("#item-name");
     await input.fill(name);
+    await expect(page.getByRole("group",{name:"藏品可见范围"}).getByRole("button",{name:"仅自己"})).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("button",{name:"公开展示",exact:true}).click();
     await page.locator("input.lm-mpp-file-input").first().setInputFiles("public/toolbox/lm01-preview.webp");
     await expect(page.locator(".lm-mpp-thumb")).toHaveCount(1);
     await expect(page.getByRole("button", { name: "保存入库", exact: true })).toBeInViewport();
@@ -149,6 +151,8 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await page.getByRole("tab", { name: /实体收藏/ }).click();
   await addItem.click();
   await page.locator("#item-name").fill("补图测试");
+    await expect(page.getByRole("group",{name:"藏品可见范围"}).getByRole("button",{name:"仅自己"})).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("button",{name:"公开展示",exact:true}).click();
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
   await expect(page.locator("#item-name")).toBeHidden();
   await checkPreview();

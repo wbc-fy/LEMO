@@ -12,7 +12,7 @@ export default function CollectionSetCard({ set }: { set: CollectionSet }) {
   const inner = (
     <>
       <div style={{ position: "relative" }}>
-        {!set.isPublic ? (
+        {!set.isPublic || set.reviewKey ? (
           <span className="lm-corner-badge lm-badge lm-badge--neutral">未公开</span>
         ) : null}
         <Cover cover={set.cover} ratio="4-5" artSize={38} />
@@ -28,6 +28,7 @@ export default function CollectionSetCard({ set }: { set: CollectionSet }) {
       </div>
     </>
   );
+  if (!set.isPublic || set.reviewKey) return <div className="lm-card">{inner}</div>;
   return (
     <Link
       href={`/u/${set.ownerHandle}/collections/${set.id}`}

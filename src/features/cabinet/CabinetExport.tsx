@@ -120,7 +120,7 @@ export async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
   node("h1", cabinetName(c));
   node("p", intro(c));
   const nav = node("nav");
-  const all = [...c.data.models, ...c.data.virtual];
+  const all = [...c.data.models, ...c.data.virtual].filter(m => m.isPublic && !m.reviewKey);
   async function section(name: string, ids: string[], hero = false) {
     const items = ids.flatMap((id) => all.find((m) => m.id === id) ?? []);
     if (!items.length) return;
@@ -179,7 +179,7 @@ export async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
         await photo(entry, image(k));
       }
     }
-    const owned = new Set(c.data.models.filter((m) => m.status !== "reserved").map((m) => m.kitId));
+    const owned = new Set(c.data.models.filter((m) => m.isPublic && !m.reviewKey && m.status !== "reserved").map((m) => m.kitId));
     for (const name of c.state.following) {
       const guide = guides.get(name);
       if (!guide) continue;
@@ -196,7 +196,7 @@ export async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
     await section(a.title, a.ids);
     node("p", a.intro);
   }
-  for (const set of c.data.sets.filter((x) => x.isPublic)) {
+  for (const set of c.data.sets.filter((x) => x.isPublic && !x.reviewKey)) {
     node("h2", set.title);
     node("p", set.subtitle);
     for (const b of set.blocks) {

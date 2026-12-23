@@ -40,3 +40,23 @@ export function editorPictures(photos: ModelPhoto[], signal: AbortSignal) {
     }),
   );
 }
+
+// 原图、缩略图和编辑器共用受限读取逻辑。云图只向本站换取短时地址。
+export async function resolvePicture(source: string, signal: AbortSignal) {
+  let url;
+  if (/^\/api\/cabinet\/photos\?id=[a-zA-Z0-9]{28}&edge=(480|1440|2560)#lemo-review$/.test(source)) {
+    const res = await fetch(source.split("#")[0] + "&preview=1", {
+      headers: { Authorization: pb().authStore.token },
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    });
+    if (!res.ok) throw Error();
+    const parsed = new URL((await res.json()).url);
+    if (parsed.protocol !== "https:") throw Error();
+    url = parsed.href;
+  } else {
+    url = await privatePicture(source, signal);
+  }
+  return url;
+}

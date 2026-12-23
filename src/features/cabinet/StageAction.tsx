@@ -25,6 +25,11 @@ export default function StageAction({ model, ids, onChange, onPhoto, inMenu }: P
   const [saving, setSaving] = useState(false);
   const active = ids.includes(model.id);
   async function toggle() {
+    if (!active && !model.isPublic) {
+      toast.show("请先在编辑中选择公开展示", "info");
+      onPhoto?.(model);
+      return;
+    }
     if (!coverSource(model)) {
       toast.show("先给这件藏品补一张照片，再放上展台", "info");
       onPhoto?.(model);

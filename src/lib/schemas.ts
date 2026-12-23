@@ -58,6 +58,8 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  isPublic: z.boolean().optional(),
+  reviewKey: textOpt,
   productLine: textOpt,
   marketPartIds: json(z.array(z.string().max(128)).max(20)).catch(undefined),
   kitId: textOpt,
@@ -78,6 +80,8 @@ export const ownedModelSchema = z.object({
 });
 
 export const virtualCollectibleSchema = z.object({
+  isPublic: z.boolean().optional(),
+  reviewKey: textOpt,
   id: z.string(),
   ownerId: z.string(),
   modelName: z.string(),
@@ -116,7 +120,8 @@ export const collectionSetSchema = z.object({
   cover: coverDef,
   blocks: json(z.array(collectionBlockSchema)).default([]),
   updatedAt: z.string(),
-  isPublic: z.boolean().default(true),
+  isPublic: z.boolean().default(false),
+  reviewKey: textOpt,
 });
 
 /* ---------- 消息通知 ---------- */

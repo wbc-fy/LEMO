@@ -15,7 +15,7 @@ import Sheet from "@/components/ui/Sheet";
 import { StatusBadge, VirtualBadge } from "@/components/ui/Badges";
 import { IconBolt, IconGallery, IconWrench } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { saveVirtualPhotos } from "@/lib/api";
+import { saveVirtualPhotos, setVirtualVisibility } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
 import MultiPhotoPicker from "./MultiPhotoPicker";
@@ -155,6 +155,19 @@ export function VirtualCard({
           </div>
         ) : null}
       </div>
+
+      {canEdit && <div className="lm-col">
+        <small>{item.isPublic ? "已选择公开展示" : "仅自己可见。申请公开时，图文可送阿里云 AI 审核。"}</small>
+        <button type="button" className="lm-btn lm-btn--soft lm-btn--sm" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            const updated = await setVirtualVisibility(item, !item.isPublic);
+            onCoverChanged?.(updated);
+          }
+          catch { toast.show("可见范围未确认，请刷新后重试", "error"); }
+          finally { setBusy(false); }
+        }}>{item.isPublic ? "设为仅自己" : "申请公开展示"}</button>
+      </div>}
 
       {/* 管理图片抽屉（own 模式专属；模态不嵌套——与实体详情抽屉互斥出现） */}
       <Sheet open={manageOpen} onClose={() => { photos.reset(); setManageOpen(false); }} title="管理图片">

@@ -168,7 +168,7 @@ function Detail({
                   <IconEdit size={17} />编辑
                 </Menu.Item>
                 <StageAction inMenu model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
-                <Menu.Item className="lm-choice-item" disabled={sharing} onSelect={() => setSharing(true)}>
+                <Menu.Item className="lm-choice-item" disabled={sharing || !model.isPublic || !!model.reviewKey} onSelect={() => setSharing(true)}>
                   <IconShare size={17} />{sharing ? "准备中…" : "分享"}
                 </Menu.Item>
                 <Menu.Item className="lm-choice-item" onSelect={() => onDelete?.(model)}>
@@ -206,6 +206,7 @@ function Detail({
           </div>
           <section className={styles.record} data-drawer-pull>
             <h3 aria-live="polite">{model.modelName}</h3>
+            {canEdit && <small>{!model.isPublic ? "仅自己可见" : model.reviewKey ? "尚未公开" : "公开展示"}</small>}
             {model.craftNote && <p><strong>心得</strong>{model.craftNote}</p>}
             {canEdit && model.note && <p><strong>心得 · 仅自己可见</strong>{model.note}</p>}
             <dl className={styles.facts}>
@@ -222,7 +223,7 @@ function Detail({
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
           <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} onEdit={onEdit} />
-          <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />
+          {model.isPublic && !model.reviewKey && <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />}
           </div>
         </div>
       ) : null}

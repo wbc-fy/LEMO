@@ -20,7 +20,7 @@ import { timeAgo } from "@/lib/utils";
 import { notificationGroups } from "./notification-groups";
 
 const filters = [
-  { key: "feedback", label: "赞与收藏", Icon: IconHeart },
+  { key: "feedback", label: "收到的赞", Icon: IconHeart },
   { key: "follow", label: "新增关注", Icon: IconUser },
   { key: "comment", label: "评论回复", Icon: IconComment },
 ] as const;

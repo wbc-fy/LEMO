@@ -11,7 +11,7 @@ test("藏品留言按实际行隔离，支持回复通知、点赞、柜主管�
     return api.signIn("users", handle, password);
   }
   const a = await account("book_owner"), b = await account("book_friend"), other = await account("book_other");
-  const model = (actor, legacyId) => actor.create("owned_models", {
+  const model = (actor, legacyId) => actor.create("owned_models", { isPublic: true,
     ownerId: actor.user.id, legacyId, modelName: "同一款", status: "display",
     addedAt: new Date().toISOString(), cover: { gradient: ["#123456", "#234567"] },
   });
@@ -31,6 +31,13 @@ test("藏品留言按实际行隔离，支持回复通知、点赞、柜主管�
   const engagement = await a.request("GET", "/api/lemo/comment-engagement?postId=" + first.id);
   assert.equal(engagement.body.counts[root.legacyId].likes, 1);
   assert.equal(engagement.body.mine[root.legacyId].liked, true);
+  await a.update("owned_models", first.id, { isPublic: false });
+  assert.equal((await b.tryGet("comments", root.id)).status, 404);
+  assert.equal((await api.tryGet("comment_reactions", like.id)).status, 404);
+  assert.notEqual((await b.tryCreate("comments", message(b, first))).status, 200);
+  const hidden = await b.request("GET", "/api/lemo/comment-engagement?postId=" + first.id);
+  assert.equal(hidden.body.counts[root.legacyId], undefined);
+  await a.update("owned_models", first.id, { isPublic: true });
   assert.equal((await api.list("comments", 'targetType="owned" && postId="' + second.id + '"')).length, 0);
   assert.notEqual((await other.tryRemove("comments", root.id)).status, 204);
   assert.notEqual((await other.tryUpdate("owned_models", first.id, { commentsClosed: true })).status, 200);

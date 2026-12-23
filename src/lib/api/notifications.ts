@@ -83,7 +83,7 @@ export async function getNotifications(
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) throw new Error("暂时无法连接通知服务");
   const collection = pb().collection("notifications");
   const mine = `ownerId=${q(ownerId)}`;
-  const kind = category === "all" ? "" : category === "feedback" ? ' && (kind="like" || kind="favorite")' : ` && kind=${q(category)}`;
+  const kind = category === "all" ? "" : category === "feedback" ? ' && kind="like"' : ` && kind=${q(category)}`;
   const boundary = before
     ? ` && (created<${q(before.created)} || (created=${q(before.created)} && id<${q(before.recordId)}))` : "";
   const [res, newest] = await Promise.all([

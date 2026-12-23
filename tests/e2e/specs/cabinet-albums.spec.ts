@@ -17,8 +17,10 @@ test("九张入柜照切换主图集、后台创建与离线追加恢复", async
   await page.reload();
   await page.getByRole("button", { name: "藏品 原图集测试", exact: true }).first().click();
   const detail = page.getByRole("dialog", { name: "藏品详情" });
+  await expect(detail.getByText("仅自己可见", { exact: true }).first()).toBeVisible();
   const albums = detail.getByRole("region", { name: "藏品图集" });
   await albums.getByRole("button", { name: "新建图集" }).click();
+  await expect(albums.getByRole("button", { name: "公开", exact: true })).toBeDisabled();
   await albums.getByLabel("图集名称").fill("外拍");
   await albums.locator("input[type=file]").setInputFiles(["public/cabinet/gt.webp", "public/cabinet/blue.webp"]);
   const previewPhoto = albums.getByRole("button", { name: "移除照片 1" }).locator("img");

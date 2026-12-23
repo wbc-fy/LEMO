@@ -44,6 +44,7 @@ export const addItemFormSchema = z.object({
    *  旧草稿携带该键会被 zod strip 无害），z.preprocess 红线自然规避。 */
   coverIndex: z.number().int().min(0),
   /** 仅表单和本地草稿使用。服务器继续按 note 与 craftNote 隔离可见性。 */
+  isPublic: z.boolean().optional(),
   privateThought: z.boolean().optional(),
   note: z.string().trim().max(500, "心得不超过 500 字"),
   /** 指南 11 公开心得（公开展品页展示） */

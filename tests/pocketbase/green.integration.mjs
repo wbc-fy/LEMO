@@ -206,6 +206,14 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
     addedAt: new Date().toISOString(),
     cover: { gradient: ["#112233", "#223344"] },
   });
+  assert.equal(await claim(), null);
+  await user.update("owned_models", model.id, { isPublic: true });
+  const withdrawn = await claim();
+  assert.ok(withdrawn);
+  await user.update("owned_models", model.id, { isPublic: false });
+  await assert.rejects(finish(withdrawn));
+  assert.equal(await claim(), null);
+  await user.update("owned_models", model.id, { isPublic: true });
   const item = await claim();
   assert.ok(!item.text.includes("私人记录"));
   await finish(item);
@@ -235,7 +243,7 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   const withPhoto = await claim();
   assert.equal(withPhoto.images, 1);
   const afterPhoto = await usage();
-  assert.equal(afterPhoto.reserved, 6 * 20 + 65);
+  assert.equal(afterPhoto.reserved, 7 * 20 + 65);
   assert.equal(afterPhoto.images, 0);
   assert.deepEqual(
     await call({ action: "image", ticket: withPhoto.ticket, nonce: withPhoto.nonce, index: 0 }),

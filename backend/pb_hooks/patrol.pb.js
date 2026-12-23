@@ -58,7 +58,10 @@ onFileDownloadRequest(
       const pending = user
         ? ["pending_avatar", "pending_cover"].includes(e.fileField?.name)
         : !!r.getString("reviewKey");
-      if (pending) {
+      const privateItem = !user && ["owned_models", "virtual_collectibles"].includes(e.collection.name) && !r.getBool("isPublic");
+      if (privateItem && !(e.auth && (e.auth.isSuperuser() || e.auth.id === r.getString("ownerId"))))
+        throw new NotFoundError();
+      if (pending || privateItem) {
         e.requestEvent.response.header().set("Cache-Control", "private, no-store");
         if (
           !e.auth ||
@@ -86,6 +89,8 @@ routerAdd(
   (e) => {
     if (!e.auth.getBool("isAdmin") || e.auth.getBool("isBanned")) throw new ForbiddenError();
     const r = e.app.findRecordById("owned_albums", e.request.pathValue("id"));
+    const parent = e.app.findRecordById("owned_models", r.getString("model"));
+    if (!parent.getBool("isPublic") || parent.getString("reviewKey")) throw new NotFoundError();
     const file = e.request.pathValue("file");
     if (
       !r.getBool("published") ||

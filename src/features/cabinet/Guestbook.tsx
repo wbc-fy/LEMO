@@ -264,7 +264,8 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
             {reply && <span>{reply.text}</span>}
             <button type="button" aria-label="收起输入框" onClick={dismiss}><IconClose size={16} /></button>
           </div>
-          <div className={s.composer}>
+          <small>公开留言可能送阿里云 AI 审核，请勿填写私人信息。</small>
+            <div className={s.composer}>
             <textarea ref={input} rows={1} maxLength={300} aria-label="留言内容" placeholder={reply ? "写下回复…" : "说点什么…"}
               value={text} readOnly={busy} onChange={e => {
                 drafts.current.set(reply?.id ?? "", e.target.value);
