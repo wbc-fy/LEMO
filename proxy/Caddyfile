@@ -141,8 +141,6 @@
 # www 归一到主域。不用 www 就删掉本块，并只加一条 @ 的 A 记录
 # （留着 www 但不配 A 记录 → Caddy 启动时会为 www 签证书并失败刷日志，站点其他块不受影响）
 www.{$LEMO_DOMAIN} {
-	request_header -X-Lemo-Green
-	respond /api/lemo/internal/green* 403
 	redir https://{$LEMO_DOMAIN}{uri} permanent
 }
 

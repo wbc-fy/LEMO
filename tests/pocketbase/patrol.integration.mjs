@@ -392,6 +392,19 @@ test("公开内容预审、收件人举报与双入口私信频控", { timeout: 
   assert.equal((await fetch(previewUrl, { headers: { Authorization: user.token } })).status, 403);
   ok(await decide((await queue())[0]));
   assert.equal((await guest.get("owned_albums", posted.id)).title, "公开相册");
+  // 离线补传和在线追加均走同一个更新入口，旧版的批准不覆盖新照片。
+  const extra = new FormData();
+  extra.append("photo", new Blob([bytes], { type: "image/png" }), "aoffline_0.png");
+  const appended = await user.update("owned_albums", posted.id, extra);
+  assert.equal(appended.photo.length, 2);
+  assert.equal((await guest.tryGet("owned_albums", posted.id)).status, 404);
+  ok(await decide((await queue())[0]));
+  assert.equal((await guest.get("owned_albums", posted.id)).photo.length, 2);
+  album.set("published", "false");
+  const privateAlbum = await user.create("owned_albums", album);
+  assert.equal((await user.update("owned_albums", privateAlbum.id, extra)).photo.length, 2);
+  assert.equal((await guest.tryGet("owned_albums", privateAlbum.id)).status, 404);
+  assert.equal((await queue()).length, 0);
   const journal = (version, secretNote) =>
     user.request("PUT", "/api/lemo/cabinet/journal", {
       owner: authorId,
