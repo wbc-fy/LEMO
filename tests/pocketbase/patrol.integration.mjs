@@ -181,12 +181,16 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
     status: "draft",
     license: "online",
   });
+  const link = await user.create("mod_part_kits", { partId: draft.id, kitId: "testkit" });
+  assert.equal((await user.get("mod_part_kits", link.id)).kitId, "testkit");
+  assert.equal((await guest.tryGet("mod_part_kits", link.id)).status, 404);
   const part = await user.update("mod_parts", draft.id, { status: "published" });
   assert.equal(part.status, "pending");
   const approve = { ...decision, kind: "mod_parts", id: part.id, updated: part.updated };
   assert.equal((await run(approve)).status, 400);
   ok(await run({ ...approve, attachmentChecked: true }));
   assert.equal((await guest.get("mod_parts", part.id)).status, "published");
+  assert.equal((await guest.get("mod_part_kits", link.id)).kitId, "testkit");
   const history = ok(await run({ action: "inspect", scope: "作品和帖子", count: 2, note, actor: "伪造" }));
   assert.equal(history.items[0].actor, admin.user.id);
   assert.equal(history.items[1].action, "approve");
@@ -207,7 +211,31 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
     "night",
   );
   assert.equal((await user.create("posts", post())).status, "pending");
+  const nightLink = await user.create("mod_part_kits", { partId: part.id, kitId: "nightkit" });
+  assert.ok((await user.get("mod_part_kits", nightLink.id)).reviewKey);
+  assert.equal((await guest.tryGet("mod_part_kits", nightLink.id)).status, 404);
+  const linkReview = ok(await run({ action: "queue" })).items.find((x) => x.id === nightLink.id);
+  ok(await run({ ...decision, kind: "mod_part_kits", id: nightLink.id, updated: linkReview.updated }));
+  assert.equal((await guest.get("mod_part_kits", nightLink.id)).kitId, "nightkit");
   assert.equal(ok(await setup("stop", 4, { night: true })).mode, "stop");
+  const privateDraft = await user.create("mod_parts", {
+    authorId,
+    title: "私人草稿",
+    status: "draft",
+    license: "online",
+  });
+  const heldLink = await user.create("mod_part_kits", { partId: privateDraft.id, kitId: "anotherkit" });
+  assert.ok((await user.get("mod_part_kits", heldLink.id)).reviewKey);
+  assert.equal((await guest.tryGet("mod_part_kits", heldLink.id)).status, 404);
+  const other = await login("other_account", false);
+  await other.create("mod_parts", {
+    authorId: other.user.id,
+    title: "另一个草稿",
+    status: "draft",
+    license: "online",
+  });
+  assert.equal((await other.tryGet("mod_part_kits", heldLink.id)).status, 404);
+  assert.ok(!ok(await run({ action: "queue" })).items.some((x) => x.id === heldLink.id));
   assert.equal((await setup("normal", 5, { night: true, start: 0, end: 0 })).status, 400);
 });
 

@@ -39,16 +39,14 @@ migrate(
             ? "authorId"
             : name === "cabinet_stages"
               ? "owner"
-              : name === "mod_part_kits"
-                ? "partId.authorId"
-                : name === "owned_model_parts"
-                  ? "ownedModelId.ownerId"
-                  : "ownerId";
+              : name === "owned_model_parts"
+                ? "ownedModelId.ownerId"
+                : "ownerId";
         for (const key of ["listRule", "viewRule"]) {
           const rule = String(col[key]);
           const gate =
             name === "mod_part_kits"
-              ? "reviewKey = ''"
+              ? "@collection.mod_parts.id ?= partId && ((reviewKey = '' && @collection.mod_parts.status ?= 'published') || (@request.auth.id != '' && @collection.mod_parts.authorId ?= @request.auth.id))"
               : "(reviewKey = '' || (@request.auth.id != '' && " + owner + " = @request.auth.id))";
           col[key] = rule ? "(" + rule + ") && " + gate : gate;
         }
@@ -80,7 +78,7 @@ migrate(
       else if (name !== "cabinet_journals")
         for (const key of ["listRule", "viewRule"]) {
           const at = String(col[key]).lastIndexOf(
-            name === "mod_part_kits" ? ") && reviewKey = ''" : ") && (reviewKey = ''",
+            name === "mod_part_kits" ? ") && @collection.mod_parts.id" : ") && (reviewKey = ''",
           );
           col[key] = at >= 0 ? String(col[key]).slice(1, at) : "";
         }

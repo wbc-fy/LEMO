@@ -37,7 +37,10 @@ function list(app, cursor) {
         k +
         "' kind,id,substr(reviewKey,instr(reviewKey,'_')+1) stamp FROM " +
         k +
-        " WHERE reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*'",
+        " WHERE (reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')" +
+        (k === "mod_part_kits"
+          ? " AND EXISTS(SELECT 1 FROM mod_parts p WHERE p.id=mod_part_kits.partId AND p.status='published')"
+          : ""),
     )
     .join(" UNION ALL ");
   app
@@ -97,6 +100,11 @@ function decide(tx, b, actor, note) {
     entry = describe(kind, r);
   if (approve) {
     api.guard(tx, "reaction");
+    if (
+      kind === "mod_part_kits" &&
+      tx.findRecordById("mod_parts", r.getString("partId")).getString("status") !== "published"
+    )
+      throw new BadRequestError("请先复核改件");
     if (!b.checked || (entry.cloud && !b.attachmentChecked)) throw new BadRequestError("请核验全部内容");
     const u = tx.findRecordById("users", owner(tx, kind, r));
     if (

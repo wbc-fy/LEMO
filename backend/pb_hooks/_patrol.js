@@ -196,7 +196,11 @@ function review(app, r, kind, editing, forceMedia) {
   )
     return;
   const c = config(app);
-  if (c.mode === "stop" && !model) throw new ForbiddenError("社区紧急停写中，请先保留草稿");
+  const privateLink =
+    c.mode === "stop" &&
+    kind === "mod_part_kits" &&
+    app.findRecordById("mod_parts", r.getString("partId")).getString("status") === "draft";
+  if (c.mode === "stop" && !model && !privateLink) throw new ForbiddenError("社区紧急停写中，请先保留草稿");
   const media =
     forceMedia ||
     kind === "owned_albums" ||
