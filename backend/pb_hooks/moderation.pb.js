@@ -283,7 +283,7 @@ onRecordCreateRequest((e) => {
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (kind === "owned" && (target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
     if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
@@ -434,7 +434,7 @@ onRecordUpdateRequest((e) => {
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (kind === "owned" && (target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
     if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         target.getString("authorId") !== e.auth.id && !e.auth.getBool("isAdmin")) {
       throw new BadRequestError("评论目标不存在或不可见");

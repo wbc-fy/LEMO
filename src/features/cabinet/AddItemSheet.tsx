@@ -4,7 +4,7 @@
  * 添加藏品抽屉（规范 §05.3 / §07.3 最短任务流）—— M4：react-hook-form + zod
  * 流程：选照片或填名称 → 保存（其他属性直接展示，均为选填）
  * 鲁棒性要求（与首版一致，改由 RHF 承接）：
- * - 草稿自动保留（storageKeys.addItemDraft）：watch 订阅即写；打开时 reset 恢复
+ * - 草稿自动保留（storageKeys.addItemDraft + ":user:" + ownerId）：watch 订阅即写；打开时 reset 恢复
  * - 保存失败：错误 Toast + 重试入口，且不清空表单
  * - 名称必填校验：错误文案紧贴字段下方（zod 契约 + reValidateMode=onChange）
  *
@@ -104,6 +104,7 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
     price: m.price ?? undefined,
     status: normalizeCabinetStatus(m.status),
     coverIndex: idx >= 0 ? idx : 0,
+    isPublic: m.isPublic === true,
     privateThought: Boolean(m.note),
     note: m.note ?? "",
     craftNote: m.craftNote ?? "",
@@ -182,7 +183,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     .filter(Boolean);
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
      编辑态 autoSave=false：改已有藏品不写"新建草稿"，避免污染下次新建的恢复内容 */
-  const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft, watch, autoSave: !isEdit && !initialKit });
+  const draft = useDraftForm<AddItemFormValues>({ key: storageKeys.addItemDraft + ":user:" + ownerId, watch, autoSave: !isEdit && !initialKit });
 
   const coverIndex = watch("coverIndex");
   const [previewStarted, setPreviewStarted] = useState(false);
@@ -191,6 +192,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const entry = photos.entries.find(e => e.key === photos.effectiveCoverKey()) ?? photos.entries[0];
   const previewItems = useMemo(() => entry ? [{id:entry.key, title:name.trim() || suggestedName, src:entry.src}] : [], [entry,name,suggestedName]);
   const status = watch("status");
+  const isPublic = watch("isPublic") === true;
   const isPrivate = watch("privateThought") === true;
   const textField = isPrivate ? "note" : "craftNote";
   const thoughtLength = watch(textField)?.length ?? 0;
@@ -249,7 +251,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       // 旧草稿可能携带已废除状态（building/sealed），恢复前归一为新四值
       // 旧草稿的空价格经 JSON 序列化后为 null，0 元仍是有效价格。
       reset({
-        ...ADD_ITEM_DEFAULT, ...saved,
+        ...ADD_ITEM_DEFAULT, ...saved, isPublic: false,
         privateThought: saved.privateThought ?? Boolean(saved.note),
         price: saved.price ?? undefined,
         status: saved.status ? normalizeCabinetStatus(saved.status) : ADD_ITEM_DEFAULT.status,
@@ -309,6 +311,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           productLine: data.productLine ?? "",
           marketPartIds: data.marketPartIds ?? [],
           modelName: data.name,
+          isPublic: data.isPublic === true,
           brand: data.brand || undefined, // zod 契约已 trim
           status: data.status,
           cover,
@@ -321,7 +324,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
         const edit = photos.buildEdit();
-        const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null);
+        const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null, apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic);
         saveLabels(saved.id);
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
@@ -339,6 +342,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           productLine: data.productLine,
           marketPartIds: data.marketPartIds,
           modelName: data.name,
+          isPublic: data.isPublic === true,
           brand: data.brand || undefined,
           status: data.status,
           cover,
@@ -493,6 +497,17 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         </section>
 
         <section className="lm-field">
+
+          <div className={styles.thoughtHeader}>
+            <span className="lm-field__label">藏品可见范围</span>
+            <div role="group" aria-label="藏品可见范围" className={styles.visibility}>
+              <button type="button" aria-pressed={!isPublic} onClick={() => setValue("isPublic", false, { shouldDirty: true })}>仅自己</button>
+              <button type="button" aria-pressed={isPublic} onClick={() => setValue("isPublic", true, { shouldDirty: true })}>公开展示</button>
+            </div>
+          </div>
+          <small>{isPublic ? "公开文字和图片可送阿里云 AI 审核。通过后，原公开图集、进展与留言也会展示。价格和私人心得仅自己可见。" : "整件藏品仅自己可见，不送公开审核。以后公开时，请检查心得和图集。"}</small>
+        </section>
+        <section className="lm-field">
           <div className={styles.thoughtHeader}>
             <label className="lm-field__label" htmlFor="item-note">藏品心得</label>
             {bothTexts ? (
@@ -550,7 +565,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             />
             {errors.price ? <span className="lm-field__error">{errors.price.message}</span> : null}
           </div>
-          {journal?.own&&journal.ready&&<label className={styles.customTags}><span className="lm-field__label">自定义标签（访客可见）</span><input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
+          {journal?.own&&journal.ready&&<label className={styles.customTags}><span className="lm-field__label">自定义标签（公开展示时访客可见）</span><input className="lm-input" placeholder="例如 机甲 重涂，空格分隔" maxLength={120} value={labels} onChange={e=>setLabels(e.target.value)}/></label>}
           {modPartsOn && tagStatus === "ready" ? (
             <div className="lm-field">
               <label className="lm-field__label" htmlFor="item-modnote">其他改件（选填）</label>
@@ -595,7 +610,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
 
       </div>
       {!picking && <footer className={styles.footer}>
-        <span>{entry ? "原照可能公开" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
+        <span>{entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
           {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>

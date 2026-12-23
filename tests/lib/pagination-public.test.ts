@@ -12,6 +12,7 @@ const backend = vi.hoisted(() => ({
 
 vi.mock("@/lib/pocketbase", () => ({
   isServer: () => false,
+  pbPublic: () => ({ collection: () => backend, files: { getURL: () => "" } }),
   pb: () => ({
     collection: () => backend,
     files: { getURL: () => "" },
@@ -61,6 +62,7 @@ describe("R-10 公开展柜分页", () => {
   it("收藏集详情只按引用 id 拉藏品，且过滤 ownerId", async () => {
     await getOwnedModelsByIds("owner1", ["aaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbb", "bad-id"]);
     const call = backend.getFullList.mock.calls[0][0];
+    expect(call.cache).toBe("no-store");
     expect(call.filter).toContain('ownerId="owner1"');
     expect(call.filter).toContain('id="aaaaaaaaaaaaaaa"');
     expect(call.filter).toContain('id="bbbbbbbbbbbbbbb"');

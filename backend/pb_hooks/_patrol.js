@@ -188,13 +188,24 @@ function review(app, r, kind, editing, forceMedia) {
   if (r.getString("reviewKey") !== key) r.set("reviewKey", key);
   if (kind === "collection_sets" && !r.getBool("isPublic")) {
     if (key) r.set("reviewKey", "");
+    r.set("aiTicket", "");
     return;
   }
   if (kind === "owned_albums" && !r.getBool("published")) return;
+  if (kind === "owned_albums") {
+    const parent = app.findRecordById("owned_models", r.getString("model"));
+    if (!parent.getBool("isPublic")) throw new BadRequestError("请先将藏品设为公开");
+    require(__hooks + "/_phoneGate.js").check(app.findRecordById("users", r.getString("ownerId")));
+  }
   const model = kind === "owned_models" || kind === "virtual_collectibles";
+  if (model && !r.getBool("isPublic")) {
+    r.set("reviewKey", "");
+    r.set("aiTicket", "");
+    return;
+  }
   if (
     model &&
-    old &&
+    old && old.getBool("isPublic") &&
     !forceMedia &&
     !r.getUnsavedFiles?.("photo")?.length &&
     [
@@ -213,6 +224,7 @@ function review(app, r, kind, editing, forceMedia) {
     ].every((k) => r.getString(k) === old.getString(k))
   )
     return;
+  if (model) require(__hooks + "/_phoneGate.js").check(app.findRecordById("users", r.getString("ownerId")));
   const c = config(app);
   const privateLink =
     c.mode === "stop" &&

@@ -186,9 +186,12 @@ try {
   }
   // 两侧都要运行当前社区钩子。仅在临时夹具中前置独立值守迁移，
   // 保持短信迁移为唯一差异，down 1 仍只撤回短信，不改变生产迁移顺序。
+  copyFileSync(join("backend/pb_migrations", "1800012700_owned_comments.js"), join(before, "1800012397_comments_fixture.js"));
   copyFileSync(join("backend/pb_migrations", "1800012900_owned_albums.js"), join(before, "1800012398_albums_fixture.js"));
   copyFileSync(join("backend/pb_migrations", "1800013300_patrol.js"), join(before, "1800012399_patrol_fixture.js"));
   copyFileSync(join("backend/pb_migrations", "1800013400_public_review.js"), join(before, "1800012399_public_review_fixture.js"));
+  // 展柜公开投影依赖 isPublic，两个演练库都使用当前访问规则，短信迁移仍为唯一差异。
+  copyFileSync(join("backend/pb_migrations", "1800013700_personal_privacy.js"), join(before, "1800012399_zprivacy_fixture.js"));
   cpSync(before, upgraded, { recursive: true });
   copyFileSync(join("backend/pb_migrations", migration), join(upgraded, migration));
   migrate(data, before, "up");
@@ -205,6 +208,10 @@ try {
   migrate(data, upgraded, "up");
   schema(data, true);
   await serve(data, upgraded);
+  // 公开故事必须引用确实可见的藏品，避免缺失父记录使手机号门槛测试失去意义。
+  await api("collections/owned_models/records", {
+    legacyId: "first", ownerId: old.id, modelName: "历史展品", status: "display", isPublic: true,
+  }, original.token);
   await journal(old.id, original.token, 0, "历史作品", "私人记录");
   assert.deepEqual(await status(original.token), { enabled: false, bound: false });
   await api(sms + "send", send, "", 503);

@@ -191,6 +191,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
       form.set("note", "私人备注");
       form.set("price", "100");
       if (photo) form.set("photo", new Blob([photoBytes], { type: "image/png" }), "stage.png");
+      form.set("isPublic","true");
       return alice.create("owned_models", form);
     }
     const a = await create("stage-a");
@@ -227,7 +228,7 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     const collection = "owned_models";
     const original = { price: 125, note: "本人备注", buildLog: ["本人制作日志"] };
     const item = await alice.create(collection, {
-      legacyId: "integration-cabinet-privacy", ownerId: idOf(alice),
+      legacyId: "integration-cabinet-privacy", isPublic: true, ownerId: idOf(alice),
       modelName: "展示藏品", status: "display", craftNote: "公开制作说明", ...original,
     });
     for (const reader of [guest, bob, admin]) {

@@ -905,6 +905,7 @@ function PublishForm() {
               />
             </section>
 
+            <p className="lm-meta">公开图文可能送阿里云 AI 审核，存疑转人工。请先移除个人隐私。<Link href="/about">查看隐私政策</Link></p>
             {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
           </fieldset>
 

@@ -169,7 +169,7 @@ export async function getOwnedModels(ownerId: string, requireServer = false): Pr
   }
   /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
   const localAdded = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
-    .filter((m) => m.ownerId === ownerId)
+    .filter((m) => m.ownerId === ownerId && (apiConfig.backend === "mock" || ownerId === sessionUserId()))
     .map((m) => ({ ...m, status: normalizeCabinetStatus(m.status) }));
   // mock 种子内容（om1-om11 示例藏品）只对演示身份显示：mock 模式（ownerId=u1）
   // 或远程演示会话（isDemoSession）；真实注册用户只看自己的服务器数据，不混入 demo 示例。
@@ -471,7 +471,7 @@ export async function getShowcaseReferences(owner: string, keys: string[]) {
 /** R-10：收藏集详情只按引用 id 取藏品，不再拉用户全量展柜。 */
 export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promise<OwnedModel[]> {
   if (!ids.length) return [];
-  if (!(await remoteBoot())) return getOwnedModels(ownerId);
+  if (!(await remoteBoot())) return (await getOwnedModels(ownerId)).filter(m => m.isPublic && !m.reviewKey);
   const unique = [...new Set(ids.filter((id) => /^[a-zA-Z0-9]{15}$/.test(id)))];
   if (!unique.length) return [];
   const out: OwnedModel[] = [];
@@ -479,7 +479,7 @@ export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promi
     const chunk = unique.slice(i, i + 50);
     const filter = `ownerId=${q(ownerId)} && (${chunk.map((id) => `id=${q(id)}`).join(" || ")})`;
     try {
-      const rows = await pb().collection("owned_models").getFullList<Row>({ filter, requestKey: rk() });
+      const rows = await pbPublic().collection("owned_models").getFullList<Row>({ filter, requestKey: rk(), cache: "no-store" });
       for (const row of rows) {
         const parsed = parseRow(ownedModelSchema, withId(row));
         if (parsed) out.push({ ...withPhotos(row, parsed), baseUpdated: String(row.updated ?? "") });
@@ -509,7 +509,7 @@ async function fetchServerOwnedModel(
 ): Promise<OwnedModel | undefined> {
   if (!(await remoteBoot())) return undefined;
   try {
-    const row = await pb()
+    const row = await pbPublic()
       .collection("owned_models")
       .getFirstListItem<Row & { id: string }>(
         `ownerId=${q(ownerId)} && legacyId=${q(legacyId)}`,
@@ -566,7 +566,7 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
   const base =
     !remote || demoLocal() ? mockVirtualCollectibles.filter((v) => v.ownerId === ownerId) : [];
   const local = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []).filter(
-    (v) => v.ownerId === ownerId
+    (v) => v.ownerId === ownerId && (apiConfig.backend === "mock" || ownerId === sessionUserId())
   );
   return result(mergeById(mine, [...local, ...base]), remote);
 }
@@ -647,6 +647,7 @@ export async function addOwnedModel(
   coverIndex = 0,
   requireServer = false
 ): Promise<OwnedModel> {
+  if (item.isPublic) await requirePhone();
   if(photos?.length) await (await import("../cabinetPhotos")).waitForDisplay(photos);
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
   const localOk = !requireServer && storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
@@ -728,14 +729,16 @@ export async function addOwnedModel(
 export async function saveOwnedModel(
   item: OwnedModel,
   edit?: PhotoEdit | null,
-  coverIndex?: number | null
+  coverIndex?: number | null,
+  syncVisibility = false
 ): Promise<OwnedModel> {
+  if (syncVisibility && item.isPublic) await requirePhone();
   // 本地副本也盖当前会话 ownerId（与远程序列化器一致）：编辑 mock 种子项（ownerId=u1）
   // 时若不盖，刷新后 getOwnedModels 按 owner.id 过滤本地行会漏掉它（远程行已盖故不受影响）
   if(edit?.add.length) await (await import("../cabinetPhotos")).waitForDisplay(edit.add);
-  const stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
+  let stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
   const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
+  const localOk = !syncVisibility && storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
   const deleted = storageGet<string[]>(storageKeys.deletedModels, []);
   if (deleted.includes(stamped.id)) {
     storageSet(storageKeys.deletedModels, deleted.filter((x) => x !== stamped.id));
@@ -755,6 +758,8 @@ export async function saveOwnedModel(
         });
         rowId = existing.id;
         baseUpdated = String(updRow.updated ?? "");
+        if (syncVisibility && updRow.isPublic !== stamped.isPublic) throw Error("请刷新后重试");
+        if (syncVisibility) stamped = withPhotos(updRow, { ...stamped, reviewKey: String(updRow.reviewKey || "") });
       } else {
         const created = await pb()
           .collection("owned_models")
@@ -768,7 +773,8 @@ export async function saveOwnedModel(
     }
   }
   if (edit && (!remoteOk || !rowId) && (await import("../cabinetPhotos")).hasDirect(edit.add)) throw Error("照片尚未同步，请检查网络后重试");
-  let saved = stamped;
+  if (syncVisibility && !remoteOk) throw new Error("可见范围未确认，请联网刷新后重试");
+  let saved = syncVisibility ? patchLocalModel(stamped) : stamped;
   if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
     const updated = await applyPhotoEdit("owned_models", rowId, edit, "photo", baseUpdated || undefined);
     if (updated) {
@@ -872,7 +878,7 @@ export async function getCollectionSets(ownerHandle: string): Promise<Collection
   const base =
     !remote || demoLocal() ? mockCollectionSets.filter((s) => s.ownerHandle === ownerHandle) : [];
   const local = storageGet<CollectionSet[]>(storageKeys.userSets, []).filter(
-    (s) => s.ownerHandle === ownerHandle
+    (s) => s.ownerHandle === ownerHandle && (apiConfig.backend === "mock" || s.ownerId === sessionUserId())
   );
   return result(mergeById(mine, [...local, ...base]), remote);
 }
@@ -884,7 +890,7 @@ export async function getCollectionSet(
   const remote = await remoteBoot();
   if (remote) {
     try {
-      const row = await pb()
+      const row = await pbPublic()
         .collection("collection_sets")
         .getFirstListItem<Row & { id: string }>(`legacyId=${q(setId)} && ownerHandle=${q(ownerHandle)}`, {
           requestKey: rk(),
@@ -902,7 +908,7 @@ export async function getCollectionSet(
   );
   // result 而非 mockReturn：本机副本命中时若远程可达，那 250ms 模拟延迟是纯白等
   //（posts.getPostById 同款修正）；离线时仍保留延迟以维持演示手感
-  if (local) return result(local, remote);
+  if (local?.isPublic && !local.reviewKey && !remote) return result(local, remote);
   // 批次8：生产远程无此集 → undefined（collections/[id] 页 notFound 404）；
   // 离线/本地演示回落 mock（本域无 DB 种子，本地演示靠它渲染）
   if (remote && !demoLocal()) return undefined;
@@ -911,29 +917,34 @@ export async function getCollectionSet(
 }
 
 /** 保存/更新收藏集：本地 upsert + 远程 upsert（按 legacyId 定位） */
-export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean }> {
-  if (set.isPublic !== false) await requirePhone();
+export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean; saved: CollectionSet }> {
+  if (set.isPublic) await requirePhone();
   const all = storageGet<CollectionSet[]>(storageKeys.userSets, []);
-  const localOk = storageSet(storageKeys.userSets, [set, ...all.filter((s) => s.id !== set.id)]);
+  let saved = set;
+  const saveLocal = () => storageSet(storageKeys.userSets, [saved, ...all.filter((s) => s.id !== set.id || s.ownerId !== set.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   if (remote) {
     try {
       const existing = await rowByLegacyId("collection_sets", set.id);
-      if (existing) {
-        await pb().collection("collection_sets").update(existing.id, serializeSet(set), {
+      const collection = pb().collection("collection_sets");
+      const receipt = existing
+        ? await collection.update<Row>(existing.id, serializeSet(set), {
           query: { expectedUpdatedAt: set.baseUpdated ?? "" },
           requestKey: rk(),
-        });
-      } else await pb().collection("collection_sets").create(serializeSet(set));
+        })
+        : await collection.create<Row>(serializeSet(set));
+      if (receipt.isPublic !== set.isPublic) throw Error("请刷新后重试");
+      saved = { ...set, baseUpdated: String(receipt.updated), reviewKey: String(receipt.reviewKey || "") };
       remoteOk = true;
     } catch (err) {
       if (isVersionConflict(err)) throw new Error("这个收藏集已在别的设备保存过，请刷新获取最新内容再编辑");
       remoteOk = false;
     }
   }
-  if (!remoteOk && !localOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
-  return { ok: true };
+  if (!remoteOk && apiConfig.backend !== "mock") throw new Error("收藏集可见范围未确认，请联网刷新后重试");
+  if (!saveLocal() && !remoteOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
+  return { ok: true, saved };
 }
 
 /* ---------- M2-b 改件标签（owned_model_parts，迁移 1794700000） ----------
@@ -1070,4 +1081,16 @@ export async function saveCabinetStage(owner: string, previous: string[], ids: s
   await pb().send("/api/lemo/cabinet/stage", {
     method: "PUT", body: { previous, ids }, requestKey: rk(),
   });
+}
+
+export async function setVirtualVisibility(item: VirtualCollectible, isPublic: boolean) {
+  if (isPublic) await requirePhone();
+  if (!(await remoteBoot()) || sessionUserId() !== item.ownerId) throw Error("请登录后联网修改");
+  const row = await rowByLegacyId("virtual_collectibles", item.id);
+  if (!row || row.ownerId !== item.ownerId) throw Error("请刷新藏品后重试");
+  const updated = await pb().collection("virtual_collectibles").update<Row>(row.id, { isPublic }, {
+    query: { expectedUpdatedAt: item.baseUpdated ?? "" }, requestKey: rk(),
+  });
+  if (updated.isPublic !== isPublic) throw Error("请刷新后重试");
+  return { ...withPhotos(updated, { ...item, isPublic, reviewKey: String(updated.reviewKey || "") }), baseUpdated: String(updated.updated) };
 }

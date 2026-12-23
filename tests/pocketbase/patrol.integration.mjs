@@ -122,7 +122,7 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
   await user.update("owned_models", item.id, form);
   assert.equal(
     (await user.request("PUT", "/api/lemo/cabinet/stage", { ids: ["om_patrol"], previous: [] })).status,
-    403,
+    400,
   );
   assert.equal(
     (await user.request("POST", "/api/lemo/messages/send", { recipientId: admin.user.id, text: "测试留言" }))
@@ -137,7 +137,7 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
   album.append("photo", new Blob([bytes], { type: "image/png" }), "private.png");
   await user.create("owned_albums", album);
   album.set("published", "true");
-  assert.equal((await user.tryCreate("owned_albums", album)).status, 403);
+  assert.equal((await user.tryCreate("owned_albums", album)).status, 400);
   const fav = await user.create("user_interactions", {
     ownerId: authorId,
     postId: visible.legacyId,
@@ -364,7 +364,7 @@ test("公开内容预审、收件人举报与双入口私信频控", { timeout: 
   const active = await guest.get("users", authorId);
   assert.equal(active.name, name);
   assert.ok(active.avatar);
-  const item = await user.create("owned_models", {
+  const item = await user.create("owned_models", { isPublic: true,
     ownerId: authorId,
     legacyId: "public_hold",
     modelName: "模型",
@@ -430,6 +430,7 @@ test("公开内容预审、收件人举报与双入口私信频控", { timeout: 
         following: [],
         virtual: [],
         stories: {
+          private_hold: { text: "私藏标记", images: [], public: true },
           public_hold: { text: "公开故事", images: [], public: true },
           hidden: { text: secretNote, images: [], public: false },
         },
@@ -442,6 +443,7 @@ test("公开内容预审、收件人举报与双入口私信频控", { timeout: 
   const [story] = await queue();
   assert.equal(story.kind, "cabinet_journals");
   assert.ok(!JSON.stringify(story).includes("柜主日记"));
+  assert.ok(!JSON.stringify(story).includes("私藏标记"));
   ok(await journal(1, "修改日记"));
   ok(await decide(story));
   assert.equal((await showcase()).stories.public_hold.text, "公开故事");

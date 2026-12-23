@@ -78,6 +78,7 @@ export default function PrivacyPage() {
       </section>
       {account && <section>
         <h2>公开资料与互动</h2>
+        <p className="lm-meta">普通收藏仅自己可见，点赞可能公开。新增藏品与收藏集默认仅自己可见，原公开内容保持展示，可在展柜逐件编辑。申请公开的图文可能送阿里云 AI 审核，可通过帮助中心申请人工复核。</p>
         <div className="lm-panel">
           <div className="lm-settings__detail">
             <b>{account.name}</b>

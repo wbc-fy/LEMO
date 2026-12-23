@@ -22,7 +22,7 @@ test("展柜同步、访客响应白名单、跨账号隔离与撤回", async ({
     data: {
       ownerId: owner,
       legacyId,
-      modelName: "云端试作机",
+      modelName: "云端试作机", isPublic: true,
       kitId: "gallerykit00001",
       status: "display",
       addedAt: new Date().toISOString(),

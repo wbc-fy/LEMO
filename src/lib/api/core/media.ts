@@ -59,7 +59,7 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
-    const preview = row.reviewKey || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
+    const preview = row.reviewKey || row.isPublic === false || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
     const legacy = photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）

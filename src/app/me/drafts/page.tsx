@@ -24,15 +24,16 @@ type PartDraft = ModPart & { updatedAt?: string };
 type Load<T> = { rows?: T[]; error?: string };
 type Removal = { title: string; remove: () => void | Promise<void> };
 
-function getLocalCabinetDrafts() {
-  const item = storageGet<Record<string, unknown> | null>(storageKeys.addItemDraft, null);
-  const set = storageGet<Record<string, unknown> | null>(storageKeys.setEditorDraft, null);
+function getLocalCabinetDrafts(ownerId: string | null | undefined) {
+  if (!ownerId) return [];
+  const item = storageGet<Record<string, unknown> | null>(storageKeys.addItemDraft + ":user:" + ownerId, null);
+  const set = storageGet<Record<string, unknown> | null>(storageKeys.setEditorDraft + ":user:" + ownerId, null);
   const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
   const itemTitle = text(item?.name) || text(item?.note);
   const setTitle = Array.isArray(set?.blocks) ? text(set.title) || (set.blocks.length ? `${set.blocks.length} 个内容块` : "") : "";
   return [
-    ...(itemTitle ? [{ key: storageKeys.addItemDraft, type: "藏品录入", title: itemTitle }] : []),
-    ...(setTitle ? [{ key: storageKeys.setEditorDraft, type: "收藏集编辑", title: setTitle }] : []),
+    ...(itemTitle ? [{ key: storageKeys.addItemDraft + ":user:" + ownerId, type: "藏品录入", title: itemTitle }] : []),
+    ...(setTitle ? [{ key: storageKeys.setEditorDraft + ":user:" + ownerId, type: "收藏集编辑", title: setTitle }] : []),
   ];
 }
 
@@ -96,7 +97,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
 
   useEffect(() => {
     setLocalNote(readPostDraft(localId));
-    setCabinet(getLocalCabinetDrafts());
+    setCabinet(getLocalCabinetDrafts(localId));
   }, [localId]);
 
   useEffect(() => {
@@ -262,7 +263,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                 <Button variant="soft" onClick={(event) => {
                   startRemoval(event.currentTarget, draft.title, () => {
                     storageRemove(draft.key);
-                    setCabinet(getLocalCabinetDrafts());
+                    setCabinet(getLocalCabinetDrafts(localId));
                     toast.show("已删除本机表单草稿", "success");
                   });
                 }}>删除</Button>

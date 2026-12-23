@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 
 /**
  * 批次13④：藏品多图选择器（AddItemSheet 第①步 / VirtualCard「管理图片」共用）。
@@ -173,7 +174,7 @@ export default function MultiPhotoPicker({
                     onClick={() => onPickCover(entry.key)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- src 三态（thumb url/dataURL/本地副本 url）通吃，Cover 组件的渐变占位语义在此不适用 */}
-                    <img src={entry.src} alt="" loading="lazy" decoding="async" />
+                    <ReviewImage src={entry.src} alt="" loading="lazy" decoding="async" />
                     {isCover ? <span className="lm-mpp-badge">封面</span> : null}
                   </button>
                   {entry.kind !== "local" ? (

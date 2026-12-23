@@ -146,7 +146,7 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
     // 仅文件副本模拟保存。线上不自动公开此前只存在浏览器里的选择。
     if (own && (location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock")) setPins(storageGet<string[]>(preferenceKey, []));
   }, [own, preferenceKey]);
-  const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
+  const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits.filter(m => m.isPublic));
 
   // 入柜、编辑或移除后同步更新断网首屏，不能持久化临时 blob 地址或待传行。
   useEffect(() => {
@@ -213,9 +213,9 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
     setPins(next);
   }
   if(own && preview) return <CabinetView mode="public" owner={owner} likes={likes}
-    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id)??[])}
-    initialModels={data.models.map(({price,note,buildLog,...m})=>m)}
-    initialSets={data.sets.filter(s=>s.isPublic)} initialVirtual={data.virtual}/>;
+    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id && m.isPublic && !m.reviewKey)??[])}
+    initialModels={data.models.filter(m=>m.isPublic && !m.reviewKey).map(({price,note,buildLog,...m})=>m)}
+    initialSets={data.sets.filter(s=>s.isPublic && !s.reviewKey)} initialVirtual={data.virtual.filter(m=>m.isPublic && !m.reviewKey)}/>;
   return (
     <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10

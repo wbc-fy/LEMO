@@ -17,23 +17,8 @@ function Private({ source, ...props }: ImgHTMLAttributes<HTMLImageElement> & { s
       if (started) return;
       started = true;
       try {
-        let url;
-        if (/^\/api\/cabinet\/photos\?id=[a-zA-Z0-9]{28}&edge=(480|1440|2560)#lemo-review$/.test(source)) {
-          const { pb } = await import("@/lib/pocketbase");
-          const res = await fetch(source.split("#")[0] + "&preview=1", {
-            headers: { Authorization: pb().authStore.token },
-            cache: "no-store",
-            redirect: "error",
-            signal: controller.signal,
-          });
-          if (!res.ok) throw Error();
-          const parsed = new URL((await res.json()).url);
-          if (parsed.protocol !== "https:") throw Error();
-          url = parsed.href;
-        } else {
-          const { privatePicture } = await import("@/lib/api/privatePictures");
-          url = await privatePicture(source, controller.signal);
-        }
+        const { resolvePicture } = await import("@/lib/api/privatePictures");
+        const url = await resolvePicture(source, controller.signal);
         if (!controller.signal.aborted) set(url);
       } catch {
         if (!controller.signal.aborted) set("data:,");

@@ -109,7 +109,7 @@ function publicFields(data) {
 }
 // 每次读都校验现存归属以及当前展台，删除藏品和撤下展台后旧图片不再出现在分享结果。
 function visible(app, owner, v) {
-  const rows = app.findRecordsByFilter("owned_models", "reviewKey='' && ownerId={:owner}", "-created,id", 0, 0, { owner });
+  const rows = app.findRecordsByFilter("owned_models", "isPublic=true && reviewKey='' && ownerId={:owner}", "-created,id", 0, 0, { owner });
   const id = (m) => m.getString("legacyId") || m.id;
   const models = new Set(rows.map(id));
   const stage = app.findRecordsByFilter("cabinet_stages", "owner={:owner} && reviewKey=''", "", 1, 0, { owner })[0];
@@ -125,7 +125,7 @@ function visible(app, owner, v) {
   v.whole = v.whole.filter((k) => models.has(k));
   const all = new Set(models);
   if (v.albums.length)
-    for (const m of app.findRecordsByFilter("virtual_collectibles", "reviewKey='' && ownerId={:owner}", "", 0, 0, { owner }))
+    for (const m of app.findRecordsByFilter("virtual_collectibles", "isPublic=true && reviewKey='' && ownerId={:owner}", "", 0, 0, { owner }))
       all.add(id(m));
   for (const a of v.albums) a.ids = a.ids.filter((k) => all.has(k));
   v.ownedKits = rows

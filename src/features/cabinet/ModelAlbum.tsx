@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OwnedModel } from "@/lib/types";
@@ -25,7 +26,7 @@ const refs = (row: Album) => row.photo.map((_,i) => row.id + ":" + i);
 
 function photoUrl(b: Album, name: string, token: string, thumb = false) {
   return pb().files.getURL(b, name, {
-    ...(!b.published ? { token } : {}), ...(thumb ? {thumb:"320x320"} : {}),
+    ...(token ? { token } : {}), ...(thumb ? {thumb:"320x320"} : {}),
   });
 }
 
@@ -69,7 +70,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
         filter: "model=" + q(row.id) + (owner ? "" : " && published=true"),
         sort: "-created,-id", requestKey: rk(),
       });
-      const key = owner && list.some(b => !b.published) ? await pb().files.getToken({ requestKey: rk() }) : "";
+      const key = owner && list.length ? await pb().files.getToken({ requestKey: rk() }) : "";
       if (!active) return;
       setToken(key);
       setRows(list);
@@ -232,9 +233,9 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       </div>
       <div className={s.buttons} role="group" aria-label="图集可见性">
         <button disabled={busy} aria-pressed={!published} onClick={()=>publish(false)}>仅自己</button>
-        <button disabled={busy} aria-pressed={published} onClick={()=>publish(true)}>公开</button>
+        <button disabled={busy || !model.isPublic} aria-pressed={published} onClick={()=>publish(true)}>公开</button>
       </div>
-      <small>{published ? "访客和收到分享链接的人都能看" : "选进首图集后，私密照片仍仅自己可见"}</small>
+      <small>{published ? "图片可送阿里云 AI 审核，通过后访客可见" : "选进首图集后，私密照片仍仅自己可见"}</small>
       <div className={s.buttons}>
         <button disabled={busy} onClick={reset}>取消</button>
         <button className={s.primary} disabled={busy || !title.trim() || !selection.length} onClick={save}>{progress || "创建图集"}</button>
@@ -259,7 +260,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     {showOriginal && !draft && <div className={s.batch}>
       <button className={s.row} aria-expanded={originalOpen} disabled={editing}
         onClick={()=>expand(originalOpen ? "" : "original")}>
-        <img src={originals[0].url} loading="lazy" decoding="async" alt=""/>
+        <ReviewImage src={originals[0].url} loading="lazy" decoding="async" alt=""/>
         <span><strong>原图集</strong>
           <small>{originals.length} 张 · {formatDate(model.addedAt).replaceAll("-", ".")}</small>
         </span>
@@ -269,7 +270,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       {originalOpen && <>
         <div className={s.grid}>
           {originals.map((p,i)=><button key={p.filename} aria-label={"查看原图集第"+(i+1)+"张"} onClick={()=>show(i)}>
-            <img src={p.url} alt="" loading="lazy" decoding="async"/>
+            <ReviewImage src={p.url} alt="" loading="lazy" decoding="async"/>
           </button>)}
         </div>
         {owner && <div className={s.line}>
@@ -289,7 +290,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
           onClick={()=>expand(isOpen ? "" : b.id)}>
           {b.photo.length ? <img src={photoUrl(b,b.photo[0],token,true)} alt="" loading="lazy"/> : <i className={s.emptyAlbum}><IconPlus size={18}/></i>}
           <span><strong>{label(b)}</strong>
-          <small>{b.photo.length} 张{owner && (b.published ? " · 公开" : " · 仅自己")} · {formatDate(b.created).replaceAll("-", ".")}</small></span>
+          <small>{b.photo.length} 张{owner && (b.published && model.isPublic ? " · 公开" : " · 仅自己")} · {formatDate(b.created).replaceAll("-", ".")}</small></span>
           {main && <b>主图集</b>}
           {!draft && <IconChevronRight size={16}/>}
         </button>
@@ -302,14 +303,14 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
               remove={i=>void removePhoto(b,i)} reorder={names=>changePhotos(b,names)}
               open={async i=>{
                 if (draft) return toggle(b.id+":"+i);
-                if (!b.published) {
+                if (!b.published || !model.isPublic) {
                   try {setToken(await pb().files.getToken({requestKey:rk()}));}
                   catch {fail("暂时无法查看私密照片");return;}
                 }
                 show(i);
               }} />
             {owner && !draft && adding?.id === b.id && pending}
-            {owner && !draft && !creating && !syncing && b.photo.length + selection.length < limit &&
+            {owner && !draft && !creating && !syncing && (!b.published || model.isPublic) && b.photo.length + selection.length < limit &&
               <button className={s.tile} disabled={busy} onClick={()=>{
                 appendTo(b); fail(""); picker.current?.click();
               }}>

@@ -12,7 +12,7 @@ test("藏品相册分批公开，私密照片与缩略图受保护，随藏品�
     return api.signIn("users",handle,password);
   }
   const owner=await account("album_owner"), other=await account("album_viewer");
-  const item=await owner.create("owned_models",{ownerId:owner.user.id,legacyId:"om_album",modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
+  const item=await owner.create("owned_models",{isPublic:true,ownerId:owner.user.id,legacyId:"om_album",modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
   const file=new Blob([await readFile("public/cabinet/gt.webp")],{type:"image/webp"});
   const post=(actor,pub,count=1)=>{
     const body=new FormData();
@@ -114,7 +114,7 @@ test("图集与直传共用额度，短时频控不随删图重置",async t=>{
     const password=randomBytes(18).toString("hex");
     await superuser.create("users",{handle,name:handle,password,passwordConfirm:password,verified:true});
     const actor=await api.signIn("users",handle,password);
-    const item=await actor.create("owned_models",{ownerId:actor.user.id,legacyId:"om_"+handle,modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
+    const item=await actor.create("owned_models",{isPublic:true,ownerId:actor.user.id,legacyId:"om_"+handle,modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
     return {
       add:async()=>{
         const body=new FormData();
@@ -153,7 +153,7 @@ test("默认共用 2 GiB，追加照片只扣新增空间，超额不改变图�
   const handle="album_space";
   await superuser.create("users",{handle,name:handle,password,passwordConfirm:password,verified:true});
   const actor=await api.signIn("users",handle,password);
-  const item=await actor.create("owned_models",{ownerId:actor.user.id,legacyId:"om_space",modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
+  const item=await actor.create("owned_models",{isPublic:true,ownerId:actor.user.id,legacyId:"om_space",modelName:"测试",status:"done",addedAt:new Date().toISOString(),cover:{gradient:["#112233","#223344"]}});
   const image=new Blob([await readFile("public/cabinet/gt.webp")],{type:"image/webp"});
   const form=new FormData();
   form.set("model",item.id);

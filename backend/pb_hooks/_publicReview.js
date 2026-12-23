@@ -38,6 +38,9 @@ function list(app, cursor) {
         "' kind,id,substr(reviewKey,instr(reviewKey,'_')+1) stamp FROM " +
         k +
         " WHERE (reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')" +
+        (k === "owned_albums" ? " AND model IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey='')" : "") +
+        (k === "owned_model_parts" ? " AND ownedModelId IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey='')" : "") +
+        (k === "comments" ? " AND (targetType!='owned' OR ownedRecord IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey=''))" : "") +
         (k === "mod_part_kits"
           ? " AND EXISTS(SELECT 1 FROM mod_parts p WHERE p.id=mod_part_kits.partId AND p.status='published')"
           : ""),
@@ -94,6 +97,10 @@ function decide(tx, b, actor, note) {
   )
     throw new BadRequestError();
   const r = tx.findRecordById(kind, b.id);
+  if (kind === "owned_albums" || kind === "owned_model_parts" || (kind === "comments" && r.getString("targetType") === "owned")) {
+    const parent = tx.findRecordById("owned_models", r.getString(kind === "owned_albums" ? "model" : kind === "comments" ? "ownedRecord" : "ownedModelId"));
+    if (!parent.getBool("isPublic") || parent.getString("reviewKey")) throw new ApiError(409, "展示范围已变化");
+  }
   if (r.getString("reviewKey") !== b.updated) throw new ApiError(409, "稿件已变更，请刷新");
   const api = require(__hooks + "/_patrol.js"),
     approve = b.action === "approve",
@@ -131,7 +138,7 @@ function decide(tx, b, actor, note) {
       );
       if (
         parent.getString("reviewKey") ||
-        (target === "owned" && parent.getBool("commentsClosed")) ||
+        (target === "owned" && (!parent.getBool("isPublic") || parent.getBool("commentsClosed"))) ||
         (["posts", "mod_parts"].includes(col) && parent.getString("status") !== "published")
       )
         throw new BadRequestError("评论目标不可见");
