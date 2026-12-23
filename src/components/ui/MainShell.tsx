@@ -6,7 +6,7 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
@@ -47,7 +47,8 @@ export default function MainShell({ children }: { children: ReactNode }) {
     <>
       <MobileExperience pathname={pathname} />
       <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-        {children}
+        {/* 对话页的路由和脚本都可能晚到，在路由外保留已就绪的页面骨架。 */}
+        {pathname === "/agent" ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>
     </>
