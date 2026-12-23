@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import Green from "@alicloud/green20220302";
 import core from "@alicloud/openapi-core";
-import { detector, verdict, once, run } from "../../scripts/green-review.mjs";
+import { detector, verdict, once, run, reviewDelay } from "../../scripts/green-review.mjs";
 import { startPocketBase } from "./instance.mjs";
 import helper from "../../backend/pb_hooks/_green.js";
 
@@ -16,6 +16,9 @@ const png = () =>
     .toBuffer();
 test("默认关闭、北京时间换月与阿里云 SDK 模拟传输", async () => {
   assert.equal(await run({}), "off");
+  assert.equal(reviewDelay("idle"), 2000);
+  assert.equal(reviewDelay("clear"), 200);
+  assert.equal(reviewDelay("error"), 60000);
   assert.equal(helper.price(1, 0), 20);
   assert.equal(helper.price(0, 1), 45);
   assert.equal(helper.price(1, 9), 425);
@@ -216,11 +219,19 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
     authorId,
     kind: "text",
     title: "图片笔记",
+    covers: [{ gradient: ["#112233", "#334455"] }],
     status: "published",
     hasImages: true,
   });
   assert.equal(await claim(), null);
-  await user.update("posts", photo.id, form);
+  const uploadPath = "/api/collections/posts/records/" + photo.id + "?postCoverIndex=";
+  assert.equal((await user.request("PATCH", uploadPath + "8", form)).status, 400);
+  assert.equal(await claim(), null);
+  const uploaded = await user.request("PATCH", uploadPath + "0", form);
+  assert.equal(uploaded.status, 200);
+  assert.equal(uploaded.body.covers[0].photo, uploaded.body.photo[0]);
+  assert.equal(uploaded.body.status, "pending");
+  assert.equal((await user.get("posts", photo.id)).photo[0], uploaded.body.photo[0]);
   const withPhoto = await claim();
   assert.equal(withPhoto.images, 1);
   const afterPhoto = await usage();

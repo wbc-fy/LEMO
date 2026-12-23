@@ -444,6 +444,20 @@ onRecordUpdateRequest((e) => {
   // 必须在作者状态回滚后判断，防止伪造 draft 编辑已公开的帖子。
   if (e.collection.name === "comments" || !["draft", "removed"].includes(e.record.getString("status")))
     require(__hooks + "/_phoneGate.js").check(e.auth);
+  // 只从当前上传批次取服务端最终文件名。与照片一起落库，防止封面二次 PATCH 令机审重复预扣。
+  if (e.collection.name === "posts") {
+    const index = e.requestInfo().query?.postCoverIndex;
+    if (index != null) {
+      const files = e.record.getUnsavedFiles("photo");
+      if (!/^[0-8]$/.test(index) || !files[Number(index)]?.name)
+        throw new BadRequestError("封面照片已变更，请重新选择");
+      const covers = JSON.parse(e.record.getString("covers") || "[]");
+      if (Array.isArray(covers) && covers[0] && typeof covers[0] === "object") {
+        covers[0].photo = files[Number(index)].name;
+        e.record.set("covers", covers);
+      }
+    }
+  }
   require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "posts", "comments");

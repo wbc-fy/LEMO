@@ -41,7 +41,28 @@ describe("笔记发布和保存的图片重试", () => {
     expect(initial.mode).toBe("remote");
     expect(await initial.retryPhotos?.()).toBe(true);
     expect(db.create).toHaveBeenCalledTimes(1);
-    expect(db.uploadPhotoMulti).toHaveBeenNthCalledWith(2, "posts", "record-1", [file]);
+    expect(db.uploadPhotoMulti).toHaveBeenNthCalledWith(2, "posts", "record-1", [file], "photo", db.uploadPhotoMulti.mock.calls[0][4]);
+    expect(db.uploadPhotoMulti.mock.calls[1][4].prepared).toBe(db.uploadPhotoMulti.mock.calls[0][4].prepared);
+  });
+
+  it("一次保存照片和封面即可结束提交，不等审核或再写封面", async () => {
+    db.create.mockResolvedValue({ id: "record-1", status: "pending" });
+    db.uploadPhotoMulti.mockResolvedValue({ photos: [photo], cover: photo.filename });
+    const saved = await publishPost(post, [file]);
+    expect(saved.pending).toBe(true);
+    expect(saved.retryPhotos).toBeUndefined();
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it("本地稿首次同步也先等待照片并展示待审状态", async () => {
+    db.rowByLegacyIdUnique.mockResolvedValue(null);
+    db.create.mockResolvedValue({ id: "record-1", status: "pending" });
+    db.applyPhotoEdit.mockResolvedValue({ covers: [{ photo: photo.filename }] });
+    db.derivePhotoList.mockReturnValue([photo]);
+    const saved = await savePost(post, { keep: [], remove: [], add: [file] }, 0);
+    expect(db.create).toHaveBeenCalledWith(expect.objectContaining({ hasImages: true }));
+    expect(saved.pending).toBe(true);
+    expect(db.update).not.toHaveBeenCalled();
   });
 
   it("编辑时仅封面回写失败，重试不重传或重命名图片", async () => {

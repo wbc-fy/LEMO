@@ -166,7 +166,9 @@ function PublishForm() {
     successHref: string;
     savedHref: string;
     published: boolean;
+    pending: boolean;
   } | null>(null);
+  const [uploadStage, setUploadStage] = useState("");
   const [retryingPhotos, setRetryingPhotos] = useState(false);
   /* 批次14 多图（旧批次5⑤ 单图 photoFile/clearPhoto 三态整体退役）：状态机与展柜
      藏品共用 usePhotoEditState——keep/remove/add 三集合 + 封面选中键的一致性规则
@@ -577,15 +579,15 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn) });
+        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn), progress: setUploadStage });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
         if (res.retryPhotos) {
-          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
+          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false, pending: Boolean(res.pending) });
           return;
         }
-        toast.show(res.pending ? "笔记已提交审核，通过后公开" : "笔记已保存", "success");
+        toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已保存", "success");
         finishTo(savedHref);
         return;
       }
@@ -614,7 +616,7 @@ function PublishForm() {
         featured: data.dest === "发现",
       };
       const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
-      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0);
+      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage);
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
@@ -633,11 +635,11 @@ function PublishForm() {
       }
       if (res.retryPhotos) {
         setPendingPhotos({
-          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: !res.pending,
+          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: !res.pending, pending: Boolean(res.pending),
         });
         return;
       }
-      if (res.mode === "remote") toast.show(res.pending ? "笔记已提交审核，通过后公开" : "笔记已发布", "success");
+      if (res.mode === "remote") toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
       finishTo(postsReturn ?? "/");
     } catch (err) {
@@ -645,6 +647,7 @@ function PublishForm() {
       setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       // 没落地就恢复自动草稿：用户接着改的东西仍然需要那层兜底
       if (!draftDone) {
         draftBlockedRef.current = false;
@@ -678,10 +681,11 @@ function PublishForm() {
         setSubmitError("图片仍未保存，请检查网络后重试。");
         return;
       }
-      toast.show("图片已保存", "success");
+      toast.show(pendingPhotos.pending ? "提交成功，审核通过后自动公开" : "图片已保存", "success");
       finishTo(pendingPhotos.successHref);
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       setRetryingPhotos(false);
     }
   }
@@ -906,7 +910,9 @@ function PublishForm() {
 
           <div className="lm-publish__bar">
             <div className="lm-publish__bar-inner">
-              {pendingPhotos ? (
+              {uploadStage ? (
+                <p className="lm-meta" role="status">{uploadStage}</p>
+              ) : pendingPhotos ? (
                 <p className="lm-meta" role="status">
                   {pendingPhotos.published ? "文字已发布" : "文字已保存"}，图片尚未完整保存。
                   <Link href={pendingPhotos.savedHref}>查看已保存内容</Link>
