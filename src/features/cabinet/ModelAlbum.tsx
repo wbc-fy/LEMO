@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OwnedModel } from "@/lib/types";
 import { useAuth } from "@/features/auth/useAuth";
 import { apiConfig, uploadConfig } from "@/lib/config";
-import { pb, sessionUserId } from "@/lib/pocketbase";
+import { pb } from "@/lib/pocketbase";
 import { formatDate } from "@/lib/utils";
 import { q, rk } from "@/lib/api/core";
+import { albumEvent, albumStatuses, enqueueAlbum, flushAlbums, type AlbumStatus } from "./albumQueue";
 import { useAlbumPhotos } from "./useAlbumPhotos";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -44,8 +45,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
   const [creating, create] = useState(false);
   const [selection, select] = useState<File[]>([]);
   const prepared = useAlbumPhotos(selection);
-  const ready = prepared.filter(p => p?.upload).length;
-  const preparing = ready < selection.length ? "处理照片 " + ready + "/" + selection.length : "";
+  const [queued, setQueued] = useState<AlbumStatus[]>([]);
   const [published, publish] = useState(false);
   const [progress, report] = useState("");
   const [error, fail] = useState("");
@@ -78,6 +78,28 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     return () => { active = false; };
   }, [ownerId, id, owner, refresh]);
 
+  useEffect(() => {
+    if (!owner || !record) return;
+    let active = true;
+    let version = 0;
+    const update = () => {
+      const tick = ++version;
+      void albumStatuses(ownerId, record).then(list => {
+        if (active && tick === version) setQueued(list);
+      }).catch(() => {});
+    };
+    const onChange = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail.owner !== ownerId || detail.model !== record) return;
+      update();
+      if (detail.saved) reload(n => n + 1);
+    };
+    window.addEventListener(albumEvent, onChange);
+    update();
+    void flushAlbums().catch(() => {});
+    return () => { active = false; window.removeEventListener(albumEvent, onChange); };
+  }, [owner, ownerId, record]);
+
   const visible = useMemo(() => rows.filter(b => owner || (b.published && b.photo.length > 0)), [rows, owner]);
   const active = useMemo(() => visible.flatMap(b => b.photo.map((name,i) => {
     const entry = b.lead?.split(",").find(pair => pair.startsWith(i + ":"));
@@ -95,42 +117,26 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     appendTo(null); select([]); publish(false); setTitle(""); create(false); fail("");
   }
   async function save() {
-    if (!owner || !record || busy || preparing || (!adding && !title.trim()) || !selection.length || selection.length > capacity) return;
+    if (!owner || !record || busy || (!adding && !title.trim()) || !selection.length || selection.length > capacity) return;
     fail("");
+    report("保存到本机…");
     try {
-      const data = new FormData();
-      if (!adding) {
-        data.set("model", record);
-        data.set("ownerId", ownerId);
-        data.set("title", title.trim());
-        data.set("published", String(published));
-      }
-      for (const entry of prepared) {
-        const file = entry?.upload;
-        if (!file || file.size > uploadConfig.maxBytes || !uploadConfig.mimeTypes.includes(file.type)) throw Error("format");
-        data.append("photo", file);
-      }
-      if (sessionUserId() !== ownerId) throw Error("account");
-      report("正在保存…");
-      const albums = pb().collection(collection);
-      const result = adding
-        ? await albums.update<Album>(adding.id, data, {requestKey: rk()})
-        : await albums.create<Album>(data, {requestKey: rk()});
-      if (!result.published) {
-        // 私密图集刷新短期文件令牌，获取失败只重读，避免重复提交。
-        try { setToken(await pb().files.getToken({requestKey: rk()})); }
-        catch { reload(n => n + 1); }
-      }
-      setRows(old => adding ? old.map(b => b.id === adding.id ? result : b) : [result, ...old]);
+      await enqueueAlbum({
+        owner: ownerId, model: record, files: selection, title: adding ? label(adding) : title.trim(),
+        published: adding?.published ?? published, append: adding?.id, base: adding?.photo,
+      });
       reset();
-      expand(adding ? result.id : "");
-      toast.show(adding ? "已添加 " + selection.length + " 张照片" : "图集已创建","success");
-    } catch (e) {
-      const err = e as {status?:number;response?:{message?:string}};
-      fail(e instanceof Error && e.message === "format" ? "图片过大或格式不支持，请换一张" :
-        err.status === 429 ? err.response?.message || "上传已达限制，请稍后重试" :
-        err.status === 400 ? (adding ? "图集可能已更新，请刷新后重试" : "请检查图集名称和照片") : "保存失败，请检查网络后重试");
+      expand("");
+      toast.show(navigator.onLine ? "已保存到本机，正在后台同步" : "已保存到本机，联网后自动同步", "success");
+    } catch (error) {
+      fail(error instanceof Error ? error.message : "本机保存失败，请重试");
     } finally { report(""); }
+  }
+
+  async function recover(id: string, discard = false) {
+    if (discard && !await confirmAction("放弃本次同步", "仅移除本机待同步的照片，已上传的照片不受影响。")) return;
+    try { await flushAlbums(id, discard); }
+    catch { fail("暂时无法访问待同步照片，请重试"); }
   }
 
   async function setLead(picks: string[], whole?: string) {
@@ -201,6 +207,13 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
         <IconPlus size={16}/>新建图集
       </button>}
     </header>
+    {owner && queued.map(job => <div key={job.id} className={s.line}>
+      <small role="status">{job.title} · {job.count} 张 · {job.error || (navigator.onLine ? "后台同步中" : "等待联网")}</small>
+      {job.error && <>
+        <button onClick={()=>void recover(job.id)}>重试</button>
+        <button onClick={()=>void recover(job.id,true)}>放弃</button>
+      </>}
+    </div>)}
     {owner && <input ref={picker} type="file" hidden accept={uploadConfig.mimeTypes.join(",")} multiple onChange={e=>{
         const files = Array.from(e.target.files || []);
         e.target.value = "";
@@ -224,11 +237,11 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       <small>{published ? "访客和收到分享链接的人都能看" : "选进首图集后，私密照片仍仅自己可见"}</small>
       <div className={s.buttons}>
         <button disabled={busy} onClick={reset}>取消</button>
-        <button className={s.primary} disabled={busy || !!preparing || !title.trim() || !selection.length} onClick={save}>{progress || preparing || "创建图集"}</button>
+        <button className={s.primary} disabled={busy || !title.trim() || !selection.length} onClick={save}>{progress || "创建图集"}</button>
       </div>
     </div>}
     {error && !adding && <small role="status">{error} {!creating && <button onClick={()=>{fail("");reload(n=>n+1);}}>刷新</button>}</small>}
-    {!visible.length && !error && !creating && <small>按主题收纳照片，每个图集最多 9 张</small>}
+    {!visible.length && !queued.length && !error && !creating && <small>按主题收纳照片，每个图集最多 9 张</small>}
     {owner && !editing && !!visible.length && (draft ?
       <div className={s.toolbar}>
         <div className={s.line}><strong>首图集 · {draft.length}/9</strong>
@@ -268,6 +281,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       </>}
     </div>}
     {visible.slice(0,visibleCount).map(b => {
+      const syncing = queued.some(job => job.append === b.id);
       const isOpen = expanded === b.id;
       const main = leadLabel?.id === b.id;
       return <div className={s.batch} key={b.id}>
@@ -280,10 +294,10 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
           {!draft && <IconChevronRight size={16}/>}
         </button>
         {(draft || isOpen) && <>
-          {owner && !draft && !editing && b.photo.length > 1 && <small>长按拖动调整顺序</small>}
+          {owner && !draft && !editing && !syncing && b.photo.length > 1 && <small>长按拖动调整顺序</small>}
           <div className={s.grid} data-album-grid>
             <AlbumTiles names={b.photo} title={label(b)} thumbnail={name=>photoUrl(b,name,token,true)}
-              editable={owner && !draft && !editing} busy={busy}
+              editable={owner && !draft && !editing && !syncing} busy={busy}
               ranks={draft ? refs(b).map(ref=>draft.indexOf(ref)) : undefined}
               remove={i=>void removePhoto(b,i)} reorder={names=>changePhotos(b,names)}
               open={async i=>{
@@ -295,7 +309,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
                 show(i);
               }} />
             {owner && !draft && adding?.id === b.id && pending}
-            {owner && !draft && !creating && b.photo.length + selection.length < limit &&
+            {owner && !draft && !creating && !syncing && b.photo.length + selection.length < limit &&
               <button className={s.tile} disabled={busy} onClick={()=>{
                 appendTo(b); fail(""); picker.current?.click();
               }}>
@@ -307,11 +321,11 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
             <small role="status">{error || (b.published ? "新照片将随图集公开" : "新增照片仅自己可见")}</small>
             <div className={s.buttons}>
               <button disabled={busy} onClick={reset}>取消</button>
-              <button className={s.primary} disabled={busy || !!preparing || !selection.length} onClick={save}>{progress || preparing || (selection.length ? "保存 "+selection.length+" 张" : "保存")}</button>
+              <button className={s.primary} disabled={busy || !selection.length} onClick={save}>{progress || (selection.length ? "保存 "+selection.length+" 张" : "保存")}</button>
             </div>
           </>}
           {owner && !editing && !draft && <div className={s.line}>
-            <button onClick={()=>remove(b)} disabled={busy}>删除图集</button>
+            <button onClick={()=>remove(b)} disabled={busy || syncing}>删除图集</button>
             {!main && b.photo.length > 0 && <button className={s.add} disabled={busy} onClick={()=>setLead(refs(b),b.id)}>设为主图集</button>}
           </div>}
         </>}

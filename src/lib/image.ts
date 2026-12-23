@@ -37,7 +37,7 @@ const OUTPUT_MIME = "image/webp";
  */
 const prepared = new WeakSet<File>();
 
-export async function compressImageFile(file: File, limit = Infinity): Promise<File> {
+export async function compressImageFile(file: File, limit = Infinity, mode: "default" | "album" = "default"): Promise<File> {
   if (prepared.has(file) && file.size <= limit) return file;
   try {
     if (!file || typeof file.type !== "string" || !file.type.startsWith("image/")) return file;
@@ -45,24 +45,26 @@ export async function compressImageFile(file: File, limit = Infinity): Promise<F
     if (file.size <= SKIP_BYTES) return file; // 小图直通
     if (typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
 
+    // 旧 WebView 没有 OffscreenCanvas 时，保持与图集 Worker 相同的编码策略。
+    const jpeg = mode === "album" && file.type === "image/jpeg";
     const bitmap = await createImageBitmap(file);
     const canvas = document.createElement("canvas");
     try {
       const { width, height } = bitmap;
       if (!width || !height) return file;
       // 仅超限时逐档降低尺寸和质量。复用一次解码结果，避免反复有损转码。
-      for (const [edge, quality] of [[MAX_EDGE, QUALITY], [2048, 0.8], [1600, 0.76], [1280, 0.72]]) {
+      for (const [edge, quality] of [[MAX_EDGE, jpeg ? 0.8 : QUALITY], [2048, 0.8], [1600, 0.76], [1280, 0.72]]) {
         const scale = Math.min(1, edge / Math.max(width, height));
         canvas.width = Math.max(1, Math.round(width * scale));
         canvas.height = Math.max(1, Math.round(height * scale));
         const ctx = canvas.getContext("2d");
         if (!ctx) return file;
         ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, OUTPUT_MIME, quality));
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, jpeg ? "image/jpeg" : OUTPUT_MIME, quality));
         if (!blob || blob.size > limit) continue;
         if (blob.size >= file.size) return file;
         // 部分浏览器不支持 WebP 编码，会实际返回 PNG。
-        const ext = blob.type === OUTPUT_MIME ? ".webp" : blob.type === "image/png" ? ".png" : "";
+        const ext = jpeg && blob.type === "image/jpeg" ? ".jpg" : blob.type === OUTPUT_MIME ? ".webp" : blob.type === "image/png" ? ".png" : "";
         if (!ext) return file;
         const name = (file.name || `photo_${Date.now()}`).replace(/\.[^.]+$/, "") + ext;
         return new File([blob], name, { type: blob.type, lastModified: file.lastModified });
