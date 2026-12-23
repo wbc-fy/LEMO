@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import Green from "@alicloud/green20220302";
 import core from "@alicloud/openapi-core";
-import { detector, verdict, once, run } from "../../scripts/green-review.mjs";
+import { detector, verdict, once, run, reviewDelay } from "../../scripts/green-review.mjs";
 import { startPocketBase } from "./instance.mjs";
 import helper from "../../backend/pb_hooks/_green.js";
 
@@ -16,6 +16,14 @@ const png = () =>
     .toBuffer();
 test("默认关闭、北京时间换月与阿里云 SDK 模拟传输", async () => {
   assert.equal(await run({}), "off");
+  assert.equal(reviewDelay("idle"), 2000);
+  assert.equal(reviewDelay("clear"), 200);
+  assert.equal(reviewDelay("error"), 60000);
+  assert.equal(helper.price(1, 0), 20);
+  assert.equal(helper.price(0, 1), 45);
+  assert.equal(helper.price(1, 9), 425);
+  assert.equal(helper.price(12500, 0), 250000);
+  assert.equal(helper.price(0, 5555), 249975);
   assert.equal(helper.month(Date.parse("2026-12-31T15:59:59Z")), "2026-12");
   assert.equal(helper.month(Date.parse("2026-12-31T16:00:00Z")), "2027-01");
   const client = new Green.default(
@@ -45,7 +53,7 @@ test("默认关闭、北京时间换月与阿里云 SDK 模拟传输", async () 
         },
       };
     const text = params.action === "TextModerationPlus";
-    assert.equal(req.body.Service, text ? "ugc_moderation_byllm_pro" : "baselineCheck");
+    assert.equal(req.body.Service, text ? "ugc_moderation_byllm_pro" : "postImageCheckByVL");
     const data = JSON.parse(req.body.ServiceParameters);
     if (text) assert.deepEqual(data, { content: "模型交流" });
     else assert.equal(data.ossBucketName, "mock");
@@ -140,6 +148,17 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
       status: "published",
     });
   const visible = async (p) => (await guest.tryGet("posts", p.id)).status === 200;
+  const usage = async () => {
+    const response = await admin.request("POST", "/api/lemo/patrol", {});
+    assert.equal(response.status, 200);
+    return response.body.ai;
+  };
+  const initial = await usage();
+  assert.equal(initial.mode, "relaxed");
+  assert.equal(initial.budget, 300000);
+  assert.equal(initial.reserve, 50000);
+  assert.equal(initial.cap, 250000);
+  assert.equal(initial.remaining, initial.cap);
   const p = await post();
   assert.equal(p.status, "pending");
   assert.equal(p.aiTicket, undefined);
@@ -150,6 +169,8 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   assert.ok(first.text.includes("模型作品"));
   assert.equal((await finish(first)).state, "clear");
   assert.ok(await visible(p));
+  assert.equal((await usage()).texts, 1);
+  assert.equal((await usage()).reserved, 20);
   await assert.rejects(finish(first));
   assert.equal((await config("away", 0)).status, 200);
   const uncertain = await post();
@@ -198,13 +219,24 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
     authorId,
     kind: "text",
     title: "图片笔记",
+    covers: [{ gradient: ["#112233", "#334455"] }],
     status: "published",
     hasImages: true,
   });
   assert.equal(await claim(), null);
-  await user.update("posts", photo.id, form);
+  const uploadPath = "/api/collections/posts/records/" + photo.id + "?postCoverIndex=";
+  assert.equal((await user.request("PATCH", uploadPath + "8", form)).status, 400);
+  assert.equal(await claim(), null);
+  const uploaded = await user.request("PATCH", uploadPath + "0", form);
+  assert.equal(uploaded.status, 200);
+  assert.equal(uploaded.body.covers[0].photo, uploaded.body.photo[0]);
+  assert.equal(uploaded.body.status, "pending");
+  assert.equal((await user.get("posts", photo.id)).photo[0], uploaded.body.photo[0]);
   const withPhoto = await claim();
   assert.equal(withPhoto.images, 1);
+  const afterPhoto = await usage();
+  assert.equal(afterPhoto.reserved, 6 * 20 + 65);
+  assert.equal(afterPhoto.images, 0);
   assert.deepEqual(
     await call({ action: "image", ticket: withPhoto.ticket, nonce: withPhoto.nonce, index: 0 }),
     bytes,
@@ -252,27 +284,46 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
     "clear",
   );
   assert.ok(await visible(pic));
+  assert.equal((await usage()).images, 1);
   await user.update("users", authorId, { name: "机甲玩家" });
   assert.notEqual((await guest.get("users", authorId)).name, "机甲玩家");
   const profile = await claim();
   assert.equal(profile.text, "机甲玩家");
   await finish(profile);
   assert.equal((await guest.get("users", authorId)).name, "机甲玩家");
+  const early = await post();
+  await user.update("posts", early.id, form);
+  const before = await usage();
+  assert.equal(await once(call, { text: async () => "manual" }), "risk");
+  const after = await usage();
+  assert.equal(after.images, before.images);
+  assert.equal(after.texts, before.texts + 1);
+  assert.equal(after.reserved, before.reserved + 65);
+  assert.ok(!(await visible(early)));
+
+  // 原有分账本全额结转，其他月份不占本月额度。
   const m = helper.month(Date.now());
-  db.prepare(
-    "INSERT INTO lemo_green_jobs(ticket,month,cents) SELECT 'fixture',?,2999-SUM(cents) FROM lemo_green_jobs",
-  ).run(m);
+  db.prepare("INSERT INTO lemo_green_jobs(ticket,month,cents) VALUES('legacy',?,1),('old','2020-01',3000)").run(m);
+  assert.equal((await usage()).legacy, 100);
+  const left = (await usage()).remaining;
+  db.prepare("INSERT INTO lemo_green_jobs(ticket,month,cents) VALUES('fixture',?,1)").run(m);
+  db.prepare("INSERT INTO lemo_green_usage(ticket,reserved,texts,images) VALUES('fixture',?,1,0)").run(left - 20);
+  assert.equal((await usage()).remaining, 20);
   const mixed = await post();
   await user.update("posts", mixed.id, form);
   assert.equal(await claim(), null);
   assert.ok(!(await visible(mixed)));
-  assert.equal(db.prepare("SELECT SUM(cents) total FROM lemo_green_jobs WHERE month=?").get(m).total, 2999);
+  assert.equal((await usage()).remaining, 20);
   const last = await post();
-  assert.equal(await once(call, { text: async () => "none" }), "clear");
-  assert.ok(await visible(last));
   const blocked = await post();
+  const race = (await Promise.all([claim(), claim()])).filter(Boolean);
+  assert.equal(race.length, 1);
+  assert.equal((await finish(race[0])).state, "clear");
+  assert.notEqual(await visible(last), await visible(blocked));
   assert.equal(await claim(), null);
-  assert.ok(!(await visible(blocked)));
-  assert.equal(db.prepare("SELECT SUM(cents) total FROM lemo_green_jobs WHERE month=?").get(m).total, 3000);
+  const end = await usage();
+  assert.equal(end.reserved, 250000);
+  assert.equal(end.remaining, 0);
+  assert.equal(end.budget - end.reserved, 50000);
   assert.equal(db.prepare("SELECT count(*) n FROM lemo_green_jobs WHERE state='budget'").get().n, 2);
 });

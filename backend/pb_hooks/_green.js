@@ -11,14 +11,27 @@ const fields = {
 function month(ms) {
   return new Date(ms + 28800000).toISOString().slice(0, 7);
 }
-function summary(app) {
-  const row = new DynamicModel({ used: 0 });
-  app
-    .db()
-    .newQuery("SELECT coalesce(sum(cents),0) used FROM lemo_green_jobs WHERE month={:m}")
-    .bind({ m: month(Date.now()) })
-    .one(row);
-  return { mode: require(__hooks + "/_patrol.js").aiMode(), used: row.used, limit: 3000 };
+// 金额单位为万分之一元，使用整数，历史预扣不按新价格重算。
+const budget = 300000, reserve = 50000, cap = budget - reserve;
+function price(texts, images) {
+  return texts * 20 + images * 45;
+}
+function summary(app, m = month(Date.now())) {
+  const row = new DynamicModel({ reserved: 0, texts: 0, images: 0, legacy: 0 });
+  app.db().newQuery(`SELECT
+      COALESCE(SUM(COALESCE(u.reserved, j.cents * 100)), 0) reserved,
+      COALESCE(SUM(MIN(u.completed, u.texts)), 0) texts,
+      COALESCE(SUM(MAX(0, u.completed - u.texts)), 0) images,
+      COALESCE(SUM(CASE WHEN u.ticket IS NULL THEN j.cents * 100 ELSE 0 END), 0) legacy
+    FROM lemo_green_jobs j LEFT JOIN lemo_green_usage u ON u.ticket=j.ticket
+    WHERE j.month={:m}`).bind({ m }).one(row);
+  return {
+    mode: require(__hooks + "/_patrol.js").aiMode(), month: m,
+    budget, reserve, cap, reserved: row.reserved, remaining: Math.max(0, cap - row.reserved),
+    texts: row.texts, images: row.images, legacy: row.legacy,
+    // 兼容旧客户端按分显示的预算，向上取整避免多报余额。
+    used: Math.ceil(row.reserved / 100), limit: cap / 100,
+  };
 }
 function project(kind, r) {
   const files =
@@ -88,9 +101,10 @@ function claim(tx) {
   if (!eligible(kind, r)) return null;
   const payload = project(kind, r),
     nonce = $security.randomString(40);
-  // 每个单独请求按一分预扣，账本主键防重，写事务内核算。超时不返还。
-  const count = payload ? Number(!!payload.text) + payload.files.length : 0;
-  const state = !payload ? "manual" : summary(tx).used + count > 3000 ? "budget" : "claimed";
+  // 先整稿预扣，再允许进程领取。超时、改稿及中途转人工均不退额度。
+  const texts = Number(!!payload?.text), images = payload ? payload.files.length : 0;
+  const cost = price(texts, images);
+  const state = !payload ? "manual" : cost > summary(tx, m).remaining ? "budget" : "claimed";
   tx.db()
     .newQuery(
       "INSERT INTO lemo_green_jobs(ticket,kind,record,version,month,cents,at,state,nonce) VALUES({:ticket},{:kind},{:id},{:version},{:m},{:cost},{:now},{:state},{:nonce})",
@@ -101,7 +115,7 @@ function claim(tx) {
       id,
       version: version(kind, r),
       m,
-      cost: state === "claimed" ? count : 0,
+      cost: state === "claimed" ? texts + images : 0, // 旧版本每项按一分计
       now,
       state,
       nonce: $security.sha256(nonce),
@@ -118,13 +132,16 @@ function claim(tx) {
     );
     return null;
   }
+  tx.db().newQuery(
+    "INSERT INTO lemo_green_usage(ticket,reserved,texts,images) VALUES({:ticket},{:cost},{:texts},{:images})",
+  ).bind({ ticket, cost, texts, images }).execute();
   return { ticket, nonce, text: payload.text, images: payload.files.length, expires: now + 90000 };
 }
 function current(tx, b) {
-  const job = new DynamicModel({ kind: "", record: "", version: "", at: 0, cents: 0 });
+  const job = new DynamicModel({ kind: "", record: "", version: "", at: 0, expected: 0 });
   tx.db()
     .newQuery(
-      "SELECT kind,record,version,at,cents FROM lemo_green_jobs WHERE ticket={:t} AND state='claimed' AND nonce={:n} AND at>{:cut}",
+      "SELECT j.kind,j.record,j.version,j.at,u.texts+u.images AS expected FROM lemo_green_jobs j JOIN lemo_green_usage u ON u.ticket=j.ticket WHERE j.ticket={:t} AND state='claimed' AND nonce={:n} AND at>{:cut}",
     )
     .bind({ t: b.ticket, n: $security.sha256(b.nonce), cut: Date.now() - 90000 })
     .one(job);
@@ -160,7 +177,7 @@ function finish(tx, b) {
   const state =
     b.error === false &&
     Array.isArray(b.results) &&
-    b.results.length === job.cents &&
+    b.results.length === job.expected &&
     b.results.every((x) => x === "none")
       ? "clear"
       : b.error === true
@@ -172,6 +189,17 @@ function finish(tx, b) {
     .bind({ s: state, t: b.ticket })
     .execute();
   if (!q.rowsAffected()) throw new ApiError(409, "已处置");
+  // 进程先审文字，再按序审图。只统计已返回的有效结果，跳过的图片不算已审。
+  let completed = 0;
+  if (Array.isArray(b.results) && b.results.length <= job.expected) {
+    for (const result of b.results) {
+      if (result !== "none" && result !== "manual") break;
+      completed++;
+      if (result === "manual") break;
+    }
+  }
+  tx.db().newQuery("UPDATE lemo_green_usage SET completed={:completed} WHERE ticket={:ticket}")
+    .bind({ completed, ticket: b.ticket }).execute();
   if (state === "clear") {
     const decide = job.kind === "posts" ? api.decide : require(__hooks + "/_publicReview.js").decide;
     decide(
@@ -191,4 +219,4 @@ function finish(tx, b) {
     );
   return { state };
 }
-module.exports = { claim, finish, image, summary, month, project };
+module.exports = { claim, finish, image, summary, month, project, price };

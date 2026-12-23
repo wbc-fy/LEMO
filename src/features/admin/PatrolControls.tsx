@@ -18,13 +18,55 @@ type Entry = {
   detail: string;
 };
 type Snapshot = {
-  ai?: { mode: string; used: number; limit: number } | null;
+  ai?: {
+    mode: "off" | "manual" | "relaxed";
+    month: string;
+    texts: number;
+    images: number;
+    budget: number;
+    cap: number;
+    reserve: number;
+    reserved: number;
+    remaining: number;
+    legacy: number;
+  } | null;
   mode: string;
   settings: Settings;
   revision: number;
   items: Entry[];
   more: boolean;
 };
+// 万分之一元，保留单张图片的计价精度。
+const yuan = (amount: number) => (amount / 10000).toFixed(4).replace(/0{1,2}$/, "");
+function ReviewBudget({ ai }: Pick<Snapshot, "ai">) {
+  if (!ai?.month) return null;
+  return (
+    <section aria-label="AI 审核用量" className="lm-col" style={{ gap: 6, fontVariantNumeric: "tabular-nums" }}>
+      <div className="lm-flow-row">
+        <strong>AI 审核 · {ai.month}</strong>
+        <span className="lm-meta">
+          {ai.mode === "off" ? "已关闭" : ai.mode === "manual" ? "全天人工预审" : "宽松机审 · 存疑转人工"}
+        </span>
+      </div>
+      <div className="lm-flow-row">
+        <span>已审文字 {ai.texts} 次</span>
+        <span>图片 {ai.images} 张</span>
+      </div>
+      <div className="lm-flow-row">
+        <span>预计费用 {yuan(ai.reserved)} 元</span>
+        <strong>剩余额度 {yuan(ai.remaining)} 元</strong>
+      </div>
+      <p className="lm-meta">
+        月预算 {yuan(ai.budget)} 元，预留 {yuan(ai.reserve)} 元，可用上限 {yuan(ai.cap)} 元。
+        按北京时间每月重置，余额不足时整稿转人工。
+      </p>
+      <p className="lm-meta">
+        用量只统计已收到结果的项目。费用按整稿预扣估算，含中断和超时，以云账单为准。
+        {ai.legacy > 0 && <>含旧版预扣 {yuan(ai.legacy)} 元，旧账未分项统计。</>}
+      </p>
+    </section>
+  );
+}
 const modes: Record<string, string> = {
   normal: "正常",
   away: "无人值守",
@@ -105,11 +147,11 @@ export function PatrolControls() {
     try {
       const next = await load(body);
       if (body.cursor) {
-        setState((prev) => prev && { ...prev, items: prev.items.concat(next.items), more: next.more });
+        setState((prev) => prev && { ...prev, ai: next.ai, items: prev.items.concat(next.items), more: next.more });
         return;
       }
       if (body.action === "inspect")
-        setState((prev) => prev && { ...prev, items: next.items, more: next.more, mode: next.mode });
+        setState((prev) => prev && { ...prev, ai: next.ai, items: next.items, more: next.more, mode: next.mode });
       else setState(next);
       if (!body.action || body.action === "configure") {
         set(next.settings);
@@ -176,12 +218,7 @@ export function PatrolControls() {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {state?.ai && (
-        <p className="lm-meta">
-          {state.ai.mode === "manual" ? "全天人工预审" : "宽松机审 · 未检出风险自动放行，存疑转人工"} ·
-          本月预扣上限用量 {(state.ai.used / 100).toFixed(2)} / {state.ai.limit / 100} 元（非账单）
-        </p>
-      )}
+      <ReviewBudget ai={state?.ai} />
       {s && state && (
         <>
           <p className="lm-meta">

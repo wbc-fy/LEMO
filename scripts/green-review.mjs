@@ -84,7 +84,7 @@ export function detector(client, makeOSS = (opts) => new OSS(opts)) {
       await oss.put(key, clean, { mime: "image/png" });
       check();
       const req = new green.ImageModerationRequest({
-        service: "baselineCheck",
+        service: "postImageCheckByVL",
         serviceParameters: JSON.stringify({ ossBucketName: t.bucketName, ossObjectName: key }),
       });
       return verdict(await client.imageModerationWithOptions(req, runtime));
@@ -139,6 +139,11 @@ export async function run(env) {
   };
   return once(call, detector(client));
 }
+// 空闲时最多等两秒，积压时每份让出 200ms。保持单任务串行，异常时退避。
+export function reviewDelay(state) {
+  if (state === "error") return 60000;
+  return state === "idle" ? 2000 : 200;
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const continuous = process.argv.includes("--watch");
   do {
@@ -146,7 +151,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const state = await run(process.env);
       if (state === "off") break;
       if (state !== "idle") console.log("green", state);
-      if (continuous) await pause(state === "idle" ? 10000 : state === "error" ? 60000 : 1000);
+      if (continuous) await pause(reviewDelay(state));
     } catch {
       console.error("green unavailable");
       if (!continuous) {

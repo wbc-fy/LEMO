@@ -52,14 +52,17 @@ function postPhotoTask(
   post: Post,
   rowId: string,
   coverIndex: number | null | undefined,
-  upload: () => Promise<ModelPhoto[] | null>
+  upload: () => Promise<{ photos: ModelPhoto[]; cover?: string } | null>
 ): RetryPostPhotos {
   let saved: Post | undefined;
+  let storedCover: string | undefined;
   return async () => {
     try {
       if (!saved) {
-        const photos = await upload();
-        if (!photos) return false;
+        const uploaded = await upload();
+        if (!uploaded) return false;
+        const { photos } = uploaded;
+        storedCover = uploaded.cover;
         const previousKey = post.covers[0]?.photo;
         const index = coverIndex != null && coverIndex >= 0
           ? Math.min(coverIndex, photos.length - 1)
@@ -68,7 +71,7 @@ function postPhotoTask(
           ? withPhotoSelection(post, photos, index)
           : { ...post, photos: photos.length ? photos : undefined, covers: clearCoverSelection(post.covers) };
       }
-      if (saved.covers[0]?.photo !== post.covers[0]?.photo) {
+      if (saved.covers[0]?.photo !== post.covers[0]?.photo && (!storedCover || saved.covers[0]?.photo !== storedCover)) {
         await pb().collection("posts").update(rowId, { covers: coversForStore(saved.covers) }, { requestKey: rk() });
       }
       rememberSavedPost(saved);
@@ -83,7 +86,8 @@ function postPhotoTask(
 export async function publishPost(
   post: Post,
   files: File[] = [],
-  coverIndex = 0
+  coverIndex = 0,
+  progress?: (message: string) => void,
 ): Promise<{ mode: "remote" | "local"; pending?: boolean; retryPhotos?: RetryPostPhotos }> {
   function saveLocally() {
     if (files.length) throw new Error("暂时无法连接服务器，图片仍在表单中，请联网后重试");
@@ -115,9 +119,10 @@ export async function publishPost(
   rememberSavedPost(post);
   if (!files.length) return { mode: "remote", pending };
 
+  const batch = { coverIndex, progress, prepared: new WeakMap<File, File>() };
   const retryPhotos = postPhotoTask(post, row.id, coverIndex, async () => {
-    const uploaded = await uploadPhotoMulti("posts", row.id, files);
-    return uploaded?.photos.length === files.length ? uploaded.photos : null;
+    const uploaded = await uploadPhotoMulti("posts", row.id, files, "photo", batch);
+    return uploaded?.photos.length === files.length ? uploaded : null;
   });
   return { mode: "remote", pending, retryPhotos: await retryPhotos() ? undefined : retryPhotos };
 }
@@ -133,7 +138,7 @@ export async function savePost(
   post: Post,
   edit?: PhotoEdit | null,
   coverIndex?: number | null,
-  { requireExisting = false }: { requireExisting?: boolean } = {},
+  { requireExisting = false, progress }: { requireExisting?: boolean; progress?: (message: string) => void } = {},
 ): Promise<{ pending?: boolean; retryPhotos?: RetryPostPhotos }> {
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
@@ -153,15 +158,23 @@ export async function savePost(
     if (requireExisting || post.status === "draft" || post.status === "pending" || post.status === "removed") {
       throw new Error("原笔记已不存在，无法保存这次编辑。");
     }
-    const created = await pb().collection("posts").create<{ id: string }>(serializeNewPost(post));
+    const created = await pb().collection("posts").create<{ id: string; status?: string }>({
+      ...serializeNewPost(post),
+      ...(edit?.add.length ? { hasImages: true } : {}),
+    });
+    if (created.status === "pending") post = { ...post, status: "pending" };
     rowId = created.id;
   }
   unmarkLocalPostPending([post.id]); // upsert 成功 = 服务器确有此行，撤销离线豁免
 
   if (edit && (edit.add.length || edit.remove.length)) {
+    const postBatch = { coverIndex, progress, prepared: new WeakMap<File, File>() };
     const retryPhotos = postPhotoTask(post, rowId, coverIndex, async () => {
-      const updated = await applyPhotoEdit("posts", rowId, edit);
-      return updated ? derivePhotoList(updated) : null;
+      const updated = await applyPhotoEdit("posts", rowId, { ...edit, postBatch });
+      return updated ? {
+        photos: derivePhotoList(updated),
+        cover: Array.isArray(updated.covers) ? updated.covers[0]?.photo : undefined,
+      } : null;
     });
     return { pending: post.status === "pending", retryPhotos: await retryPhotos() ? undefined : retryPhotos };
   }
