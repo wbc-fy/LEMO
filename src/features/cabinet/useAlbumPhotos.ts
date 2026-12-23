@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { uploadConfig } from "@/lib/config";
-import { prepareCabinetPhoto } from "@/lib/image";
+import { compressImageFile } from "@/lib/image";
 
-type Entry = { url?: string; upload?: File };
+type Entry = { url?: string };
 const limit = uploadConfig.maxBytes;
 
 // 不支持 OffscreenCanvas 的旧 WebView 仍按张处理，不把九张原片挂到 DOM。
-async function fallback(file: File, preview: (blob: Blob) => void) {
-  const upload = await prepareCabinetPhoto(file, limit);
+async function fallback(file: File, preview?: (blob: Blob) => void) {
+  const upload = await compressImageFile(file, limit, "album");
+  if (!preview) return upload;
   try {
     const image = await createImageBitmap(upload);
     const canvas = document.createElement("canvas");
@@ -24,6 +25,52 @@ async function fallback(file: File, preview: (blob: Blob) => void) {
     }
   } catch { /* 保留序号，仍可移除或上传浏览器无法预览的图片。 */ }
   return upload;
+}
+
+// 预览和队列共享同一份处理结果。卸载详情只回收预览，不中断已提交的任务。
+const pending = new WeakMap<File, Promise<File>>();
+let tail: Promise<void> = Promise.resolve();
+let thread: Worker | undefined;
+let idle: ReturnType<typeof setTimeout>;
+function stopWorker() {
+  thread?.terminate();
+  thread = undefined;
+}
+
+async function processFile(file: File, preview?: (blob: Blob) => void) {
+  clearTimeout(idle);
+  try {
+    if (typeof OffscreenCanvas !== "undefined") thread ??= new Worker("/album-photo-worker.js");
+  } catch { /* 使用兼容路径 */ }
+  const worker = thread;
+  if (worker) {
+    const upload = await new Promise<File | undefined>(resolve => {
+      const finish = (result?: File) => {
+        clearTimeout(timer);
+        worker.onmessage = worker.onerror = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(), 30000);
+      worker.onerror = () => finish();
+      worker.onmessage = ({ data }) => data.thumb ? preview?.(data.thumb) : finish(data.upload);
+      try { worker.postMessage({ file, limit, preview: !!preview }); } catch { finish(); }
+    });
+    if (upload) {
+      idle = setTimeout(stopWorker, 1000);
+      return upload;
+    }
+    stopWorker();
+  }
+  return fallback(file, preview);
+}
+
+export function albumFile(file: File, preview?: (blob: Blob) => void) {
+  const existing = pending.get(file);
+  if (existing) return existing;
+  const result = tail.then(() => processFile(file, preview));
+  pending.set(file, result);
+  tail = result.then(() => {}, () => { pending.delete(file); });
+  return result;
 }
 
 export function useAlbumPhotos(files: File[]) {
@@ -44,51 +91,21 @@ export function useAlbumPhotos(files: File[]) {
       entries.delete(file);
     }
     let stopped = false;
-    let worker: Worker | undefined;
-    let cancel: (() => void) | undefined;
     async function run() {
-      if (!files.length) return;
-      try {
-        if (typeof OffscreenCanvas !== "undefined") worker = new Worker("/album-photo-worker.js");
-      } catch { /* 使用兼容路径 */ }
       for (const file of files) {
         if (stopped) return;
-        const entry = entries.get(file) ?? {};
-        if (entry.upload) continue;
+        if (entries.has(file)) continue;
+        const entry: Entry = {};
         entries.set(file, entry);
-        const preview = (blob: Blob) => {
-          if (stopped || entry.url) return;
+        await albumFile(file, blob => {
+          if (entries.get(file) !== entry || entry.url) return;
           entry.url = URL.createObjectURL(blob);
           refresh(n => n + 1);
-        };
-        const thread = worker;
-        let upload: File | undefined;
-        if (thread) {
-          upload = await new Promise<File | undefined>(resolve => {
-            let timer: ReturnType<typeof setTimeout>;
-            const finish = (result?: File) => {
-              clearTimeout(timer);
-              thread.onmessage = thread.onerror = null;
-              resolve(result);
-            };
-            timer = setTimeout(() => finish(), 30000);
-            cancel = () => finish();
-            thread.onerror = () => finish();
-            thread.onmessage = ({ data }) => data.thumb ? preview(data.thumb) : finish(data.upload);
-            try { thread.postMessage({ file, limit }); } catch { finish(); }
-          });
-          if (!upload) { thread.terminate(); worker = undefined; }
-        }
-        if (stopped) return;
-        upload ??= await fallback(file, preview);
-        if (stopped) return;
-        entry.upload = upload;
-        refresh(n => n + 1);
+        }).catch(() => {});
       }
-      worker?.terminate();
     }
     void run();
-    return () => { stopped = true; cancel?.(); worker?.terminate(); };
+    return () => { stopped = true; };
   }, [files]);
   return files.map(file => cache.current.get(file));
 }

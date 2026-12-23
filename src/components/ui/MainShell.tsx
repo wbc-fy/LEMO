@@ -27,7 +27,12 @@ export default function MainShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const resume = () => {
       if (!navigator.onLine || document.hidden) return;
-      try { if (!localStorage.getItem("lemo.cabinet.outbox")) return; } catch { return; }
+      try {
+        if (localStorage.getItem("lemo.album.outbox")) {
+          void import("@/features/cabinet/albumQueue").then(m => m.flushAlbums()).catch(() => {});
+        }
+        if (!localStorage.getItem("lemo.cabinet.outbox")) return;
+      } catch { return; }
       void import("@/features/cabinet/offline").then(m => m.flushCabinet()).catch(() => {});
     };
     resume();

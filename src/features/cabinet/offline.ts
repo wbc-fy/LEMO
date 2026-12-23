@@ -15,7 +15,7 @@ const namespace = (owner: string) => (mock ? "demo:" : "user:") + owner;
 const pendingKey = (owner: string) => "queue:" + namespace(owner) + ":";
 const savedKey = (owner: string) => "snapshot:" + namespace(owner);
 
-function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
+export function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
     const open = indexedDB.open("lemo.cabinet.offline", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("records");
