@@ -44,7 +44,10 @@ onRecordCreateRequest((e) => {
   }
   const rec = e.record;
   if (!rec) throw new BadRequestError("缺少互动记录", null);
-  if (rec.getString("kind") === "like") require(__hooks + "/_phoneGate.js").check(e.auth);
+  if (rec.getString("kind") === "like") {
+    require(__hooks + "/_phoneGate.js").check(e.auth);
+    require(__hooks + "/_patrol.js").guard(e.app, "reaction");
+  }
   rec.set("ownerId", e.auth.id);
   let banned = false;
   try {

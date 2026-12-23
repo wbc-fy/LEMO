@@ -59,18 +59,19 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
+    const preview = row.reviewKey || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
     const legacy = photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
-      url: fileUrl(row, filename, "640x0"),
-      urlLg: fileUrl(row, filename, "1080x0"),
-      urlFull: pbPublic().files.getURL(row, filename),
+      url: fileUrl(row, filename, "640x0")+preview,
+      urlLg: fileUrl(row, filename, "1080x0")+preview,
+      urlFull: pbPublic().files.getURL(row, filename)+preview,
     }));
     const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
     if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
     return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
       const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
-      return {filename:"oss:"+id,url:path+"480",urlLg:path+"1440",urlFull:path+"2560"};
+      return {filename:"oss:"+id,url:path+"480"+preview,urlLg:path+"1440"+preview,urlFull:path+"2560"+preview};
     }));
   } catch {
     return [];
@@ -158,6 +159,7 @@ export async function uploadPhoto(
       .collection(collection)
       .update<Record<string, unknown>>(recordId, fd);
     const filename = photoNames(row, fieldKey)[0] ?? "";
+    if (!filename && collection==="users" && row.reviewKey) return { url: "" };
     if (!filename) return null;
     return { url: pb().files.getURL(row, filename) };
   } catch {
@@ -247,7 +249,9 @@ export async function applyPhotoEdit(
         for (let i = 0; i < edit.keep.length; i += size) {
           const names = edit.keep.slice(i, i + size);
           const blobs = await Promise.all(names.map(async name => {
-            const res = await fetch(pb().files.getURL(row, name));
+            const res = await fetch(pb().files.getURL(row, name), {
+              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+            });
             if (!res.ok) throw new Error("原图片读取失败");
             return res.blob();
           }));
@@ -263,7 +267,9 @@ export async function applyPhotoEdit(
          任一拉取失败整体放弃（不静默丢图，add 路径同款教义） */
       const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
       for (const name of edit.keep) {
-        const res = await fetch(pb().files.getURL(row, name));
+        const res = await fetch(pb().files.getURL(row, name), {
+              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+            });
         if (!res.ok) return null;
         fd.append(fieldKey, await res.blob(), name);
       }

@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 import { canPublish } from "@/lib/phoneGate";
 import { useRef, useState, type CSSProperties } from "react";
 import type { OwnedModel } from "@/lib/types";
@@ -262,7 +263,7 @@ export function Curate({ c, close }: { c: Ctx; close: () => void }) {
                   else show("请先取消一件", "info");
                 }}
               >
-                {m.cover.url && <img className={s.thumb} src={m.cover.url} alt="" />}
+                {m.cover.url && <ReviewImage className={s.thumb} src={m.cover.url} alt="" />}
                 {m.modelName}
                 <span>{i >= 0 ? "0" + (i + 1) : <IconPlus size={17} />}</span>
               </button>

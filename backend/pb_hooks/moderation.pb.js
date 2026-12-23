@@ -160,24 +160,7 @@ onRecordCreateRequest((e) => {
         }
         rates.enforce(e, entries.concat(risk.duplicate(e, rcol)));
       } else if (rcol === "private_messages") {
-        const entries = [{
-          bucket: "dm:user:" + e.auth.id,
-          windowSeconds: 60,
-          limitEnv: "LEMO_LIMIT_DM_PER_MIN",
-          fallback: 20,
-          message: "私信发送太频繁，请稍后再试",
-        }];
-        const recipientId = rrec.getString("recipientId") || "";
-        if (recipientId) {
-          entries.push({
-            bucket: "dm:peer:" + e.auth.id + ":" + recipientId,
-            windowSeconds: 60 * 60,
-            limitEnv: "LEMO_LIMIT_DM_PEER_PER_HOUR",
-            fallback: 60,
-            message: "给这位用户的私信太频繁，请稍后再试",
-          });
-        }
-        rates.enforce(e, entries.concat(risk.duplicate(e, rcol)));
+        require(__hooks+"/_dm.js").enforce(e,rrec);
       }
     }
   } catch (err) {
@@ -222,7 +205,7 @@ onRecordCreateRequest((e) => {
   }
   // 批次12③ 职责三：私信拉黑双向校验（先于敏感词）。findFirstRecordByFilter 一次
   // 命中双向（blockerId/blockedId 两个析取支都走 idx_ub_blocker_blocked 复合索引），
-  // 无行（常态）/查询异常均 → null 放行；命中按 blockerId 归属区分文案。
+  // 无行放行，查询异常拒绝；命中按 blockerId 归属区分文案。
   // 拒绝分支 throw 不 next = §八.20 例外同款（Request 链拒绝无广播义务）。
   let blockMsg = "";
   try {
@@ -232,14 +215,8 @@ onRecordCreateRequest((e) => {
       const a = brec.getString("senderId") || "";
       const b = brec.getString("recipientId") || "";
       if (a && b) {
-        let blk = null;
-        try {
-          blk = e.app.findFirstRecordByFilter(
-            "user_blocks",
-            "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
-            { a: a, b: b }
-          );
-        } catch (err) { blk = null; } // 查无行 = 未拉黑（常态），异常同样放行
+        const blk=e.app.findRecordsByFilter("user_blocks",
+          "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})","",1,0,{a:e.auth.id,b})[0];
         if (blk) {
           blockMsg = (blk.getString("blockerId") || "") === a
             ? "你已将对方加入黑名单，移除后才能发送"
@@ -248,7 +225,7 @@ onRecordCreateRequest((e) => {
       }
     }
   } catch (err) {
-    console.log("[moderation] 私信拉黑校验异常，放行: " + err);
+    throw new ApiError(503,"暂时无法校验私信权限");
   }
   if (blockMsg) {
     throw new BadRequestError(blockMsg, null);
@@ -347,6 +324,7 @@ onRecordCreateRequest((e) => {
   }
   /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "posts", "comments", "private_messages");
 
@@ -466,5 +444,6 @@ onRecordUpdateRequest((e) => {
   // 必须在作者状态回滚后判断，防止伪造 draft 编辑已公开的帖子。
   if (e.collection.name === "comments" || !["draft", "removed"].includes(e.record.getString("status")))
     require(__hooks + "/_phoneGate.js").check(e.auth);
+  require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "posts", "comments");

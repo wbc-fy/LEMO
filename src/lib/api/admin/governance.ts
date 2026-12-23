@@ -199,7 +199,7 @@ export async function deleteReportTarget(report: ReportRecord): Promise<"deleted
 /* ---------- 私信举报上下文（批次12，MessageContextSheet 消费） ---------- */
 
 /**
- * 拉取被举报私信的会话上下文（目标 ±5 条）。服务端三重闸门（messages.pb.js ③）：
+ * 仅拉取收件人举报且未结案的单条私信。服务端三重闸门（messages.pb.js ③）：
  * 管理员准入 + **必须存在关联举报行**（审计闸门，防凭权窥私）+ 最小字段暴露。
  * 返回 null = 无权/无关联举报/消息不存在/网络失败（400/404 一并当拒绝教义，
  * UI 显示「无法查看上下文」而非报错——与 checkAdmin 的"离线抛错"相反，本函数
@@ -228,9 +228,7 @@ export async function getMessageContext(messageId: string): Promise<MessageConte
       };
     };
     const target = toMsg(res.target);
-    if (!target) return null;
-    const rawCtx = Array.isArray(res.context) ? res.context : [];
-    const context = rawCtx.map(toMsg).filter((m): m is PrivateMessage => m !== null);
+    if (!target || target.id !== messageId || !target.recipientId) return null;
     const u = (res.users ?? {}) as Record<string, unknown>;
     const minU = (x: unknown) => {
       const r = x as Record<string, unknown> | null;
@@ -239,9 +237,10 @@ export async function getMessageContext(messageId: string): Promise<MessageConte
         : null;
     };
     const rep = (res.report ?? {}) as Record<string, unknown>;
+    if (rep.status !== "pending" || rep.reporterId !== target.recipientId) return null;
     return {
       target,
-      context: context.length ? context : [target],
+      context: [target],
       users: { sender: minU(u.sender), recipient: minU(u.recipient) },
       report: {
         id: String(rep.id ?? ""),

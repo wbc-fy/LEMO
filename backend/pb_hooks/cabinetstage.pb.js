@@ -27,7 +27,10 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     if (JSON.stringify(current) !== JSON.stringify(previous)) {
       throw new ApiError(409, "展台已在其他设备更新，请刷新");
     }
-    if (ids.some(id => !current.includes(id))) require(__hooks + "/_phoneGate.js").check(e.auth);
+    if (ids.some(id => !current.includes(id))) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+
+    }
     const records = ids.map(key => {
       const rows = tx.findRecordsByFilter("owned_models",
         "ownerId={:owner} && (legacyId={:key} || (legacyId='' && id={:key}))", "", 2, 0, { owner, key });
@@ -38,6 +41,8 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     });
     stage.set("owner", owner);
     stage.set("items", records);
+    if (ids.some(id => !current.includes(id))) require(__hooks + "/_patrol.js").review(tx,stage,"cabinet_stages",!!stage.id,true);
+    else if (!ids.length) stage.set("reviewKey","");
     tx.save(stage);
   });
   return e.json(200, { ids });

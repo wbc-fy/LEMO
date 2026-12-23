@@ -18,6 +18,7 @@
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
+import ReviewImage from "@/components/ui/ReviewImage";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { cardPhoto } from "@/lib/cardPhoto";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -146,7 +147,7 @@ function Detail({
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-          <img src={p.urlLg === main?.urlLg && p.url === p.urlLg ? p.urlLg : cardPhoto(p.url, "owned_models")} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+          <ReviewImage src={p.urlLg === main?.urlLg && p.url === p.urlLg ? p.urlLg : cardPhoto(p.url, "owned_models")} alt="" loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         </button>
       ))}
     </div>

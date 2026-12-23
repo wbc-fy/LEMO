@@ -18,7 +18,7 @@ for id in log0 log1; do
   printf '%s' "$cfg" | grep -Eq '"roll_keep":2147483647[,}]' || fail count
   printf '%s' "$cfg" | grep -Eq '"roll_keep_days":200[,}]' || fail days
   for field in request:headers:Authorization request:headers:Proxy-Authorization request:headers:Cookie \
-    request:headers:X-Lemo-Internal-Key request:headers:X-Lemo-Push resp_headers:Set-Cookie; do
+    request:headers:X-Lemo-Internal-Key request:headers:X-Lemo-Push request:headers:X-Lemo-Green resp_headers:Set-Cookie; do
     printf '%s' "$cfg" | sed 's/\\u003e/>/g' | tr '>' ':' |
       grep -Fq "\"$field\":{\"filter\":\"delete\"}" || fail redaction
   done

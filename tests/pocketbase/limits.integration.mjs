@@ -154,9 +154,12 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     assert.equal(after.status, 429, `删除业务行后仍应 429，实际 ${after.status} ${JSON.stringify(after.body)}`);
   });
 
-  await t.test("私信：发送方 1 分钟第 21 条 → 429", async () => {
+  await t.test("私信：已有往来时发送方 1 分钟第 21 条 → 429", async () => {
     const peer = await h.user("limitpeer");
     const actor = await h.user("limitdm");
+    assert.equal((await h.client(peer).call("POST", "/api/collections/private_messages/records", {
+      senderId: peer.id, recipientId: actor.id, text: "你好",
+    })).status, 200);
     const c = h.client(actor);
     const send = () => c.call("POST", "/api/collections/private_messages/records", {
       senderId: actor.id, recipientId: peer.id, text: "限流测试私信",

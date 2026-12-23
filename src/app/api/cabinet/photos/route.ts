@@ -71,7 +71,7 @@ export async function GET(req: Request) {
     const base = photoBase(), key = photoSigningKey();
     if (!pb || !secret || !base || !key) return fail(503);
     const res = await fetch(pb + "/api/lemo/cabinet/read/" + object, {
-      headers: { "X-Photo-Key": secret }, cache: "no-store", redirect: "error",
+      headers: { "X-Photo-Key": secret, Authorization: req.headers.get("authorization") || "" }, cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return fail(res.status === 404 ? 404 : 502);
@@ -79,6 +79,9 @@ export async function GET(req: Request) {
     if (typeof data?.hd !== "boolean") return fail(502);
     const size = edge === "2560" && !data.hd ? "1440" : edge;
     const url = new URL(base + "/" + object + "/" + size + ".jpg");
+    if (params.get("preview") === "1" && req.headers.get("authorization")) {
+      return Response.json({ url: signPhoto(url, key) }, { headers });
+    }
     return new Response(null, { status: 307, headers: { ...headers, Location: signPhoto(url, key) } });
   } catch {
     return fail(502);

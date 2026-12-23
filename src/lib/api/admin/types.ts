@@ -26,6 +26,8 @@ export interface Paged<T> {
 
 /** 巡查帖子行（轻量映射，不过 postSchema——管理面板只需标题/作者/时间/删除键） */
 export interface AdminPostRow {
+  reviewText?: string;
+  reviewPhotos?: string[];
   id: string; // PB 行 id（处置/删除用）
   legacyId: string; // 前端稳定 id（跳转 /posts/{legacyId} 用）
   title: string;

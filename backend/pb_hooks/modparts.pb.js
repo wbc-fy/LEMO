@@ -121,10 +121,11 @@ onRecordCreateRequest(
       for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
     }
     /* R-11：效果图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
-    if (e.record.getString("status") === "published") {
+    if (["pending", "published"].includes(e.record.getString("status"))) {
       require(__hooks + "/_phoneGate.js").check(e.auth);
       require(__hooks + "/_wordFilter.js").checkPart(e);
     }
+    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, false, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "create");
   },
   "mod_parts"
@@ -214,10 +215,11 @@ onRecordUpdateRequest(
       e.record.set("titleHistory", lines.slice(-8).join("\n"));
     }
     /* R-11：补/换效果图同样计入配额（旧实现只在 create 检查，PATCH 加图可绕过）。 */
-    if (e.record.getString("status") === "published") {
+    if (["pending", "published"].includes(e.record.getString("status"))) {
       require(__hooks + "/_phoneGate.js").check(e.auth);
       require(__hooks + "/_wordFilter.js").checkPart(e);
     }
+    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, true, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "mod_parts"
@@ -253,8 +255,12 @@ onRecordCreateRequest(
         ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
       }
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
-      if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
+      if (published) {
+        require(__hooks + "/_phoneGate.js").check(e.auth);
+
+      }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",false);
     e.next();
   },
   "mod_part_kits"
@@ -275,9 +281,13 @@ onRecordUpdateRequest(
           ok = false;
         }
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
-        if (published) require(__hooks + "/_phoneGate.js").check(e.auth);
+        if (published) {
+          require(__hooks + "/_phoneGate.js").check(e.auth);
+
+        }
       }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",true);
     e.next();
   },
   "mod_part_kits"

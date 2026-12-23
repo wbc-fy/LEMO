@@ -1,6 +1,7 @@
 "use client";
 
 /** 笔记发布与编辑。图片由现有多图状态机维护，草稿分别保存到本机和服务器。 */
+import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -466,6 +467,7 @@ function PublishForm() {
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
     if (!editId) return;
+    const pictures = new AbortController();
     setLoadError("");
     let cancelled = false;
     (async () => {
@@ -479,12 +481,15 @@ function PublishForm() {
         setLoadError("只能编辑自己发布的帖子");
         return;
       }
+      const previews = found.status && found.status !== "published" && found.photos
+        ? await editorPictures(found.photos, pictures.signal) : found.photos;
+      if (cancelled) return;
       setOriginal(found);
       reset(postToForm(found));
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
-      photos.init(found.photos, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      photos.init(previews, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
       const existingCover = found.covers[0];
       const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
@@ -520,6 +525,7 @@ function PublishForm() {
     })();
     return () => {
       cancelled = true;
+      pictures.abort();
     };
     // 仅在编辑目标变化时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -579,7 +585,7 @@ function PublishForm() {
           setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
           return;
         }
-        toast.show("笔记已保存", "success");
+        toast.show(res.pending ? "笔记已提交审核，通过后公开" : "笔记已保存", "success");
         finishTo(savedHref);
         return;
       }
@@ -627,11 +633,11 @@ function PublishForm() {
       }
       if (res.retryPhotos) {
         setPendingPhotos({
-          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
+          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: !res.pending,
         });
         return;
       }
-      if (res.mode === "remote") toast.show("笔记已发布", "success");
+      if (res.mode === "remote") toast.show(res.pending ? "笔记已提交审核，通过后公开" : "笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
       finishTo(postsReturn ?? "/");
     } catch (err) {

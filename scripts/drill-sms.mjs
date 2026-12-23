@@ -184,6 +184,11 @@ try {
     if (name.endsWith(".js") && name < migration)
       copyFileSync(join("backend/pb_migrations", name), join(before, name));
   }
+  // 两侧都要运行当前社区钩子。仅在临时夹具中前置独立值守迁移，
+  // 保持短信迁移为唯一差异，down 1 仍只撤回短信，不改变生产迁移顺序。
+  copyFileSync(join("backend/pb_migrations", "1800012900_owned_albums.js"), join(before, "1800012398_albums_fixture.js"));
+  copyFileSync(join("backend/pb_migrations", "1800013300_patrol.js"), join(before, "1800012399_patrol_fixture.js"));
+  copyFileSync(join("backend/pb_migrations", "1800013400_public_review.js"), join(before, "1800012399_public_review_fixture.js"));
   cpSync(before, upgraded, { recursive: true });
   copyFileSync(join("backend/pb_migrations", migration), join(upgraded, migration));
   migrate(data, before, "up");

@@ -189,6 +189,12 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
       parentId: reply?.parentId || reply?.id, replyToHandle: reply?.authorHandle };
     const item = demo ? { ...data, id: uid("preview"), authorId: user.id, authorHandle: user.handle, time: new Date().toISOString() }
       : await addComment({ ...data, target: "owned" });
+    if ("pendingReview" in item && item.pendingReview) {
+      toast.show("留言已提交审核，通过后公开","success");
+      drafts.current.delete(reply?.id ?? "");
+      dismiss();
+      return;
+    }
     update({ ...book, items: [...book.items.filter(c => c.id !== item.id), item], total: book.total + 1 });
     if (!demo && book.items.length < book.total) setLimit(book.total + 1);
     if (motion.current) motion.current.restore = false;

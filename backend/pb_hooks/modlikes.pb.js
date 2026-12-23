@@ -9,6 +9,7 @@
  */
 onRecordCreateRequest((e) => {
   require(__hooks + "/_phoneGate.js").check(e.auth);
+  require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   if (e.auth && !e.auth.isSuperuser()) {
     e.record.set("ownerId", e.auth.id);
     const partId = e.record.getString("partId");

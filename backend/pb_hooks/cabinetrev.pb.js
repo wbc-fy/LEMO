@@ -36,7 +36,10 @@ onRecordUpdateRequest(
       } catch (err) { ownerHandle = ""; }
       e.record.set("ownerHandle", ownerHandle);
     }
-    if (e.record.getBool("isPublic")) require(__hooks + "/_phoneGate.js").check(e.auth);
+    if (e.record.getBool("isPublic")) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+    }
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "collection_sets", true);
     e.next();
   },
   "collection_sets"
@@ -77,6 +80,7 @@ onRecordUpdateRequest(
       }
     }
     /* R-11：换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_models", true);
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "owned_models"
@@ -107,6 +111,7 @@ onRecordUpdateRequest(
       e.record.set("ownerId", original.getString("ownerId"));
     }
     /* R-11：虚拟藏品换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "virtual_collectibles", true);
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "virtual_collectibles"

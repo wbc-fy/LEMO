@@ -94,6 +94,7 @@ onRecordUpdateRequest(
     } else if (urlChanged) {
       record.set("needsReview", false);
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"shops",true);
     e.next();
   },
   "shops"
@@ -150,6 +151,7 @@ onRecordCreateRequest(
     }
     /* 非管理员新建=未复核外链（消费端先不渲染可点击链接）；运营直建视为已复核 */
     record.set("needsReview", !admin);
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"shops",false);
     e.next();
   },
   "shops"

@@ -271,6 +271,10 @@ async function adminAccessScenario() {
     const audit = run(["exec", caddyName, "sh", "/etc/caddy/check.sh"]);
     check("反代：双站留存、脱敏和容量检查", audit.status === 0, String(audit.status));
     const adminDenied = curl("/_/");
+    for (const suffix of ["", "/"]) {
+      const internal = curl("/api/lemo/internal/green" + suffix, ["-X", "POST", "-H", "X-Lemo-Green: synthetic"]);
+      check("机审接口在公网反代拒绝 " + suffix, internal.status === 0 && internal.stdout === "403");
+    }
     for (const [method, path] of [["POST", "photos"], ["POST", "photos/"], ["GET", "read/test"]]) {
       const probe = curl("/api/lemo/cabinet/" + path, ["-X", method, "-D", "-"]);
       check(`照片网关：${method} ${path} 在反代前拒绝`,
@@ -285,7 +289,7 @@ async function adminAccessScenario() {
     // 用唯一的无敏感信息标记确认写入，避免“空文件里没有凭据”误判通过。
     const marker = "probe" + Date.now();
     const probe = curl("/api/health?audit=" + marker, ["-H", "Authorization: Bearer synthetic-" + marker,
-      "-H", "Cookie: test=synthetic-" + marker, "-H", "X-Lemo-Internal-Key: synthetic-" + marker]);
+      "-H", "X-Lemo-Green: synthetic-" + marker, "-H", "Cookie: test=synthetic-" + marker, "-H", "X-Lemo-Internal-Key: synthetic-" + marker]);
     const file = "/var/log/caddy/access-api.log";
     const has = (word) => run(["exec", caddyName, "grep", "-Fq", word, file]).status;
     check("访问日志：真实写入且测试凭据未落盘", probe.stdout === "200" && has(marker) === 0 && has("synthetic-" + marker) === 1);
