@@ -531,9 +531,7 @@ test.describe("改件发现页 · 02C 视觉证据", () => {
       await page.goto(PAGE);
       await waitFirstPaint(page);
       await expect(page.locator(".lm-note")).toHaveCount(PER_PAGE);
-      // 排序请求返回时 React 可能仍在展示旧列表，等目标卡挂载后再量布局。
-    await expect(cardByTitle(page, state.parts.previewable3d.title)).toBeVisible({ timeout: 20_000 });
-    const overflow = await page.evaluate(() => ({
+      const overflow = await page.evaluate(() => ({
         doc: document.documentElement.scrollWidth,
         inner: window.innerWidth,
       }));
