@@ -295,7 +295,12 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   await expect(detail).toBeVisible();
   await expect(more).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(detail.getByRole("region", { name: "藏品留言" })).toBeVisible();
+  await expect(page).toHaveURL(/\/u\/[^/]+\/cabinet$/);
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await expect(banner).toBeVisible();
+  await expect(page).toHaveURL(/\/u\/[^/]+\/cabinet$/);
   await searchAcrossTabs("无匹配的记录", 104);
   await expect(banner.getByRole("heading")).toHaveText(title);
   await tools.getByRole("button", { name: "取消" }).click();
