@@ -43,7 +43,8 @@ import { preloadPhotoTiers } from "@/lib/image";
 import type { ModelPhoto, OwnedModel } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
-const Guestbook = dynamic(() => import("./Guestbook"));
+// 为留言区单独提供加载边界，首访等待分包时保持抽屉和系统返回记录挂载。
+const Guestbook = dynamic(() => import("./Guestbook"), { loading: () => null });
 
 interface ModelDetailSheetProps {
   model: OwnedModel | null;
@@ -220,7 +221,7 @@ function Detail({
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
-          <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} />
+          <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} onEdit={onEdit} />
           <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />
           </div>
         </div>

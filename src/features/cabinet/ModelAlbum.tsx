@@ -7,7 +7,7 @@ import { apiConfig, uploadConfig } from "@/lib/config";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { formatDate } from "@/lib/utils";
 import { q, rk } from "@/lib/api/core";
-import { prepareCabinetPhoto } from "@/lib/image";
+import { useAlbumPhotos } from "./useAlbumPhotos";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useToast } from "@/components/ui/Toast";
 import Lightbox from "@/components/ui/Lightbox";
@@ -28,7 +28,7 @@ function photoUrl(b: Album, name: string, token: string, thumb = false) {
   });
 }
 
-export default function ModelAlbum({ model, editable }: { model: OwnedModel; editable: boolean }) {
+export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedModel; editable: boolean; onEdit?: (model: OwnedModel) => void }) {
   const { user } = useAuth();
   const { ownerId, id } = model;
   const owner = editable && user?.id === ownerId;
@@ -43,7 +43,9 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
   const [adding, appendTo] = useState<Album | null>(null);
   const [creating, create] = useState(false);
   const [selection, select] = useState<File[]>([]);
-  const [previews, preview] = useState<string[]>([]);
+  const prepared = useAlbumPhotos(selection);
+  const ready = prepared.filter(p => p?.upload).length;
+  const preparing = ready < selection.length ? "处理照片 " + ready + "/" + selection.length : "";
   const [published, publish] = useState(false);
   const [progress, report] = useState("");
   const [error, fail] = useState("");
@@ -54,12 +56,6 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
   const busy = !!progress;
   const editing = creating || !!adding;
   const capacity = limit - (adding?.photo.length ?? 0);
-
-  useEffect(() => {
-    const urls = selection.map(file => URL.createObjectURL(file));
-    preview(urls);
-    return () => urls.forEach(url => URL.revokeObjectURL(url));
-  }, [selection]);
 
   useEffect(() => {
     if (apiConfig.backend === "mock") return;
@@ -99,7 +95,7 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
     appendTo(null); select([]); publish(false); setTitle(""); create(false); fail("");
   }
   async function save() {
-    if (!owner || !record || busy || (!adding && !title.trim()) || !selection.length || selection.length > capacity) return;
+    if (!owner || !record || busy || preparing || (!adding && !title.trim()) || !selection.length || selection.length > capacity) return;
     fail("");
     try {
       const data = new FormData();
@@ -109,10 +105,9 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
         data.set("title", title.trim());
         data.set("published", String(published));
       }
-      for (const [i, source] of selection.entries()) {
-        report("处理照片 " + (i + 1) + "/" + selection.length);
-        const file = await prepareCabinetPhoto(source, uploadConfig.maxBytes);
-        if (file.size > uploadConfig.maxBytes || !uploadConfig.mimeTypes.includes(file.type)) throw Error("format");
+      for (const entry of prepared) {
+        const file = entry?.upload;
+        if (!file || file.size > uploadConfig.maxBytes || !uploadConfig.mimeTypes.includes(file.type)) throw Error("format");
         data.append("photo", file);
       }
       if (sessionUserId() !== ownerId) throw Error("account");
@@ -121,10 +116,14 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
       const result = adding
         ? await albums.update<Album>(adding.id, data, {requestKey: rk()})
         : await albums.create<Album>(data, {requestKey: rk()});
-      if (adding) setRows(old => old.map(b => b.id === adding.id ? result : b));
+      if (!result.published) {
+        // 私密图集刷新短期文件令牌，获取失败只重读，避免重复提交。
+        try { setToken(await pb().files.getToken({requestKey: rk()})); }
+        catch { reload(n => n + 1); }
+      }
+      setRows(old => adding ? old.map(b => b.id === adding.id ? result : b) : [result, ...old]);
       reset();
-      expand(result.id);
-      reload(n => n + 1);
+      expand(adding ? result.id : "");
       toast.show(adding ? "已添加 " + selection.length + " 张照片" : "图集已创建","success");
     } catch (e) {
       const err = e as {status?:number;response?:{message?:string}};
@@ -144,7 +143,7 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
         return n === -1 ? "" : i + ":" + n + ",";
       }).join("")})));
       choose(null);
-      toast.show(picks.length ? "首图集已更新" : "已恢复入柜照片","success");
+      toast.show(picks.length ? "首图集已更新" : model.photos?.length ? "已切换到原图集" : "已使用入柜封面","success");
     } catch { toast.show("首图集未保存，请稍后重试","error"); }
     finally { report(""); }
   }
@@ -188,13 +187,16 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
   const opened = visible.find(b => b.id === expanded);
   const leadLabel = visible.find(b=>b.lead==="all");
 
-  const pending = previews.map((url,i)=><button key={url} disabled={busy} aria-label={"移除照片 "+(i+1)}
+  const originals = model.photos ?? [];
+  const showOriginal = originals.length > 0 && visible.length > 0;
+  const originalOpen = expanded === "original";
+  const pending = prepared.map((entry,i)=><button key={entry?.url ?? i} disabled={busy} aria-label={"移除照片 "+(i+1)}
     onClick={()=>{select(old=>old.filter((_,n)=>n!==i));fail("");}}>
-    <img src={url} alt=""/><span><IconClose size={14}/></span>
+    {entry?.url ? <img src={entry.url} decoding="async" alt=""/> : i+1}<span><IconClose size={14}/></span>
   </button>);
   return <section className={s.album} aria-label="藏品图集">
     <header>
-      <h3>图集 <small>{visible.length || ""}</small></h3>
+      <h3>图集 <small>{(visible.length + Number(showOriginal)) || ""}</small></h3>
       {owner && !editing && !draft && <button className={s.add} disabled={busy || !record} onClick={()=>{expand("");create(true);fail("");}}>
         <IconPlus size={16}/>新建图集
       </button>}
@@ -222,7 +224,7 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
       <small>{published ? "访客和收到分享链接的人都能看" : "选进首图集后，私密照片仍仅自己可见"}</small>
       <div className={s.buttons}>
         <button disabled={busy} onClick={reset}>取消</button>
-        <button className={s.primary} disabled={busy || !title.trim() || !selection.length} onClick={save}>{progress || "创建图集"}</button>
+        <button className={s.primary} disabled={busy || !!preparing || !title.trim() || !selection.length} onClick={save}>{progress || preparing || "创建图集"}</button>
       </div>
     </div>}
     {error && !adding && <small role="status">{error} {!creating && <button onClick={()=>{fail("");reload(n=>n+1);}}>刷新</button>}</small>}
@@ -232,20 +234,44 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
         <div className={s.line}><strong>首图集 · {draft.length}/9</strong>
           <button disabled={busy} onClick={()=>choose([])}>清空</button>
           <button disabled={busy} onClick={()=>choose(null)}>取消</button>
-          <button className={s.add} disabled={busy} onClick={()=>setLead(draft)}>{draft.length ? "保存" : "恢复原图"}</button>
+          <button className={s.add} disabled={busy || !draft.length} onClick={()=>setLead(draft)}>保存</button>
         </div>
         <small>按点选顺序展示，私密照片仅自己可见</small>
       </div> :
       <div className={s.line}>
-        <small>首图集 · {leadLabel ? label(leadLabel) : current.length ? "自选 "+current.length+" 张" : "入柜照片"}</small>
-        {current.length>0 && <button disabled={busy} onClick={()=>setLead([])}>恢复原图</button>}
+        <small>首图集 · {leadLabel ? label(leadLabel) : current.length ? "自选 "+current.length+" 张" : originals.length ? "原图集" : "入柜封面"}</small>
+        {!originals.length && !!current.length && <button disabled={busy} onClick={()=>setLead([])}>使用入柜封面</button>}
         <button className={s.add} disabled={busy} onClick={()=>choose(current)}>跨图集选图</button>
       </div>)}
+    {showOriginal && !draft && <div className={s.batch}>
+      <button className={s.row} aria-expanded={originalOpen} disabled={editing}
+        onClick={()=>expand(originalOpen ? "" : "original")}>
+        <img src={originals[0].url} loading="lazy" decoding="async" alt=""/>
+        <span><strong>原图集</strong>
+          <small>{originals.length} 张 · {formatDate(model.addedAt).replaceAll("-", ".")}</small>
+        </span>
+        {!current.length && <b>主图集</b>}
+        <IconChevronRight size={16}/>
+      </button>
+      {originalOpen && <>
+        <div className={s.grid}>
+          {originals.map((p,i)=><button key={p.filename} aria-label={"查看原图集第"+(i+1)+"张"} onClick={()=>show(i)}>
+            <img src={p.url} alt="" loading="lazy" decoding="async"/>
+          </button>)}
+        </div>
+        {owner && <div className={s.line}>
+          {onEdit && <button disabled={busy} onClick={()=>onEdit(model)}>编辑入柜照片</button>}
+          {!!current.length && <button className={s.add} disabled={busy} onClick={()=>setLead([])}>设为主图集</button>}
+        </div>}
+        {slide !== null && <Lightbox open onClose={()=>show(null)} images={originals.map(p=>p.urlFull)}
+          index={slide} onIndexChange={show} alt="原图集"/>}
+      </>}
+    </div>}
     {visible.slice(0,visibleCount).map(b => {
       const isOpen = expanded === b.id;
       const main = leadLabel?.id === b.id;
       return <div className={s.batch} key={b.id}>
-        <button className={s.row} aria-expanded={!!draft || isOpen} disabled={!!draft || !!adding}
+        <button className={s.row} aria-expanded={!!draft || isOpen} disabled={!!draft || editing}
           onClick={()=>expand(isOpen ? "" : b.id)}>
           {b.photo.length ? <img src={photoUrl(b,b.photo[0],token,true)} alt="" loading="lazy"/> : <i className={s.emptyAlbum}><IconPlus size={18}/></i>}
           <span><strong>{label(b)}</strong>
@@ -281,12 +307,12 @@ export default function ModelAlbum({ model, editable }: { model: OwnedModel; edi
             <small role="status">{error || (b.published ? "新照片将随图集公开" : "新增照片仅自己可见")}</small>
             <div className={s.buttons}>
               <button disabled={busy} onClick={reset}>取消</button>
-              <button className={s.primary} disabled={busy || !selection.length} onClick={save}>{progress || (selection.length ? "保存 "+selection.length+" 张" : "保存")}</button>
+              <button className={s.primary} disabled={busy || !!preparing || !selection.length} onClick={save}>{progress || preparing || (selection.length ? "保存 "+selection.length+" 张" : "保存")}</button>
             </div>
           </>}
           {owner && !editing && !draft && <div className={s.line}>
             <button onClick={()=>remove(b)} disabled={busy}>删除图集</button>
-            {(b.photo.length > 0 || main) && <button className={s.add} disabled={busy} onClick={()=>setLead(main?[]:refs(b),main?undefined:b.id)}>{main ? "恢复入柜照片" : "设为主图集"}</button>}
+            {!main && b.photo.length > 0 && <button className={s.add} disabled={busy} onClick={()=>setLead(refs(b),b.id)}>设为主图集</button>}
           </div>}
         </>}
       </div>;

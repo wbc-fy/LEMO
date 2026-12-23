@@ -4,6 +4,9 @@ import { useLayoutEffect, useRef } from "react";
 
 type Layer = { id: number; path: string; back: () => void };
 const layers: Layer[] = [];
+// 同一条历史记录可能在 StrictMode 重挂或切换步骤时被多个实例依次使用。
+// 只允许最后一次卸载清理它，避免两个微任务在 popstate 到达前连续返回。
+const pendingCleanup = new Map<number, Layer>();
 let sequence = 0;
 
 // WebView 系统返回走 history。只在顶层消耗一次，保留 Next 路由树和列表位置。
@@ -52,6 +55,7 @@ export function useBackLayer(open: boolean, onBack: () => void, step = false) {
       }
     }
     const layer = { id, path, back: () => callback.current() };
+    pendingCleanup.delete(id);
     layers.push(layer);
     window.addEventListener("popstate", pop);
     return () => {
@@ -62,7 +66,10 @@ export function useBackLayer(open: boolean, onBack: () => void, step = false) {
       layers.splice(layers.indexOf(layer), 1);
       if (!layers.length) window.removeEventListener("popstate", pop);
       // 主动关闭、完成操作、下拉和 Esc 收起时清除本层。系统返回已经消费的记录不再回退。
+      pendingCleanup.set(id, layer);
       queueMicrotask(() => {
+        if (pendingCleanup.get(id) !== layer) return;
+        pendingCleanup.delete(id);
         if (path === location.pathname && history.state?.lemoLayer === id &&
             !layers.some(active => active.id === id)) history.back();
       });
