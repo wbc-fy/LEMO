@@ -65,7 +65,9 @@
 
 1. 在维护窗口备份数据库与文件，同步迁移 1800013500 和匹配的钩子、客户端。保留关闭状态，先验收原人工流程。仅新提交时打标，不自动扫描历史库。
 2. 复核[阿里云计费](https://help.aliyun.com/zh/document_detail/477720.html)、[文本服务](https://help.aliyun.com/zh/document_detail/2866911.html)与[图片服务](https://help.aliyun.com/zh/document_detail/467828.html)的上海地域权限和返回字段。仅为独立审核进程配置 TextModerationPlus、DescribeUploadToken、ImageModeration 所需权限，禁止复用短信凭证。图片使用服务返回的临时 OSS 上传授权，不开放待审文件直链。不要开通附加检测或额外计费项。
-3. 进程管理器安全注入 LEMO_GREEN_WORKER_TOKEN（独立随机值，至少 32 字符，PB 和审核进程共享）。仅审核进程注入 LEMO_GREEN_ID 和 LEMO_GREEN_SECRET。禁止写入仓库、命令行、前端或日志。宿主机 Node 22 及以上安装锁定依赖，确认 PB 只绑定本机 127.0.0.1:8090，反向代理禁止外部访问 /api/lemo/internal/green。核对服务器时钟。仅授权上线后，两端 LEMO_AI_REVIEW 设为 relaxed，宿主机后台托管 node scripts/green-review.mjs --watch。不要在测试环境连接真实服务。
+3. 凭据预存和启用分开验收。宿主机 /etc/lemo-green/worker.env 由 root 持有，目录 0700、文件 0600，默认 LEMO_AI_REVIEW=off。仅由宿主进程管理器为独立审核进程加载，不挂载到其他容器。只核验文件元数据，不打印文件或进程环境。关闭状态无需启动审核进程、创建共享令牌或调用云服务。仅在另行授权启用时执行以下配置。
+
+   进程管理器安全注入 LEMO_GREEN_WORKER_TOKEN（独立随机值，至少 32 字符，PB 和审核进程共享）。仅审核进程注入 LEMO_GREEN_ID 和 LEMO_GREEN_SECRET。禁止写入仓库、命令行、前端或日志。宿主机 Node 22 及以上安装锁定依赖，确认 PB 只绑定本机 127.0.0.1:8090，反向代理禁止外部访问 /api/lemo/internal/green。核对服务器时钟。若独立文件保留 off，先确认进程管理器的配置优先级，避免两端模式不一致。公网两个域名的内部审核路径均应返回 403，直连关闭状态的 PB 应返回 404。仅授权上线后，两端 LEMO_AI_REVIEW 设为 relaxed，宿主机后台托管 node scripts/green-review.mjs --watch。不要在测试环境连接真实服务。
 4. 每个文本请求及每张图片各按 1 分保守预扣，每北京时间自然月最多 3000 分，整稿余额不足不请求。跨月前两分钟暂停领稿。预算在同一 PB 库共享，失败不返还。该账本只限制本应用的预估用量，不控制云端其他调用、价目变化、流量或附加项。核对单次最大成本未超过预扣值，并另行设置云账单预警。恢复较旧数据库必须先停机审，核对当月用量后再恢复，避免重置额度。
 5. 需收紧时先停工作进程，将 PB 的 LEMO_AI_REVIEW 切为 manual 并重启，全天转人工。off 恢复原时段策略。待审稿保留，重新启用前先复核积压。回滚迁移只移除机审标记，保留预算账本，旧队列仍需人工处理。
 

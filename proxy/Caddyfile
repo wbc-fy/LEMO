@@ -56,6 +56,8 @@
 # ============================================================
 
 {$LEMO_DOMAIN} {
+	request_header -X-Lemo-Green
+	respond /api/lemo/internal/green* 403
 	log {
 		output file /var/log/caddy/access-main.log {
 			roll_size 50mb
@@ -66,6 +68,7 @@
 			fields {
 				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
+				request>headers>X-Lemo-Green delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
@@ -138,6 +141,8 @@
 # www 归一到主域。不用 www 就删掉本块，并只加一条 @ 的 A 记录
 # （留着 www 但不配 A 记录 → Caddy 启动时会为 www 签证书并失败刷日志，站点其他块不受影响）
 www.{$LEMO_DOMAIN} {
+	request_header -X-Lemo-Green
+	respond /api/lemo/internal/green* 403
 	redir https://{$LEMO_DOMAIN}{uri} permanent
 }
 
@@ -145,6 +150,10 @@ www.{$LEMO_DOMAIN} {
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
 # 仅集合 GET 允许压缩，SSE 使用独立连接池。
 {$LEMO_API_DOMAIN} {
+	request_header -X-Lemo-Green
+	handle /api/lemo/internal/green* {
+		respond 403
+	}
 	request_header -X-Photo-Key
 	# 与下方兜底反代放进同一组互斥 handle，避免裸 respond 被排到反代之后。
 	@photoInternal path /api/lemo/cabinet/read /api/lemo/cabinet/read/* /api/lemo/cabinet/photos /api/lemo/cabinet/photos/*
@@ -162,6 +171,7 @@ www.{$LEMO_DOMAIN} {
 			fields {
 				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
+				request>headers>X-Lemo-Green delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete

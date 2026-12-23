@@ -69,7 +69,23 @@ test("默认关闭、北京时间换月与阿里云 SDK 模拟传输", async () 
       verdict({ statusCode: 200, body: { code: 200, requestId: "test", data: { riskLevel } } }),
       "manual",
     );
+  for (const result of [undefined, null, [], [{}], [{ label: "nonLabel", riskLevel: "high" }]]) {
+    assert.equal(
+      verdict({ statusCode: 200, body: { code: 200, requestId: "test", data: { riskLevel: "none", result } } }),
+      "manual",
+    );
+  }
   assert.throws(() => verdict({ statusCode: 200, body: { code: 200 } }));
+});
+test("关闭时即使带正确内部令牌也不可领稿", async (t) => {
+  const token = randomBytes(32).toString("hex");
+  const { baseUrl } = await startPocketBase(t, { LEMO_AI_REVIEW: "off", LEMO_GREEN_WORKER_TOKEN: token });
+  const response = await fetch(baseUrl + "/api/lemo/internal/green", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Lemo-Green": token },
+    body: JSON.stringify({ action: "claim" }),
+  });
+  assert.equal(response.status, 404);
 });
 test("机审仅放行当前公开稿，异常、超支和停写转人工", { timeout: 120000 }, async (t) => {
   const token = randomBytes(32).toString("hex");
@@ -90,10 +106,10 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   const user = await login("green_author", false),
     admin = await login("green_admin", true);
   const authorId = user.user.id;
-  const call = async (body, key = token) => {
+  const call = async (body, key = token, headers = {}) => {
     const response = await fetch(baseUrl + "/api/lemo/internal/green", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Lemo-Green": key },
+      headers: { "Content-Type": "application/json", "X-Lemo-Green": key, ...headers },
       body: JSON.stringify(body),
     });
     if (!response.ok) throw Error("status " + response.status);
@@ -105,6 +121,7 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   const finish = (job, results = ["none"]) =>
     call({ action: "finish", ticket: job.ticket, nonce: job.nonce, results, error: false });
   await assert.rejects(call({ action: "claim" }, "wrong"), /404/);
+  await assert.rejects(call({ action: "claim" }, token, { "X-Forwarded-For": "127.0.0.1" }), /404/);
   const config = async (mode, revision) =>
     admin.request("POST", "/api/lemo/patrol", {
       action: "configure",

@@ -11,13 +11,13 @@ const runtime = { autoretry: false, maxAttempts: 1, connectTimeout: 2500, readTi
 export function verdict(response) {
   const body = response?.body,
     d = body?.data;
-  if (response?.statusCode !== 200 || body?.code !== 200 || !body.requestId || !d?.riskLevel)
+  if (response?.statusCode !== 200 || body?.code !== 200 || typeof body.requestId !== "string" || !body.requestId.trim() || !d?.riskLevel)
     throw Error("invalid response");
   if (d.riskLevel !== "none" || d.manualTaskId) return "manual";
   if (
-    d.result != null &&
-    (!Array.isArray(d.result) ||
-      d.result.some((x) => !x || x.label !== "nonLabel" || (x.riskLevel && x.riskLevel !== "none")))
+    !Array.isArray(d.result) ||
+    !d.result.length ||
+    d.result.some((x) => !x || x.label !== "nonLabel" || (x.riskLevel !== undefined && x.riskLevel !== "none"))
   )
     return "manual";
   return "none";
@@ -47,9 +47,10 @@ export function detector(client, makeOSS = (opts) => new OSS(opts)) {
       const clean = await decoder.rotate().png().toBuffer();
       if (clean.length > 8388608) throw Error("size");
       check();
-      const { body } = await client.describeUploadTokenWithOptions(runtime);
+      const { statusCode, body } = await client.describeUploadTokenWithOptions(runtime);
       const t = body?.data;
       if (
+        statusCode !== 200 ||
         body?.code !== 200 ||
         !t?.securityToken ||
         !t.fileNamePrefix ||
