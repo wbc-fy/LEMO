@@ -312,6 +312,8 @@ Japan Figure 的原地址可能 302 到同站 /en-cn/products/，只改下载器
 
 ## 二、浏览器自动化验证（CDP / headless Edge）
 
+- 刷新对话页偶发 React #418，所有脚本均正常返回。路由尚未就绪时，React 会反复尝试水合外层 main。只在 AgentChat 外加 Suspense 仍可复现。将边界放在 MainShell 中包住对话路由的 children，保留预渲染。测试时暂缓对话脚本，检查外层可独立加载，放行后确认原对话节点仍连接且输入框可用。
+
 - 固定悬浮层避让多行输入框时，开启减少动效仍可能残留上一次位移。极短的 CSS 过渡会让清空 translate 后立即读取的矩形仍带旧偏移。以固定层 offsetTop 和 offsetHeight 计算绝对避让量，回归单行、多行、再缩回。
 
 

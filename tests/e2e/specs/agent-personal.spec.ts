@@ -2,6 +2,47 @@ import { expect, test } from "../support/fixtures";
 import { loginAs } from "../support/helpers";
 import { state } from "../support/state";
 
+test("刷新时对话脚本晚到，外层可先互动并保留原有对话节点", async ({ page }) => {
+  const errors: string[] = [];
+  const chunks: number[] = [];
+  await loginAs(page, state.accounts.alice);
+  await page.route("**/api/agent/state", route =>
+    route.fulfill({ json: { ok: true, enabled: true, exp: 0 } }),
+  );
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/agent");
+  const field = page.getByLabel("向小乐提问");
+  await expect(field).toBeVisible();
+
+  page.on("response", response => {
+    if (response.url().includes("/_next/static/")) chunks.push(response.status());
+  });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let held = false;
+  await page.route("**/app/agent/page-*.js", async route => {
+    held = true;
+    await pending;
+    await route.fallback();
+  });
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await expect.poll(() => held).toBe(true);
+    await page.waitForFunction(() => !!Reflect.get(window, "next"));
+    const shell = await page.locator(".lm-agentpage").elementHandle();
+    await expect(page.locator(".lm-mascot__pet")).toBeVisible();
+    await expect(field).toHaveCount(0);
+    release();
+    await expect(field).toBeVisible();
+    expect(await shell.evaluate(el => el.isConnected)).toBe(true);
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(status => status === 200 || status === 304)).toBe(true);
+    expect(errors).toEqual([]);
+  } finally {
+    release();
+  }
+});
+
 test("小乐个人工具：偏好真实保存并清除，附件仅随下一次发送", async ({
   page,
 }) => {
