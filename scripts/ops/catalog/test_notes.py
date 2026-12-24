@@ -13,6 +13,20 @@ class TestNotes(unittest.TestCase):
         self.entry = dict(self.row, title="驾驶员 豪华版", url=self.row["sourceUrl"],
                           text="驾驶员豪华版配有两顶不同涂装的头盔，驾驶舱旁的折叠梯可用于展示登机前的情景。")
 
+    def test_missing_titles_first(self):
+        other = dict(self.row, id="auto00000000002", name="新款高达")
+        self.row.update(name="白いガンダム", intro="中文正文", sourceUrl="")
+        rows = {other["id"]: other, **self.rows}
+        products = {"厂商/白いガンダム": {"text": "现有介绍"}}
+        self.assertEqual(list(notes.pending(rows, {}, products, {})), [self.row, other])
+        self.assertEqual(list(notes.pending(rows, {}, products, {}, {"白いガンダム": "白色高达"})), [other])
+        for title in ["白いガンダム", "Pilot 可动人偶", "Pilot 限定版"]:
+            with self.assertRaises(ValueError):
+                notes.merge(rows, {}, products, {}, {}, [{**self.entry, **self.row, "title": title}])
+        entry = {**self.entry, **self.row, "title": "白色高达"}
+        live = notes.merge(rows, {}, products, {}, {}, [entry])
+        self.assertEqual(list(notes.pending(rows, {}, products, live)), [other])
+
     def test_keywords(self):
         def publish(words):
             return notes.merge(self.rows, {}, {}, {}, {}, [dict(self.entry, keywords=words)])
