@@ -282,3 +282,28 @@ grep -E '^BACKUP_CRON=' /opt/lemo/.env
 `
 
 > PB 容器时区是 UTC：北京 03:00–05:59 = UTC 19:00–21:59（前一天）。改 PB cron 时不要直接写北京时间。
+
+## 自动化管理中心
+
+入口在运营后台的全部功能。数据在打开面板和手动刷新时读取。宿主机不开放网络监听，Web 只挂载专用 Unix 套接字目录，不挂载 Docker 套接字、数据库、密钥或宿主机日志。每次请求由 Web 和宿主机分别向 PocketBase 核对账号权限。凭据只随本次请求传递，不进入日志。
+
+### 部署与回退
+
+适用于 Linux 生产宿主机。确认 PB 只在本机 8090 提供内部接口，Web 进程组为 1001，系统时区为北京时间。脚本和上级目录仅受信任的运维用户可写。先部署评审通过的脚本和单元，再更新 Web 镜像与挂载。独立机审容器需打包新版 green-review.mjs 后才会输出环节信息。
+
+```sh
+cd /opt/lemo
+python3 -B scripts/ops/test_automation.py
+install -m 0644 scripts/ops/lemo-automation.socket scripts/ops/lemo-automation.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now lemo-automation.socket
+systemctl is-active lemo-automation.socket
+```
+
+首次访问按需激活服务。更新已有脚本后重启 lemo-automation.service。无组件时管理页显示连接失败，不影响已有任务。先用普通账号验证拒绝访问，再用管理员刷新，核对 systemctl list-timers 和最近备份时间。上线核验不点击执行。回退时先确认有无手动暂停的定时器，按原计划恢复，再停用 lemo-automation.socket 和 lemo-automation.service，回退 Web 与挂载。
+
+### 操作范围
+
+- 只允许扩库、分级行情和每日采价。暂停只停止定时器，已运行的任务继续，重启主机后按原启用状态启动。执行一次只提交给 systemd，须刷新核对任务结果。凌晨 3 至 6 点不接收手动执行，单次执行后五分钟限制重复操作。只在已批准的免费采集范围使用，不能用于付费接口、重试审核、删数据或发布版本。
+- 近一天的运行记录取每个单元最近 500 行中的状态事件，最多列出六条，结束不代表产生新数据。审核错误数按作业表统计，连接异常按近一天最多 100 行容器日志统计。没有当天扩库回执时显示横线。
+- 外部告警沿用磁盘监控容器已有的 LEMO_OPS_WEBHOOK。未配置时后台提示并保留本地日志。第二云备份和独立商品接口需要单独配置和验收，本面板不会创建账号或代为开通。

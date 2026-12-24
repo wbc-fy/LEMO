@@ -91,7 +91,16 @@ export function detector(client, makeOSS = (opts) => new OSS(opts)) {
     },
   };
 }
-export async function once(call, ai) {
+// 只输出固定环节与分类。供应商异常可能携带正文、签名 URL 和密钥。
+export function failureKind(error) {
+  if (["size", "unsupported", "alpha", "expired", "upload", "endpoint", "config"].includes(error?.message))
+    return error.message;
+  if (error?.name === "TimeoutError" || ["ETIMEDOUT", "ReadTimeout"].includes(error?.code)) return "timeout";
+  if (error?.cause?.code === "ECONNREFUSED") return "offline";
+  if (error?.statusCode === 429) return "limited";
+  return "unknown";
+}
+export async function once(call, ai, report = () => {}) {
   const job = await call({ action: "claim" });
   if (!job) return "idle";
   const { ticket, nonce, images, text, expires } = job;
@@ -100,16 +109,21 @@ export async function once(call, ai) {
   };
   const results = [];
   let error = false;
+  let stage = "text";
   try {
     check();
     if (text) results.push(await ai.text(text));
     for (let index = 0; index < images && results.every((x) => x === "none"); index++) {
       check();
+      stage = "download";
       const bytes = await call({ action: "image", ticket, nonce, index });
+      check();
+      stage = "image";
       results.push(await ai.image(bytes, check));
     }
-  } catch {
+  } catch (cause) {
     error = true;
+    report(stage, failureKind(cause));
   }
   return (await call({ action: "finish", ticket, nonce, results, error })).state;
 }
@@ -137,7 +151,7 @@ export async function run(env) {
     if (!resp.ok) throw Error("unavailable");
     return body.action === "image" ? Buffer.from(await resp.arrayBuffer()) : (await resp.json()).result;
   };
-  return once(call, detector(client));
+  return once(call, detector(client), (stage, reason) => console.error("green failure", stage, reason));
 }
 // 空闲时最多等两秒，积压时每份让出 200ms。保持单任务串行，异常时退避。
 export function reviewDelay(state) {
@@ -152,13 +166,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (state === "off") break;
       if (state !== "idle") console.log("green", state);
       if (continuous) await pause(reviewDelay(state));
-    } catch {
-      console.error("green unavailable");
+    } catch (cause) {
+      const reason = failureKind(cause);
+      console.error("green unavailable", reason);
       if (!continuous) {
         process.exitCode = 1;
         break;
       }
-      await pause(60000);
+      // 本机服务滚动重启时提早恢复领取，不对已领取的稿件重发检测。
+      await pause(reason === "offline" ? 10000 : 60000);
     }
   } while (continuous);
 }
