@@ -1,4 +1,5 @@
 // 单次限量扫描。容器不持有数据库写权限、OSS 密钥或用户数据。
+import {inspectSeries,priorityFor} from "./lib/kit-coverage.mjs";
 import {weiboCycle} from "./lib/weibo-cycle.mjs";
 import {domesticCycle} from "./lib/domestic-cycle.mjs";
 import {DatabaseSync} from "node:sqlite";
@@ -25,6 +26,14 @@ const now=Date.now(),hour=3600000,redirectStats={followed:0,rejected:0},get=down
 const records=JSON.parse(readFileSync("/input/kits.json")),kits=identities(records);
 const hashes=new Set(readFileSync("/input/hashes","utf8").trim().split(/\s+/));
 const light=batchLimit===2;
+const alerts=existsSync("/input/demand.json")?JSON.parse(readFileSync("/input/demand.json","utf8")):[];
+const requested=priorityFor(alerts,now);
+summary.demand=alerts.length;
+if(!light){
+  const {gaps,...coverage}=await inspectSeries({db,get,now,records,alerts});
+  summary.coverage=coverage;
+  writeFileSync("/output/coverage.json",JSON.stringify({...coverage,now,gaps}));
+}
 const blocked=new Set();
 const scanStores=light?[stores[Math.floor(now/hour)%stores.length]]:stores;
 summary.mode=light?"light":"full";
@@ -97,7 +106,7 @@ for(const r of pending) {
   if(!signals.has(key))signals.set(key,new Set());
   signals.get(key).add(r.k);
 }
-const rank=r=>priority.has(r.page)?-1:hotTopic(r)?0:signals.get(title(r)).size>1?1:2;
+const rank=r=>requested(r)?-2:priority.has(r.page)?-1:hotTopic(r)?0:signals.get(title(r)).size>1?1:2;
 const queue=focusQueue(shortlist(pending,new Set())).sort((a,b)=>rank(a)-rank(b));
 const oldest=pending.filter(r=>!priority.has(r.page)).reverse(),attempted=new Set();
 while(queue.length) {

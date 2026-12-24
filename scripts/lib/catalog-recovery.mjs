@@ -52,7 +52,7 @@ export async function findPeer(row,code,k,get) {
   const handle=hits[0].handle;
   if(typeof handle!=="string"||!/^[-\w]+$/.test(handle))return;
   const {r,p}=await product(k,host+"/products/"+handle,get);
-  if(reviewReason(r)||!compatible({...row,code},r))return;
+  if(reviewReason(r)||!compatible({...row,code},{...r,code:detailCode(r,p)}))return;
   // 缺条码时完整同名只用于发现线索，后续仍须通过双图匹配或原厂带码验证。
   if(code ? detailCode(r,p)===code : r.name===row.name)return r;
 }
