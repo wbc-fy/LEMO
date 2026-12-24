@@ -512,3 +512,20 @@
   border-color: var(--lemo-primary);
   color: var(--lemo-primary);
 }
+
+/* 手机横滑，桌面在可用列宽内展开。使用统一的触控和按压样式。 */
+.lm-kit-query-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  overflow-x: auto;
+  max-width: 100%;
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-kit-query-tools > * { flex: none; }
+.lm-kit-query-tools :is(button, a) { min-height: var(--lemo-touch-min); }
+.lm-kit-query-tools .lm-product-link { padding-inline: var(--lemo-space-1); }
+@media (min-width: 960px) {
+  .lm-kit-query-tools { flex-wrap: wrap; column-gap: var(--lemo-space-4); }
+}

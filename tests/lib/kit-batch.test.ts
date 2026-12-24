@@ -7,8 +7,17 @@ import { kitMatcher, kitSearchText } from "../../src/lib/kitMatching";
 it("新到货商品沿用受控中文译名并保留版本，未知角色不猜译", () => {
   const kit = { id: "new", name: "Frame Arms Girl Ray Falx DX-08" };
   expect(displayKitTitle(kit)).toBe("机甲少女 闪镰 DX-08 · " + kit.name);
-  expect(displayKitTitle({ ...kit, localizedName: "人工译名" })).toBe("人工译名");
+  expect(displayKitTitle({ ...kit, localizedName: "人工译名" })).toBe("人工译名 · " + kit.name);
   expect(displayKitTitle({ ...kit, name: "Nova Ray Falxion" })).toBe("Nova Ray Falxion");
+});
+
+it("未补录的新款和仅有机体编号的档案也能按别名检索", () => {
+  const query = { keyword: "万代元祖2.0", grade: "", scale: "", brand: "" };
+  const kit = { id: "k", brand: "万代", name: "RG RX-78-2 Gundam Ver.2.0" };
+  expect(displayKitTitle(kit)).toBe("RG RX-78-2 元祖高达 Ver.2.0 · " + kit.name);
+  expect(kitMatcher(query)({ ...kit, name: "高达 Ver.2.0", machineCode: "RX782" })).toBe(true);
+  expect(kitMatcher(query)({ ...kit, name: "高达 Ver.2.0", machineCode: "RX-78-20" })).toBe(false);
+  expect(kitMatcher({ ...query, keyword: "处刑人" })({ id: "e", name: "Bullet Knights Executioner" })).toBe(true);
 });
 
 it("全库补词按版本生效，尊重否定与错版，不计入图像投票", () => {
