@@ -10,8 +10,10 @@ import tempfile
 import time
 
 if __package__:
+    from . import cover_recovery as recovery
     from .pressure import Deferred, check, limits
 else:
+    import cover_recovery as recovery
     from pressure import Deferred, check, limits
 
 ROOT = Path.cwd()
@@ -53,7 +55,8 @@ def snapshot():
     with sqlite3.connect(DB, uri=True, timeout=5) as db:
         db.row_factory = sqlite3.Row
         return [dict(row) for row in db.execute(
-            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName,productNo FROM kits")]
+            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName,productNo,grade,scale,version,productType,"
+            "photo,photoCredit,photoSourceUrl FROM kits")]
 
 
 def guarded_scan(args, inputs):
@@ -81,6 +84,74 @@ def guarded_scan(args, inputs):
             raise
 
 
+def cover_error():
+    print("存量补图失败，请检查清单、授权和档案", flush=True)
+    atomic(PUBLIC/"cover-status.json", encode(dict(status="failed", at=int(time.time()))), True)
+
+
+def finish_covers(output, tasks, gaps, total):
+    path = output/"cover-results.json"
+    require(not path.is_symlink() and path.is_file() and path.stat().st_size < 100000, "invalid cover results")
+    results = json.loads(path.read_bytes())
+    require(len(results) == len(tasks), "incomplete cover scan")
+    current = {r["id"]: r for r in snapshot()}
+    covers = recovery.gallery(ROOT, PUBLIC)
+    hashes = set((WORK/"hashes").read_text().split())
+    approvals = recovery.read(WORK/"cover-approvals.json")
+    batch = []
+    now = int(time.time())
+    for task, result in zip(tasks, results):
+        uid = task["row"]["id"]
+        require(result["id"] == uid, "wrong target")
+        gaps[uid] = dict(result, checked=now, row=task["row"], approved=(task["approval"] or {}).get("sha"))
+        if result.get("sha"):
+            grant = approvals.get(uid, {})
+            require(grant.get("license") and grant.get("row") == task["row"] and task["approval"] and
+                    all(grant.get(k) == v for k, v in task["approval"].items()) and
+                    recovery.verified(task, result, current.get(uid), covers, output, hashes), "cover conflict")
+            site = "万代说明书" if task["row"]["sourceUrl"].startswith("https://manual.") else "BANDAI SPIRITS"
+            batch.append(dict(row=task["row"], sha=result["sha"], site=site, sku=result.get("sku")))
+            hashes.add(result["sha"])
+    day = time.strftime("%Y-%m-%d", time.gmtime(now+28800))
+    ledger = WORK/("covers-"+day+".json")
+    filled = recovery.read(ledger)
+    if batch:
+        check("cover")
+        healthy("cover")
+        attach(output, batch)
+        atomic(WORK/"hashes", ("\n".join(sorted(hashes))+"\n").encode())
+        for item in batch:
+            uid = item["row"]["id"]
+            filled[uid] = dict(gaps.pop(uid), license=approvals[uid]["license"])
+        atomic(ledger, encode(filled))
+    atomic(WORK/"missing.json", encode(gaps))
+    atomic(PUBLIC/"cover-status.json", encode(recovery.summary(total, gaps, len(filled), "completed")), True)
+
+
+def attach(output, batch):
+    remote = "/tmp/lemo-cycle"
+    version = digest(encode(batch))
+    migrations = remote+"/"+version
+    run(PB+["mkdir", "-p", migrations])
+    payload = output.parent/"covers.json"
+    atomic(payload, encode(batch))
+    files = [item["sha"]+".jpg" for item in batch]
+    try:
+        for src, dest in [(payload, remote+"/covers.json"),
+                          (OPS/"attach-cover.js", migrations+"/1810000001_covers_"+version+".js"),
+                          *((output/name, remote+"/"+name) for name in files)]:
+            run(["docker","compose","cp",str(src),"pocketbase:"+dest])
+        run(PB+["/pb/pocketbase","migrate","up","--dir=/pb/pb_data","--migrationsDir="+migrations,
+                "--hooksDir="+remote+"/nohooks"])
+        actual = {r["id"]: r for r in snapshot()}
+        for item in batch:
+            row = actual[item["row"]["id"]]
+            require(row["photo"] not in ("", "[]", None) and row["photoCredit"] == item["site"]
+                    and row["photoSourceUrl"] == item["row"]["sourceUrl"], "cover not attached")
+    finally:
+        run(PB+["rm","-f",remote+"/covers.json"]+[remote+"/"+name for name in files])
+
+
 def scan(root, cpu, batch_limit):
     inputs, output, state = root/"input", root/"output", WORK/"state"
     inputs.mkdir()
@@ -100,7 +171,16 @@ def scan(root, cpu, batch_limit):
         alerts = []
     atomic(WORK/"demand.json", encode(alerts))
     atomic(inputs/"demand.json", encode(alerts), True)
-    atomic(inputs/"kits.json", encode(snapshot()), True)
+    records = snapshot()
+    atomic(inputs/"kits.json", encode(records), True)
+    try:
+        gaps, tasks = recovery.plan(records, recovery.gallery(ROOT, PUBLIC), recovery.read(WORK/"missing.json"),
+                                    recovery.read(WORK/"cover-approvals.json"), alerts, batch_limit, time.time())
+        atomic(WORK/"missing.json", encode(gaps))
+        atomic(inputs/"cover-tasks.json", encode(tasks), True)
+    except Exception:
+        cover_error()
+        tasks = None
     atomic(inputs/"hashes", (WORK/"hashes").read_bytes(), True)
     inputs.chmod(0o755)
     image = run(["docker", "inspect", "lemo-web-1", "--format", "{{.Image}}"]).decode().strip()
@@ -110,7 +190,20 @@ def scan(root, cpu, batch_limit):
             "-v", f"{inputs}:/input:ro", "-v", f"{output}:/output", "-v", f"{state}:/state",
             "-v", f"{ROOT}/scripts:/app/scripts:ro", "-v", f"{ROOT}/src/lib:/app/src/lib:ro",
             image, "node", "--expose-gc", "--max-old-space-size=96", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
-    summary = json.loads(guarded_scan(args, inputs))
+    try:
+        summary = json.loads(guarded_scan(args, inputs))
+    except Deferred:
+        raise
+    except Exception:
+        cover_error()
+        raise
+    if tasks is not None:
+        try:
+            finish_covers(output, tasks, gaps, len(records))
+        except Deferred:
+            raise
+        except Exception:
+            cover_error()
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     atomic(WORK/"last-scan.json", encode(summary))
     coverage = output/"coverage.json"
