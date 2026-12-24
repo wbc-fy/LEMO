@@ -327,6 +327,8 @@ services:
       - ./docs/help:/app/docs/help:ro
       - ./.model-sync/prices:/app/.model-sync/prices:ro
       - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
+      # 仅挂载固定指令的本地套接字目录，未安装时后台显示未连接。
+      - /run/lemo-automation:/run/lemo-automation:ro
       # 只挂载可分发事实，避免暴露整个采集目录。
       - ./.model-sync/kit-facts:/app/.model-sync/kit-facts:ro
     environment:

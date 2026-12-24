@@ -1,0 +1,113 @@
+.center {
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  min-width: 0;
+}
+.card,
+.warning {
+  border: 1px solid var(--lemo-border);
+  border-radius: 16px;
+  background: var(--lemo-surface);
+  padding: 16px;
+}
+.warning {
+  border-left: 4px solid var(--lemo-warning);
+  color: var(--lemo-warning);
+}
+.card h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.card p,
+.line > span {
+  color: var(--lemo-text-secondary);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.line,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.line {
+  justify-content: space-between;
+}
+.controls:not(:empty) {
+  margin-top: 8px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 14px 0;
+}
+.metrics div,
+.confirm {
+  padding: 12px;
+  background: var(--lemo-surface-soft);
+  border-radius: 12px;
+}
+.metrics span {
+  color: var(--lemo-text-secondary);
+  font-size: 13px;
+}
+.metrics b {
+  display: block;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.gauge {
+  display: grid;
+  grid-template-columns: 42px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.gauge div,
+.gauge i {
+  display: block;
+  height: 7px;
+  border-radius: 5px;
+  background: var(--lemo-surface-soft);
+}
+.gauge i {
+  background: var(--lemo-primary);
+}
+.task {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--lemo-border);
+}
+.line .badge {
+  font-weight: 600;
+}
+.badge[data-state="scheduled"],
+.badge[data-state="running"] {
+  color: var(--lemo-success);
+}
+.badge[data-state="failed"],
+.badge[data-state="unknown"] {
+  color: var(--lemo-danger);
+}
+.card summary {
+  padding: 9px 0;
+  cursor: pointer;
+  color: var(--lemo-text-secondary);
+  font-size: 13px;
+}
+.confirm {
+  margin-top: 12px;
+}
+@media (max-width: 580px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .card {
+    padding: 12px;
+  }
+}

@@ -6,7 +6,22 @@ import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import Green from "@alicloud/green20220302";
 import core from "@alicloud/openapi-core";
-import { detector, verdict, once, run, reviewDelay } from "../../scripts/green-review.mjs";
+import { detector, verdict, once, run, reviewDelay, failureKind } from "../../scripts/green-review.mjs";
+
+test("机审故障只记录分类和环节，失败不重复调用", async () => {
+  assert.equal(failureKind({cause:{code:"ECONNREFUSED"}}), "offline");
+  assert.equal(failureKind({name:"TimeoutError"}), "timeout");
+  const stages = [], calls = [];
+  const result = await once(async body=>{
+    calls.push(body.action);
+    if(body.action === "claim") return {text:"测试文本",images:0,expires:Date.now()+60000};
+    assert.equal(body.error,true);
+    return {state:"error"};
+  }, {text:async()=>{throw Error("不应记录的私密正文");}}, (...args)=>stages.push(args));
+  assert.equal(result,"error");
+  assert.deepEqual(calls,["claim","finish"]);
+  assert.deepEqual(stages,[["text","unknown"]]);
+});
 import { startPocketBase } from "./instance.mjs";
 import helper from "../../backend/pb_hooks/_green.js";
 
