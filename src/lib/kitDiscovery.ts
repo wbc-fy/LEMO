@@ -62,22 +62,27 @@ function relevance(kit: Kit, groups: string[][], query: string) {
 
 export function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number): SearchMatch {
   if (!keyword.trim()) return { rows: pool.map(row => row.kit), kind: "exact" };
-  const { groups, words, allowed } = kitConditions(keyword);
+  const { groups, words, allowed, fullTitle } = kitConditions(keyword);
   const query = normalizeSearchTerm(normalizeCodes(keyword));
-  const eligible = pool.filter(({ kit, text }) => allowed(kit, text));
-  let exact = eligible.filter(({ text, phonetic }) => words.every(group => group.some(term =>
+  const titles = new Set<Kit>();
+  const eligible = pool.filter(({ kit, text }) => {
+    if (fullTitle(kit, text)) titles.add(kit);
+    return titles.has(kit) || allowed(kit, text);
+  });
+  let exact = eligible.filter(({ kit, text, phonetic }) => titles.has(kit) || words.every(group => group.some(term =>
     text.includes(term) || (/^[a-z]{3,}$/.test(term) && phonetic?.includes(term)))));
   // 处刑者等商品名也可能是其他角色简介中的普通名词。确有同名商品时优先保留名称命中。
   const entity = words.find(([word]) => /^(处刑者|处刑人|元祖|元祖高达|强自|自由高达|强袭自由)$/.test(word));
   if (entity && exact.length > 1) {
     const named = exact.filter(({ kit }) => {
+      if (titles.has(kit)) return true;
       const head = identity(kit);
       return entity.some(term => head.includes(term));
     });
     if (named.length) exact = named;
   }
   if (exact.length || !suggest || !words.length || groups.some(([term]) => /^\d{13}$/.test(term))) {
-    const ranked = exact.map(({ kit }) => ({ kit, score: relevance(kit, groups, query), tie: visual?.(kit.id) ?? 0 }));
+    const ranked = exact.map(({ kit }) => ({ kit, score: titles.has(kit) ? 9000 : relevance(kit, groups, query), tie: visual?.(kit.id) ?? 0 }));
     ranked.sort((a, b) => b.score - a.score || b.tie - a.tie);
     return { rows: ranked.map(hit => hit.kit), kind: "exact" };
   }
