@@ -199,13 +199,13 @@ export async function uploadPhotoMulti(
   files: File[],
   fieldKey = "photo",
   batch?: PostBatch,
-): Promise<{ photos: ModelPhoto[]; cover?: string } | null> {
+): Promise<{ photos: ModelPhoto[]; cover?: string; row?: Row } | null> {
   if (!files.length) return { photos: [] };
   const direct = collection==="owned_models" ? await import("../../cabinetPhotos") : null;
   try {
     if (direct?.hasDirect(files)) {
       const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files});
-      return {photos:derivePhotoList(row)};
+      return {photos:derivePhotoList(row), row};
     }
     const fd = new FormData();
     for (const [i, f] of files.entries()) {
@@ -217,7 +217,8 @@ export async function uploadPhotoMulti(
       .collection(collection)
       .update<Row>(recordId, fd, { requestKey: rk(), query: batchQuery(batch) });
     const photos = derivePhotoList(row, fieldKey);
-    return batch ? { photos, cover: Array.isArray(row.covers) ? row.covers[0]?.photo : undefined } : { photos };
+    if (batch) return { photos, cover: Array.isArray(row.covers) ? row.covers[0]?.photo : undefined };
+    return collection === "owned_models" ? { photos, row } : { photos };
   } catch (err) {
     if (direct?.hasDirect(files)) throw err;
     return null;
