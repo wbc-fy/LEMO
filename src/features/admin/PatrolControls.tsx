@@ -1,3 +1,4 @@
+import ComplianceReview, { conclusions } from "./ComplianceReview";
 import DutyCenter, { dutyDetail } from "./DutyCenter";
 import { useEffect, useState } from "react";
 import { pb } from "@/lib/pocketbase";
@@ -77,6 +78,7 @@ const modes: Record<string, string> = {
 const actions: Record<string, string> = {
   aiReview: "机审转人工",
   configure: "调整值守",
+  attest: "本人专项核查",
   inspect: "巡查",
   incident: "应急或演练",
   resolveDuty: "跟进办结",
@@ -95,6 +97,7 @@ const describe = (s: Settings) =>
   ].join(" · ");
 function detail(row: Entry) {
   const data = JSON.parse(row.detail);
+  if (row.action === "attest") return [conclusions[data.decision], ...(data.gaps || [])].join(" · ");
   if (row.action === "aiReview") return "请在对应队列人工核查";
   if (row.action === "messageReview") return "仅查看收件人举报的单条消息";
   if (row.action === "configure") return describe(data.before) + " → " + describe(data.after);
@@ -214,12 +217,13 @@ export function PatrolControls() {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <ComplianceReview onSaved={() => void run({ action: "refreshLog" })} />
       <DutyCenter onSaved={() => void run({ action: "refreshLog" })} />
       <ReviewBudget ai={state?.ai} />
       {s && state && (
         <>
           <p className="lm-meta">
-            无人值守和夜审期间，公开内容可照常提交，通过后展示。私信正常收发，仅核查收件人举报的消息。紧急停写会暂停发布、放行、私信发送、点赞和关注。私人草稿、收藏、举报和申诉仍可用。
+            无人值守和夜审期间，公开内容可照常提交，仅人工复核后展示。此时暂停机审领稿和自动放行，期间提交的稿件恢复正常模式后仍需人工复核。私信正常收发，仅核查收件人举报的消息。紧急停写会暂停发布、放行、私信发送、点赞和关注。私人草稿、收藏、举报和申诉仍可用。
           </p>
           <ChipRow
             ariaLabel="值守模式"

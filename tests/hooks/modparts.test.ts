@@ -205,7 +205,7 @@ describe("update：authorId 不可改（改值续行静默回滚）", () => {
   it("管理员（isAdmin，非超管）同样回滚——身份重建不是运营职能", () => {
     const rec = row();
     const { e } = makeRecordEvent({
-      app: makeApp(),
+      app: makeApp({ byId: (c, id) => c === "users" && id === "usr0000000001" ? authOf({}, { id }) : null }),
       record: rec,
       auth: authOf({ isAdmin: true }, { id: ADMIN_ID }),
     });

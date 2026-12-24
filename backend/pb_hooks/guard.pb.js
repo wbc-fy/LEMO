@@ -204,8 +204,9 @@ onRecordCreateRequest((e) => {
   }
   // 此处只校验普通新注册，旧账号登录和资料更新不受影响，发布与互动由写入入口校验。
   if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
-  if(require(__hooks+"/_youth.js").minor(rec)){
-    if(["avatar","cover"].some(k=>rec.getUnsavedFiles(k).length))throw new BadRequestError("保护模式暂不接受公开图片");
+  // 短信通道维护期间保留注册和私人能力，但不直接公开未绑定账号填写的资料。
+  if(require(__hooks+"/_youth.js").minor(rec) || (strict && !rec.getString("smsReceipt"))){
+    if(["avatar","cover"].some(k=>rec.getUnsavedFiles(k).length))throw new BadRequestError("当前账号暂不接受公开图片");
     for(const k of ["bio","region","gender","reviewKey","profileProposal","aiTicket"])rec.set(k,"");
     rec.set("avatarStyle",null);
     rec.set("name","乐模用户");

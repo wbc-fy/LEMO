@@ -14,7 +14,7 @@ function minor(r) {
 function social(r) {
   if (!r || r.isSuperuser()) return;
   if (minor(r)) throw new ForbiddenError("未成年人模式下无法公开互动");
-  if (!r.getString("youthBand") && $os.getenv("LEMO_SECURITY_STRICT") === "1" && !r.getBool("isAdmin"))
+  if (r.getString("youthBand") !== "adult" && $os.getenv("LEMO_SECURITY_STRICT") === "1")
     throw new ForbiddenError("请先在未成年人保护中心确认年龄段");
 }
 function blocked(app, id) {
@@ -90,7 +90,7 @@ function status(tx, me, now, play) {
     band = me.getString("youthBand");
   const out = {
     band,
-    required: !band && !me.getBool("isAdmin") && $os.getenv("LEMO_SECURITY_STRICT") === "1",
+    required: !band && $os.getenv("LEMO_SECURITY_STRICT") === "1",
     version,
   };
   if (!teens.includes(band)) return out;

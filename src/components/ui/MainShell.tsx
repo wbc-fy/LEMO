@@ -57,8 +57,8 @@ export default function MainShell({ children }: { children: ReactNode }) {
     <>
       <MobileExperience pathname={pathname} />
       <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-        {/* 对话页的路由和脚本都可能晚到，在路由外保留已就绪的页面骨架。 */}
-        {pathname === "/agent" ? <Suspense fallback={null}>{children}</Suspense> : children}
+        {/* 详情和标签复核脚本也可能晚于分龄状态返回。让路由独立水合，保留外层骨架。 */}
+        {pathname === "/agent" || pathname.startsWith("/kits/") || pathname === "/admin/kit-tags" ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>
     </>
@@ -117,11 +117,16 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
-  const restricted = view && (path === "/me/privacy/youth" || view.required || (view.band && view.band !== "adult"));
+  const restricted = view && (path === "/me/privacy/youth" || (view.band && view.band !== "adult"));
   if (!exempt && (failed || restricted)) {
     return <Protection key={user} user={user} view={failed ? undefined : view} update={setView} retry={() => retry(n => n + 1)} />;
   }
   // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
   const checking = !exempt && !view;
-  return <div inert={checking} style={{display: checking ? "none" : "contents"}}>{children}</div>;
+  return <div inert={checking} style={{display: checking ? "none" : "contents"}}>
+    {children}
+    {!exempt && view?.required && <aside className="lm-panel lm-flow-row" style={{padding:12}}>
+      <a className="lm-list-item" href="/me/privacy/youth">公开互动前请确认年龄段，私人操作仍可用 →</a>
+    </aside>}
+  </div>;
 }
