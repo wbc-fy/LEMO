@@ -1,3 +1,4 @@
+import { recordKitDemand } from "@/lib/kitDemand.server";
 import { z } from "zod";
 import { liveNotes } from "@/lib/liveNotes.server";
 import { visualTieBreak } from "@/lib/discoveryTags";
@@ -75,6 +76,10 @@ export async function POST(request: Request) {
       }
     }
     const { rows, kind } = matches;
+    if (view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
+        !query.line && !query.scale && !query.productType && !query.machineCode && query.keyword) {
+      recordKitDemand(query.keyword, !rows.length || kind === "similar");
+    }
     const hints = view && page === 1 && query.keyword && !/^\d{13}$/.test(query.keyword)
       ? kitHints(matches, query.keyword) : undefined;
     if (view === "library") {
