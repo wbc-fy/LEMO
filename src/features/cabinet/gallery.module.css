@@ -753,10 +753,6 @@
 }
 :global(html[data-lemo-android]) .picture { animation: none; }
 
-.sample { padding: 14px; border-radius: 14px; background: var(--lemo-bg); overflow: hidden; }
-.sample img { float: right; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; margin-left: 10px; }
-.sample strong, .sample span, .sample small { display: block; overflow-wrap: anywhere; }
-.sample span, .sample small { font-size: 12px; margin-top: 4px; color: var(--lemo-text-secondary); }
 
 .queue { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 16px; color: var(--lemo-text-secondary); background: var(--lemo-surface-soft); font-size: 13px; }
 .queue button { color: var(--lemo-primary); border: 0; background: none; min-height: 44px; }
