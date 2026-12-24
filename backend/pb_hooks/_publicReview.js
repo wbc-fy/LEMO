@@ -117,7 +117,7 @@ function decide(tx, b, actor, note) {
       throw new BadRequestError("请先复核改件");
     if (!b.checked || (entry.cloud && !b.attachmentChecked)) throw new BadRequestError("请核验全部内容");
     const u = tx.findRecordById("users", owner(tx, kind, r));
-    if(require(__hooks+"/_youth.js").minor(u))throw new ForbiddenError("当前无法公开此稿件");
+    require(__hooks+"/_phoneGate.js").check(u);
     if (
       u.getBool("isBanned") &&
       (!u.getString("bannedUntil") ||
@@ -182,4 +182,4 @@ function decide(tx, b, actor, note) {
     attachment: !!entry.cloud,
   });
 }
-module.exports = { list, decide, queueSql };
+module.exports = { list, decide, queueSql, owner };

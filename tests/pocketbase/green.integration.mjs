@@ -172,7 +172,24 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   assert.equal((await usage()).texts, 1);
   assert.equal((await usage()).reserved, 20);
   await assert.rejects(finish(first));
+  const racing = await post(), pendingJob = await claim();
   assert.equal((await config("away", 0)).status, 200);
+  await assert.rejects(finish(pendingJob));
+  const held = await post();
+  assert.equal(await claim(), null);
+  assert.equal((await config("normal", 1)).status, 200);
+  assert.equal(await claim(), null);
+  assert.ok(!(await visible(held)) && !(await visible(racing)));
+  const minute = (Math.floor(Date.now()/60000)+480)%1440;
+  assert.equal((await admin.request("POST","/api/lemo/patrol",{
+    action:"configure",revision:2,note:"模拟当前处于夜审时段",
+    settings:{mode:"normal",night:true,start:(minute+1430)%1440,end:(minute+10)%1440,media:false}
+  })).body.mode,"night");
+  const nightPost=await post();
+  assert.equal(await claim(),null);
+  assert.equal((await config("normal",3)).status,200);
+  assert.equal(await claim(),null);
+  assert.ok(!(await visible(nightPost)));
   const uncertain = await post();
   assert.equal(await once(call, { text: async () => "manual" }), "risk");
   assert.ok(!(await visible(uncertain)));
@@ -193,10 +210,10 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   await assert.rejects(finish(stale));
   const latest = await claim();
   assert.ok(latest.text.includes("修改稿"));
-  assert.equal((await config("stop", 1)).status, 200);
+  assert.equal((await config("stop", 4)).status, 200);
   await assert.rejects(finish(latest));
   assert.ok(!(await visible(edited)));
-  assert.equal((await config("normal", 2)).status, 200);
+  assert.equal((await config("normal", 5)).status, 200);
   const model = await user.create("owned_models", {
     ownerId: authorId,
     legacyId: "test_item",
@@ -243,7 +260,7 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   const withPhoto = await claim();
   assert.equal(withPhoto.images, 1);
   const afterPhoto = await usage();
-  assert.equal(afterPhoto.reserved, 7 * 20 + 65);
+  assert.equal(afterPhoto.reserved, 8 * 20 + 65);
   assert.equal(afterPhoto.images, 0);
   assert.deepEqual(
     await call({ action: "image", ticket: withPhoto.ticket, nonce: withPhoto.nonce, index: 0 }),

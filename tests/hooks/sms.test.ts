@@ -74,14 +74,14 @@ it("默认关闭的发送入口拒绝请求，原注册不强制手机", () => {
   expect(transport).toHaveBeenCalledTimes(1); // 原有注册人机验证
 });
 
-it("开关开启后老用户仍能修改资料，不能直接伪造绑定", () => {
+it("开关开启后未绑定账号不能直接公开昵称或伪造绑定", () => {
   const { app, guard, transport } = setup();
   const record = new MockRecord({ data: { name: "新昵称", smsReceipt: "fake" }, original: { smsReceipt: "" } });
   const ev = makeRecordEvent({ collection: "users", record, auth: authOf(), app });
-  handlerOf(guard, "onRecordUpdateRequest")(ev.e);
-  expect(ev.nextCount()).toBe(1);
+  Object.assign(record,{collection:()=>({name:"users"})});
+  expect(()=>handlerOf(guard, "onRecordUpdateRequest")(ev.e)).toThrow(/绑定手机号/);
+  expect(ev.nextCount()).toBe(0);
   expect(record.getString("smsReceipt")).toBe("");
-  expect(record.getString("name")).toBe("新昵称");
   expect(transport).not.toHaveBeenCalled();
 });
 

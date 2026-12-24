@@ -74,7 +74,7 @@ function eligible(kind, r) {
 }
 function claim(tx) {
   const api = require(__hooks + "/_patrol.js");
-  if (api.config(tx).mode === "stop") return null;
+  if (api.config(tx).mode !== "normal") return null;
   const now = Date.now(),
     m = month(now);
   if (month(now + 120000) !== m) return null;
@@ -102,7 +102,16 @@ function claim(tx) {
   const { kind, id, ticket } = rows[0],
     r = tx.findRecordById(kind, id);
   if (!eligible(kind, r)) return null;
-  const payload = project(kind, r),
+  const owner = kind==="posts" ? r.getString("authorId") : require(__hooks+"/_publicReview.js").owner(tx,kind,r);
+  let allowed = false;
+  try {
+    const user = tx.findRecordById("users", owner);
+    require(__hooks + "/_phoneGate.js").check(user);
+    allowed = !user.getBool("isBanned");
+  } catch {
+    // 作者缺失或无法确认资格，转人工，不阻塞后续稿件。
+  }
+  const payload = allowed ? project(kind, r) : null,
     nonce = $security.randomString(40);
   // 先整稿预扣，再允许进程领取。超时、改稿及中途转人工均不退额度。
   const texts = Number(!!payload?.text), images = payload ? payload.files.length : 0;
@@ -157,7 +166,7 @@ function current(tx, b) {
     r.getString("aiTicket") !== b.ticket ||
     version(job.kind, r) !== job.version ||
     !eligible(job.kind, r) ||
-    require(__hooks + "/_patrol.js").config(tx).mode === "stop"
+    require(__hooks + "/_patrol.js").config(tx).mode !== "normal"
   )
     throw new ApiError(409, "已失效");
   return { job, r };

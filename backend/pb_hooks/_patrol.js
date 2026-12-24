@@ -39,8 +39,8 @@ function aiMode() {
   const value = $os.getenv("LEMO_AI_REVIEW");
   return value === "relaxed" || value === "manual" ? value : "off";
 }
-function enqueue(r, waitingForPhotos = false) {
-  r.set("aiTicket", !waitingForPhotos && aiMode() === "relaxed" ? marker("ai") : "");
+function enqueue(r, mode, waitingForPhotos = false) {
+  r.set("aiTicket", mode === "normal" && !waitingForPhotos && aiMode() === "relaxed" ? marker("ai") : "");
 }
 function content(e, editing, collection) {
   const r = e.record,
@@ -51,12 +51,14 @@ function content(e, editing, collection) {
     status = r.getString("status"),
     old = editing ? r.original().getString("status") : "";
   if (["draft", "removed", "hidden"].includes(status)) return;
+  if (r.getString("authorId") && e.auth && e.auth.id !== r.getString("authorId"))
+    require(__hooks+"/_phoneGate.js").check(e.app.findRecordById("users",r.getString("authorId")));
   if (old === "pending" && status !== "pending") throw new ForbiddenError("请在待审队列中复核");
   const c = config(e.app);
   if (c.mode === "stop") throw new ForbiddenError("社区紧急停写中，请先保留草稿");
   if (status === "pending") {
     if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
-      enqueue(r, e.requestInfo().body.hasImages === true);
+      enqueue(r, c.mode, e.requestInfo().body.hasImages === true);
     return;
   }
   if (
@@ -71,7 +73,7 @@ function content(e, editing, collection) {
     if (old === "removed" || old === "hidden") throw new ForbiddenError("审核期间暂停直接恢复");
     r.set("status", "pending");
     if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
-      enqueue(r, e.requestInfo().body.hasImages === true);
+      enqueue(r, c.mode, e.requestInfo().body.hasImages === true);
   }
 }
 function log(tx, actor, action, scope, note, detail) {
@@ -96,7 +98,7 @@ function decide(tx, b, actor, note) {
     if (b.checked !== true || (attachment && b.attachmentChecked !== true))
       throw new BadRequestError("请先完成人工审核");
     const author = tx.findRecordById("users", r.getString("authorId"));
-    if(require(__hooks+"/_youth.js").minor(author))throw new ForbiddenError("当前无法公开此稿件");
+    require(__hooks+"/_phoneGate.js").check(author);
     if (
       author.getBool("isBanned") &&
       (!author.getString("bannedUntil") ||
@@ -124,6 +126,7 @@ function manage(e) {
   if (!e.auth.getBool("isAdmin") || e.auth.getBool("isBanned")) throw new ForbiddenError();
   const b = e.requestInfo().body,
     actor = e.auth.id;
+  if (["inventory","attest","trail"].includes(b.action)) return require(__hooks+"/_compliance.js").handle(e,b,actor);
   if (["duty","inspect","incident","resolveDuty","exportDuty"].includes(b.action))
     return require(__hooks + "/_duty.js").handle(e,b,actor,log,config);
   if (b.action === "queue") return require(__hooks + "/_publicReview.js").list(e.app, b.cursor);
@@ -219,9 +222,19 @@ function review(app, r, kind, editing, forceMedia) {
   if (model) require(__hooks + "/_phoneGate.js").check(app.findRecordById("users", r.getString("ownerId")));
   const c = config(app);
   const privateLink =
-    c.mode === "stop" &&
     kind === "mod_part_kits" &&
     app.findRecordById("mod_parts", r.getString("partId")).getString("status") === "draft";
+  if (kind === "owned_model_parts") {
+    const parent = app.findRecordById("owned_models",r.getString("ownedModelId"));
+    if (parent.getBool("isPublic")) require(__hooks+"/_phoneGate.js").check(app.findRecordById("users",parent.getString("ownerId")));
+    else {
+      // 随私人作品保存，公开父项后再进入队列，避免关联说明绕过审核。
+      r.set("reviewKey", marker("wait"));
+      return;
+    }
+  }
+  if (kind === "shops" && r.getString("status")==="active" && r.getString("ownerId"))
+    require(__hooks+"/_phoneGate.js").check(app.findRecordById("users",r.getString("ownerId")));
   if (c.mode === "stop" && !model && !privateLink) throw new ForbiddenError("社区紧急停写中，请先保留草稿");
   const media =
     forceMedia ||
@@ -235,7 +248,7 @@ function review(app, r, kind, editing, forceMedia) {
       (aiMode() !== "off" || r.getString("aiTicket")) &&
       ["comments", "owned_albums", "owned_models", "virtual_collectibles", "collection_sets"].includes(kind)
     )
-      enqueue(r);
+      enqueue(r,c.mode);
   }
 }
 function profile(e, editing) {
@@ -250,7 +263,7 @@ function profile(e, editing) {
       (["avatar", "cover"].includes(k) && r.getUnsavedFiles?.(k)?.length),
   );
   if (!changed.length) return;
-  if(editing && require(__hooks+"/_youth.js").minor(r))throw new ForbiddenError("保护模式不开放公开资料修改");
+  if (editing) require(__hooks+"/_phoneGate.js").check(r);
   const c = config(e.app);
   const media = changed.some((k) => ["avatar", "cover", "avatarStyle"].includes(k));
   if (aiMode() === "off" && !key && c.mode === "normal" && !(media && c.settings.media)) return;
@@ -266,5 +279,5 @@ function profile(e, editing) {
   }
   r.set("profileProposal", JSON.stringify(data));
   r.set("reviewKey", marker("wait"));
-  if (aiMode() !== "off" || r.getString("aiTicket")) enqueue(r);
+  if (aiMode() !== "off" || r.getString("aiTicket")) enqueue(r,c.mode);
 }

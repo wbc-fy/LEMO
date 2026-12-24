@@ -158,8 +158,10 @@ function journal(owner, token, version, shared, note, expected = 200) {
 }
 
 async function legacyAccess(id, token, phase) {
-  const row = await api(users + "/" + id, { bio: phase, smsReceipt: "forged" }, token, 200, "PATCH");
-  assert.equal(row.bio, phase);
+  const blocked = phase !== "bound" && phase !== "disabled";
+  if (blocked) await api(users + "/" + id, { bio: phase, smsReceipt: "forged" }, token, 403, "PATCH");
+  const row = await api(users + "/" + id, { ...(!blocked ? { bio: phase } : {}), smsReceipt: "forged" }, token, 200, "PATCH");
+  if(!blocked) assert.equal(row.bio, phase);
   assert.ok(!("smsReceipt" in row));
   const path = "collections/posts/records";
   const data = { legacyId: "sms_post_" + phase, authorId: id,
