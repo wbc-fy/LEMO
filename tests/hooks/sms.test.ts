@@ -10,7 +10,7 @@ const receipt = "v1." + "x".repeat(80);
 const databases: DatabaseSync[] = [];
 afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.useRealTimers(); });
 
-function setup(enabled = "1", limit = "100") {
+function setup(enabled = "1", limit = "100", strict = "0") {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 1, 1, 10));
   const db = new DatabaseSync(":memory:");
@@ -46,7 +46,7 @@ function setup(enabled = "1", limit = "100") {
     return { statusCode: 200, json: { ok: input.verifyCode === "123456", receipt } };
   });
   const opts = { clock: Date, httpSend: transport, env: {
-    LEMO_SMS_ENABLED: enabled, LEMO_INTERNAL_SECRET: "t".repeat(32), TURNSTILE_SECRET: "mock",
+    LEMO_SECURITY_STRICT: strict, LEMO_SMS_ENABLED: enabled, LEMO_INTERNAL_SECRET: "t".repeat(32), TURNSTILE_SECRET: "mock",
     LEMO_VERIFY_URL: "http://mock/api/turnstile/verify", LEMO_SMS_DAILY_LIMIT: limit,
   } };
   const routes = loadHook("sms.pb.js", opts).routes;
@@ -72,6 +72,19 @@ it("默认关闭的发送入口拒绝请求，原注册不强制手机", () => {
   for (const path of ["send", "request-reset", "reset"]) expect(() => route(path)).toThrow(/尚未配置/);
   expect(register({ smsPhone: "", smsCode: "" })).toBe("");
   expect(transport).toHaveBeenCalledTimes(1); // 原有注册人机验证
+});
+
+it("严格模式临时关闭短信，注册保留私人能力但不公开自填资料", () => {
+  const {app,guard}=setup("0","100","1");
+  const record=new MockRecord({data:{handle:"player1",name:"自填昵称",bio:"自填简介",smsReceipt:"fake"}});
+  Object.assign(record,{getUnsavedFiles:()=>[]});
+  const {e,nextCount}=makeRecordEvent({collection:"users",record,app,body:{...body,ageBand:"adult"}});
+  e.realIP=()=>"192.0.2.1";
+  handlerOf(guard,"onRecordCreateRequest")(e);
+  expect(nextCount()).toBe(1);
+  expect(record.getString("name")).toBe("乐模用户");
+  expect(record.getString("bio")).toBe("");
+  expect(record.getString("smsReceipt")).toBe("");
 });
 
 it("开关开启后未绑定账号不能直接公开昵称或伪造绑定", () => {

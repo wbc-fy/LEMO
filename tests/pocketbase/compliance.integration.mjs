@@ -112,6 +112,12 @@ test("存量专项核查仅本人逐条确认，保留原始证据、私人数�
   db.exec(
     "INSERT INTO reports(id,status,targetKind,targetId) VALUES ('reportvalid1234','rejected','post','review_a')",
   );
+  db.prepare("UPDATE posts SET status='removed',modNote='',removedAt='' WHERE id=?").run(post.id);
+  const removed = (await list("removed_posts", "gaps")).items.find((x) => x.id === post.id);
+  assert.equal(removed.gaps.length, 2);
+  ok(await req(admin, body("removed_posts", removed, "missing")));
+  assert.equal(db.prepare("SELECT status FROM posts WHERE id=?").get(post.id).status, "removed");
+  await list("hidden_parts");
   const raw = () => db.prepare("SELECT * FROM reports WHERE id='reportvalid1234'").get();
   const old = raw(),
     r = (await list("reports")).items.find((x) => x.id === "reportvalid1234");

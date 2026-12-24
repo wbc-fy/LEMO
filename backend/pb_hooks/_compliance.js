@@ -40,6 +40,8 @@ const scopes = {
     "ownedModelId modPartId note",
   ],
   mod_part_kits: ["mod_part_kits", "reviewKey='' AND partId IN (" + publishedParts + ")", "partId kitId"],
+  removed_posts: ["posts", "status='removed'", "legacyId removedAt"],
+  hidden_parts: ["mod_parts", "status='hidden'", "status rev"],
   reports: ["reports", "status IN ('resolved','rejected')", "status targetKind targetId resolvedAt"],
   user_sanctions: ["user_sanctions", "1", "active until userId"],
 };
@@ -77,7 +79,14 @@ function describe(tx, kind, id) {
     r = tx.findRecordById(table, id);
   const values = fields.split(" ").map((key) => r.getString(key));
   const meta = {};
-  if (kind === "reports") {
+  if (kind === "removed_posts") {
+    meta.gaps = [
+      !r.getString("removedAt") && "缺移除时间",
+      !r.getString("modNote").trim() && "缺处置依据",
+    ].filter(Boolean);
+  } else if (kind === "hidden_parts") {
+    meta.gaps = ["需对照原始处置流水核实隐藏原因"];
+  } else if (kind === "reports") {
     const count = rows(
       tx,
       "SELECT count(*) n FROM report_audit WHERE reportId={:id} AND action={:outcome}",
@@ -187,6 +196,7 @@ function inventory(tx, b) {
   else if (filter === "followup")
     extra =
       " AND (SELECT json_extract(l.detail,'$.decision') FROM lemo_patrol_log l WHERE l.action='attest' AND l.scope={:kind}||'/'||r.id ORDER BY id DESC LIMIT 1) IN ('missing','followup','unknown')";
+  else if (filter === "gaps" && b.kind === "removed_posts") extra = " AND (removedAt='' OR trim(modNote)='')";
   else if (filter === "gaps" && b.kind === "reports")
     extra =
       " AND (resolvedAt='' OR handlerId='' OR NOT EXISTS(SELECT 1 FROM report_audit a WHERE a.reportId=r.id AND a.action=r.status))";
@@ -251,7 +261,7 @@ function handle(e, b, actor) {
   const decisions =
     kind === "users"
       ? ["member", "official", "sample", "test", "unknown"]
-      : ["reports", "user_sanctions"].includes(kind)
+      : ["reports", "user_sanctions", "removed_posts", "hidden_parts"].includes(kind)
         ? ["verified", "missing", "followup"]
         : ["checked", "followup", ...(["posts", "mod_parts", "comments"].includes(kind) ? ["hold"] : [])];
   if (

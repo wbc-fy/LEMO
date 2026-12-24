@@ -20,6 +20,8 @@ const kinds = {
   cabinet_stages: "展台",
   cabinet_journals: "公开展柜日志",
   reports: "已办举报投诉",
+  removed_posts: "移除帖子记录",
+  hidden_parts: "隐藏改件记录",
   user_sanctions: "账号处置",
 };
 export const conclusions: Record<string, string> = {
@@ -255,7 +257,9 @@ function Center({ onSaved }: Props) {
           all: "全部（含变更）",
           open: "留存期内未登记",
           followup: "最近登记需跟进",
-          ...(["reports", "user_sanctions"].includes(kind) ? { gaps: "原记录存在缺项" } : {}),
+          ...(["reports", "user_sanctions", "removed_posts"].includes(kind)
+            ? { gaps: "原记录存在缺项" }
+            : {}),
           ...(kind === "users" ? { unbound: "未绑定", unknown: "未申报年龄", legacy: "有公开帖子" } : {}),
         })}
         onChange={(v) => {
