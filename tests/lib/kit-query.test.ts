@@ -53,6 +53,15 @@ it("全拼、首字母、分词、纠错和可撤回的原词检索", () => {
   expect(hints.related).toContain("RX-78-2");
 });
 
+it("简介明确写出的武器同义词排在附加检索线索之前", () => {
+  const pool = Array.from({length: 4}, (_, i) => {
+    const kit = { id: String(i), name: "测试机型" + i };
+    return { kit, text: kitSearchText(kit, ["巨剑"]) };
+  });
+  pool.push(indexed({ id: "hero", name: "图库测试机甲", intro: "配备重剑的机娘，成熟气质" }));
+  expect(selectKits(pool, "大剑", true).rows[0].id).toBe("hero");
+});
+
 it("改件和笔记的型号、简称和厂商跨字段命中", () => {
   expect(matchesGroups(contentGroups("万代元祖2.0水贴"), ["Bandai", "RX-78-2 Ver.2.0", "水贴"])).toBe(true);
   expect(matchesGroups(contentGroups("寿屋处刑者"), ["Kotobukiya", "子弹骑士 处刑人"])).toBe(true);

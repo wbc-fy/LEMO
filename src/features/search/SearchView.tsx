@@ -526,7 +526,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 </span>
               ) : null}
             </p>
-            {visible("models") && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
+            {visible("models") && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
               empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             <SearchResults

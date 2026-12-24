@@ -44,12 +44,14 @@ function relevance(kit: Kit, groups: string[][], query: string) {
   if (codes.some(code => code && normalizeSearchTerm(normalizeCodes(code)) === query)) return 10000;
   if (names.includes(query)) return 9000;
   const aliases = [...kitNameAliases(kit), ...(kit.aliases?.split(/[,，、;；|\n]/) ?? [])].map(normalizeSearchTerm);
+  const intro = normalizeSearchTerm(kit.intro ?? "");
   let score = aliases.includes(query) ? 300 : 0;
   for (const group of groups) {
     if (group.some(term => names.some(name => name.includes(term)))) score += 100;
     else if (group.some(term => aliases.includes(term))) score += 90;
     else if (group.some(term => aliases.some(alias => alias.includes(term)))) score += 60;
     else if (group.some(term => [kit.brand, kit.scale, kit.grade, kit.version].some(field => field?.toLowerCase() === term))) score += 40;
+    else if (intro && group.some(term => intro.includes(term))) score += 25;
     // 名称相互包含的不同机体要区分，尤其是自由、强袭自由和全能强袭自由。
     if (group.includes("自由高达") && /强袭自由|strike freedom/i.test(title)) score -= 45;
     if (group.includes("强袭自由") && /(?:全能|惊异|完美)强袭自由/.test(title)) score -= 30;
