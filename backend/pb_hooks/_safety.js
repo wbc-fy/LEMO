@@ -54,7 +54,7 @@ function submit(e) {
     },
   ]);
   if (!query) {
-    if (!["report", "complaint", "appeal"].includes(body.kind)) throw new BadRequestError("请选择类型");
+    if (!["report", "complaint", "appeal", "guardian", "bullying", "guardianAppeal"].includes(body.kind)) throw new BadRequestError("请选择类型");
     const detail = field(body.detail, 8, 800);
     const ticket = $security.randomString(32);
     e.app

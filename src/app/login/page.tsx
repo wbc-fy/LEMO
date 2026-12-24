@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Link from "next/link";
 import Policies from "@/components/ui/Policies";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import PhoneRecovery from "@/features/auth/PhoneRecovery";
@@ -201,6 +202,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const toast = useToast();
   const [serverError, setServerError] = useState("");
   const [sms, setSms] = useState<SmsInput>();
+  const [ageBand, setAgeBand] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
   /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
@@ -221,6 +223,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
     busyRef.current = true;
     try {
       setServerError("");
+      if (!ageBand || ageBand==="child") { setServerError("请选择可注册的年龄段"); return; }
       if (!accepted) {
         setServerError("请先阅读并同意隐私政策与用户协议");
         return;
@@ -234,6 +237,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
+          ageBand,
           ...sms,
           turnstileToken: token,
           email: data.email,
@@ -254,6 +258,16 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
 
   return (
     <form className="lm-auth__form" onSubmit={onSubmit} noValidate>
+      <ChoiceMenu label="年龄段" value={ageBand} options={[
+        {value:"",label:"请选择年龄段"},{value:"child",label:"未满 14 周岁"},
+        {value:"14-15",label:"14–15 周岁"},{value:"16-17",label:"16–17 周岁"},
+        {value:"adult",label:"已满 18 周岁"}
+      ]} onChange={value=>{
+        if(isSubmitting)return;
+        setAgeBand(value);setAccepted(false);setTsToken("");setSms(undefined);setServerError("");
+      }}/>
+      {ageBand === "child" ? <p>暂不支持未满 14 周岁自行注册。请监护人通过<a href="/help#safety">帮助中心</a>咨询或举报。</p> : ageBand && <>
+      {ageBand!=="adult" && <p>请使用不含真实姓名的乐模号。仅开放未成年人专区，需监护人同意和人工核验。</p>}
       <Field
         id="reg-handle"
         label="用户名（LEMO号）"
@@ -280,7 +294,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         error={errors.email?.message}
         inputProps={register("email")}
       />
-      <Field
+      {ageBand==="adult" && <Field
         id="reg-name"
         label="昵称（选填）"
         placeholder="不填则默认用用户名"
@@ -288,7 +302,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         maxLength={30}
         error={errors.name?.message}
         inputProps={register("name")}
-      />
+      />}
       <Field
         id="reg-password"
         label="密码"
@@ -318,11 +332,12 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       </div>
       {accepted && <>
         <Turnstile onToken={setTsToken} resetKey={tsRound} />
-        <SmsVerification register={{ token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />
+        <SmsVerification register={{ ageBand, token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />
       </>}
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
+      </>}
       <p className="lm-auth__switch">
         已有账号？
         <button type="button" className="lm-auth__link" onClick={onSwitch}>

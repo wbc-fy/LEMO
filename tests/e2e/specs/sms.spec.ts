@@ -16,6 +16,8 @@ for (const width of [360, 390, 960, 1280]) {
     await page.goto("/login");
     await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
     await page.getByRole("tab", { name: "注册" }).click();
+    await page.getByRole("button",{name:/^年龄段/}).click();
+    await page.getByRole("menuitemradio",{name:"已满 18 周岁"}).click();
     const consent = page.locator(".lm-consent input");
     const phone = page.locator("#sms-phone");
     await expect(phone).toHaveCount(0);

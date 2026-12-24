@@ -6,14 +6,19 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
 import MobileExperience from "./MobileExperience";
 import SiteFooter from "./SiteFooter";
+import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
+import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
+
+const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
+
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
@@ -45,7 +50,7 @@ export default function MainShell({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", resume);
     };
   }, []);
-  useTouchPress();
+
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
   return (
@@ -58,4 +63,65 @@ export default function MainShell({ children }: { children: ReactNode }) {
       </main>
     </>
   );
+}
+
+export function YouthBoundary({ children }: { children: ReactNode }) {
+  useTouchPress();
+  const path = usePathname();
+  const [user, setUser] = useState("");
+  const [view, setView] = useState<YouthView>();
+  const [failed, fail] = useState(false);
+  const [round, retry] = useState(0);
+  useEffect(() => {
+    let seen: string | undefined,
+      seq = 0;
+    function sync(force = false) {
+      const id = isDemoSession() ? "" : sessionUserId() || "";
+      if (!force && seen === id) return;
+      if (seen !== id) {
+        setUser(id);
+        setView(undefined);
+      }
+      seen = id;
+      const n = ++seq;
+      fail(false);
+      if (id)
+        void new Promise((resolve) => setTimeout(resolve, 0))
+          .then(() => youthRequest(id, "status"))
+          .then((r) => {
+            if (n === seq) setView(r);
+          })
+          .catch(() => {
+            if (n === seq) fail(true);
+          });
+    }
+    const off = pb().authStore.onChange(() => sync());
+    sync();
+    function refresh() {
+      if (!document.hidden) {
+        sync(true);
+      }
+    }
+    document.addEventListener("visibilitychange", refresh);
+    function switched(event: StorageEvent) {
+      if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
+    }
+    window.addEventListener("storage", switched);
+    const tick = setInterval(refresh, 60000);
+    return () => {
+      seq++;
+      off();
+      window.removeEventListener("storage", switched);
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [round]);
+  const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
+  const restricted = view && (path === "/me/privacy/youth" || view.required || (view.band && view.band !== "adult"));
+  if (!exempt && (failed || restricted)) {
+    return <Protection key={user} user={user} view={failed ? undefined : view} update={setView} retry={() => retry(n => n + 1)} />;
+  }
+  // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
+  const checking = !exempt && !view;
+  return <div inert={checking} style={{display: checking ? "none" : "contents"}}>{children}</div>;
 }

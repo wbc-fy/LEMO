@@ -24,6 +24,7 @@ const groups: Record<string, string> = {
   parts: "改件",
   public: "评论、资料与展柜等",
   minors: "未成年人风险",
+  guardian:"监护核验与未成年人求助",
   risks: "其他风险与应急",
   drills: "模拟演练",
 };

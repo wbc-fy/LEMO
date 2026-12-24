@@ -48,6 +48,7 @@ function verifyHuman(e, ctx) {
 
 function send(e) {
   const binding = e.requestInfo().body.bindAccount === true;
+  if(!binding)require(__hooks+"/_youth.js").registration(e.requestInfo().body,$os.getenv("LEMO_SECURITY_STRICT")==="1");
   if (binding && (!e.auth || e.auth.collection().name !== "users")) throw new UnauthorizedError();
   if (binding && e.auth.getString("smsReceipt")) throw new BadRequestError("此账号已绑定手机号");
   const owner = binding ? "bind:" + e.auth.id : "register";

@@ -11,6 +11,8 @@ test.describe("认证与会话", () => {
 
     await page.goto("/login");
     await page.getByRole("tab", { name: "注册" }).click();
+    await page.getByRole("button",{name:/^年龄段/}).click();
+    await page.getByRole("menuitemradio",{name:"已满 18 周岁"}).click();
     const form = page.locator("form.lm-auth__form");
     await form.getByLabel("用户名（LEMO号）").fill(user.handle);
     await form.getByLabel("昵称（选填）").fill(user.name);

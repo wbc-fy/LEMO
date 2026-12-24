@@ -16,7 +16,8 @@ function summary(app, actor, now, cursor, brief) {
   const cases = `SELECT *,json_extract(detail,'$.category') category FROM (${outstanding})`;
   const groups = {
     reports: "SELECT strftime('%s',created)*1000 at FROM reports WHERE status='pending'",
-    tickets: "SELECT updated at FROM lemo_tickets WHERE status!='closed'",
+    guardian: "SELECT updated at FROM lemo_tickets WHERE status!='closed' AND kind IN ('guardian','bullying','guardianAppeal') UNION ALL SELECT updated at FROM lemo_youth WHERE state='pending'",
+    tickets: "SELECT updated at FROM lemo_tickets WHERE status!='closed' AND kind NOT IN ('guardian','bullying','guardianAppeal')",
     privacy: "SELECT updated at FROM lemo_privacy_requests WHERE status IN ('pending','reviewing')",
     waiting: "SELECT updated at FROM lemo_privacy_requests WHERE status='supplement'",
     posts: "SELECT strftime('%s',updated)*1000 at FROM posts WHERE status='pending'",
@@ -33,7 +34,7 @@ function summary(app, actor, now, cursor, brief) {
         "SELECT '" +
         k +
         "' kind, count(*) total,count(CASE WHEN at <= " +
-        (now - (k === "risks" || k === "minors" ? hour : dayMs)) +
+        (now - (k === "risks" || k === "minors" || k === "guardian" ? hour : dayMs)) +
         " THEN 1 END) late FROM (" +
         groups[k] +
         ")",
