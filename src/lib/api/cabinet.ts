@@ -500,7 +500,7 @@ export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promi
  * 「探测说没同步、页面却渲染得出来」的自相矛盾。查无 → undefined → 页面 notFound，
  * 就是诚实语义（同 getCollectionSet 生产远程无此集返回 undefined 的先例）。
  *
- * filter 双条件 `ownerId && legacyId`：legacyId 全局唯一但不是归属凭证，
+ * 按柜主和公开状态筛选。与 withId 一致，仅 legacyId 为空的旧记录按真实 id 匹配，
  * 绑上 handle 解析出的 ownerId 才能杜绝「拿别人的 handle 拼别人的展品 id 也能开」。
  */
 async function fetchServerOwnedModel(
@@ -509,11 +509,11 @@ async function fetchServerOwnedModel(
 ): Promise<OwnedModel | undefined> {
   if (!(await remoteBoot())) return undefined;
   try {
-    const row = await pbPublic()
+    const row = await (typeof window === "undefined" ? pb() : pbPublic())
       .collection("owned_models")
       .getFirstListItem<Row & { id: string }>(
-        `ownerId=${q(ownerId)} && legacyId=${q(legacyId)}`,
-        { requestKey: rk() }
+        `ownerId=${q(ownerId)} && (legacyId=${q(legacyId)} || (legacyId="" && id=${q(legacyId)})) && isPublic=true && reviewKey=""`,
+        { requestKey: rk(), cache: "no-store" }
       )
       .catch(() => null);
     if (!row) return undefined;
@@ -524,7 +524,7 @@ async function fetchServerOwnedModel(
   }
 }
 
-/** 分享页读取端（RSC 可直接调：不读 localStorage，匿名访客按 listRule="" 公开读） */
+/** 分享页读取端（RSC 可直接调：不读 localStorage，匿名访客按公开规则读） */
 export async function getPublicOwnedModel(
   ownerId: string,
   legacyId: string
