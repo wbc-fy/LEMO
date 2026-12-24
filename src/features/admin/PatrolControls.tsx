@@ -1,3 +1,4 @@
+import DutyCenter, { dutyDetail } from "./DutyCenter";
 import { useEffect, useState } from "react";
 import { pb } from "@/lib/pocketbase";
 import Button from "@/components/ui/Button";
@@ -77,6 +78,8 @@ const actions: Record<string, string> = {
   aiReview: "机审转人工",
   configure: "调整值守",
   inspect: "巡查",
+  incident: "应急或演练",
+  resolveDuty: "跟进办结",
   approve: "放行",
   return: "退回",
 };
@@ -95,7 +98,8 @@ function detail(row: Entry) {
   if (row.action === "aiReview") return "请在对应队列人工核查";
   if (row.action === "messageReview") return "仅查看收件人举报的单条消息";
   if (row.action === "configure") return describe(data.before) + " → " + describe(data.after);
-  if (row.action === "inspect") return modes[data.mode] + " · " + data.count + " 条";
+  if (row.action === "inspect") return modes[data.mode] + " · " + data.count + " 条 · " + dutyDetail(data);
+  if (row.action === "incident" || row.action === "resolveDuty") return dutyDetail(data);
   return data.images + " 张图片" + (data.attachment ? " · 含模型附件" : "") + " · 版本 " + data.version;
 }
 function load(body: Record<string, unknown> = {}) {
@@ -118,9 +122,6 @@ export function PatrolControls() {
   const [s, set] = useState<Settings>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
-  const [note, write] = useState("");
-  const [scope, range] = useState("");
-  const [count, total] = useState("");
   const [parts, queue] = useState<Part[]>();
   const [page, go] = useState(1);
   const [more, hasMore] = useState(false);
@@ -145,22 +146,17 @@ export function PatrolControls() {
     lock(true);
     fail("");
     try {
-      const next = await load(body);
+      const next = await load(body.action === "refreshLog" ? {} : body);
       if (body.cursor) {
         setState((prev) => prev && { ...prev, ai: next.ai, items: prev.items.concat(next.items), more: next.more });
         return;
       }
-      if (body.action === "inspect")
+      if (body.action === "refreshLog")
         setState((prev) => prev && { ...prev, ai: next.ai, items: next.items, more: next.more, mode: next.mode });
       else setState(next);
       if (!body.action || body.action === "configure") {
         set(next.settings);
         why("");
-      }
-      if (body.action === "inspect") {
-        write("");
-        range("");
-        total("");
       }
     } catch (e) {
       fail(errText(e));
@@ -218,6 +214,7 @@ export function PatrolControls() {
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <DutyCenter onSaved={() => void run({ action: "refreshLog" })} />
       <ReviewBudget ai={state?.ai} />
       {s && state && (
         <>
@@ -328,38 +325,6 @@ export function PatrolControls() {
           <details>
             <summary>管理员巡查台账</summary>
             <div className="lm-col" style={{ gap: 10, paddingTop: 12 }}>
-              <input
-                className="lm-input"
-                aria-label="巡查范围"
-                placeholder="巡查范围，如评论和举报队列"
-                maxLength={80}
-                value={scope}
-                onChange={(e) => range(e.target.value)}
-              />
-              <input
-                className="lm-input"
-                aria-label="检查条数"
-                placeholder="检查条数"
-                inputMode="numeric"
-                value={count}
-                onChange={(e) => total(e.target.value)}
-              />
-              <textarea
-                className="lm-textarea"
-                aria-label="发现与处置"
-                placeholder="发现、处置及待办。勿填个人信息或私信原文"
-                maxLength={300}
-                value={note}
-                onChange={(e) => write(e.target.value)}
-              />
-              <Button
-                disabled={
-                  busy || !scope.trim() || !note.trim() || !/^\d{1,6}$/.test(count) || Number(count) > 100000
-                }
-                onClick={() => void run({ action: "inspect", scope, count: Number(count), note })}
-              >
-                登记巡查
-              </Button>
               {state.items.map((item) => (
                 <article key={item.id}>
                   <strong>

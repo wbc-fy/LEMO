@@ -123,6 +123,8 @@ function manage(e) {
   if (!e.auth.getBool("isAdmin") || e.auth.getBool("isBanned")) throw new ForbiddenError();
   const b = e.requestInfo().body,
     actor = e.auth.id;
+  if (["duty","inspect","incident","resolveDuty","exportDuty"].includes(b.action))
+    return require(__hooks + "/_duty.js").handle(e,b,actor,log,config);
   if (b.action === "queue") return require(__hooks + "/_publicReview.js").list(e.app, b.cursor);
   if (b.action) {
     const note = typeof b.note === "string" ? b.note.trim() : "";
@@ -145,17 +147,6 @@ function manage(e) {
           .execute();
         if (!res.rowsAffected()) throw new ApiError(409, "设置已变化");
         log(tx, actor, b.action, "社区", note, { before: c.settings, after: settings });
-      } else if (b.action === "inspect") {
-        if (
-          typeof b.scope !== "string" ||
-          !b.scope.trim() ||
-          b.scope.length > 80 ||
-          !Number.isInteger(b.count) ||
-          b.count < 0 ||
-          b.count > 100000
-        )
-          throw new BadRequestError("请填写巡查范围与数量");
-        log(tx, actor, b.action, b.scope.trim(), note, { count: b.count, mode: c.mode });
       } else if (["approve", "return"].includes(b.action)) {
         if (["posts", "mod_parts"].includes(b.kind)) decide(tx, b, actor, note);
         else require(__hooks + "/_publicReview.js").decide(tx, b, actor, note);

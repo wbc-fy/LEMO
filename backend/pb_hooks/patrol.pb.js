@@ -27,11 +27,7 @@ onFileDownloadRequest(
   "mod_parts",
 );
 cronAdd("lemo_patrol_retention", "41 3 * * *", () => {
-  $app
-    .db()
-    .newQuery("DELETE FROM lemo_patrol_log WHERE at < {:cut}")
-    .bind({ cut: Date.now() - 200 * 86400000 })
-    .execute();
+  require(__hooks + "/_duty.js").cleanup($app,Date.now());
 });
 
 onRecordAfterUpdateSuccess((e) => {

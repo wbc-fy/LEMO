@@ -28,9 +28,8 @@ function describe(kind, r) {
     cloud: r.getString("cloudPhotos"),
   };
 }
-function list(app, cursor) {
-  const rows = arrayOf(new DynamicModel({ kind: "", id: "", stamp: "" }));
-  const sql = Object.keys(fields)
+function queueSql() {
+  return Object.keys(fields)
     .map(
       (k) =>
         "SELECT '" +
@@ -46,6 +45,10 @@ function list(app, cursor) {
           : ""),
     )
     .join(" UNION ALL ");
+}
+function list(app, cursor) {
+  const rows = arrayOf(new DynamicModel({ kind: "", id: "", stamp: "" }));
+  const sql = queueSql();
   app
     .db()
     .newQuery("SELECT * FROM (" + sql + ") WHERE stamp>{:cursor} ORDER BY stamp LIMIT 6")
@@ -178,4 +181,4 @@ function decide(tx, b, actor, note) {
     attachment: !!entry.cloud,
   });
 }
-module.exports = { list, decide };
+module.exports = { list, decide, queueSql };

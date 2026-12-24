@@ -194,14 +194,19 @@ test("值守切换、审核与私人操作隔离", { timeout: 120000 }, async (t
   ok(await run({ ...approve, attachmentChecked: true }));
   assert.equal((await guest.get("mod_parts", part.id)).status, "published");
   assert.equal((await guest.get("mod_part_kits", link.id)).kitId, "testkit");
-  const history = ok(await run({ action: "inspect", scope: "作品和帖子", count: 2, note, actor: "伪造" }));
+  const inspection = {
+    action: "inspect", confirmed: true, accountId: admin.user.id, outcome: "clear",
+    day: new Date(Date.now() + 28800000).toISOString().slice(0, 10),
+  };
+  ok(await run({ ...inspection, scope: "作品和帖子", count: 2, note, actor: "伪造" }));
+  const history=ok(await run());
   assert.equal(history.items[0].actor, admin.user.id);
   assert.equal(history.items[1].action, "approve");
   const waiting = await admin.get("posts", visible.id);
   ok(await run({ ...decision, id: visible.id, updated: waiting.updated, action: "return" }));
   assert.equal((await user.get("posts", visible.id)).status, "draft");
   assert.equal((await guest.tryGet("posts", visible.id)).status, 404);
-  for (let i = 0; i < 5; i++) ok(await run({ action: "inspect", scope: "帖子", count: 0, note }));
+  for (let i = 0; i < 5; i++) ok(await run({ ...inspection, scope: "帖子", count: 0, note }));
   const first = ok(await run());
   assert.equal(first.items.length, 10);
   assert.equal(first.more, true);
