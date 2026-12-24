@@ -42,15 +42,24 @@ def known(row, fixed, products):
             else products.get(row["brand"] + "/" + row["name"]))
 
 
-def existing(row, fixed, products):
-    if known(row, fixed, products):
-        return True
-    return CHINESE.search(row.get("intro") or "") and CHINESE.search(row["name"].replace("版", ""))
+def translated(title):
+    # 日文标题可能含汉字，只有品类、版本的翻译也不能代表主体已有中文名。
+    subject = re.sub(r"可动人偶|包胶|比例|手办|模型|拼装|成品|雕像|限定版|普通版|版", "", title.split(" · ")[0])
+    return bool(CHINESE.search(subject) and not re.search("[ぁ-ヺｦ-ﾝ]", subject))
 
 
-def pending(rows, fixed, products, live):
-    for row in rows.values():
-        if not row["sourceUrl"] or existing(row, fixed, products):
+def needs_title(row, names):
+    return not translated(names.get(row["name"], row["name"]))
+
+
+def existing(row, fixed, products, names):
+    return not needs_title(row, names) and (known(row, fixed, products) or CHINESE.search(row.get("intro") or ""))
+
+
+def pending(rows, fixed, products, live, names=None):
+    names = names or {}
+    for row in sorted(rows.values(), key=lambda row: not needs_title(row, names)):
+        if existing(row, fixed, products, names) or (not row["sourceUrl"] and not needs_title(row, names)):
             continue
         if same(row, live.get(row["id"], {})):
             continue
@@ -69,14 +78,14 @@ def merge(rows, fixed, products, names, live, batch):
     for item in batch:
         key = item["id"]
         row = rows[key]
-        if not re.fullmatch("[a-z0-9]{15}", key) or not same(row, item) or not row["sourceUrl"]:
+        if not re.fullmatch("[a-z0-9]{15}", key) or not same(row, item) or (not row["sourceUrl"] and not needs_title(row, names)):
             raise ValueError(f"{key} 档案已变更")
-        if existing(row, fixed, products) or same(row, result.get(key, {})):
+        if existing(row, fixed, products, names) or same(row, result.get(key, {})):
             raise ValueError(f"{key} 已有资料")
         title, text, url = (item[k] for k in ("title", "text", "url"))
         if title != row["name"] and title.startswith(row["name"] + " · ") and CHINESE.search(row["name"]):
             raise ValueError(f"{key} 请保留中文原名")
-        if not clean(title, 2, 180) or titles.get(title, key) != key:
+        if not clean(title, 2, 180) or (needs_title(row, names) and not translated(title)) or titles.get(title, key) != key:
             raise ValueError(f"{key} 译名缺失或重名")
         if not clean(text, 25, 260) or len(CHINESE.findall(text)) < 15 or normalized(text) in texts or normalized(text)[-28:] in endings:
             raise ValueError(f"{key} 简介重复或无效")
@@ -127,13 +136,13 @@ def main():
             db.row_factory = sqlite3.Row
             rows = {r["id"]: dict(r) for r in db.execute(
                 "SELECT id,name,brand,sourceUrl,jan,productNo,productType,scale,version,intro "
-                "FROM kits WHERE sourceUrl != '' ORDER BY created,id")}
+                "FROM kits ORDER BY created,id")}
         fixed = load(LIB / "kitCatalogNotes.json")
         products = load(LIB / "kitProductNotes.json")
         names = load(LIB / "kitNames.json")
         live = load(TARGET) if TARGET.exists() else {}
         if args.action == "pending":
-            print(json.dumps(list(pending(rows, fixed, products, live)), ensure_ascii=False))
+            print(json.dumps(list(pending(rows, fixed, products, live, names)), ensure_ascii=False))
             return
         batch = json.loads(sys.stdin.buffer.read(512_000))
         result = merge(rows, fixed, products, names, live, batch)

@@ -99,3 +99,15 @@ it("长标题保留原有字距，成对短横线是名称的一部分，单侧�
   }
   expect(selectKits(pool,"TOLRO-800 -托罗八",true).rows).toEqual([]);
 });
+
+it("全名中的多词副标题和分隔符不会排除自身，中文主体与原文均能命中", () => {
+  const name = "Tsubasa Ibuki -The Animation-";
+  const pool = [indexed({ id: "a", name }), indexed({ id: "b", name: "1:6 Satoru Gojo Action Figure" })];
+  for (const keyword of [name, "伊吹翼 动画版", "伊吹翼 动画版 · " + name]) {
+    expect(selectKits(pool, keyword, false).rows[0]?.id).toBe("a");
+  }
+  for (const keyword of ["五条悟", "1:6 Satoru Gojo Action Figure"]) {
+    expect(selectKits(pool, keyword, false).rows[0]?.id).toBe("b");
+  }
+  expect(selectKits(pool, "Tsubasa -Animation", false).rows).toEqual([]);
+});
