@@ -1,6 +1,18 @@
 import { pb } from "@/lib/pocketbase";
 import type { ModelPhoto } from "@/lib/types";
 
+// 多张缩略图共享短时文件凭证，切换登录会话后不复用。
+let albumAccess: { session: string; until: number; ticket: Promise<string> } | undefined;
+function albumTicket(session: string) {
+  if (albumAccess?.session === session && albumAccess.until > Date.now()) return albumAccess.ticket;
+  const ticket = pb().files.getToken({ requestKey: null });
+  albumAccess = { session, until: Date.now() + 45_000, ticket };
+  ticket.catch(() => {
+    if (albumAccess?.ticket === ticket) albumAccess = undefined;
+  });
+  return ticket;
+}
+
 // 仅限当前 PB 的文件端点，拒绝重定向。禁止将认证信息拼在图片 URL 中。
 export async function privatePicture(path: string, signal: AbortSignal) {
   const client = pb();
@@ -14,8 +26,16 @@ export async function privatePicture(path: string, signal: AbortSignal) {
     url.password
   )
     throw new Error("无效的图片地址");
+  const session = client.authStore.token;
+  if (url.pathname.startsWith(base.pathname + "owned_albums/")) {
+    // 受保护文件校验短时凭证，待审下载钩子还要校验登录身份。
+    if (!session) throw new Error("请先登录");
+    url.searchParams.set("token", await albumTicket(session));
+    signal.throwIfAborted();
+    if (client.authStore.token !== session) throw new Error("账号已切换");
+  }
   const res = await fetch(url, {
-    headers: { Authorization: client.authStore.token },
+    headers: { Authorization: session },
     cache: "no-store",
     redirect: "error",
     signal,
