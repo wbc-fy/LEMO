@@ -69,6 +69,7 @@ export default function ProfileCoverHeader({
             </Link>
             <span className="lm-meta">LEMO 号：{user.handle}</span>
           </div>
+          {user.platformSample && <span className="lm-meta">平台示例</span>}
           {user.official ? <VerifyBadge /> : null}
           {nameAction ? <span className="lm-cover-head__name-action">{nameAction}</span> : null}
         </div>

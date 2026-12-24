@@ -19,7 +19,7 @@ export const FEED_POST_FIELDS = [FORUM_POST_FIELDS, "tags", "excerpt", "kitId", 
   "linkedSetIds", "featured", "favorites"].join(",");
 
 export const FORUM_USER_FIELDS = [
-  "id", "handle", "name", "avatar", "avatarStyle", "collectionId", "collectionName",
+  "id", "handle", "name", "platformSample", "avatar", "avatarStyle", "collectionId", "collectionName",
 ].join(",");
 
 export const forumProjectionEnabled = process.env.NEXT_PUBLIC_LEMO_FORUM_PROJECTION !== "0";

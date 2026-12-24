@@ -28,6 +28,7 @@ export function mapUserRow(rec: Row): User {
   return {
     id: String(rec.id ?? ""),
     handle,
+    platformSample: rec.platformSample === true,
     name: typeof rec.name === "string" && rec.name ? rec.name : handle,
     avatar,
     coverUrl: coverUrl || undefined,
@@ -72,6 +73,7 @@ export async function overlayAuthors<T extends AuthorStamped>(rows: T[], userFie
       if (!u) return r; // 快照兜底（mock/seed/已删用户）
       return {
         ...r,
+        platformSample:u.platformSample,
         authorName: u.name || u.handle, // 昵称选填留空时回落 handle（2026-11-24）
         authorAvatar: u.avatar,
         authorHandle: u.handle || r.authorHandle, // handle 不可改（D4）：补空缺不覆现值

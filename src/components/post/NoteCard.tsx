@@ -81,7 +81,7 @@ function NoteCard({ post, forceLiked = false, eager = false }: NoteCardProps) {
           <span className="lm-note__avatar" aria-hidden>
             <Cover cover={post.authorAvatar} height={18} artSize={10} />
           </span>
-          <span className="lm-note__name lm-ellipsis-1">{post.authorName}</span>
+          <span className="lm-note__name lm-ellipsis-1">{post.platformSample && <span className="lm-meta">平台示例 · </span>}{post.authorName}</span>
           <span
             className="lm-note__like"
             style={{ color: liked ? "var(--lemo-primary)" : undefined }}

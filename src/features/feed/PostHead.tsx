@@ -156,10 +156,10 @@ export default function PostHead({ post }: { post: Post }) {
       <AvatarLink handle={post.authorHandle} name={post.authorName} cover={post.authorAvatar} size={36} artSize={16} />
       {post.authorHandle ? (
         <Link href={`/u/${post.authorHandle}`} className="lm-posthead__name lm-ellipsis-1">
-          {post.authorName}
+          {post.platformSample && <span className="lm-meta">平台示例 · </span>}{post.authorName}
         </Link>
       ) : (
-        <span className="lm-posthead__name lm-ellipsis-1">{post.authorName}</span>
+        <span className="lm-posthead__name lm-ellipsis-1">{post.platformSample && <span className="lm-meta">平台示例 · </span>}{post.authorName}</span>
       )}
       {!isOwn && followReady ? (
         <button
