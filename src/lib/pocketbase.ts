@@ -297,3 +297,43 @@ export function isDemoSession(): boolean {
   const rec = client.authStore.record as { email?: string } | undefined;
   return rec?.email === apiConfig.demoEmail;
 }
+
+// 分龄与监护请求仅作用于当前持久会话，切换账号后丢弃结果。
+export type YouthItem = {
+  ref: string;
+  state: string;
+  owner?: string;
+  guardian?: string;
+  max: number;
+  cap: number;
+  at?: number;
+};
+export type YouthView = {
+  version: string;
+  band: string;
+  required: boolean;
+  state?: string;
+  ref?: string;
+  used?: number;
+  cap?: number;
+  reason?: string;
+  seconds?: number;
+  code?: string;
+  items?: YouthItem[];
+};
+
+function currentYouthAccount(id: string) {
+  return id === sessionUserId() && id === persistedUserId();
+}
+export async function youthRequest(id: string, action: string, data: Record<string, unknown> = {}) {
+  if (!currentYouthAccount(id)) throw Error();
+  const r = await pb().send<YouthView>("/api/lemo/youth", {
+    method: "POST",
+    requestKey: null,
+    cache: "no-store",
+    redirect: "error",
+    body: { ...data, accountId: id, action },
+  });
+  if (!currentYouthAccount(id)) throw Error();
+  return r;
+}

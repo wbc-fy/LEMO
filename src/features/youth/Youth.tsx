@@ -1,52 +1,12 @@
 "use client";
-import { useState, useEffect, useRef, type ReactNode } from "react";
-import { useTouchPress } from "@/components/ui/useTouchPress";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { pb, persistedUserId, sessionUserId, logout, isDemoSession } from "@/lib/pocketbase";
+import { sessionUserId, logout, youthRequest as send, type YouthItem as Item, type YouthView as View } from "@/lib/pocketbase";
 import Button from "@/components/ui/Button";
 import dynamic from "next/dynamic";
 const Policies = dynamic(() => import("@/components/ui/Policies"));
 const ChoiceMenu = dynamic(() => import("@/components/ui/ChoiceMenu"));
 
-type Item = {
-  ref: string;
-  state: string;
-  owner?: string;
-  guardian?: string;
-  max: number;
-  cap: number;
-  at?: number;
-};
-type View = {
-  version: string;
-  band: string;
-  required: boolean;
-  state?: string;
-  ref?: string;
-  used?: number;
-  cap?: number;
-  reason?: string;
-  seconds?: number;
-  code?: string;
-  items?: Item[];
-};
-const center = "/me/privacy/youth";
-function current(id: string) {
-  return id === sessionUserId() && id === persistedUserId();
-}
-async function send(id: string, action: string, data: Record<string, unknown> = {}) {
-  if (!current(id)) throw Error();
-  const r = await pb().send<View>("/api/lemo/youth", {
-    method: "POST",
-    requestKey: null,
-    cache: "no-store",
-    redirect: "error",
-    body: { ...data, accountId: id, action },
-  });
-  if (!current(id)) throw Error();
-  return r;
-}
 function exit() {
   logout();
   window.location.replace("/login");
@@ -77,77 +37,27 @@ const page = {
   margin: "auto",
   padding: "max(28px, env(safe-area-inset-top)) 18px 100px",
 };
-export function YouthBoundary({ children }: { children: ReactNode }) {
-  useTouchPress();
-  const path = usePathname();
-  const [user, setUser] = useState("");
-  const [view, setView] = useState<View>();
-  const [failed, fail] = useState(false);
-  const [round, retry] = useState(0);
-  useEffect(() => {
-    let seen: string | undefined,
-      seq = 0;
-    function sync(force = false) {
-      const id = isDemoSession() ? "" : sessionUserId() || "";
-      if (!force && seen === id) return;
-      if (seen !== id) {
-        setUser(id);
-        setView(undefined);
-      }
-      seen = id;
-      const n = ++seq;
-      fail(false);
-      if (id)
-        void new Promise((resolve) => setTimeout(resolve, 0))
-          .then(() => send(id, "status"))
-          .then((r) => {
-            if (n === seq) setView(r);
-          })
-          .catch(() => {
-            if (n === seq) fail(true);
-          });
-    }
-    const off = pb().authStore.onChange(() => sync());
-    sync();
-    function refresh() {
-      if (!document.hidden) {
-        sync(true);
-      }
-    }
-    document.addEventListener("visibilitychange", refresh);
-    function switched(event: StorageEvent) {
-      if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
-    }
-    window.addEventListener("storage", switched);
-    const tick = setInterval(refresh, 60000);
-    return () => {
-      seq++;
-      off();
-      window.removeEventListener("storage", switched);
-      clearInterval(tick);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [round]);
-  if (!user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path))
-    return children;
-  if (failed)
-    return (
-      <main className="lm-col" style={page}>
-        无法确认保护状态<Button onClick={() => retry((n) => n + 1)}>重新检查</Button>
-        <Help />
-      </main>
-    );
-  if (!view)
-    return (
-      <main role="status" style={page}>
-        正在确认账号保护状态…
-      </main>
-    );
-  if (path !== center && !view.required && (!view.band || view.band === "adult")) return children;
+export function Protection({
+  user,
+  view,
+  update,
+  retry,
+}: {
+  user: string;
+  view?: View;
+  update: (v: View) => void;
+  retry: () => void;
+}) {
   return (
     <main className="lm-col" style={page}>
       <h1 className="lm-section-title">未成年人保护中心</h1>
-      <Controls key={user + view.band} id={user} view={view} update={setView} />
+      {view ? (
+        <Controls key={user + view.band} id={user} view={view} update={update} />
+      ) : (
+        <>
+          无法确认保护状态<Button onClick={retry}>重新检查</Button>
+        </>
+      )}
       <Help />
     </main>
   );
