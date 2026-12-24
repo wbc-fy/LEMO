@@ -169,7 +169,7 @@ function Detail({
                 </Menu.Item>
                 <StageAction inMenu model={model} ids={featured} onChange={onFeatured} onPhoto={onEdit} />
                 <Menu.Item className="lm-choice-item" disabled={sharing || !model.isPublic || !!model.reviewKey} onSelect={() => setSharing(true)}>
-                  <IconShare size={17} />{sharing ? "准备中…" : "分享"}
+                  <IconShare size={17} />{sharing ? "准备中…" : model.reviewKey ? "分享（审核中）" : !model.isPublic ? "分享（需先编辑为公开展示）" : "分享"}
                 </Menu.Item>
                 <Menu.Item className="lm-choice-item" onSelect={() => onDelete?.(model)}>
                   <IconTrash size={17} />删除

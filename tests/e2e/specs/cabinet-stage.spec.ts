@@ -47,6 +47,14 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   const preview = page.getByRole("button", { name: "预览访客视角" });
   await expect(ownerTools.getByRole("button", { name: "管理" })).toHaveCount(0);
   await expect(preview).toBeEnabled();
+  const cabinetLink = page.getByLabel("展柜分享链接");
+  await expect(cabinetLink).toHaveValue(new URL("/u/" + state.accounts.alice.handle + "/cabinet", page.url()).href);
+  await expect(page.getByRole("button", { name: "保存图片" })).toBeEnabled();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "保存图片" }).click();
+  expect((await saved).suggestedFilename()).toBe("乐模展柜.jpg");
+  await page.getByRole("button", { name: "复制展柜链接" }).click();
+  await expect(cabinetLink).toBeVisible();
   await expect(page.getByText("打开公开链接", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "复制展柜链接" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -269,7 +277,12 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await expect(neighbors).toHaveCount(0);
   await expect(actions).toHaveCount(0);
   await more.click();
-  await expect(actions.getByRole("menuitem", { name: "分享" })).toBeVisible();
+  await actions.getByRole("menuitem", { name: "分享" }).click();
+  const shareLink = page.getByLabel("藏品分享链接");
+  await expect(shareLink).toBeVisible();
+  const link = await shareLink.inputValue();
+  expect(new URL(link).pathname).toMatch(/^\/u\/[^/]+\/collectibles\/[^/]+$/);
+  await expect(page.getByRole("button", { name: "分享图片" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(actions).toHaveCount(0);
   await expect(detail).toBeVisible();
@@ -277,6 +290,22 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await pull(20, 180);
   await expect(detail).toBeHidden();
   await logout(page);
+  const guest = await page.context().newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole("heading", { name: "补图测试" })).toBeVisible();
+  await expect(guest.locator('meta[property="og:image"]')).toHaveAttribute("content", /^https?:/);
+  await guest.getByRole("button", { name: "分享这件展品" }).click();
+  await expect(guest.getByLabel("藏品分享链接")).toHaveValue(link);
+  await guest.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: () => true },
+      share: { value: async (data: ShareData) => { document.title = data.files?.[0]?.type ?? ""; } },
+    });
+  });
+  await guest.getByRole("button", { name: "分享图片" }).click();
+  await expect(guest).toHaveTitle("image/jpeg");
+  await guest.close();
+
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
   const tabs = page.getByRole("tablist", { name: "展柜分区" });
@@ -323,4 +352,52 @@ test("展台预览、快速入柜和详情操作", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "分享展柜" })).toBeVisible();
   await expect(page.getByRole("button", { name: /海报|全柜合影/ })).toHaveCount(0);
   expect(broken).toEqual([]);
+});
+
+test("展柜分享在短屏和桌面可保存，剪贴板失败保留链接", async ({ page }) => {
+  const broken: string[] = [];
+  page.on("response", r => {
+    if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    Object.defineProperty(navigator, "share", { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  expect(broken).toEqual([]);
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: width === 360 ? 580 : 820 });
+    await page.getByRole("group", { name: "展柜操作" }).getByRole("button", { name: "分享" }).click();
+    const panel = page.getByRole("dialog", { name: "分享展柜" });
+    const send = panel.getByRole("button", { name: "分享图片" });
+    await expect(send).toBeEnabled();
+    const pointer = (type: string, x = 0) => send.dispatchEvent(type, {
+      pointerType: "touch", isPrimary: true, pointerId: 3, clientX: x,
+    });
+    const sample = () => send.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.background, s.opacity, s.boxShadow, s.translate, s.width, s.height];
+    });
+    const initial = await sample();
+    await pointer("pointerdown");
+    await expect(send).toHaveCSS("scale", "0.98");
+    expect(await sample()).toEqual(initial);
+    await pointer("pointermove", 32);
+    await expect(send).not.toHaveAttribute("data-lm-pressed", "");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await pointer("pointerdown");
+    await expect(send).toHaveCSS("scale", "1");
+    await pointer("pointercancel");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await send.click();
+    await expect(panel.getByText(/请长按或保存图片/)).toBeVisible();
+    await panel.getByRole("button", { name: "复制展柜链接" }).click();
+    await expect(panel.getByText("请长按链接手动复制")).toBeVisible();
+    await expect(panel.getByLabel("展柜分享链接")).toHaveValue(page.url());
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  }
 });
