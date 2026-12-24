@@ -68,3 +68,39 @@ test("私人收藏与展柜仅限本人，公开和撤回同时覆盖文件及�
  const v=await owner.create("virtual_collectibles",{ownerId,modelName:"模型",legacyId:"virt001",modelId:"testmodel",mode:"quick",completedAt:new Date().toISOString()});
  await hidden("virtual_collectibles",v.id);
 });
+
+test("公开三图藏品编辑后待审，只有本人能读取各档照片", async t => {
+  const {api, superuser, baseUrl} = await startPocketBase(t);
+  async function sign(handle, isAdmin = false) {
+    const password = randomBytes(20).toString("hex");
+    await superuser.create("users", {handle, name: handle, password, passwordConfirm: password, isAdmin});
+    return api.signIn("users", handle, password);
+  }
+  const owner = await sign("photoowner"), peer = await sign("photopeer"), admin = await sign("photomod", true);
+  const form = new FormData();
+  const file = new Blob([await readFile("public/cabinet/gt.webp")], {type:"image/webp"});
+  for (const [k,v] of Object.entries({ownerId:owner.user.id, modelName:"三图", legacyId:"reviewphotos",
+    status:"done", addedAt:new Date().toISOString(), isPublic:"true"})) form.set(k,v);
+  for (const name of ["a.webp","b.webp","c.webp"]) form.append("photo",file,name);
+  const row = await owner.create("owned_models",form);
+  assert.equal(row.photo.length,3);
+  const urls = row.photo.map(name => baseUrl+"/api/files/owned_models/"+row.id+"/"+name);
+  for (const url of urls) assert.equal((await fetch(url)).status,200);
+  const patrol = body => admin.request("POST","/api/lemo/patrol",body);
+  const initial = (await patrol({})).body;
+  assert.equal((await patrol({action:"configure",settings:{...initial.settings,mode:"away"},
+    revision:0,note:"验证待审图片权限",confirmed:true})).status,200);
+  const edited = await owner.update("owned_models",row.id,{modelName:"改名后"});
+  assert.match(edited.reviewKey,/^wait_/);
+  assert.equal(edited.isPublic,true);
+  for (const actor of [api,peer]) assert.equal((await actor.tryGet("owned_models",row.id)).status,404);
+  for (const url of urls) {
+    for (const suffix of ["","?thumb=640x0","?thumb=1080x0"]) {
+      for (const actor of [api,peer,owner]) {
+        const res = await fetch(url+suffix,{headers:actor.token ? {Authorization:actor.token} : {}});
+        assert.equal(res.status,actor===owner ? 200 : 404);
+        if (actor===owner) assert.ok((await res.arrayBuffer()).byteLength>0);
+      }
+    }
+  }
+});
