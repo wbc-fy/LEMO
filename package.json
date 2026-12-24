@@ -22,7 +22,7 @@
     "test:e2e": "node tests/e2e/run.mjs",
     "test:load": "node scripts/ops/community-load.mjs",
     "test:ops": "node --test scripts/ops/community.test.mjs && python -B -m unittest discover -s scripts/ops/catalog -p test_*.py",
-    "test:pb": "node --experimental-eventsource --test tests/pocketbase/kit-tags.integration.mjs tests/pocketbase/quotes.integration.mjs tests/pocketbase/community.integration.mjs tests/pocketbase/community-growth.integration.mjs tests/pocketbase/limits.integration.mjs tests/pocketbase/media-quota.integration.mjs tests/pocketbase/agent-citations.integration.mjs tests/pocketbase/safety.integration.mjs tests/pocketbase/guestbook.integration.mjs tests/pocketbase/owned-albums.integration.mjs tests/pocketbase/patrol.integration.mjs tests/pocketbase/green.integration.mjs tests/pocketbase/privacy.integration.mjs",
+    "test:pb": "node --experimental-eventsource --test tests/pocketbase/kit-tags.integration.mjs tests/pocketbase/quotes.integration.mjs tests/pocketbase/community.integration.mjs tests/pocketbase/community-growth.integration.mjs tests/pocketbase/limits.integration.mjs tests/pocketbase/media-quota.integration.mjs tests/pocketbase/agent-citations.integration.mjs tests/pocketbase/safety.integration.mjs tests/pocketbase/guestbook.integration.mjs tests/pocketbase/owned-albums.integration.mjs tests/pocketbase/patrol.integration.mjs tests/pocketbase/green.integration.mjs tests/pocketbase/privacy.integration.mjs tests/pocketbase/rights.integration.mjs",
     "integrity:comments": "node scripts/comment-integrity.mjs",
     "test:watch": "vitest",
     "verify:3d": "node scripts/verify-3d.mjs",
