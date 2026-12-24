@@ -1,4 +1,5 @@
 "use client";
+import DutyCenter from "./DutyCenter";
 import Link from "next/link";
 
 /**
@@ -104,6 +105,7 @@ export default function AdminHome({ onOpen }: { onOpen: (tab: string) => void })
         <button onClick={() => onOpen("overdue")}>等待满 24 小时 · {extra.overdue}</button>
         <span className="lm-meta">今日未成立 {extra.rejected} 条，不计入今日完成</span>
       </div>}
+      <DutyCenter onOpen={onOpen} />
       <h2 className="lm-adminhome__title">待办事项</h2>
 
       {/* 取数失败：说明现状 + 可重试；入口仍可点（动作以服务端为准） */}
