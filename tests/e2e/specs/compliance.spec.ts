@@ -12,13 +12,18 @@ test("专项核查由本人确认，窄屏及桌面可用", async ({ page }) => 
   await page.getByRole("button", { name: /存量账号/ }).click();
   const panel = page.getByRole("region", { name: "专项核查" });
   await expect(panel.getByText(/符合条件/)).toBeVisible();
-  await panel.getByRole("button", { name: "逐条核查" }).first().click();
+  await expect(panel.getByText("账号与公开帖子分布")).toBeVisible();
+  const card = panel
+    .locator("article")
+    .filter({ hasText: /按普通用户保护|依据不足/ })
+    .first();
+  await card.getByRole("button", { name: "逐条核查" }).click();
   for (const width of [360, 390, 960, 1280]) {
     await page.setViewportSize({ width, height: 820 });
     await expect.poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(3);
   }
   await panel.getByRole("button", { name: /核查结论/ }).click();
-  await page.getByRole("menuitemradio", { name: "测试账号" }).click();
+  await page.getByRole("menuitemradio", { name: "普通账号" }).click();
   await panel.getByLabel("核查依据").fill("隔离环境模拟核对");
   await panel.getByLabel("专项核验密码").fill(state.accounts.tagReviewer.password);
   const save = panel.getByRole("button", { name: "确认追加登记" });

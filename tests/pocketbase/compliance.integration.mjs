@@ -192,3 +192,147 @@ test("严格环境存量账号：私人可用，公开与管理员放行均核�
   assert.equal((await approve()).status, 200);
   assert.equal((await user.get("posts", draft.id)).status, "published");
 });
+
+test("分类无授权，停用与恢复分步核验、旧会话失效，保留原始作品和封禁", { timeout: 120000 }, async (t) => {
+  let db;
+  t.after(() => db?.close());
+  const { api, superuser, dataDir } = await startPocketBase(t);
+  db = new DatabaseSync(join(dataDir, "data.db"));
+  const password = randomBytes(20).toString("hex");
+  const mk = async (handle, isAdmin = false) => {
+    await superuser.create("users", { handle, name: handle, isAdmin, password, passwordConfirm: password });
+    return api.signIn("users", handle, password);
+  };
+  const admin = await mk("auditadmin", true),
+    user = await mk("audituser");
+  const req = (a, b) =>
+    a.request("POST", "/api/lemo/patrol", {
+      accountId: a.user?.id,
+      kind: "users",
+      action: "inventory",
+      ...b,
+    });
+  const ok = (r) => {
+    assert.equal(r.status, 200, r.body?.message);
+    return r.body;
+  };
+  const list = async (kind, filter = "all") => ok(await req(admin, { kind, filter }));
+
+  const target = user.user.id;
+  const item = async () => (await list("users")).items.find((x) => x.id === target);
+  const change = async (decision, extra = {}) => {
+    const { version, revision } = await item();
+    return {
+      action: "attest",
+      decision,
+      id: target,
+      version,
+      revision,
+      password,
+      note: "合成记录核查",
+      confirmed: true,
+      ...extra,
+    };
+  };
+  const access = { targetHandle: "audituser", confirmAccess: true };
+  const attempt = () =>
+    api.request("POST", "/api/collections/users/auth-with-password", { identity: "audituser", password });
+  const forged = { servicePaused: true, platformSample: true, accountClass: "sample", classRevision: 1 };
+  const edit = await user.update("users", target, forged);
+  assert.equal(edit.platformSample, false);
+  assert.equal(edit.accountClass, undefined);
+  assert.equal((await item()).category, "unknown");
+  assert.equal((await item()).paused, false);
+  assert.equal((await req(admin, await change("disable", access))).status, 400);
+  assert.equal((await req(admin, await change("official"))).status, 403);
+  const me = (await list("users")).items.find((x) => x.id === admin.user.id);
+  assert.equal(
+    (await req(admin, await change("sample", { id: me.id, revision: me.revision, version: me.version })))
+      .status,
+    403,
+  );
+  const post = await user.create("posts", {
+    legacyId: "demo_public",
+    authorId: target,
+    kind: "text",
+    title: "示例原稿",
+    status: "published",
+  });
+  const trend = async () =>
+    ok(await admin.request("GET", "/api/lemo/admin/community")).daily.reduce((n, x) => n + x.posts, 0);
+  const baseline = await trend();
+  const sample = await change("sample");
+  ok(await req(admin, sample));
+  assert.equal((await item()).changed, false);
+  assert.equal(await trend(), baseline - 1);
+  const sampleEdit = await user.update("users", target, { platformSample: false, accountClass: "member" });
+  assert.equal(sampleEdit.platformSample, true);
+  assert.equal((await api.get("users", target)).platformSample, true);
+  assert.equal((await list("users", "sample")).groups.find((x) => x.category === "sample").posts, 1);
+  assert.equal((await list("posts", "unreviewedExamples")).count, 1);
+  assert.equal((await attempt()).status, 200);
+  assert.equal((await user.tryUpdate("posts", post.id, { title: "不允许新增互动" })).status, 403);
+  assert.equal((await req(admin, await change("disable"))).status, 400);
+  assert.equal((await req(admin, await change("disable", { ...access, targetHandle: "other" }))).status, 400);
+  const lock = await change("disable", access);
+  ok(await req(admin, lock));
+  assert.equal((await req(admin, lock)).status, 409);
+  assert.equal((await attempt()).status, 403);
+  assert.equal((await list("users", "disabled")).items[0].id, target);
+  assert.notEqual((await user.request("POST", "/api/collections/users/auth-refresh", {})).status, 200);
+  assert.notEqual((await user.tryUpdate("users", target, { servicePaused: false })).status, 200);
+  assert.equal((await req(admin, await change("member"))).status, 403);
+  assert.equal((await api.get("posts", post.id)).title, "示例原稿");
+  assert.equal(db.prepare("select count(*) n from user_sanctions where userId=?").get(target).n, 0);
+  ok(await req(admin, await change("resume", access)));
+  assert.equal((await attempt()).status, 200);
+  assert.notEqual((await user.request("POST", "/api/collections/users/auth-refresh", {})).status, 200);
+  ok(await req(admin, await change("member")));
+  assert.equal((await api.get("users", target)).platformSample, false);
+  assert.equal((await list("users", "member")).count, 1);
+  assert.equal((await list("posts", "examplePosts")).count, 0);
+  assert.equal(await trend(), baseline);
+  assert.equal(db.prepare("select count(*) n from lemo_patrol_log where action='attest'").get().n, 4);
+});
+
+test("伪造字段不能获得权限，核查入口按管理员限频", { timeout: 120000 }, async (t) => {
+  const { api, superuser } = await startPocketBase(t, {
+    LEMO_INVENTORY_LIMIT: "2",
+    LEMO_COMPLIANCE_LIMIT: "1",
+  });
+  const password = randomBytes(20).toString("hex");
+  const fields = { handle: "samplefake", name: "昵称示例", password, passwordConfirm: password };
+  const forged = {
+    platformSample: true,
+    servicePaused: true,
+    accountClass: "official",
+    isAdmin: true,
+    official: true,
+    verified: true,
+    isBanned: true,
+    classRevision: 9,
+  };
+  const rec = await api.create("users", { ...fields, ...forged });
+  assert.equal(rec.platformSample, false);
+  const user = await api.signIn("users", fields.handle, password);
+  await user.update("users", rec.id, forged);
+  assert.equal((await user.request("GET", "/api/lemo/admin/community")).status, 403);
+  const row = await superuser.get("users", rec.id);
+  for (const key of ["platformSample", "servicePaused", "isAdmin", "official", "verified", "isBanned"])
+    assert.ok(!row[key], key);
+  assert.ok(!row.accountClass && !row.classRevision);
+  await superuser.create("users", { ...fields, handle: "ratereview", isAdmin: true });
+  const admin = await api.signIn("users", "ratereview", password);
+  const send = (action) =>
+    admin.request("POST", "/api/lemo/patrol", {
+      action,
+      accountId: admin.user.id,
+      kind: "users",
+      id: rec.id,
+    });
+  assert.equal((await send("inventory")).status, 200);
+  assert.equal((await send("trail")).status, 200);
+  assert.equal((await send("inventory")).status, 429);
+  assert.equal((await send("attest")).status, 400);
+  assert.equal((await send("attest")).status, 429);
+});

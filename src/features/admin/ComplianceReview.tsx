@@ -25,6 +25,8 @@ const kinds = {
   user_sanctions: "账号处置",
 };
 export const conclusions: Record<string, string> = {
+  disable: "停用登录",
+  resume: "恢复登录",
   member: "普通账号",
   official: "官方账号",
   sample: "示例账号",
@@ -42,6 +44,10 @@ type Entry = { id: number; at: number; actor: string; decision: string; note: st
 type Item = {
   id: string;
   owner?: string;
+  category?: string;
+  protectedRole?: boolean;
+  hint?: string;
+  paused?: boolean;
   handle?: string;
   age?: string;
   bound?: boolean;
@@ -62,6 +68,7 @@ type Item = {
 };
 type Page = {
   items: Item[];
+  groups?: { category: string; accounts: number; paused: number; posts: number; contributors: number }[];
   cursor: string;
   count: number;
   stats?: { total: number; unknown: number; bound: number; admins: number };
@@ -100,14 +107,31 @@ function RecordForm({ kind, item, actor, onSaved }: { kind: string; item: Item; 
     [error, fail] = useState(""),
     [busy, setBusy] = useState(false),
     running = useRef(false);
+  const [targetHandle, setHandle] = useState("");
+  const access = decision === "disable" || decision === "resume";
   const decisions =
     kind === "users"
-      ? ["member", "official", "sample", "test", "unknown"]
+      ? item.protectedRole
+        ? ["official"]
+        : item.paused
+          ? ["resume"]
+          : [
+              "member",
+              "sample",
+              "test",
+              "unknown",
+              ...(["sample", "test"].includes(item.category || "") ? ["disable"] : []),
+            ]
       : item.gaps
         ? ["verified", "missing", "followup"]
         : ["checked", "followup", ...(["posts", "comments", "mod_parts"].includes(kind) ? ["hold"] : [])];
   const ready =
-    decision && confirmed && password && note.trim().length >= 4 && (decision !== "hold" || pause);
+    decision &&
+    confirmed &&
+    password &&
+    note.trim().length >= 4 &&
+    (decision !== "hold" || pause) &&
+    (!access || (pause && targetHandle === item.handle));
   async function run(save: boolean) {
     if (running.current || (save && !ready)) return;
     running.current = true;
@@ -127,6 +151,7 @@ function RecordForm({ kind, item, actor, onSaved }: { kind: string; item: Item; 
           note,
           confirmed,
           pause,
+          ...(access ? { targetHandle, confirmAccess: pause } : {}),
         });
         onSaved();
       } else
@@ -153,6 +178,7 @@ function RecordForm({ kind, item, actor, onSaved }: { kind: string; item: Item; 
           ...decisions.map((value) => ({ value, label: conclusions[value] })),
         ]}
         onChange={(v) => {
+          setHandle("");
           choose(v);
           confirm(false);
           hold(false);
@@ -169,6 +195,38 @@ function RecordForm({ kind, item, actor, onSaved }: { kind: string; item: Item; 
           confirm(false);
         }}
       />
+      {kind === "users" && (
+        <span className="lm-meta">
+          确认示例或测试后，停止新增公开互动，示例作者会显示平台示例标识。停用登录需另行复核，不计违规。恢复登录不解除封禁或分类限制。
+        </span>
+      )}
+      {access && (
+        <>
+          <input
+            className="lm-input"
+            aria-label="重新输入目标乐模号"
+            placeholder="重新输入目标乐模号"
+            autoComplete="off"
+            value={targetHandle}
+            onChange={(e) => {
+              setHandle(e.target.value);
+              hold(false);
+              confirm(false);
+            }}
+          />
+          <label>
+            <input
+              type="checkbox"
+              checked={pause}
+              onChange={(e) => {
+                hold(e.target.checked);
+                confirm(false);
+              }}
+            />{" "}
+            确认{conclusions[decision]}并注销旧会话
+          </label>
+        </>
+      )}
       {decision === "hold" && (
         <label>
           <input type="checkbox" checked={pause} onChange={(e) => hold(e.target.checked)} />{" "}
@@ -189,11 +247,11 @@ function RecordForm({ kind, item, actor, onSaved }: { kind: string; item: Item; 
         onChange={(e) => enter(e.target.value)}
       />
       <Button
-        variant={decision === "hold" ? "danger" : "primary"}
+        variant={decision === "hold" || decision === "disable" ? "danger" : "primary"}
         disabled={busy || !ready}
         onClick={() => void run(true)}
       >
-        {decision === "hold" ? "确认暂停并登记" : "确认追加登记"}
+        {access ? "确认" + conclusions[decision] : decision === "hold" ? "确认暂停并登记" : "确认追加登记"}
       </Button>
       {error && <span role="alert">{error}</span>}
     </div>
@@ -238,7 +296,7 @@ function Center({ onSaved }: Props) {
       style={{ minWidth: 0, gap: 12, overflowWrap: "anywhere" }}
     >
       <p className="lm-meta">
-        只展示摘要。请先核对原文、附件或处置材料。登记不补办实名、不变更权限，也不代替每日巡查。仅单独确认暂停时改变展示状态。
+        只展示摘要。请先核对原文、附件或处置材料。登记不补办实名、不变更权限，也不代替每日巡查。账号分类会影响公开互动和示例标识。登录停用及内容暂停均需单独确认。
       </p>
       <ChoiceMenu
         label="核查对象"
@@ -257,16 +315,51 @@ function Center({ onSaved }: Props) {
           all: "全部（含变更）",
           open: "留存期内未登记",
           followup: "最近登记需跟进",
+          ...(kind === "posts"
+            ? { examplePosts: "示例账号公开帖", unreviewedExamples: "示例帖 · 未登记" }
+            : {}),
           ...(["reports", "user_sanctions", "removed_posts"].includes(kind)
             ? { gaps: "原记录存在缺项" }
             : {}),
-          ...(kind === "users" ? { unbound: "未绑定", unknown: "未申报年龄", legacy: "有公开帖子" } : {}),
+          ...(kind === "users"
+            ? {
+                unclassified: "未分类或待确认",
+                member: "普通账号",
+                official: "官方账号",
+                sample: "示例账号",
+                test: "测试账号",
+                disabled: "已停用登录",
+                unbound: "未绑定",
+                unknown: "未申报年龄",
+                legacy: "有公开帖子",
+              }
+            : {}),
         })}
         onChange={(v) => {
           reset();
           setFilter(v);
         }}
       />
+      {page?.groups && (
+        <section className="lm-col" aria-label="按本人确认类别统计" style={{ gap: 6 }}>
+          <strong>账号与公开帖子分布</strong>
+          <span className="lm-meta">
+            全站统计，按当前分类分开计算。待核账号不计入普通用户。作者数指当前有公开帖的账号，不代表活跃人数。
+          </span>
+          {["member", "official", "sample", "test", "unknown"].map((category) => {
+            const g = page.groups?.find((x) => x.category === category);
+            return (
+              <div key={category} className="lm-flow-row">
+                <strong>{conclusions[category]}</strong>
+                <span>
+                  {g?.accounts || 0} 个 · 作者 {g?.contributors || 0} · 公开帖 {g?.posts || 0} · 停用{" "}
+                  {g?.paused || 0}
+                </span>
+              </div>
+            );
+          })}
+        </section>
+      )}
       {stats && (
         <span>
           共 {stats.total} 个账号 · 已绑定 {stats.bound} · 分龄未申报 {stats.unknown} · 管理员 {stats.admins}
@@ -321,6 +414,14 @@ function Center({ onSaved }: Props) {
             <span>
               公开帖 {x.posts} · 评论 {x.comments} · 改件 {x.parts}
             </span>
+          )}
+          {x.category && (
+            <>
+              <strong>
+                {conclusions[x.category]} · {x.paused ? "已停用登录" : "未专项停用"}
+              </strong>
+              <span className="lm-meta">核查线索 · {x.hint}。仅供本人判断。</span>
+            </>
           )}
           {x.gaps && <span>{x.gaps.join("、") || "所查字段未见缺失，仍需人工核实"}</span>}
           {x.latest && <EntryLine entry={x.latest} />}

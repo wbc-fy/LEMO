@@ -153,6 +153,10 @@ onRecordCreateRequest((e) => {
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
+    rec.set("accountClass", "");
+    rec.set("servicePaused", false);
+    rec.set("classRevision", 0);
+    rec.set("platformSample", false);
     rec.set("youthBand",ageBand);
     rec.set("smsReceipt", "");
     rec.set("isAdmin", false);
@@ -240,6 +244,8 @@ onRecordUpdateRequest((e) => {
     // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
     rec.set("handle", orig.get("handle"));
     rec.set("youthBand",orig.get("youthBand"));
+    for (const key of ["accountClass","servicePaused","classRevision","platformSample"])
+      rec.set(key, orig.get(key));
     rec.set("smsReceipt", orig.get("smsReceipt"));
     if (!admin) {
       // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）

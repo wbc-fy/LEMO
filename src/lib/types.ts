@@ -69,6 +69,7 @@ export type DataIntegrity = "verified" | "beta";
 export type UserGender = "保密" | "男" | "女";
 
 export interface User {
+  platformSample?: boolean;
   id: string;
   /** 公开主页地址句柄：/u/[handle]（批次10 D4：注册后不可改，guard 回滚集保护） */
   handle: string;
@@ -223,6 +224,7 @@ export interface ModPart {
   /** 读取端富化（不入库）：设计师展示名/handle/认证位/头像 */
   authorName?: string;
   authorHandle?: string;
+  platformSample?: boolean;
   authorOfficial?: boolean;
   authorAvatar?: CoverStyle;
 }
@@ -263,6 +265,7 @@ export interface PostComment {
   replyToHandle?: string;
   /** 批次9：评论作者 handle 快照（作者名链 /u/[handle]；空 = 名字不链） */
   authorHandle?: string;
+  platformSample?: boolean;
   /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
    *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
   rowId?: string;
@@ -326,6 +329,7 @@ export interface Post {
   /** 批次9：帖子作者 handle（getPostById 远程命中后单查 users 行富化；
    *  不入库，同 avatar.url 的读取端派生教义） */
   authorHandle?: string;
+  platformSample?: boolean;
   /** 批次11：管理员置顶（迁移 1792873600；服务端排序 `-pinned,...` 恒排最前。
    *  serializePost 白名单不含本字段 → 编辑回写结构性免疫陈旧覆盖（repliesCount 同款），
    *  直造/直改由 moderation posts 分支压制/回滚，缺省 false 直读容错） */

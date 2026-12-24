@@ -18,7 +18,7 @@ import { errText } from "./shared";
 
 /** 统计卡定义（键序 = 展示序；待处理举报居末以便高亮收尾） */
 const CARDS: { key: keyof AdminStats; label: string }[] = [
-  { key: "users", label: "注册用户" },
+  { key: "users", label: "账号总数（含示例）" },
   { key: "posts", label: "帖子总数" },
   { key: "comments", label: "评论总数" },
   { key: "pendingReports", label: "待处理举报" },
@@ -75,7 +75,8 @@ export default function OverviewPanel() {
         <p>近 7 天新增公开笔记 {community.latest} 篇 · 前 7 天 {community.previous} 篇</p>
         <p>今日举报 {community.reports} 条 · 触发限频 {community.blocked} 次</p>
         <p>推送设备 {community.subscriptions} 台 · 待投递 {community.queued} 台 · 重试耗尽 {community.failures} 台</p>
-        <span className="lm-meta">按 UTC 自然日统计，含今天。限频仅统计创建笔记、评论和私信时的拦截。推送数为当前设备状态。</span>
+        {community.groups && <p>已核普通账号 {community.groups.find(g=>g.category==="member")?.accounts??0} 个 · 公开帖 {community.groups.find(g=>g.category==="member")?.posts??0} 篇 · 示例账号 {community.groups.find(g=>g.category==="sample")?.accounts??0} 个 · 测试账号 {community.groups.find(g=>g.category==="test")?.accounts??0} 个 · 待核 {community.groups.find(g=>g.category==="unknown")?.accounts??0} 个</p>}
+        <span className="lm-meta">趋势排除已确认的示例、测试账号，仍包含官方与待核账号。总量卡包含所有类别。按 UTC 自然日统计，含今天。限频仅统计创建笔记、评论和私信时的拦截。推送数为当前设备状态。</span>
       </section>}
       {/* 统计卡 ×4：待处理举报 > 0 时数字变警示色**且**文字标注（不只靠颜色） */}
       <div className="lm-admin-grid" role="group" aria-label="全站统计">
