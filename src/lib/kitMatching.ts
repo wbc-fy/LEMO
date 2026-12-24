@@ -45,6 +45,16 @@ export function kitSearchText(kit: Kit, tags: string[] = []) {
 
 // 型号、等级、比例、版本按独立字段或完整词匹配，不能从简介、相邻编号里凑出一款。
 export function kitConditions(keyword: string) {
+  // 完整商品名可能含有排除符、等级或版本。仅当整段等于名称时按字面匹配。
+  const raw = normalizeSearchTerm(keyword);
+  // 扫码必须核对条码字段，即便有人把数字直接写进商品名。
+  const literal = /^\d{13}$/.test(raw) ? "" : raw;
+  function fullTitle(kit: Kit, text: string) {
+    if (!literal || !text.includes(literal)) return false;
+    const title = displayKitTitle(kit);
+    return [kit.name, kit.englishName, kit.localizedName, title, title.split(" · ")[0]]
+      .some(value => value && normalizeSearchTerm(value) === literal);
+  }
   const { positive, excluded } = kitIntent(keyword);
   const groups = kitGroups(positive).map(group => group.map(normalizeSearchTerm));
   const required: ((kit: Kit, text: string) => boolean)[] = [];
@@ -65,14 +75,14 @@ export function kitConditions(keyword: string) {
     } else words.push(group);
   }
   return {
-    groups, words,
+    groups, words, fullTitle,
     allowed: (kit: Kit, text: string) => (!keyword.trim() || !!positive) &&
       required.every(test => test(kit, text)) && excluded.every(term => !text.includes(term)),
   };
 }
 
 export function kitMatcher(query: KitQuery) {
-  const { allowed, words } = kitConditions(query.keyword);
+  const { allowed, words, fullTitle } = kitConditions(query.keyword);
   const brand = query.brand.trim().toLowerCase();
   const scale = query.scale.trim();
   return (kit: Kit, text?: string) => {
@@ -83,7 +93,7 @@ export function kitMatcher(query: KitQuery) {
       || (brand && !(kit.brand ?? "").toLowerCase().includes(brand))) return false;
     if (!query.keyword) return true;
     const value = text ?? kitSearchText(kit);
-    return allowed(kit, value) && words.every(group => group.some(word => value.includes(word)));
+    return fullTitle(kit, value) || allowed(kit, value) && words.every(group => group.some(word => value.includes(word)));
   };
 }
 

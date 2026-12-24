@@ -55,7 +55,10 @@ RUN addgroup -S nodejs -g 1001 && adduser -S nextjs -u 1001 -G nodejs
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
+# 采集器只在运行时挂载源码，Next standalone 无法追踪它通过 modelSync 使用的校验库。
+COPY --from=deps --chown=nextjs:nodejs /app/node_modules/zod ./node_modules/zod
 USER nextjs
+RUN node --input-type=module -e "import { z } from 'zod'; import sharp from 'sharp'; z.iso.date(); sharp.cache(false)"
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
