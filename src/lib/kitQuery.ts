@@ -48,7 +48,13 @@ export function kitTerms(keyword: string) {
 }
 
 export function kitGroups(keyword: string) {
-  return searchGroups(kitTerms(keyword).join(" ")).map(group => {
+  const input = kitTerms(keyword).join(" ");
+  const groups = searchGroups(input);
+  // 长查询退回整句匹配时，保留用户原文，避免拆开的型号和汉字破坏商品全名。
+  const literal = keyword.normalize("NFKC").trim().replace(/\s+/g, " ");
+  if (groups.length === 1 && groups[0].length === 1 && groups[0][0] === input &&
+      input.includes(" ") && literal !== input) return [[input, literal]];
+  return groups.map(group => {
     const alias = shortcuts[normalizeSearchTerm(group[0])] ?? nicknames[group[0]];
     return alias && typeof alias === "string" ? [...group, alias, ...(nicknames[alias] ? [nicknames[alias]] : [])] : group;
   });
@@ -78,7 +84,7 @@ export function correctKitQuery(keyword: string) {
 
 export function kitIntent(keyword: string) {
   const excluded: string[] = [];
-  const positive = keyword.normalize("NFKC").replace(/(?:不要|排除|不含|不看|去掉|(?:^|\s)-)\s*([^\s,，、]+)/g, (_, word) => {
+  const positive = keyword.normalize("NFKC").replace(/(?:不要|排除|不含|不看|去掉|(?:^|\s)-(?![^\s,，、]+-(?=\s|$)))\s*([^\s,，、]+)/g, (_, word) => {
     excluded.push(normalizeSearchTerm(word));
     return " ";
   }).trim();

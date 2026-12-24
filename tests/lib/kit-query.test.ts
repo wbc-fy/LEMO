@@ -88,3 +88,14 @@ it("500 个独立商品编号在全量档案中精确召回", () => {
   expect(first).toBeGreaterThanOrEqual(475);
   expect(five).toBeGreaterThanOrEqual(490);
 }, 30000);
+
+it("长标题保留原有字距，成对短横线是名称的一部分，单侧短横线仍排除", () => {
+  const name = "MG 1/100 高达F91 Ver.2.0 背部加农炮装备型与双VSBR装备型";
+  const aliases = "MG 1/100 ガンダムF91 Ver.2.0 バックキャノン装着型 & ツイン・ヴェスバー装着型";
+  const other = "HG ガンダムベース限定 TOLRO-800 -トロハチ-";
+  const pool = [indexed({id:"a",name,aliases}),indexed({id:"b",name:"HG 高达基地限定 TOLRO-800 托罗八",aliases:other})];
+  for (const q of [name, aliases, other, "-トロハチ-"]) {
+    expect(selectKits(pool,q,true).rows[0]?.id,q).toBe([name,aliases].includes(q)?"a":"b");
+  }
+  expect(selectKits(pool,"TOLRO-800 -托罗八",true).rows).toEqual([]);
+});
