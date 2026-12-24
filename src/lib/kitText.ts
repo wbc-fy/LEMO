@@ -12,9 +12,14 @@ const translationsByWord = new Map(Object.entries(lexicon).filter(([word, [zh]])
 const foreign = new RegExp("(?<![a-z0-9])(?:" + [...translationsByWord.keys()]
   .sort((a, b) => b.length - a.length).map(word => word.replaceAll(".", "\\.")).join("|") + ")(?![a-z0-9])", "gi");
 // 已有整款译名也要索引词表里的其他叫法，不依赖定时补词是否已运行。
+const chineseAliases = Object.entries(lexicon).filter(([word]) => /[一-龥]/.test(word));
 export function kitNameAliases(kit: Kit) {
   const aliases = new Set<string>();
-  for (const value of [kit.name, kit.englishName, kit.machineCode]) {
+  const title = displayKitTitle(kit);
+  for (const [word, variants] of chineseAliases) {
+    if (title.includes(word)) for (const alias of variants) aliases.add(alias);
+  }
+  for (const value of [kit.name, kit.englishName, kit.machineCode, kit.aliases]) {
     if (!value) continue;
     const name = value.normalize("NFKC").replace(/\bRX[- ]?78[- ]?2\b/gi, "RX-78-2");
     for (const word of name.match(foreign) ?? []) {

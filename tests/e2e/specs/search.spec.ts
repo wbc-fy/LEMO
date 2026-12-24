@@ -198,3 +198,30 @@ test.describe("全局搜索", () => {
     await expect(groupError).toHaveCount(0);
   });
 });
+
+test("模型联想可直达，快捷筛选和纠错能撤销，乱码不补推荐", async ({ page }) => {
+  await page.goto("/search?tab=models");
+  const input = page.locator(".lm-search-page input");
+  const results = page.locator(".lm-search-page__kits a");
+  await input.fill("ziyougaoda");
+  await expect(page.locator(".lm-search-page__suggest a").first()).toContainText("自由高达");
+  await input.press("Escape");
+  await expect(input).toHaveValue("ziyougaoda");
+  await expect(page.getByRole("group", { name: "搜索建议" })).toHaveCount(0);
+  await input.fill("自由高达");
+  await input.press("Enter");
+  await page.getByRole("group", { name: "模型快捷筛选" }).getByRole("button", { name: "RG", exact: true }).click();
+  await expect(input).toHaveValue("自由高达 RG");
+  await expect(page.locator('.lm-search-page__kits a[href="/kits/bandai002143383"]')).toBeVisible();
+  await page.getByRole("button", { name: "撤销筛选", exact: false }).click();
+  await expect(input).toHaveValue("自由高达");
+  await input.fill("自游高达");
+  await page.getByRole("button", { name: "仍搜原词" }).click();
+  await expect(page.getByRole("link", { name: "申请收录模型" })).toBeVisible();
+  await expect(results).toHaveCount(0);
+  await page.getByRole("button", { name: "恢复智能匹配" }).click();
+  await expect(results.first()).toContainText("自由高达");
+  await input.fill("zzzzzqqq999");
+  await expect(page.getByRole("link", { name: "申请收录模型" })).toBeVisible();
+  await expect(results).toHaveCount(0);
+});

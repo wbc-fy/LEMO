@@ -33,6 +33,7 @@ import SearchSuggest from "@/features/search/SearchSuggest";
 import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
+import { KitSearchTools } from "./KitSearchTools";
 import { useKitResults } from "./useKitResults";
 import {
   rankSearchDesigners,
@@ -78,7 +79,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const [suggestOpen, setSuggestOpen] = useState(false);
   // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
   const [{ query, tab, tabs }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
+  const [literal, setLiteral] = useState(false);
   function setQuery(next: string) {
+    if (next !== query) setLiteral(false);
     setSearch(prev => prev.query === next ? prev : { query: next, tab: prev.tab, tabs: [prev.tab] });
   }
   function setTab(next: SearchTab) {
@@ -283,16 +286,18 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }, [designersQuery, attempt.designers]);
 
-  const kits = useKitResults(modelsQuery);
+  const kits = useKitResults(modelsQuery, literal);
   const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
 
   const suggestions = useMemo(() => {
     const prefix = input.trim().toLowerCase();
     if (!prefix || composing) return [];
     const names = filterSearchModels(models, prefix).map(model => model.name);
-    return [...new Set([...history, ...names])].filter(word =>
+    const current = visible("models") && input.trim() === kits.query ? kits.hints : undefined;
+    const completions = current?.filters.map(term => (current.correction || input.trim()) + " " + term) ?? [];
+    return [...new Set([...completions, ...history, ...names])].filter(word =>
       word.toLowerCase() !== prefix && word.toLowerCase().includes(prefix)).slice(0, 5);
-  }, [input, composing, history, models]);
+  }, [input, composing, history, models, kits.hints, kits.query, tab]);
 
   function submit() {
     if (composing) return;
@@ -462,7 +467,10 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           }}
           onKeyDown={(event) => {
             /* Esc 收起联想面板，搜索词不动 */
-            if (event.key === "Escape") setSuggestOpen(false);
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              setSuggestOpen(false);
+            }
           }}
         >
           <SearchInput
@@ -486,7 +494,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
         />
         {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
         {suggestOpen && !composing && input.trim() ? (
-          <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory} />
+          <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory}
+            kits={visible("models") && kits.query === input.trim() ? kits.items : []} onOpen={() => remember(input.trim())} />
         ) : null}
 
         {!query ? (
@@ -517,6 +526,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 </span>
               ) : null}
             </p>
+            {visible("models") && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
+              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length}
+              onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             <SearchResults
               tab={tab}
               query={query}

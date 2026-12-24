@@ -1,13 +1,14 @@
 import { affinity as visitAffinity, kitFeatures, randomScore, type Interests } from "./discovery";
-import { rankSearchKits } from "./searchRank";
-import { displayKitTitle } from "./kitText";
-import { kitGroups, kitMatcher } from "./kitMatching";
+import { kitCodes } from "./kitProduct";
+import { displayKitTitle, kitNameAliases } from "./kitText";
+import { kitConditions } from "./kitMatching";
+import { correctKitQuery, gradeTerm, kitIntent, kitTerms, normalizeCodes, specialEdition } from "./kitQuery";
 import { normalizeSearchTerm } from "./searchTerms";
 import type { Kit } from "./types";
 import { releaseDays, type Watch } from "./kitWatch";
 
 export type MatchKind = "exact" | "similar" | "suggested";
-export type Candidate = { kit: Kit; text: string };
+export type Candidate = { kit: Kit; text: string; phonetic?: string };
 export type Facet = Pick<Kit, "id" | "brand" | "grade" | "scale" | "productType" | "releaseDate">;
 export const sortOptions = [
   { value: "", label: "为你推荐" },
@@ -18,36 +19,118 @@ export const sortOptions = [
 ] as const;
 export type LibrarySort = typeof sortOptions[number]["value"];
 
-// 仅在严格检索为空时放宽文字。厂商、产品线、比例等先由调用方过滤，条码不猜版本。
-export function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number): { rows: Kit[]; kind: MatchKind } {
-  const matches = kitMatcher({ keyword, brand: "", grade: "", scale: "" });
-  const rows = pool.filter(({ kit, text }) => matches(kit, text)).map(row => row.kit);
-  const groups = kitGroups(keyword).map(group => group.map(normalizeSearchTerm));
-  if (rows.length || !suggest || !groups.length || groups.some(([term]) => /^\d{13}$/.test(term))) {
-    return { rows: keyword.trim() ? rankSearchKits(rows, keyword, visual) : rows, kind: "exact" };
+export type SearchMatch = { rows: Kit[]; kind: MatchKind; correction?: string };
+
+function identity(kit: Kit) {
+  return normalizeSearchTerm([displayKitTitle(kit), kit.name, kit.englishName,
+    kit.aliases, kit.machineCode, kit.productNo, ...kitNameAliases(kit)].join("\0"));
+}
+
+// 只允许一个汉字的编辑距离，避免单字重叠把随机输入变成一整页推荐。
+function closeName(query: string, title: string) {
+  for (const word of title.match(/[一-龥]{3,}/g) ?? []) {
+    if (Math.abs(query.length - word.length) > 1) continue;
+    let i = 0;
+    while (i < query.length && query[i] === word[i]) i++;
+    if (query.slice(i + Number(query.length >= word.length)) === word.slice(i + Number(word.length >= query.length))) return true;
   }
-  // 完整标签优先，再按标题、品番与别名的相邻字和单字重合度排序。
-  const chars = Array.from(normalizeSearchTerm(keyword).replace(/[^\p{L}\p{N}]/gu, "")).slice(0, 32);
-  const pairs = [...new Set(chars.slice(1).map((ch, i) => chars[i] + ch))];
-  const letters = [...new Set(chars)];
-  const best = pool.map(({ kit, text }) => {
-    const head = normalizeSearchTerm([displayKitTitle(kit), kit.name, kit.aliases, kit.productNo, kit.machineCode, kit.brand].join(" "));
-    let score = 0;
-    for (const group of groups) if (group.some(term => text.includes(term))) score += 256;
-    for (const pair of pairs) if (head.includes(pair)) score += 6;
-    for (const ch of letters) if (head.includes(ch)) score++;
-    return { kit, score };
-  }).filter(hit => hit.score > 0).sort((a,b) => b.score - a.score);
-  if (best.length) return { rows: best.slice(0, 12).map(hit => hit.kit), kind: "similar" };
-  // 毫无交集时明确标为推荐，优先展示不同厂商。
-  const brands = new Set<string>();
-  for (const { kit } of pool) {
-    if (brands.has(kit.brand ?? "")) continue;
-    brands.add(kit.brand ?? "");
-    rows.push(kit);
-    if (rows.length === 12) break;
+  return false;
+}
+
+function relevance(kit: Kit, groups: string[][], query: string) {
+  const title = normalizeSearchTerm(displayKitTitle(kit).split(" · ")[0]);
+  const names = [title, normalizeSearchTerm(kit.name), normalizeSearchTerm(kit.englishName ?? "")];
+  const codes = [kit.machineCode, kit.productNo, ...kitCodes(kit)];
+  if (codes.some(code => code && normalizeSearchTerm(normalizeCodes(code)) === query)) return 10000;
+  if (names.includes(query)) return 9000;
+  const aliases = [...kitNameAliases(kit), ...(kit.aliases?.split(/[,，、;；|\n]/) ?? [])].map(normalizeSearchTerm);
+  let score = aliases.includes(query) ? 300 : 0;
+  for (const group of groups) {
+    if (group.some(term => names.some(name => name.includes(term)))) score += 100;
+    else if (group.some(term => aliases.includes(term))) score += 90;
+    else if (group.some(term => aliases.some(alias => alias.includes(term)))) score += 60;
+    else if (group.some(term => [kit.brand, kit.scale, kit.grade, kit.version].some(field => field?.toLowerCase() === term))) score += 40;
+    // 名称相互包含的不同机体要区分，尤其是自由、强袭自由和全能强袭自由。
+    if (group.includes("自由高达") && /强袭自由|strike freedom/i.test(title)) score -= 45;
+    if (group.includes("强袭自由") && /(?:全能|惊异|完美)强袭自由/.test(title)) score -= 30;
   }
-  return { rows, kind: "suggested" };
+  if (specialEdition.test([title, kit.name, kit.version].join(" ")) && !specialEdition.test(query)) score -= 15;
+  return score;
+}
+
+export function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number): SearchMatch {
+  if (!keyword.trim()) return { rows: pool.map(row => row.kit), kind: "exact" };
+  const { groups, words, allowed } = kitConditions(keyword);
+  const query = normalizeSearchTerm(normalizeCodes(keyword));
+  const eligible = pool.filter(({ kit, text }) => allowed(kit, text));
+  let exact = eligible.filter(({ text, phonetic }) => words.every(group => group.some(term =>
+    text.includes(term) || (/^[a-z]{3,}$/.test(term) && phonetic?.includes(term)))));
+  // 处刑者等商品名也可能是其他角色简介中的普通名词。确有同名商品时优先保留名称命中。
+  const entity = words.find(([word]) => /^(处刑者|处刑人|元祖|元祖高达|强自|自由高达|强袭自由)$/.test(word));
+  if (entity && exact.length > 1) {
+    const named = exact.filter(({ kit }) => {
+      const head = identity(kit);
+      return entity.some(term => head.includes(term));
+    });
+    if (named.length) exact = named;
+  }
+  if (exact.length || !suggest || !words.length || groups.some(([term]) => /^\d{13}$/.test(term))) {
+    const ranked = exact.map(({ kit }) => ({ kit, score: relevance(kit, groups, query), tie: visual?.(kit.id) ?? 0 }));
+    ranked.sort((a, b) => b.score - a.score || b.tie - a.tie);
+    return { rows: ranked.map(hit => hit.kit), kind: "exact" };
+  }
+  const correction = correctKitQuery(keyword);
+  if (correction !== keyword) {
+    const corrected = selectKits(pool, correction, false, visual);
+    if (corrected.rows.length) return { rows: corrected.rows, correction, kind: "similar" };
+  }
+
+  // 允许组合特征缺一项。品牌、机体编号、版本和排除词不可放宽。
+  const near: { kit: Kit; score: number }[] = [];
+  for (const { kit, text } of eligible) {
+    const missing = words.filter(group => !group.some(term => text.includes(term)));
+    if (missing.length !== 1) continue;
+    const term = missing[0][0];
+    if (/^(万代|寿屋|元祖|初音|限定版|拼装|成品|机娘|鸡娘|机甲|女神装置)$/.test(term)) continue;
+    const typo = /^[一-龥]{3,24}$/.test(term) && closeName(term, identity(kit));
+    if (!typo && !(words.length >= 3 && missing[0].length > 1)) continue;
+    near.push({ kit, score: relevance(kit, groups, query) + (typo ? 100 : 0) });
+  }
+  near.sort((a,b) => b.score - a.score);
+  return { rows: near.slice(0, 12).map(hit => hit.kit), kind: near.length ? "similar" : "exact" };
+}
+
+// 只展示当前候选实际具备的筛选项，点击后仍走同一查询链路。
+export type KitHints = { correction?: string; filters: string[]; related: string[] };
+
+export function kitHints({ rows, correction }: SearchMatch, keyword: string): KitHints {
+  const related = new Set<string>();
+  const base = correction || keyword;
+  const add = (term?: string) => {
+    if (term && term.length <= 50 && term.length > 1 && normalizeSearchTerm(term) !== normalizeSearchTerm(base))
+      related.add(term);
+  };
+  for (const kit of rows.slice(0, 5)) {
+    add(kit.machineCode || kit.name.match(/\bRX-\d+-\d+\b/i)?.[0]);
+    for (const alias of kitNameAliases(kit)) if (alias.length > 1 && /[一-龥]/.test(alias)) add(alias);
+  }
+  if (!rows.length) {
+    const terms = kitTerms(kitIntent(base).positive);
+    for (const term of terms) if (/[一-龥]/.test(term)) add(term);
+  }
+  return { correction, filters: kitRefinements(rows, base), related: [...related].slice(0, 4) };
+}
+
+function kitRefinements(rows: Kit[], keyword: string) {
+  const counts = new Map<string, number>();
+  for (const kit of rows) {
+    const grade = kit.grade && gradeTerm.test(kit.grade) ? kit.grade : kit.name.match(/^(MGEX|MG|RG|HG|PG)\b/i)?.[0];
+    const version = (kit.version || kit.name).match(/(?:ver\.?\s*|^)(\d+\.\d+)(?!\d)/i)?.[1];
+    const values = [grade, kit.scale, kit.productType, kit.brand, version];
+    for (const value of values) if (value && !keyword.toLowerCase().includes(value.toLowerCase()))
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts].filter(([term, n]) => n < rows.length && keyword.length + term.length < 160).sort((a,b) => b[1] - a[1]).slice(0, 6).map(([value]) => value);
 }
 
 export type Taste = { seed: number; watch: Watch; owned: Set<string>; interests?: Interests; interestWeight?: number };

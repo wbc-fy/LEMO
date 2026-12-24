@@ -1,4 +1,5 @@
-import { matchesGroups, searchGroups, pbGroups } from "../../searchTerms";
+import { contentGroups } from "../../kitQuery";
+import { matchesGroups, pbGroups } from "../../searchTerms";
 import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
   demoLocal,
@@ -87,7 +88,7 @@ export function buildPartsFilter(query: PartsFilterQuery): string {
   const kw = (query.keyword ?? "").trim();
   if (kw) {
     const like = q(kw);
-    const groups = searchGroups(kw);
+    const groups = contentGroups(kw);
     const clausesByTerm = pbGroups(groups).map(group => {
       const expressions = group.flatMap(word =>
         ["title", "intro", "fitText", "titleHistory", "category"].map(field => field + "~" + q(word)));
@@ -302,7 +303,7 @@ export async function listModPartsPage(
   if (!remote) {
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
-    const groups = searchGroups(kw);
+    const groups = contentGroups(kw);
     const hit = mockModParts.filter((p) => {
       if (targets && !p.kitIds.some(id => versions?.includes(id)) && !p.fitScopes?.some(scope => targets.includes(scope))) return false;
       if (cats.length && !cats.includes(p.category ?? "")) return false;
