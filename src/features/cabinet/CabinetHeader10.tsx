@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconShare } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
@@ -19,6 +19,7 @@ const PrintSheet=dynamic(()=>import("./PrintSheet"),{ssr:false});
 import {confirmAction} from "@/components/ui/ActionDialog";
 import {JournalContext} from "./Journal";
 import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
+import { SharePanel } from "./SharePanel";
 import {ShareExtras} from "./CabinetExport";
 import {IconEdit,IconPlay} from "@/components/ui/Icons";
 import Lightbox from "@/components/ui/Lightbox";
@@ -35,7 +36,6 @@ interface Props {
   virtualCount: number;
   setsCount: number;
   likes?: number;
-  onShare: () => Promise<void>;
   toolbar?: ReactNode;
   treasures?: ReactNode;
   section: string;
@@ -54,7 +54,6 @@ export default function CabinetHeader10({
   virtualCount,
   setsCount,
   likes,
-  onShare,
   toolbar, treasures, preview, leavePreview,
   section,
   onSection,
@@ -68,7 +67,6 @@ export default function CabinetHeader10({
   const [settings,edit]=useState(false);
   const [viewer,watch]=useState(false);
   const [small,setSmall]=useState(true);
-  const [sample, setSample] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [poster,print]=useState<"wall"|"three">();
   const [mobileBar, setMobileBar] = useState<HTMLElement | null>(null);
@@ -115,25 +113,6 @@ export default function CabinetHeader10({
   const turn = (step: number) => setSelected(photos[(index + step + photos.length) % photos.length].id);
   // 镇柜作品属于整个展柜，分区只切换下方列表。
   const show = !!(current || add);
-  async function sendCabinet() {
-    if (c.status === "local" || ["localhost", "127.0.0.1"].includes(location.hostname)) {
-      setSample(v => !v);
-      return;
-    }
-    const title = cabinetName(c) + " · 乐模";
-    const url = new URL("/u/" + encodeURIComponent(owner.handle) + "/cabinet", location.origin).href;
-    const data = { title, text: "来看看「" + cabinetName(c) + "」里的模型收藏", url };
-    try {
-      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
-        await navigator.share(data);
-        setSharing(false);
-        return;
-      }
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-    }
-    await onShare();
-  }
   const share = (
     <button type="button" className={s.share} onClick={() => setSharing(true)}>
       <IconForward size={18} />分享
@@ -169,18 +148,10 @@ export default function CabinetHeader10({
             </>:<button type="button" onClick={c.retry}>重试同步</button>)}
             {preview&&<button disabled={blocked} type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
             {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>navigateFromLayer("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
-            <button type="button" disabled={blocked || !owner.handle} onClick={sendCabinet}>
-              <IconShare size={19} />分享给好友
-            </button>
-            {sample && <div className={s.sample}>
-              {image && <img src={image} alt="" />}
-              <strong>{cabinetName(c)}</strong>
-              <span>{c.data.modelsTotal + c.data.virtualTotal} 件收藏 · 乐模 LEMO</span>
-              <small>分享样式预览 · 本机地址仅供调试，未发送</small>
-            </div>}
-            <button type="button" disabled={blocked} onClick={() => { setSharing(false); void onShare(); }}>
-              <IconForward size={19} />复制展柜链接
-            </button>
+            {!owner.handle && <p role="alert">暂时无法获取柜主信息，请刷新重试</p>}
+            <SharePanel title={cabinetName(c)}
+              path={blocked || !owner.handle ? "" : "/u/" + encodeURIComponent(owner.handle) + "/cabinet"}
+              image={current?.isPublic && !current.reviewKey ? image : undefined} />
             {featureFlags.cabinetPosters && current && (
               <button type="button" onClick={() => { setSharing(false); onStudio(current); }}>
                 <IconGallery size={19} />海报工坊

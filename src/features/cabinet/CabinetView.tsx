@@ -234,7 +234,6 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
         onDetail={data.setDetailModel}
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
-        onShare={data.onShare}
         onSection={changeSection}
       />
 

@@ -1,0 +1,8 @@
+.panel { padding: var(--lemo-space-4); text-align: center; }
+.preview { display: grid; place-items: center; aspect-ratio: 6 / 5; width: min(100%, 360px, 42dvh); margin: auto; background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-md); overflow: hidden; }
+.preview img { display: block; width: 100%; -webkit-touch-callout: default; }
+.panel small { display: block; min-height: 1.6em; color: var(--lemo-text-secondary); }
+.panel .row { display: flex; align-items: center; justify-content: space-evenly; }
+.panel .row :is(button, a) { display: inline-flex; align-items: center; justify-content: center; flex: 1; min-height: var(--lemo-touch-min); background: transparent; border: 0; font: inherit; font-size: 13px; color: var(--lemo-text); cursor: pointer; }
+.panel .row button:first-child { color: var(--lemo-primary); font-weight: 600; }
+.panel .row button:disabled { color: var(--lemo-text-secondary); cursor: default; }
