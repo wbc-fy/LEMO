@@ -13,7 +13,7 @@ import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
 import MobileExperience from "./MobileExperience";
 import SiteFooter from "./SiteFooter";
-import { useTouchPress } from "./useTouchPress";
+
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
@@ -45,7 +45,7 @@ export default function MainShell({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", resume);
     };
   }, []);
-  useTouchPress();
+
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
   return (

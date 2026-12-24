@@ -293,6 +293,7 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
     // 用 findRecordsByFilter 而不是 findFirstRecordByFilter：前者查无返回空数组（正常），
     // 只有真异常才 throw——这样"未拉黑"与"数据库读失败"能区分开，不必靠异常文案猜。
     try {
+    if(require(__hooks+"/_youth.js").blocked(e.app,recipientId))return e.json(403,{ok:false,error:"对方拒收你的私信"});
       const rows = e.app.findRecordsByFilter(
         "user_blocks",
         "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",

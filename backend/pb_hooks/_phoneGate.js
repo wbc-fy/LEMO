@@ -6,6 +6,7 @@ function bound(auth) {
 }
 
 function check(auth) {
+  require(__hooks+"/_youth.js").social(auth);
   if ($os.getenv("LEMO_SMS_ENABLED") !== "1" || (auth && auth.isSuperuser())) return;
   if (!bound(auth)) throw new ApiError(403, "请先绑定手机号再进行此操作");
 }

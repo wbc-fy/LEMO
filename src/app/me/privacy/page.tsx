@@ -95,6 +95,7 @@ export default function PrivacyPage() {
         <h2>账号与服务</h2>
         {account && <SmsVerification key={account.id} />}
         <div className="lm-panel">
+          {account && <Row href="/me/privacy/youth" label="未成年人保护与监护授权" />}
           {account && <Row href="/me/privacy/rights" label="个人信息查阅、导出与申请" />}
           <Policies />
           {account ? <Row href="/me/privacy/close" label="注销账号" /> :

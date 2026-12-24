@@ -207,6 +207,7 @@ onRecordCreateRequest((e) => {
   // 命中双向（blockerId/blockedId 两个析取支都走 idx_ub_blocker_blocked 复合索引），
   // 无行放行，查询异常拒绝；命中按 blockerId 归属区分文案。
   // 拒绝分支 throw 不 next = §八.20 例外同款（Request 链拒绝无广播义务）。
+  if(e.collection.name==="private_messages"&&require(__hooks+"/_youth.js").blocked(e.app,e.record.getString("recipientId")))throw new ForbiddenError("对方拒收你的私信");
   let blockMsg = "";
   try {
     const brec = e.record;
@@ -288,6 +289,8 @@ onRecordCreateRequest((e) => {
         (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
+    const youth=require(__hooks+"/_youth.js");
+    if(kind!=="kit"&&youth.blocked(e.app,target.getString(kind==="owned"?"ownerId":"authorId")))throw new ForbiddenError("评论已关闭");
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
     rec.set("ownedRecord", kind === "owned" ? target.id : "");
@@ -310,6 +313,7 @@ onRecordCreateRequest((e) => {
       if (parent.getString("parentId") || parentId === rec.getString("legacyId")) {
         throw new BadRequestError("请回复当前作品的顶层评论");
       }
+      if(youth.blocked(e.app,parent.getString("authorId")))throw new ForbiddenError("回复已关闭");
       const handle = rec.getString("replyToHandle");
       if (handle && handle !== parent.getString("authorHandle")) {
         const participants = e.app.findRecordsByFilter(
@@ -317,6 +321,7 @@ onRecordCreateRequest((e) => {
           "", 1, 0, { parent: parentId, id: targetId, handle }
         );
         if (!participants.length) rec.set("replyToHandle", "");
+        else if(youth.blocked(e.app,participants[0].getString("authorId")))throw new ForbiddenError("回复已关闭");
       }
     } else {
       rec.set("replyToHandle", "");

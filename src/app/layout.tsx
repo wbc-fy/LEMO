@@ -8,6 +8,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
+import dynamic from "next/dynamic";
+const YouthBoundary = dynamic(() => import("@/features/youth/Youth").then(m => m.YouthBoundary));
 import MainShell from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -58,9 +60,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {/* 封禁实时踢出（批次13 问题2）：全局常驻监听本人 users 行封禁广播，
               命中即 logout+toast+跳登录页；渲染 null 零视觉，离线/未登录 noop */}
           <BanKickListener />
+          <YouthBoundary>
           <MainShell>{children}</MainShell>
           <BottomNav />
           <MascotLoader />
+          </YouthBoundary>
         </ToastProvider>
       </body>
     </html>

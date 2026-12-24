@@ -6,7 +6,7 @@ import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { pb } from "@/lib/pocketbase";
 
 const path = "/api/lemo/safety";
-const kinds = { report: "违法有害信息举报", complaint: "服务或权益投诉", appeal: "账号或内容申诉" };
+const kinds = { guardian:"监护人举报与权益请求", guardianAppeal:"监护人申诉", bullying:"网络欺凌求助", report: "违法有害信息举报", complaint: "服务或权益投诉", appeal: "账号或内容申诉" };
 const states = { pending: "等待处理", reviewing: "正在核查", closed: "已结案" };
 const conclusions = {
   removed: "已处理违规内容",
@@ -74,6 +74,7 @@ export function SafetyTickets() {
   return (
     <section id="safety" className="lm-auth__field lm-flow-wrap">
       <h2 className="lm-section-title">投诉、举报与申诉</h2>
+      <p className="lm-meta">孩子或监护人可选择网络欺凌求助、监护人举报或申诉。请私下保存时间、编号与截图，先拉黑并停止接触。勿上传证件、联系方式或儿童真实姓名。涉及人身危险请立即报警。回执仅供查件和复核，不证明监护关系。</p>
       <p className="lm-meta">
         无需登录。请写明站内链接或编号、发生时间、问题和诉求。申诉请附乐模号或举报编号及异议依据。不要填写密码、验证码、证件号或他人隐私。
       </p>

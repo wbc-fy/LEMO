@@ -60,6 +60,9 @@ onRecordCreateRequest((e) => {
        计数落独立原子表 rate_counters——不再数 follows 业务记录：
        取消关注/管理员删行后计数不会归零，不存在「删了再关注」绕过。 */
     const target = e.record.getString("targetId");
+    const youth=require(__hooks+"/_youth.js");
+    youth.social(e.auth);
+    if(youth.blocked(e.app,target))throw new ForbiddenError("对方不接受关注");
     try {
       const rates = require(__hooks + "/_ratecounters.js");
       rates.enforce(e, [

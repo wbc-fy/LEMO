@@ -75,6 +75,7 @@ onRecordCreateRequest((e) => {
   if (strict && (!secret || secret.startsWith("<"))) {
     throw new ApiError(503, "人机验证未配置，暂时无法注册");
   }
+  const ageBand=require(__hooks+"/_youth.js").registration(e.requestInfo().body||{},strict);
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
     if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
@@ -152,6 +153,7 @@ onRecordCreateRequest((e) => {
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
+    rec.set("youthBand",ageBand);
     rec.set("smsReceipt", "");
     rec.set("isAdmin", false);
     rec.set("official", false);
@@ -202,7 +204,12 @@ onRecordCreateRequest((e) => {
   }
   // 此处只校验普通新注册，旧账号登录和资料更新不受影响，发布与互动由写入入口校验。
   if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
-  require(__hooks + "/_patrol.js").profile(e, false);
+  if(require(__hooks+"/_youth.js").minor(rec)){
+    if(["avatar","cover"].some(k=>rec.getUnsavedFiles(k).length))throw new BadRequestError("保护模式暂不接受公开图片");
+    for(const k of ["bio","region","gender","reviewKey","profileProposal","aiTicket"])rec.set(k,"");
+    rec.set("avatarStyle",null);
+    rec.set("name","乐模用户");
+  }else require(__hooks + "/_patrol.js").profile(e, false);
   /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
      文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -231,6 +238,7 @@ onRecordUpdateRequest((e) => {
   try {
     // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
     rec.set("handle", orig.get("handle"));
+    rec.set("youthBand",orig.get("youthBand"));
     rec.set("smsReceipt", orig.get("smsReceipt"));
     if (!admin) {
       // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）

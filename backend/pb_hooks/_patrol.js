@@ -96,6 +96,7 @@ function decide(tx, b, actor, note) {
     if (b.checked !== true || (attachment && b.attachmentChecked !== true))
       throw new BadRequestError("请先完成人工审核");
     const author = tx.findRecordById("users", r.getString("authorId"));
+    if(require(__hooks+"/_youth.js").minor(author))throw new ForbiddenError("当前无法公开此稿件");
     if (
       author.getBool("isBanned") &&
       (!author.getString("bannedUntil") ||
@@ -249,6 +250,7 @@ function profile(e, editing) {
       (["avatar", "cover"].includes(k) && r.getUnsavedFiles?.(k)?.length),
   );
   if (!changed.length) return;
+  if(editing && require(__hooks+"/_youth.js").minor(r))throw new ForbiddenError("保护模式不开放公开资料修改");
   const c = config(e.app);
   const media = changed.some((k) => ["avatar", "cover", "avatarStyle"].includes(k));
   if (aiMode() === "off" && !key && c.mode === "normal" && !(media && c.settings.media)) return;

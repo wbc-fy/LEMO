@@ -16,6 +16,7 @@
  * ⚠️ 已知边角：「删除内容并处置」两步（删内容 → 改状态）之间失败会留下
  * 「内容已删但举报仍 pending」——刷新核实后可单独标记处置，不自动重放删除。
  */
+import {GuardianReview} from "@/features/youth/Youth";
 import PrivacyRequests from "@/features/reports/PrivacyRequests";
 import { SafetyReview } from "@/features/reports/SafetyTickets";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
@@ -183,6 +184,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
     <div className="lm-col" style={{ gap: 12 }}>
       <SafetyReview />
       <PrivacyRequests admin />
+      <GuardianReview />
       <p className="lm-meta" style={{ margin: 0 }}>
         用户举报的内容队列。「查看现场」跳转被举报内容所在帖；处置结果对举报人可见（我的 → 举报记录）。
       </p>
