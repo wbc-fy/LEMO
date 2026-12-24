@@ -611,7 +611,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       </div>
       {!picking && <footer className={styles.footer}>
         <span>{entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
-        <Button disabled={photos.reading} loading={isSubmitting} onClick={onSubmit}>
+        <Button disabled={photos.reading || isSubmitting} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
           {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
       </footer>}
