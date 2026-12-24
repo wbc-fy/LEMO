@@ -1,7 +1,7 @@
 import notes from "../src/lib/kitProductNotes.json";
 import { kitReference } from "../src/lib/kitReferences";
 import { expect, it } from "vitest";
-import { hasKitTranslation, kitIntroduction, kitTitle } from "../src/lib/kitText";
+import { displayKitTitle, hasKitTranslation, kitIntroduction, kitTitle } from "../src/lib/kitText";
 import titles from "../src/lib/kitNames.json";
 
 it("保留已有中文名、版本和简介，未知名称不猜译", () => {
@@ -17,6 +17,18 @@ it("译名有中文内容，不合并不同商品，支持译名检索", () => {
   expect(values.every(name => /[一-龥]/.test(name.replaceAll("版", "")))).toBe(true);
   expect(hasKitTranslation("HG 阿斯塔隆")).toBe(true);
   expect(kitTitle("HG 1/144 ガンダムアシュタロン")).toBe("HG 1/144 阿斯塔隆高达");
+});
+
+it("英语商品名保留中文和完整原文，已有双语名不重复追加", () => {
+  for (const name of Object.keys(titles)) {
+    if (!/^[ -~]+$/.test(name) || !/[a-z]/i.test(name)) continue;
+    const original = name.replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+    const title = displayKitTitle({ id: "k", name });
+    expect(title, name).toMatch(/[一-龥]/);
+    expect(title, name).toContain(original);
+  }
+  const name = "BULLET KNIGHTS EXECUTIONER HELL BLAZE";
+  expect(displayKitTitle({ id: "k", name })).toBe("子弹骑士 处刑者 狱焰版 · " + name);
 });
 
 it("简介根据现有资料补写，缺少规格时不捏造", () => {

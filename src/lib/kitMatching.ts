@@ -1,6 +1,6 @@
 import { kitLines } from "./kitLines";
 import { kitCodes } from "./kitProduct";
-import { hasKitTranslation, displayKitTitle } from "./kitText";
+import { hasKitTranslation, displayKitTitle, kitNameAliases } from "./kitText";
 import { hasTraits, normalizeSearchTerm, searchGroups } from "./searchTerms";
 import type { Kit } from "./types";
 
@@ -22,7 +22,8 @@ export const fields = ["name", "brand", "grade", "scale", "intro", "machineCode"
 export function kitTerms(keyword: string) {
   return keyword.normalize("NFKC").trim()
     .replace(/^树屋(?=世界树|\s|$)/, "寿屋 ")
-    .replace(/^寿屋(?=世界树)/, "寿屋 ")
+    .replace(/^兽无侠(?=\s*处刑[者人])/, "寿屋")
+    .replace(/^(万代|寿屋)(?=[一-龥a-z])/i, "$1 ")
     .replace(/(^|\s)世界树(?=[一-龥])/, "$1世界树 ")
     .replace(/肥姑妈|肥姑媽|肥古妈|肥姑马/g,"figma")
     .replace(/兵感|冰感工作室/g,"冰感")
@@ -37,7 +38,7 @@ export function kitGroups(keyword: string) {
 }
 
 export function needsKitIndex(keyword: string) {
-  return hasTraits(kitGroups(keyword)) || hasKitTranslation(keyword);
+  return hasTraits(kitGroups(keyword)) || kitTerms(keyword).some(hasKitTranslation);
 }
 
 // 分隔字段，避免名称尾字与简介首字拼成一次命中。
@@ -47,7 +48,7 @@ export function kitSearchText(kit: Kit, tags: string[] = []) {
   // 中文名常含间隔号、空格。只在单个标题内连写，不跨字段拼接。
   const compact = (value: string) => value.replace(/([一-龥])[·・\s]+(?=[一-龥])/g, "$1");
   const titles = new Set([title, kit.localizedName ?? ""].filter(Boolean).flatMap(value => [value, compact(value)]));
-  return [...titles, ...lines, ...fields.map(field => kit[field]), ...tags]
+  return [...titles, ...kitNameAliases(kit), ...lines, ...fields.map(field => kit[field]), ...tags]
     .map(value => normalizeSearchTerm(value ?? "")).join("\0");
 }
 
