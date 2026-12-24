@@ -1,5 +1,6 @@
 import { derivePhotoList } from "./api/core/media";
 import { readReviews, reviewed } from "./kitTags/review.server";
+import { phoneticIndex } from "./kitPinyin.server";
 import { playerTerms } from "./knowledge/player-terms";
 import { batchTerms } from "./kitTags/batch";
 import { catalogNote } from "./catalogNote.server";
@@ -83,6 +84,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
   const photos = new Map<string, string[]>();
   const snapshots = new Map<string, KitTagSnapshot>();
   const entries: Candidate[] = [];
+  const phonetics = phoneticIndex();
   for (const [i, row] of rows.entries()) {
     // 刷新期间让出事件循环，不阻塞现有快照的查询。
     if (i && i % 64 === 0) await setImmediate();
@@ -122,7 +124,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
         if (result.zh) tags.push(result.zh);
       }
     }
-    entries.push({ kit, text: kitSearchText(kit, tags) });
+    entries.push({ kit, text: kitSearchText(kit, tags), phonetic: phonetics(kit) });
   }
   entries.sort(
     (a, b) =>

@@ -27,7 +27,7 @@ it("增量资料可直接更新，按厂商、原名、出处核对，列表不�
     expect(Object.keys(titles)).toEqual([kit.id]);
     expect(titles[kit.id]).not.toHaveProperty("text");
     const row = withKitTitle(kit, titles);
-    expect(displayKitTitle(row)).toBe(note.title);
+    expect(displayKitTitle(row)).toBe("球形机甲二号 · Orb II");
     expect(row.name).toBe(kit.name);
     expect(matchesTitle("球形机甲", titles)).toBe(true);
     for (const keyword of ["球形机甲", "Orb"]) {

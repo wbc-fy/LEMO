@@ -1,3 +1,4 @@
+import { contentGroups } from "../../kitQuery";
 import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
 import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
@@ -200,7 +201,7 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
 
 /** 同一概念的别名取并集，多个概念跨字段取交集。 */
 export function buildSearchPostFilter(keyword: string): string {
-  const groups = searchGroups(keyword);
+  const groups = contentGroups(keyword);
   const tag = (term: string) => "tags~" + q(JSON.stringify(term));
   const filter = pbGroups(groups).map(group => {
     const likes = group.flatMap(term =>
@@ -212,7 +213,7 @@ export function buildSearchPostFilter(keyword: string): string {
   return groups.length > 1 ? "((" + filter + ") || " + tag(keyword.trim()) + ")" : filter;
 }
 
-export function matchSearchPost(post: Post, keyword: string, groups = searchGroups(keyword)): boolean {
+export function matchSearchPost(post: Post, keyword: string, groups = contentGroups(keyword)): boolean {
   const phrase = keyword.trim().toLowerCase();
   if (!phrase || post.isAd) return false;
   const fields = [post.title, post.excerpt, post.authorName].map(value => (value ?? "").toLowerCase());
@@ -254,7 +255,7 @@ export async function searchPostsPaged({
   const remote = await remoteBoot();
   if (!remote || demoLocal()) {
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
-    const groups = searchGroups(kw);
+    const groups = contentGroups(kw);
     const all = (await getPosts()).filter((post) => matchSearchPost(post, kw, groups));
     return {
       posts: all.slice((page - 1) * perPage, page * perPage),

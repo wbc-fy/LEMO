@@ -11,9 +11,33 @@ const translationsByWord = new Map(Object.entries(lexicon).filter(([word, [zh]])
   /^[A-Z0-9☆. -]+$/.test(word) && /[一-龥]/.test(zh)));
 const foreign = new RegExp("(?<![a-z0-9])(?:" + [...translationsByWord.keys()]
   .sort((a, b) => b.length - a.length).map(word => word.replaceAll(".", "\\.")).join("|") + ")(?![a-z0-9])", "gi");
+// 已有整款译名也要索引词表里的其他叫法，不依赖定时补词是否已运行。
+const chineseAliases = Object.entries(lexicon).filter(([word]) => /[一-龥]/.test(word));
+export function kitNameAliases(kit: Kit) {
+  const aliases = new Set<string>();
+  const title = displayKitTitle(kit);
+  for (const [word, variants] of chineseAliases) {
+    if (title.includes(word)) for (const alias of variants) aliases.add(alias);
+  }
+  for (const value of [kit.name, kit.englishName, kit.machineCode, kit.aliases]) {
+    if (!value) continue;
+    const name = value.normalize("NFKC").replace(/\bRX[- ]?78[- ]?2\b/gi, "RX-78-2");
+    for (const word of name.match(foreign) ?? []) {
+      for (const alias of translationsByWord.get(word.toUpperCase()) ?? []) aliases.add(alias);
+    }
+  }
+  return [...aliases];
+}
+
 export function displayKitTitle(kit: Kit) {
   const known = names.get(kit.name) ?? kit.localizedName;
-  if (known || !kit.name || /[一-龥]/.test(kit.name)) return known || kit.name || "";
+  if (!kit.name) return known || "";
+  if (known) {
+    const english = /[a-z]/i.test(kit.name) && !/[一-龥ぁ-ヿ가-힣]/.test(kit.name);
+    const original = kit.name.replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+    return english && !known.includes(original) ? known + " · " + original : known;
+  }
+  if (/[一-龥]/.test(kit.name)) return kit.name;
   const translated = kit.name.replace(foreign, word => translationsByWord.get(word.toUpperCase())?.[0] ?? word);
   return translated === kit.name ? kit.name : translated + " · " + kit.name;
 }
@@ -27,7 +51,7 @@ for (const title of names.values()) {
   shortTitles.add(short);
 }
 
-const translated = [...names.values()].join("\n");
+const translated = [...names.values(), ...[...translationsByWord.values()].flat()].join("\n");
 export function hasKitTranslation(keyword: string) {
   return keyword.match(/[一-龥]+/g)?.some(term => translated.includes(term)) ?? false;
 }
