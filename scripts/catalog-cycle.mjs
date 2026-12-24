@@ -1,4 +1,5 @@
 // 单次限量扫描。容器不持有数据库写权限、OSS 密钥或用户数据。
+import {recoverCovers} from "./lib/cover-recovery.mjs";
 import {inspectSeries,priorityFor} from "./lib/kit-coverage.mjs";
 import {weiboCycle} from "./lib/weibo-cycle.mjs";
 import {domesticCycle} from "./lib/domestic-cycle.mjs";
@@ -29,6 +30,12 @@ const light=batchLimit===2;
 const alerts=existsSync("/input/demand.json")?JSON.parse(readFileSync("/input/demand.json","utf8")):[];
 const requested=priorityFor(alerts,now);
 summary.demand=alerts.length;
+if (existsSync("/input/cover-tasks.json")) {
+  const tasks = JSON.parse(readFileSync("/input/cover-tasks.json"));
+  const results = await recoverCovers(tasks,get,hashes);
+  writeFileSync("/output/cover-results.json",JSON.stringify(results));
+  summary.coverChecks = results.length;
+}
 if(!light){
   const {gaps,...coverage}=await inspectSeries({db,get,now,records,alerts});
   summary.coverage=coverage;
