@@ -88,6 +88,18 @@ def scan(root, cpu, batch_limit):
     state.mkdir(exist_ok=True)
     for path in [output, state]:
         os.chown(path, 1001, 1001)
+    # 只读取达到阈值的聚合词。容器重启、文件不存在或损坏不阻断采集。
+    try:
+        payload = run(WEB+["const fs=require('fs'),p='/tmp/lemo-kit-demand.json';"
+                           "if(fs.existsSync(p)&&fs.statSync(p).size<65536)process.stdout.write(fs.readFileSync(p))"], timeout=5)
+        rows = json.loads(payload or b"[]")
+        alerts = [r for r in rows if isinstance(r.get("term"), str) and len(r["term"]) <= 36
+                  and isinstance(r.get("hits"), int) and r["hits"] >= 3
+                  and isinstance(r.get("last"), int) and time.time()*1000-86400000 < r["last"] <= time.time()*1000][:100]
+    except (ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        alerts = []
+    atomic(WORK/"demand.json", encode(alerts))
+    atomic(inputs/"demand.json", encode(alerts), True)
     atomic(inputs/"kits.json", encode(snapshot()), True)
     atomic(inputs/"hashes", (WORK/"hashes").read_bytes(), True)
     inputs.chmod(0o755)
@@ -101,6 +113,9 @@ def scan(root, cpu, batch_limit):
     summary = json.loads(guarded_scan(args, inputs))
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     atomic(WORK/"last-scan.json", encode(summary))
+    coverage = output/"coverage.json"
+    if coverage.is_file() and not coverage.is_symlink() and coverage.stat().st_size < 5000000:
+        atomic(WORK/"coverage.json", coverage.read_bytes())
     path = output/"batch.json"
     require(not path.is_symlink() and path.stat().st_size < 500000, "invalid batch")
     return json.loads(path.read_bytes())

@@ -40,6 +40,14 @@ export function compatible(a,b) {
   if(a.k===b.k || a.brand!==b.brand || a.productType!==b.productType || line(a)!==line(b) ||
      (a.info.scale && b.info.scale && a.info.scale!==b.info.scale)) return false;
   if(a.code && b.code && a.code!==b.code) return false;
+  // 品番只接受厂商核实的独立字段，不把店铺 SKU、机体编号当品番。
+  if(a.productNo && b.productNo && a.productNo!==b.productNo)return false;
+  const grade=r=>r.name.normalize("NFKC").match(/\b(MGEX|MGSD|MG|HG(?:UC|CE|AC|FC|IBO)?|PG|RG)\b/i)?.[1].toUpperCase().replace(/^HG.*/,"HG");
+  if(grade(a)&&grade(b)&&grade(a)!==grade(b))return false;
+  const version=r=>r.name.match(/(?:ver\.?|v)\s*(\d+\.\d+)/i)?.[1];
+  if(version(a)&&version(b)&&version(a)!==version(b))return false;
+  if((a.code && gtin(a.code) && gtin(a.code)===gtin(b.code)) ||
+    (a.brand==="万代" && /^\d{7}$/.test(a.productNo) && a.productNo===b.productNo))return true;
   const words=r=>new Set(r.name.toLowerCase().match(/[a-z0-9]{3,}/g)?.filter(w=>
     !/^(?:bandai|gundam|gunpla|girl|model|plastic|figure|scale|kit|action|spirits|grade|ver|toys|high|real|master|figma|kotobukiya|device|megami|\d+)$/.test(w)));
   return key(a.name)===key(b.name)||[...words(a)].some(w=>words(b).has(w));
@@ -53,10 +61,11 @@ function orderedTerms(name) {
 }
 export function identities(kits) {
   const catalogTerms=new Set();
-  const ids=new Set(),names=new Set(),pages=new Set(),codes=new Set(),titles=new Map();
+  const numbers=new Set(),ids=new Set(),names=new Set(),pages=new Set(),codes=new Set(),titles=new Map();
   function add(kit) {
     ids.add(kit.id);
-    for(const url of [kit.sourceUrl,kit.manualUrl]) if(url) pages.add(url.split("?")[0]);
+    if(kit.productNo)numbers.add(kit.brand+":"+kit.productNo);
+    for(const url of [kit.sourceUrl,kit.manualUrl]) if(url) pages.add(url.includes("bandaispirits.co.jp/products/search/detail.php")?url:url.split("?")[0]);
     for(const name of [kit.name,kit.englishName]) if(name) names.add(key(name));
     // 旧批次的条码也可能只存于别名或官网路径，不能只查 jan。
     for(const field of [kit.jan,kit.aliases,kit.sourceUrl?.split("/").pop()]) {
@@ -74,6 +83,7 @@ export function identities(kits) {
   }
   for(const kit of kits) add(kit);
   return {add,hasPage:page=>pages.has(page),has(r) {
+    if(r.productNo && numbers.has(r.brand+":"+r.productNo))return true;
     const name=key(r.name);
     return catalogTerms.has(r.brand+":"+orderedTerms(r.name))||ids.has(rowId(r))||pages.has(r.page)||names.has(name)||codes.has(r.code)||
       (name.length>=8&&titles.get(r.brand)?.some(t=>t.includes(name)||(t.length>=8&&name.includes(t))));
