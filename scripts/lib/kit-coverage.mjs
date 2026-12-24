@@ -1,4 +1,4 @@
-import { catalogCards } from "./official-catalogs.mjs";
+import { catalogCards } from "./catalog-cards.mjs";
 import { gtin } from "./catalog-rules.mjs";
 
 const categories = [9, 6, 5, 1, 10, 7, 8];
