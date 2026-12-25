@@ -63,7 +63,15 @@ test("九张入柜照切换主图集、后台创建与离线追加恢复", async
   await page.getByRole("button", { name: "藏品 原图集测试", exact: true }).first().click();
   const night = albums.getByRole("button", { name: /夜景.*9 张/ });
   await expect(night).toBeVisible();
-  await expect(night.locator("img")).toHaveAttribute("src", /\.jpe?g\?/);
+  // 本人查看时文件凭证只用于请求，页面使用本地地址。检查实际图片内容和解码结果。
+  const cover = night.locator("img");
+  await cover.scrollIntoViewIfNeeded();
+  await expect(cover).toHaveAttribute("src", /^blob:/);
+  const type = await cover.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    return (await fetch(img.src)).headers.get("content-type");
+  });
+  expect(type).toBe("image/jpeg");
 
   // 离线追加后刷新，靠持久队列恢复。
   await albums.getByRole("button", { name: /外拍.*1 张/ }).click();
