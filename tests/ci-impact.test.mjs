@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { collect, plan } from "../scripts/ci-impact.mjs";
+
+test("文档只做完整性和规则检查，后台测试不能被当成文档", () => {
+  const docs = plan(["docs/planning/PLAN.md", "README.md", "CHANGELOG.md", "CLAUDE.md", "AGENTS.md",
+    ".github/ISSUE_TEMPLATE/task.md", ".github/pull_request_template.md"]);
+  assert.equal(docs.full, false);
+  assert.deepEqual([docs.web, docs.pocketbase, docs.browser], ["skip", "skip", "skip"]);
+  assert.deepEqual(plan(["tests/background.test.ts"]).unit, ["background.test.ts"]);
+  assert.equal(plan(["docs/help/cabinet.md"]).knowledge, true, "帮助文档是知识服务的实际输入");
+});
+
+test("客户端保留账号、隐私和相册契约，知识服务保留相关调用链", () => {
+  const mobile = plan(["mobile/android/app/src/debug/java/com/lemo67/app/ShelfSync.kt", "tests/background.test.ts",
+    ".github/workflows/android-app.yml"]);
+  assert.equal(mobile.browser, "skip");
+  assert.equal(mobile.pocketbase, "targeted");
+  for (const name of ["phone-login", "owned-albums", "privacy", "media-quota"]) {
+    assert.ok(mobile.pb.includes("tests/pocketbase/" + name + ".integration.mjs"));
+  }
+  const knowledge = plan(["services/knowledge/tests/test_query.py"]);
+  assert.equal(knowledge.knowledge, true);
+  assert.ok(knowledge.e2e.includes("tests/e2e/specs/agent-citations.spec.ts"));
+  assert.ok(knowledge.unit.includes("knowledge"));
+});
+
+test("模型库、搜索、改件和展柜展示合并去重，覆盖冒烟、跨模块、报价及数据隔离", () => {
+  const p = plan(["src/features/kits/Library.tsx", "src/features/search/SearchView.tsx",
+    "src/features/modparts/ModPartDiscovery.tsx", "src/features/cabinet/album.module.css",
+    "tests/e2e/specs/kit-library.spec.ts", "tests/ui/cabinet-search.test.tsx", "docs/LESSONS.md"]);
+  assert.equal(p.full, false);
+  assert.equal(p.prices, true);
+  assert.equal(p.knowledge, false);
+  for (const group of [p.unit, p.pb, p.e2e]) assert.equal(group.length, new Set(group).size);
+  for (const name of ["auth", "isolation", "touch-feedback", "mobile-return", "kit-library", "search",
+    "modparts-sort", "cabinet-albums", "cabinet-save"]) {
+    assert.ok(p.e2e.includes("tests/e2e/specs/" + name + ".spec.ts"), name);
+  }
+  assert.ok(p.pb.includes("tests/pocketbase/owned-albums.integration.mjs"));
+  assert.ok(p.unit.includes("cabinet"));
+  assert.ok(p.unit.includes("kit"));
+});
+
+test("敏感、未知、缺失、强制全量和非 main PR 不得缩减", () => {
+  const files = ["backend/pb_hooks/guard.pb.js", "backend/pb_migrations/1.js", "src/lib/api/cabinet.ts",
+    "src/features/cabinet/offline.ts", "src/features/cabinet/usePhotoEditState.ts",
+    "src/features/cabinet/editDraft.ts", "src/features/kits/KitAdmin.tsx", "src/lib/auth.ts",
+    "src/lib/schemas.ts", "src/app/api/login/route.ts", "src/app/layout.tsx", "package-lock.json",
+    ".github/workflows/pr-checks.yml", "scripts/ci-impact.mjs", "docs/../file.md", "docs/x\n.md",
+    "docs/x.mjs", "tests/e2e/specs/new.spec.ts", "new/root", "worker/index.mjs"];
+  for (const p of [...files.map(f => plan(["docs/CI.md", "src/features/kits/Library.tsx", f])),
+    plan([]), plan(["README.md"], "手动"), collect({ ci: true, event: "push" }),
+    collect({ ci: true, event: "pull_request", target: "codex/v31-rc" }),
+    collect({ ci: true, event: "pull_request", target: "main" })]) {
+    assert.ok(p.full && p.knowledge && p.prices, p.reason);
+    assert.deepEqual([p.web, p.pocketbase, p.browser], ["full", "full", "full"]);
+    assert.deepEqual([p.unit, p.pb, p.e2e], [[], [], []]);
+  }
+});
+
+test("必需检查保留名称，分析失败不能变为跳过，所有静态选择均存在", () => {
+  const yaml = readFileSync(".github/workflows/pr-checks.yml", "utf8").replaceAll("\r\n", "\n");
+  for (const name of ["Typecheck, tests and build", "PocketBase integration", "Browser E2E"]) {
+    assert.ok(yaml.includes("name: " + name + "\n    needs: impact\n    if: " + "$" + "{{ !cancelled() }}"));
+  }
+  assert.equal(yaml.match(/test "\$RESULT" = success/g)?.length, 3);
+  assert.doesNotMatch(yaml, /paths(?:-ignore)?:|pull_request_target:|continue-on-error:/);
+  assert.match(yaml, /fetch-depth: 2/);
+  assert.match(yaml, /npm run test:e2e -- "\$\{args\[@\]\}"/);
+  const p = plan(["mobile/README.md", "services/knowledge/cli.py", "src/features/kits/Library.tsx",
+    "src/features/search/SearchView.tsx", "src/features/modparts/ModPartCard.tsx",
+    "src/features/designers/DesignerIndex.tsx", "src/features/cabinet/browse.ts"]);
+  assert.equal(p.full, false);
+  for (const file of [...p.pb, ...p.e2e]) assert.ok(existsSync(file), file);
+});
+
+test("真实 Git 差异覆盖多次提交、暂存、未暂存、未跟踪、跨目录重命名和浅克隆父提交校验", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lemo-impact-"));
+  // 即使从 Git 钩子中执行，也不能继承调用方的 GIT_DIR、GIT_INDEX_FILE 或工作树。
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  const opts = { cwd: dir, windowsHide: true, encoding: "utf8", env: { ...env,
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "unused"), GIT_TERMINAL_PROMPT: "0" } };
+  const git = (...args) => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=test@example.invalid",
+    "-c", "commit.gpgsign=false", ...args], opts).trim();
+  const script = resolve("scripts/ci-impact.mjs");
+  const check = (ci = null) => execFileSync(process.execPath, [script, ...(ci ? ["--ci"] : [])],
+    { ...opts, env: { ...opts.env, IMPACT_BASE: "main", FORCE_FULL: "false", ...ci } });
+  const put = (file, data) => writeFileSync(join(dir, file), data);
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(dir, "docs"));
+    put("README.md", "a\n");
+    put("shared.ts", "a\n");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD");
+    git("switch", "-qc", "topic");
+    put("docs/a b.md", "a\n");
+    git("add", ".");
+    git("commit", "-qm", "docs");
+    assert.match(check(), /纯文档/);
+    put("untracked.ts", "b\n");
+    assert.match(check(), /全量/);
+    rmSync(join(dir, "untracked.ts"));
+    put("shared.ts", "c\n");
+    assert.match(check(), /全量/);
+    git("add", "shared.ts");
+    put("shared.ts", "a\n");
+    assert.match(check(), /全量/);
+    git("add", "shared.ts");
+    git("mv", "shared.ts", "docs/renamed.md");
+    git("commit", "-qm", "rename");
+    put("README.md", "b\n");
+    git("commit", "-qam", "last");
+    assert.match(check(), /全量/);
+    const head = git("rev-parse", "HEAD");
+    git("switch", "-q", "main");
+    git("merge", "--no-ff", "-qm", "merge", "topic");
+    const ci = { GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "main", PR_BASE_SHA: base,
+      PR_HEAD_SHA: head, GITHUB_OUTPUT: join(dir, "out"), GITHUB_STEP_SUMMARY: join(dir, "summary") };
+    assert.match(check(ci), /验证范围 全量（共享/);
+    assert.match(check({ ...ci, PR_HEAD_SHA: base }), /无法确认 PR 基线/);
+    assert.match(check({ ...ci, FORCE_FULL: "true" }), /明确要求全量/);
+    git("switch", "-qc", "docs");
+    put("README.md", "c\n");
+    git("commit", "-qam", "docs");
+    const next = git("rev-parse", "HEAD");
+    git("switch", "-q", "main");
+    const before = git("rev-parse", "HEAD");
+    git("merge", "--no-ff", "-qm", "merge docs", "docs");
+    assert.match(check({ ...ci, PR_BASE_SHA: before, PR_HEAD_SHA: next }), /纯文档/);
+    assert.match(readFileSync(ci.GITHUB_OUTPUT, "utf8"), /web=skip\n/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

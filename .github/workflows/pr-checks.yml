@@ -1,6 +1,7 @@
 name: PR checks
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main, 'codex/v31-*']
     types: [opened, synchronize, reopened, ready_for_review]
@@ -12,22 +13,68 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number || github.sha }}
+  group: pr-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
+  impact:
+    name: 影响分析与规则自检
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      web: ${{ steps.plan.outputs.web }}
+      pocketbase: ${{ steps.plan.outputs.pocketbase }}
+      browser: ${{ steps.plan.outputs.browser }}
+      knowledge: ${{ steps.plan.outputs.knowledge }}
+      prices: ${{ steps.plan.outputs.prices }}
+      unit: ${{ steps.plan.outputs.unit }}
+      pb: ${{ steps.plan.outputs.pb }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - run: node scripts/git-head-integrity.mjs
+      - run: node --test tests/ci-impact.test.mjs
+      - id: plan
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+        run: node scripts/ci-impact.mjs --ci
+      - name: 检查纯文档变更的空白和冲突标记
+        if: steps.plan.outputs.web == 'skip'
+        run: git diff --check HEAD^1 HEAD
+
   verify:
     name: Typecheck, tests and build
+    needs: impact
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NEXT_PUBLIC_LEMO_BACKEND: mock
     steps:
+      - name: 校验影响分析结果
+        env:
+          RESULT: ${{ needs.impact.result }}
+          MODE: ${{ needs.impact.outputs.web }}
+        run: |
+          test "$RESULT" = success
+          [[ "$MODE" =~ ^(full|targeted|skip)$ ]]
+          echo "web · $MODE" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: needs.impact.outputs.web != 'skip'
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: needs.impact.outputs.web != 'skip'
         with:
           node-version: "22"
           cache: npm
@@ -35,31 +82,54 @@ jobs:
             package-lock.json
             worker/package-lock.json
       - run: npm ci
+        if: needs.impact.outputs.web != 'skip'
       - run: npm ci --prefix worker
+        if: needs.impact.outputs.web == 'full'
       - name: Web 与 worker 生产依赖审计
+        if: needs.impact.outputs.web == 'full'
         run: |
           npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
           npm audit --prefix worker --omit=dev --audit-level=high --registry=https://registry.npmjs.org
-      - name: Git HEAD 文件完整性
-        run: npm run verify:head
       - run: npm run typecheck
-      - run: npm test
+        if: needs.impact.outputs.web != 'skip'
+      - name: Web 测试
+        if: needs.impact.outputs.web != 'skip'
+        env:
+          FILTERS: ${{ needs.impact.outputs.unit }}
+        run: |
+          read -ra args <<< "$FILTERS"
+          npm test -- "${args[@]}"
       - run: npm run test:ops
+        if: needs.impact.outputs.web == 'full'
       - run: python3 -B -m unittest scripts.test_inject_sms
+        if: needs.impact.outputs.web == 'full'
       - run: npm run build
+        if: needs.impact.outputs.web == 'full'
       - name: 备选后端的压测工具回归
+        if: needs.impact.outputs.web == 'full'
         working-directory: experiments/backend-lab-r2
         run: node --test tests/r2/*.test.mjs
-
   pocketbase:
     name: PocketBase integration
+    needs: impact
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: 校验影响分析结果
+        env:
+          RESULT: ${{ needs.impact.result }}
+          MODE: ${{ needs.impact.outputs.pocketbase }}
+        run: |
+          test "$RESULT" = success
+          [[ "$MODE" =~ ^(full|targeted|skip)$ ]]
+          echo "pocketbase · $MODE" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: needs.impact.outputs.pocketbase != 'skip'
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: needs.impact.outputs.pocketbase != 'skip'
         with:
           node-version: "22"
           cache: npm
@@ -68,8 +138,11 @@ jobs:
             worker/package-lock.json
       # 集成用例会 import worker/index.mjs（runOnce 端到端），需要 worker 依赖（gltf-transform）
       - run: npm ci
+        if: needs.impact.outputs.pocketbase != 'skip'
       - run: npm ci --prefix worker
+        if: needs.impact.outputs.pocketbase == 'full'
       - name: 下载后端镜像锁定的 PocketBase
+        if: needs.impact.outputs.pocketbase != 'skip'
         shell: bash
         run: |
           version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
@@ -83,11 +156,23 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: npm run test:pb
+        if: needs.impact.outputs.pocketbase == 'full'
+      - name: 服务端契约回归
+        if: needs.impact.outputs.pocketbase == 'targeted'
+        env:
+          FILES: ${{ needs.impact.outputs.pb }}
+        run: |
+          read -ra args <<< "$FILES"
+          test "${#args[@]}" -gt 0
+          node --experimental-eventsource --test "${args[@]}"
       - run: node scripts/drill-sms.mjs "$PB_BINARY"
+        if: needs.impact.outputs.pocketbase == 'full'
 
   # ---- 知识服务 P1-A：只读检索（SQLite/FTS5），不接模型、不写业务库 ----
   knowledge:
     name: Knowledge service (P1-A/P1-B)
+    needs: impact
+    if: needs.impact.outputs.knowledge == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -108,6 +193,8 @@ jobs:
   # ---- 安全 Docker 验收：镜像来自当前 HEAD，限流/管理端访问控制/Next→PB 链路 ----
   security-docker:
     name: Security Docker
+    needs: impact
+    if: needs.impact.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -123,6 +210,8 @@ jobs:
   # ---- 迁移演练：全新库初始化 + 存量库升级（不碰真实数据）----
   migrations:
     name: Migration drill
+    needs: impact
+    if: needs.impact.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -151,22 +240,36 @@ jobs:
   # 失败必留证据：Playwright trace/截图 + 前后端日志 + HTML 报告上传为附件。
   e2e:
     name: Browser E2E
+    needs: impact
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # 改件发现页视觉证据：spec 在 E2E_EVIDENCE=1 时额外产出六档宽度截图与首屏指标
     env:
       E2E_EVIDENCE: "1"
     steps:
+      - name: 校验影响分析结果
+        env:
+          RESULT: ${{ needs.impact.result }}
+          MODE: ${{ needs.impact.outputs.browser }}
+        run: |
+          test "$RESULT" = success
+          [[ "$MODE" =~ ^(full|targeted|skip)$ ]]
+          echo "browser · $MODE" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: needs.impact.outputs.browser != 'skip'
         with:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: needs.impact.outputs.browser != 'skip'
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+        if: needs.impact.outputs.browser != 'skip'
       - name: 下载后端镜像锁定的 PocketBase
+        if: needs.impact.outputs.browser != 'skip'
         shell: bash
         run: |
           version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
@@ -180,11 +283,19 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - name: 安装 Chromium（Playwright）
+        if: needs.impact.outputs.browser != 'skip'
         run: npx playwright install --with-deps chromium
       - run: npm run test:prices
-      - run: npm run test:e2e
+        if: needs.impact.outputs.prices == 'true'
+      - name: 浏览器冒烟与受影响流程
+        if: needs.impact.outputs.browser != 'skip'
+        env:
+          SPECS: ${{ needs.impact.outputs.e2e }}
+        run: |
+          read -ra args <<< "$SPECS"
+          npm run test:e2e -- "${args[@]}"
       - name: 改件发现页视觉证据（六档宽度截图 + 首屏指标）
-        if: always()
+        if: always() && needs.impact.outputs.browser != 'skip'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: modparts-evidence
@@ -192,7 +303,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
-        if: failure()
+        if: failure() && needs.impact.outputs.browser != 'skip'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-artifacts
@@ -202,10 +313,11 @@ jobs:
             e2e-artifacts/
           retention-days: 7
           if-no-files-found: warn
-
   # ---- 备份恢复演练：真实备份产物 → 独立临时环境恢复 → 数据/集合/文件校验 ----
   restore:
     name: Backup restore drill
+    needs: impact
+    if: needs.impact.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

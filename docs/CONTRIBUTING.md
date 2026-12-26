@@ -13,7 +13,7 @@
 - **禁止直接 push `main`**。`main` 只接受 PR 合并产生的新提交。
 - **禁止在主工作树（`E:\LEMO`）做需要构建的验证**：`npm run build`、删 `.next`、`next start` 会污染用户「一键启动」脚本正在使用的 `next dev`（症状是整页无样式，见[经验 §1.1](LESSONS.md#environment)）。验证一律在独立工作树里做，并给独立端口（避免占用用户 `:3000` / `:8090`）。
 - **分支 push 与开 PR 属于流程本身**，不必逐次请示；**合并到 `main`、以及部署上线必须由用户当轮明示**（用户就该项需求明确说「落地 / 合并 / 发版」时，该次动作视为已授权；历史上说过「上次让部署过」不构成后续授权）。
-- **合并前 CI 必须绿**（类型检查 / 测试 / 构建），本地闸门也要先过一遍，顺序见[工作守则](../CLAUDE.md)「验证闸门」。
+- **合并前适用 CI 必须绿**。所有对话默认按[影响范围](CI.md)选择本地与 PR 验证，顺序见[工作守则](../CLAUDE.md#验证闸门)。高风险或范围不明时全量，保留分支保护。
 - **同一需求的共享文件（迁移、钩子、字段）只能由一个 PR 改**：两个 PR 都要动时，先由一个 PR 定契约，另一个在 PR 里写清依赖与合并顺序。
 
 ## 协作者首次接入
@@ -33,7 +33,7 @@ git worktree add -b codex/admin-content ../LEMO-admin upstream/main
 
 ## 送审与合并
 
-1. 在对应工作树核对 `git status --short`、改动范围和共享文件归属。运行 `npm ci`、`npm ci --prefix worker` 后按[工作守则](../CLAUDE.md)验收。
+1. 在对应工作树核对 `git status --short`、改动范围和共享文件归属。先运行 `node scripts/ci-impact.mjs`。按需安装锁定依赖，Web 用 `npm ci`，全量另用 `npm ci --prefix worker`，再按[工作守则](../CLAUDE.md#验证闸门)验收。
 2. 使用 `git push -u origin codex/forum-query` 推送到自己的 Fork（所有者为同仓库分支）。到上游开 PR，base 选 `wbc-fy/LEMO:main`，head 选自己的 Fork 分支。同仓库 PR 的 base/head 均选上游仓库。
 3. 按 PR 模板写清模块、兼容性、验证证据和依赖。由集成方核对分支间接口与迁移顺序，确认合并后的环境验收。
 4. PR 的 GitHub Actions 使用只读权限执行类型检查、测试和构建。私有 Fork 的运行取决于上游 Actions 策略，待授权的检查由有权维护者处理。PR 合并与生产发布分别执行，发版入口见[部署手册](DEPLOY.md)。
