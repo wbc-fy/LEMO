@@ -3,13 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Turnstile from "@/components/ui/Turnstile";
+import Sheet from "@/components/ui/Sheet";
+import PhoneRecovery from "./PhoneRecovery";
 import { pb } from "@/lib/pocketbase";
 import { authErrorMessage } from "./authFlow";
 
 export type SmsInput = { smsPhone: string; smsCode: string };
 type Props = { ageBand?: string; token: string; reset: () => void; change: (v?: SmsInput) => void };
 
-export function SmsVerification({ register }: { register?: Props }) {
+export function SmsVerification({ register, account, resetOnly }: {
+  register?: Props;
+  account?: { id: string; handle: string };
+  resetOnly?: boolean;
+}) {
+  const [resetting, show] = useState(false);
   const [status, setStatus] = useState<{ enabled: boolean; bound: boolean }>();
   const [token, setToken] = useState("");
   const [round, setRound] = useState(0);
@@ -42,7 +49,16 @@ export function SmsVerification({ register }: { register?: Props }) {
   }, [seconds]);
 
   if (!status?.enabled) return error ? <p role="alert">{error}</p> : null;
-  if (status.bound && !register) return <p className="lm-meta">手机号已验证</p>;
+  if (status.bound && !register) {
+    if (!account) return <p className="lm-meta">手机号已验证</p>;
+    return <>
+      <Button type="button" variant="soft" aria-haspopup="dialog" onClick={() => show(true)}>用短信设置密码</Button>
+      {resetting && <Sheet open title="设置密码" className="lm-age-sheet" onClose={() => show(false)}>
+        <PhoneRecovery account={account} onClose={() => show(false)} />
+      </Sheet>}
+    </>;
+  }
+  if (resetOnly) return null;
   async function submit(bind: boolean) {
     if (busy) return;
     const turnstileToken = register?.token ?? token;

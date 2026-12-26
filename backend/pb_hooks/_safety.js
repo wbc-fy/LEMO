@@ -182,6 +182,12 @@ function review(e) {
 }
 
 function cleanup(app, now) {
+  // 法定保全另行受控归档，仅清理已满 60 天的公开历史，不延长私人数据生命周期。
+  app
+    .db()
+    .newQuery("DELETE FROM lemo_public_history WHERE changed < {:before}")
+    .bind({ before: now - 60 * 86400000 })
+    .execute();
   app
     .db()
     .newQuery("DELETE FROM lemo_safety_changes WHERE created<{:before}")

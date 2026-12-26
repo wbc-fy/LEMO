@@ -1,8 +1,8 @@
 // 年龄段由服务端写入隐藏字段。适龄阅读无需配对，家庭管理仅能收紧限制。
 const teens = ["14-15", "16-17"],
-  version = "2026-12-26.1";
+  version = "2026-12-26.2";
 function registration(b, strict) {
-  if (b.ageBand === "pending" && b.accepted === true) return "pending";
+  if (b.ageBand === "pending" && b.acceptedRevision === version) return "pending";
   const value = b.ageBand;
   if (value === undefined && !strict) return "";
   if (!["adult", ...teens].includes(value))
@@ -316,4 +316,4 @@ function cleanup(app, now) {
     .bind({ cut: now - 200 * 86400000 })
     .execute();
 }
-module.exports = { registration, minor, social, blocked, allowance, clock, handle, cleanup };
+module.exports = { version, registration, minor, social, blocked, allowance, clock, handle, cleanup };

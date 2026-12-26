@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Policies from "@/components/ui/Policies";
+import policies from "../../../mobile/www/policies.json";
 import Turnstile from "@/components/ui/Turnstile";
 import { loginByPhone, pb } from "@/lib/pocketbase";
 import { authErrorMessage, safeReturnPath } from "./authFlow";
@@ -43,14 +44,14 @@ export default function PhoneEntry() {
     fail("");
     try {
       if (action === "login") {
-        await loginByPhone(smsPhone, smsCode, accepted, signal);
+        await loginByPhone(smsPhone, smsCode, policies.revision, signal);
         if (!signal.aborted) router.replace(safeReturnPath(window.location.search));
       } else {
         sent("");
         code("");
         const result = await pb().send<{ ok: boolean; signName: string }>("/api/lemo/sms/phone-send", {
           method: "POST", requestKey: null, signal, redirect: "error",
-          body: { accepted, smsPhone, turnstileToken: token },
+          body: { acceptedRevision: policies.revision, smsPhone, turnstileToken: token },
         });
         if (signal.aborted) return;
         if (!result.ok || !result.signName) return fail("验证码发送失败，请重试");

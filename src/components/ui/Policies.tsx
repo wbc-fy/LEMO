@@ -4,11 +4,14 @@ import { useState } from "react";
 import Sheet from "./Sheet";
 import policies from "../../../mobile/www/policies.json";
 
+const operator = process.env.NEXT_PUBLIC_LEMO_OPERATOR?.trim();
+
 type PolicyKey = "terms" | "privacy";
 
 function PolicyText({ policy }: { policy: (typeof policies)[PolicyKey] }) {
   return <article className="lm-policy">
     <p className="lm-meta">更新于 {policies.revision}</p>
+    {operator && <p>运营者及个人信息处理者为{operator}。请通过帮助中心的投诉举报入口联系。</p>}
     {policy.sections.map(([title, body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
   </article>;
 }

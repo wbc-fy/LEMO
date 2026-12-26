@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { version as acceptedRevision } from "../../backend/pb_hooks/_youth.js";
 import { pick } from "../../backend/pb_hooks/_youthFeed.js";
 import { startPocketBase } from "./instance.mjs";
 
@@ -42,7 +43,7 @@ test("短信注册、首次年龄声明与同号登录", { timeout: 120000 }, as
   db = new DatabaseSync(join(dataDir, "data.db"));
   const phone = "13800000000";
   const call = (name, more = {}) => api.request("POST", "/api/lemo/sms/phone-" + name,
-    { smsPhone: phone, accepted: true, turnstileToken: "human", smsCode: "123456", ...more });
+    { smsPhone: phone, acceptedRevision, turnstileToken: "human", smsCode: "123456", ...more });
   const send = async (more = {}) => {
     db.exec("DELETE FROM rate_counters WHERE bucket LIKE 'sms:minute:%'");
     assert.equal((await call("send", more)).status, 200);
@@ -51,19 +52,21 @@ test("短信注册、首次年龄声明与同号登录", { timeout: 120000 }, as
     method: "POST", headers: { authorization: a.token, "content-type": "application/json" },
     body: JSON.stringify({ accountId: a.record.id, action, band }),
   });
-  assert.equal((await call("send", { accepted: false })).status, 400);
+  assert.equal((await call("send", { acceptedRevision: undefined })).status, 400);
   assert.equal((await call("send", { turnstileToken: "" })).status, 400);
   assert.equal((await call("auth")).status, 400);
+  assert.equal((await call("send", { acceptedRevision: "old" })).status, 400);
   await send();
-  assert.equal((await call("auth", { accepted: false })).status, 400);
+  assert.equal((await call("auth", { acceptedRevision: undefined })).status, 400);
   assert.equal((await call("auth", { smsCode: "000000" })).status, 400);
   const first = await call("auth", { isAdmin: true, verified: true, handle: "admin", youthBand: "adult", ageBand: "adult" });
   assert.equal(first.status, 200, first.body.message);
   const a = first.body;
   assert.ok(a.token);
+  assert.equal((await superuser.get("users", a.record.id)).signupPolicy, acceptedRevision);
   assert.match(a.record.handle, /^lm_[a-z0-9]{12}$/);
   assert.ok(!a.record.isAdmin && !a.record.verified);
-  for (const field of ["phoneKey", "smsReceipt", "youthBand", phone]) assert.ok(!JSON.stringify(a).includes(field));
+  for (const field of ["phoneKey", "smsReceipt", "youthBand", "signupPolicy", phone]) assert.ok(!JSON.stringify(a).includes(field));
   assert.equal((await call("auth")).status, 400);
   assert.equal((await (await youth(a, "status")).json()).onboarding, true);
   assert.equal((await youth(a, "declare", "adult")).status, 200);
@@ -78,17 +81,25 @@ test("短信注册、首次年龄声明与同号登录", { timeout: 120000 }, as
   assert.notEqual(teen.record.id, a.record.id);
   assert.equal((await youth(teen, "declare", "16-17")).status, 200);
   assert.equal((await youth(teen, "declare", "adult")).status, 403);
-  const content = db.prepare("SELECT id FROM posts LIMIT 3").all();
+  const content = db.prepare("SELECT id FROM posts ORDER BY created DESC,id DESC LIMIT 3").all();
   const post = db.prepare("UPDATE posts SET title=?,excerpt=?,tags=?,status='published',isAd=0,adLabel='' WHERE id=?");
   post.run("拼装模型底座", "将支架插入卡槽", "[]", content[0].id);
   post.run("机娘身体改件", "模型介绍", "[]", content[1].id);
   post.run("不应推荐的模型", "模型介绍", '["R-18"]', content[2].id);
+  for (const [name, displayBody, file] of [["机甲背包支架", "mech", "a"], ["模型替换件", "human", "b"], ["成人向机娘身体改件", "none", "c"]]) {
+    await superuser.create("mod_parts", {
+      authorId: a.record.id, title: name, license: "online", status: "published", intro: "拼装模型配件",
+      displayBody, glbKey: "mod-parts/" + a.record.id + "/" + file + ".glb",
+    });
+  }
   const discover = await youth(teen, "discover");
   assert.equal(discover.status, 200);
   const view = await discover.json();
   if (view.seconds > 0) {
     assert.ok(view.feed.some(item => item.title === "拼装模型底座"));
-    assert.ok(!view.feed.some(item => /机娘|不应推荐/.test(item.title)));
+    assert.ok(view.feed.some(item => item.title === "机甲背包支架"));
+    assert.ok(!view.feed.some(item => /机娘身体|不应推荐|模型替换件/.test(item.title)));
+    for (const row of view.feed) assert.deepEqual(Object.keys(row).sort(), ["category", "text", "title"]);
   } else assert.equal(view.feed, undefined);
   assert.equal((await (await youth(a, "discover")).json()).feed, undefined);
   await superuser.update("users", a.record.id, { isBanned: true });

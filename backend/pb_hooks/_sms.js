@@ -107,7 +107,8 @@ function check(e, owner) {
 
 function phoneInput(e) {
   const ctx = input(e, "phone-login");
-  if (ctx.body.accepted !== true) throw new BadRequestError("请先阅读并同意隐私政策与用户协议");
+  if (ctx.body.acceptedRevision !== require(__hooks + "/_youth.js").version)
+    throw new BadRequestError("请刷新页面，重新阅读并同意最新隐私政策与用户协议");
   return ctx;
 }
 
@@ -119,7 +120,7 @@ function phoneSend(e) {
 }
 
 function phoneAuth(e) {
-  const { ip, phone } = phoneInput(e);
+  const { ip, phone, body } = phoneInput(e);
   require(__hooks + "/_ratecounters.js").enforce(e, [
     bucket("login-ip:" + ip, 600, 30), bucket("login-phone:" + phone, 600, 10),
   ]);
@@ -130,7 +131,7 @@ function phoneAuth(e) {
     tx.db().newQuery("SELECT owner FROM lemo_phone_login WHERE phoneKey={:phoneKey}").bind({ phoneKey }).all(rows);
     if (rows.length) {
       user = tx.findRecordById("users", rows[0].owner);
-      if (!eligible(user) || user.getString("accountClass") || user.getBool("platformSample"))
+      if (!eligible(user) || !["", "unknown", "member"].includes(user.getString("accountClass")) || user.getBool("platformSample"))
         throw new ForbiddenError("此账号暂不支持手机号登录");
       return;
     }
@@ -141,6 +142,7 @@ function phoneAuth(e) {
     user.setPassword($security.randomString(48));
     user.set("smsReceipt", receipt);
     user.set("youthBand", "pending");
+    user.set("signupPolicy", body.acceptedRevision);
     tx.save(user);
     tx.db().newQuery("INSERT INTO lemo_phone_login(phoneKey,owner) VALUES({:phoneKey},{:owner})")
       .bind({ phoneKey, owner: user.id }).execute();

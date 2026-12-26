@@ -193,10 +193,10 @@ export async function login(identity: string, password: string): Promise<string>
 }
 
 /** 验证码成功后才持久化登录，离开表单时丢弃迟到的响应。 */
-export async function loginByPhone(smsPhone: string, smsCode: string, accepted: boolean, signal: AbortSignal) {
+export async function loginByPhone(smsPhone: string, smsCode: string, acceptedRevision: string, signal: AbortSignal) {
   const p = pb();
   const { token, record } = await p.send<{ token: string; record: RecordModel }>("/api/lemo/sms/phone-auth", {
-    method: "POST", body: { smsPhone, smsCode, accepted }, signal, requestKey: null, cache: "no-store", redirect: "error",
+    method: "POST", body: { smsPhone, smsCode, acceptedRevision }, signal, requestKey: null, cache: "no-store", redirect: "error",
   });
   if (signal.aborted) return;
   if (!token || !record?.id) throw new Error("登录失败");
@@ -206,7 +206,7 @@ export async function loginByPhone(smsPhone: string, smsCode: string, accepted: 
 
 /** 未开启短信时仍允许通过原账号表单注册。 */
 export async function register(input: {
-  accepted: boolean;
+  acceptedRevision: string;
   turnstileToken?: string;
   email?: string;
   password: string;
@@ -221,7 +221,7 @@ export async function register(input: {
     handle: input.handle,
     name: input.name ?? "",
     turnstileToken: input.turnstileToken ?? "",
-    ageBand: "pending", accepted: input.accepted,
+    ageBand: "pending", acceptedRevision: input.acceptedRevision,
   });
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
   await p.collection("users").authWithPassword(input.email || input.handle, input.password);

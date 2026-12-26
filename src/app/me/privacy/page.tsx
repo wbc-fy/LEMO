@@ -118,7 +118,7 @@ export default function PrivacyPage() {
       </section>}
       <section>
         <h2>账号与服务</h2>
-        {account && <SmsVerification key={account.id} />}
+        {account && <SmsVerification key={account.id} account={account.isAdmin ? undefined : account} />}
         <div className="lm-panel">
           {account && <AgeSettings key={account.id} initiallyOpen={ageLink} />}
           {!account && ready && ageLink && <Row href="/login?returnTo=/me/privacy/youth" label="登录后确认年龄" />}

@@ -10,6 +10,10 @@ test.describe("认证与会话", () => {
     const user = state.newUser;
 
     await page.goto("/login");
+    await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+    expect(await page.evaluate(() => performance.getEntriesByType("resource").some(
+      (r) => r.name.includes("/_next/static/chunks/") && (r as PerformanceResourceTiming).responseStatus === 200,
+    ))).toBe(true);
     await page.getByRole("tab", { name: "注册" }).click();
     await expect(page.getByText("我已满 18 周岁")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "我已阅读并同意" })).not.toBeChecked();
@@ -20,8 +24,13 @@ test.describe("认证与会话", () => {
     const signup = form.getByRole("button", { name: "注册", exact: true });
     await signup.click();
     await expect(form.getByRole("alert")).toHaveText("请先阅读并同意隐私政策与用户协议");
+    await form.getByLabel("用户名（LEMO号）").fill("lemo_13900000000");
+    await signup.click();
+    await expect(form.getByText("乐模号会公开显示，请勿使用手机号")).toBeVisible();
+    await form.getByLabel("用户名（LEMO号）").fill(user.handle);
     await form.getByRole("button", { name: "《隐私政策》" }).click();
     await expect(page.getByRole("dialog")).toContainText("账号与安全");
+    await expect(page.getByRole("dialog")).toContainText("注册确认和安全留存");
     await page.keyboard.press("Escape");
     await expect(form.getByLabel("用户名（LEMO号）")).toHaveValue(user.handle);
     await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();

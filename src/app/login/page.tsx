@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Link from "next/link";
 import Policies from "@/components/ui/Policies";
+import policies from "../../../mobile/www/policies.json";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import PhoneRecovery from "@/features/auth/PhoneRecovery";
@@ -226,7 +227,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
-          accepted,
+          acceptedRevision: policies.revision,
           turnstileToken: token,
           email: data.email,
           password: data.password,
@@ -402,12 +403,14 @@ export default function LoginPage() {
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    const timer = setTimeout(() => { controller.abort(); fail(true); }, 5000);
     pb().send<{ enabled: boolean }>("/api/lemo/sms/status", {
       method: "GET", requestKey: null, signal: controller.signal, cache: "no-store",
     }).then(status => {
+      if (typeof status.enabled !== "boolean") throw Error();
       if (!controller.signal.aborted) setSms(status.enabled);
-    }).catch(() => { if (!controller.signal.aborted) fail(true); });
-    return () => controller.abort();
+    }).catch(() => { if (!controller.signal.aborted) fail(true); }).finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [attempt]);
   const mode = selected ?? (sms ? "register" : "login");
   const [nonce, setNonce] = useState(0);
