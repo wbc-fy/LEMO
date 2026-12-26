@@ -5,7 +5,7 @@
  *
  * 视觉跟全站一致：白卡 / 12px 圆角 / 细边框 / 红色主操作；移动端触控目标 ≥ 44px。
  * 不展示分数、embedding、索引哈希或任何调试字段。
- * 帮助入口用普通 <a>：不触发 Next 预取，满足"不新增首屏请求"。
+ * 站内来源在当前窗口打开，禁用预取。站外原文保留独立窗口。
  */
 import Link from "next/link";
 import { reviewPlatform, isCommentHref } from "@/lib/knowledge/review-links";
@@ -64,16 +64,10 @@ export default function AgentCitations({
               </div>
               <p className="lm-agentcites__section">{citation.section}</p>
               <p className="lm-agentcites__excerpt">{citation.excerpt}</p>
-              {citation.href.startsWith("/kits") ? (
-                <Link className="lm-agentcites__link" prefetch={false} href={citation.href}>查看模型资料</Link>
-              ) : <a
-                className="lm-agentcites__link"
-                href={citation.href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
-              </a>}
+              <Link className="lm-agentcites__link" href={citation.href} prefetch={false}>
+                {citation.href.startsWith("/kits") ? "查看模型资料" :
+                  citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
+              </Link>
               {citation.reviewLinks?.map((url,i)=> isCommentHref(url,citation.sourceId.slice(5)) ? (
                 <div key={i}>
                   <Link className="lm-agentcites__link" href={url} prefetch={false}>查看站内评论 {i+1}</Link>

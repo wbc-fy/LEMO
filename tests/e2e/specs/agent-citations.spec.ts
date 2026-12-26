@@ -185,3 +185,59 @@ test("站外推荐在手机上按完整型号提供图片搜索", async ({page})
   await touch("pointerup");
   await expect(page.locator(".lm-agentcites__item")).toHaveCount(0);
 });
+
+for (const width of [390, 1280]) {
+  test(`回答依据在当前窗口打开站内资料，返回保留对话 · ${width}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // 仅替换历史中的来源，详情页使用本轮临时库的真实模型。
+    await page.route("**/api/agent/history?id=" + state.agent.conversationId, async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const answer = body.messages.find((m: { role: string }) => m.role === "assistant");
+      answer.citations = [{
+        marker: "S1", section: "模型档案", title: "图库测试机甲",
+        excerpt: "测试工坊", href: "/kits/gallerykit00001", sourceId: "kits/gallerykit00001",
+      }, {
+        marker: "S2", section: "改件资料", title: "改件库",
+        excerpt: "测试改件", href: "/mod-parts", sourceId: "mod-parts",
+      }, {
+        marker: "S3", section: "帮助", title: "工具箱",
+        excerpt: "测试帮助", href: "/help#tools", sourceId: "docs/help/tools.md",
+      }];
+      await route.fulfill({ response, json: body });
+    });
+    const cdp = await context.newCDPSession(page);
+    const chunks: number[] = [];
+    await cdp.send("Network.enable");
+    cdp.on("Network.responseReceived", ({ response }) => {
+      if (response.url.includes("/_next/static/")) chunks.push(response.status);
+    });
+    await openSeededAgent(page);
+    await page.waitForFunction(() => "next" in window);
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(status => status === 200)).toBe(true);
+    await cdp.detach();
+    const opened: string[] = [];
+    context.on("page", tab => opened.push(tab.url()));
+    for (const [label, href] of [
+      ["查看模型资料", "/kits/gallerykit00001"],
+      ["查看改件", "/mod-parts"],
+      ["打开帮助页面", "/help#tools"],
+    ]) {
+      const link = page.getByRole("link", { name: label, exact: true });
+      if (!(await link.isVisible())) await page.getByRole("button", { name: /回答依据/ }).click();
+      await expect(link).not.toHaveAttribute("target", "_blank");
+      await link.click();
+      await expect(page).toHaveURL(href);
+      if (href.startsWith("/kits/")) {
+        await expect(page.getByText("图片署名 · 乐模测试")).toBeVisible();
+        await page.getByRole("button", { name: "返回上一页" }).click();
+      } else {
+        await page.goBack();
+      }
+      await expect(page).toHaveURL(/\/agent$/);
+      await expect(page.getByText(state.agent.answer)).toBeVisible();
+      expect(opened).toEqual([]);
+    }
+  });
+}
