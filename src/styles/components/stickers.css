@@ -1,0 +1,111 @@
+/* 同一张透明立绘与矢量字贴用于表情面板、行内图文和单独发送的大表情。 */
+.lm-sticker {
+  --sticker-accent: var(--lemo-sticker-gold);
+  display: inline-block;
+  position: relative;
+  width: var(--lemo-sticker-inline);
+  max-width: 100%;
+  aspect-ratio: 1;
+  vertical-align: middle;
+  line-height: 1;
+  isolation: isolate;
+}
+.lm-sticker[data-tone="heart"], .lm-sticker[data-tone="pop"] { --sticker-accent: var(--lemo-sticker-rose); }
+.lm-sticker[data-tone="blue"] { --sticker-accent: var(--lemo-sticker-ice); }
+.lm-sticker[data-solo] { width: var(--lemo-sticker-solo); }
+/* 楼中楼昵称原本与短回复共用一行。带图正文换行，避免昵称沉到图底、冒号留在行中。 */
+.lm-cmt__replytext > span:last-child:has(.lm-sticker) { display: block; }
+
+.lm-sticker > img, .lm-sticker > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.lm-sticker > img { top: -7%; object-fit: contain; }
+/* 趴睡立绘的脸比站姿低，给下方字贴留出位置。 */
+.lm-sticker > img[data-pose="sleep"] { top: -18%; }
+.lm-sticker > svg {
+  fill: var(--sticker-accent);
+  stroke: var(--lemo-sticker-ink);
+  stroke-linejoin: round;
+  stroke-width: 7;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 1px 0 var(--lemo-surface));
+}
+.lm-sticker text {
+  font-family: var(--lemo-font-family);
+  font-weight: 1000;
+  stroke-width: 10;
+  fill: var(--lemo-surface);
+  letter-spacing: .02em;
+}
+.lm-sticker[data-tone="star"] text { fill: var(--lemo-sticker-gold); }
+
+:is(.lm-msg-bubble, .lm-agentmsg__bubble--user):has(> .lm-sticker[data-solo]) {
+  background: transparent;
+  padding: 0;
+}
+.lm-icon-btn.lm-sticker-toggle {
+  flex: none;
+  color: var(--lemo-text-secondary);
+  border-radius: var(--lemo-radius-pill);
+}
+.lm-sticker-toggle[aria-expanded="true"] {
+  background: var(--lemo-primary-soft);
+  color: var(--lemo-primary);
+}
+.lm-sticker-picker {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+  max-height: min(410px, 51dvh, max(112px, 100dvh - var(--lemo-keyboard-inset) - var(--sticker-reserve, 248px)));
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-md);
+}
+.lm-agentcomposer .lm-sticker-picker { --sticker-reserve: 320px; }
+.lm-sticker-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: var(--lemo-space-1);
+  padding-block: var(--lemo-space-1);
+}
+@container (min-width: 560px) {
+  .lm-sticker-picker__grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+.lm-sticker-picker button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 0;
+  min-height: var(--lemo-touch-min);
+  border-radius: var(--lemo-radius-sm);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.lm-sticker-picker .lm-sticker { width: var(--lemo-sticker-tile); }
+.lm-sticker-picker__quick {
+  display: flex;
+  flex: none;
+  border-block: 1px solid var(--lemo-border);
+  overflow-x: auto;
+}
+.lm-sticker-picker__quick button {
+  flex: none;
+  margin-inline: auto;
+  width: var(--lemo-touch-min);
+  font-size: var(--lemo-fs-h1);
+  line-height: 1;
+}
+.lm-sticker-picker button:focus-visible, .lm-sticker-toggle:focus-visible {
+  outline: 2px solid var(--lemo-primary);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lm-sticker-picker button:hover { background: var(--lemo-surface-soft); }
+}

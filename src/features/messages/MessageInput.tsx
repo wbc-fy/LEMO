@@ -2,6 +2,8 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { IconSend } from "@/components/ui/Icons";
+import { useStickerPicker } from "@/components/ui/useStickerPicker";
+import { useBackLayer } from "@/components/ui/useBackLayer";
 
 interface MessageInputProps {
   onSubmit: (text: string) => Promise<string | null>;
@@ -17,7 +19,12 @@ export default function MessageInput({ onSubmit, unavailable, blocked, blockBusy
   const [error, setError] = useState("");
   const submitting = useRef(false);
   const composing = useRef(false);
-  const disabled = Boolean(unavailable) || blocked || busy || !text.trim();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const change = (value: string) => { setText(value); setError(""); };
+  const locked = Boolean(unavailable) || blocked || busy;
+  const disabled = locked || !text.trim();
+  const picker = useStickerPicker(input, change, locked);
+  useBackLayer(picker.open && !blocked, picker.close);
 
   async function submit() {
     if (disabled || submitting.current || composing.current) return;
@@ -27,7 +34,10 @@ export default function MessageInput({ onSubmit, unavailable, blocked, blockBusy
     try {
       const reason = await onSubmit(text.trim());
       if (reason) setError(reason);
-      else setText("");
+      else {
+        setText("");
+        picker.close();
+      }
     } catch {
       setError("发送失败，请稍后重试");
     } finally {
@@ -54,19 +64,18 @@ export default function MessageInput({ onSubmit, unavailable, blocked, blockBusy
         </div>
       ) : (
         <>
+          {picker.panel}
           {error && !unavailable ? <p className="lm-field__error lm-msg-bar__notice" role="alert">{error}</p> : null}
           <div className="lm-msg-bar__row">
-            <textarea className="lm-input" rows={1} maxLength={500} placeholder="输入消息…"
+            <textarea ref={input} className="lm-input" rows={1} maxLength={500} placeholder="输入消息…"
               aria-label="私信输入框" enterKeyHint="send" readOnly={busy || Boolean(unavailable)} value={text}
-              onChange={(event) => {
-                setText(event.target.value);
-                setError("");
-              }}
+              onChange={(event) => change(event.target.value)}
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={() => { composing.current = false; }}
               onKeyDown={onKeyDown}
             />
             {text.length >= 450 ? <span className="lm-msg-bar__count lm-meta">{text.length}/500</span> : null}
+            {picker.button}
             <button type="button" className="lm-icon-btn lm-msg-bar__send" disabled={disabled}
               aria-label={busy ? "发送中" : error ? "重试发送" : "发送"} aria-busy={busy || undefined}
               onClick={() => void submit()}>

@@ -26,6 +26,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
+import { StickerText } from "@/components/ui/XiaoleSticker";
 import ReportSheet from "@/features/feed/ReportSheet";
 import {
   addComment,
@@ -767,7 +768,7 @@ export default function ThreadSection({
                         {...pressProps(f.id)}
                       >
                         {byline(f, true)}
-                        <p className="lm-cmt__text">{f.text}</p>
+                        <p className="lm-cmt__text"><StickerText text={f.text} /></p>
                         {metaRow(f, f.id)}
                         {reactionsRow(f)}
 
@@ -797,7 +798,7 @@ export default function ThreadSection({
                                           回复 {replyName}：
                                         </span>
                                       ) : "："}
-                                      <span>{k.text}</span>
+                                      <span><StickerText text={k.text} /></span>
                                     </p>
                                     {metaRow(k, f.id)}
                                     {reactionsRow(k)}
