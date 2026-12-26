@@ -30,7 +30,7 @@ export function kitNameAliases(kit: Kit) {
 }
 
 export function displayKitTitle(kit: Kit) {
-  const known = names.get(kit.name) ?? kit.localizedName;
+  const known = kit.localizedName || names.get(kit.name);
   if (!kit.name) return known || "";
   if (known) {
     const english = /[a-z]/i.test(kit.name) && !/[一-龥ぁ-ヿ가-힣]/.test(kit.name);

@@ -11,6 +11,16 @@ import { displayKitTitle } from "../src/lib/kitText";
 import { kitReference } from "../src/lib/kitReferences";
 import { matchesKit } from "../src/lib/kitMatching";
 
+it("单品补译优先于只翻译了配色和品类的旧译表", () => {
+  const kit = { id: "autode41dfb4314", brand: "Jada Toys", sourceUrl: "",
+    name: "1:12 Dhalsim SDCC Special Color Action Figure" };
+  const row = withKitTitle(kit, { [kit.id]: { ...kit, title: "1:12 达尔锡姆 SDCC 特别配色" } });
+  expect(displayKitTitle(row)).toContain("达尔锡姆");
+  for (const keyword of ["达尔锡姆", kit.name]) {
+    expect(matchesKit(row, { keyword, grade: "", scale: "", brand: "" })).toBe(true);
+  }
+});
+
 it("增量资料可直接更新，按厂商、原名、出处核对，列表不加载正文", async () => {
   const folder = await mkdtemp(join(tmpdir(), "kit-notes-"));
   vi.stubEnv("LEMO_SYNC_DIR", folder);
