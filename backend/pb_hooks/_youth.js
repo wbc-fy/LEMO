@@ -1,6 +1,6 @@
 // 年龄段由服务端写入隐藏字段。监护授权只开放适龄专区，永不解锁公开互动。
 const teens = ["14-15", "16-17"],
-  version = "2026-12-26.1";
+  version = "2026-12-26.2";
 function registration(b, strict) {
   const value = b.ageBand;
   if (value === undefined && !strict) return "";

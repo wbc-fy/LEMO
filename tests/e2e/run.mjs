@@ -22,6 +22,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -133,6 +134,15 @@ async function main() {
       runId,
       statePath,
     });
+    // 仅在编排器创建的临时库里植入一个虚构账号的粗粒度显示结果。
+    const regionDb = new DatabaseSync(join(pocketbase.root, "pb_data", "data.db"));
+    try {
+      const id = seeded.state.accounts.raceOld.id;
+      regionDb.prepare("UPDATE users SET youthBand='adult' WHERE id=?").run(id);
+      regionDb.prepare("INSERT INTO lemo_profile_regions(owner,code,at) VALUES(?,?,?)").run(id, "CN-BJ", Date.now());
+    } finally {
+      regionDb.close();
+    }
     console.log(`[e2e] 夹具就绪：${JSON.stringify(seeded.created)}`);
 
     // 每次都重建隔离目录：不允许复用上一轮（可能内联旧地址）的产物

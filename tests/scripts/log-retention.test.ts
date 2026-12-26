@@ -29,6 +29,8 @@ describe("网络日志留存", () => {
 
   it("双站不再使用短期计数上限，挂载目录避免替换文件后读旧版本", () => {
     const file = readFileSync("proxy/Caddyfile", "utf8");
+    expect(file.match(/log_append destination_ip \{http\.request\.local\.host\}/g)).toHaveLength(2);
+    expect(file.match(/log_append destination_port \{http\.request\.local\.port\}/g)).toHaveLength(2);
     for (const site of ["main", "api"]) {
       const block = file.split("output file /var/log/caddy/access-" + site + ".log {")[1].split("}")[0];
       expect(block).toMatch(/roll_keep\s+2147483647\s/);

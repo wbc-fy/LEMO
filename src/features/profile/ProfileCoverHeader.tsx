@@ -31,6 +31,7 @@ export interface CoverHeaderStat {
 
 export default function ProfileCoverHeader({
   user,
+  ipRegion,
   stats,
   actions,
   subtitle,
@@ -38,6 +39,7 @@ export default function ProfileCoverHeader({
   statLinks = false,
 }: {
   user: User;
+  ipRegion?: string;
   /** 四项：作品 / 粉丝 / 关注 / 获赞；null = 未取到，显示「—」 */
   stats: CoverHeaderStat[];
   /** 动作按钮区（关注/私信/展柜，或只有关注） */
@@ -76,6 +78,19 @@ export default function ProfileCoverHeader({
 
         <DesignerBadges owner={user.id} />
         {subtitle ? <p className="lm-cover-head__bio">{subtitle}</p> : null}
+        {ipRegion && (
+          <p className="lm-meta">
+            IP 归属地 {ipRegion} ·{" "}
+            <a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+              IP Geolocation by DB-IP
+            </a>
+            {" · "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+              CC BY 4.0
+            </a>
+            （区域已简化）
+          </p>
+        )}
 
         {/* 统计：数字在上、标签在下；未取到显示「—」而不是 0 */}
         <div className="lm-cover-head__stats">
