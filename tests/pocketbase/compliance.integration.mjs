@@ -1,9 +1,93 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import safety from "../../backend/pb_hooks/_safety.js";
+import youth from "../../backend/pb_hooks/_youth.js";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { startPocketBase } from "./instance.mjs";
+
+test("注册版本由明确提交确认，公开旧版限期保存，草稿、待审与私信不入档", { timeout: 120000 }, async (t) => {
+  let db;
+  t.after(() => db?.close());
+  const { api, superuser, dataDir } = await startPocketBase(t);
+  db = new DatabaseSync(join(dataDir, "data.db"));
+  const { revision } = JSON.parse(readFileSync(new URL("../../mobile/www/policies.json", import.meta.url)));
+  assert.equal(youth.version, revision);
+  const password = randomBytes(20).toString("hex");
+  const body = { handle: "policytest", name: "审阅测试", ageBand: "adult", password, passwordConfirm: password,
+    signupPolicy: "伪造", isAdmin: true, verified: true, official: true, isBanned: true };
+  assert.equal((await api.tryCreate("users", { ...body, acceptedRevision: "stale" })).status, 400);
+  for (const handle of ["13900000000", "lemo_13900000000"]) {
+    const result = await api.tryCreate("users", { ...body, handle, acceptedRevision: revision });
+    assert.equal(result.status, 400);
+    assert.match(result.body.message, /手机号/);
+  }
+  const { id } = await api.create("users", { ...body, acceptedRevision: revision });
+  const user = await api.signIn("users", body.handle, password);
+  const before = await superuser.get("users", id);
+  assert.equal(before.signupPolicy, revision);
+  assert.equal(user.user.signupPolicy, undefined);
+  for (const key of ["isAdmin", "official", "verified", "isBanned"]) assert.equal(before[key], false);
+  await user.update("users", id, { signupPolicy: "篡改", official: true, isAdmin: true, handle: "newname" });
+  const after = await superuser.get("users", id);
+  for (const key of ["signupPolicy", "isAdmin", "official", "handle"]) assert.equal(after[key], before[key]);
+  const other = await api.create("users", { ...body, handle: "historytest" });
+  assert.equal((await superuser.get("users", other.id)).signupPolicy, "");
+  assert.equal((await api.list("sensitive_words", "")).length, 0);
+  assert.equal((await user.request("GET", "/api/collections/lemo_public_history/records")).status, 404);
+  const post = await user.create("posts", {
+    legacyId: "post_history", kind: "text", authorId: id, status: "published", title: "第一版",
+  });
+  const history = () => db.prepare("SELECT * FROM lemo_public_history ORDER BY seq").all();
+  db.prepare("UPDATE posts SET views=views+1 WHERE id=?").run(post.id);
+  assert.equal(history().length, 0);
+  await user.update("posts", post.id, { title: "第二版" });
+  assert.equal(JSON.parse(history()[0].previous).title, "第一版");
+  const comment = await user.create("comments", {
+    authorId: id, postId: post.legacyId, targetType: "post", legacyId: "history_reply", text: "公开评论",
+  });
+  db.prepare("UPDATE comments SET text='待审修改',reviewKey='wait_1' WHERE id=?").run(comment.id);
+  db.prepare("DELETE FROM comments WHERE id=?").run(comment.id);
+  const otherComment = await user.create("comments", {
+    authorId: id, postId: post.legacyId, targetType: "post", legacyId: "history_delete", text: "删除前",
+  });
+  await user.remove("comments", otherComment.id);
+  db.prepare("UPDATE posts SET status='draft',title='私人草稿' WHERE id=?").run(post.id);
+  db.prepare("DELETE FROM posts WHERE id=?").run(post.id);
+  const rows = history();
+  assert.deepEqual(rows.map((r) => r.action), ["edit", "withdraw", "delete", "withdraw"]);
+  assert.equal(JSON.parse(rows[1].previous).text, "公开评论");
+  assert.equal(JSON.parse(rows[3].previous).title, "第二版");
+  assert.equal(rows[0].originalCreated, post.created);
+  const part = await superuser.create("mod_parts", {
+    authorId: id, title: "初版改件", license: "online", status: "published", intro: "仅演练",
+    glbKey: "mod-parts/" + id + "/history.glb",
+  });
+  db.exec("BEGIN");
+  db.prepare("UPDATE mod_parts SET status='hidden' WHERE id=?").run(part.id);
+  assert.equal(history().at(-1).target, part.id);
+  db.exec("ROLLBACK");
+  assert.equal(history().length, 4);
+  db.prepare("DELETE FROM mod_parts WHERE id=?").run(part.id);
+  assert.equal(JSON.parse(history().at(-1).previous).intro, "仅演练");
+  assert.doesNotMatch(JSON.stringify(rows), /待审修改|私人草稿|smsReceipt|signupPolicy/);
+  assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='trigger' AND name LIKE 'lemo_history_%' AND tbl_name='private_messages'").get().n, 0);
+  const cleanup = (time) => safety.cleanup({ db: () => ({
+    newQuery: (sql) => ({ bind: ({ before }) => ({
+      execute: () => db.prepare(sql.replaceAll("{:before}", "?")).run(before),
+    }) }),
+  }) }, time);
+  const boundary = rows[0].changed + 60 * 86400000;
+  cleanup(boundary);
+  assert.equal(history().length, 5);
+  cleanup(boundary + 86400000);
+  assert.equal(history().length, 0);
+  await superuser.update("users", id, { isBanned: true, bannedUntil: "2099-01-01 00:00:00" });
+  await user.tryUpdate("users", id, { isBanned: false, bannedUntil: "" });
+  assert.equal((await superuser.get("users", id)).isBanned, true);
+});
 
 test("存量专项核查仅本人逐条确认，保留原始证据、私人数据与巡查口径", { timeout: 120000 }, async (t) => {
   let db;
