@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { addOwnedModel, saveOwnedModel, saveCollectionSet, getOwnedModelsPage, getVirtualCollectiblesPage, getCollectionSetsPage } from "@/lib/api/cabinet";
 import type { CollectionSet, OwnedModel } from "@/lib/types";
+import { addOrQueue } from "@/features/cabinet/offline";
 import { storageKeys } from "@/lib/config";
 
 const api = vi.hoisted(() => ({
@@ -14,7 +15,7 @@ vi.mock("@/lib/api/core", async original => ({
   ...await original<typeof import("@/lib/api/core")>(), remoteBoot: api.boot, demoLocal: () => false, applyPhotoEdit: api.photos,
 }));
 vi.mock("@/lib/pocketbase", async original => ({
-  ...await original<typeof import("@/lib/pocketbase")>(), sessionUserId: api.session, sessionHandle: () => "alice",
+  ...await original<typeof import("@/lib/pocketbase")>(), persistedUserId: api.session, sessionUserId: api.session, sessionHandle: () => "alice",
   pb: () => ({ collection: () => api }), pbPublic: () => ({ collection: () => api }),
 }));
 
@@ -31,7 +32,10 @@ beforeEach(() => {
   api.update.mockResolvedValue({...record,updated:"v2"});
   localStorage.setItem(storageKeys.addedModels, JSON.stringify(rows));
 });
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 it.each(["离线", "拒绝", "超时", "冲突", "旧版冲突", "重号", "切号", "已删除"])("编辑%s保留已确认副本", async reason => {
   if (reason==="离线") api.boot.mockResolvedValue(false);
@@ -104,4 +108,32 @@ it("服务器已接收新增但回执丢失，重试不能把旧备注盖到新�
 it.each([getOwnedModelsPage, getVirtualCollectiblesPage, getCollectionSetsPage])("正式环境无法连接时不能伪装成演示页", async read => {
   api.boot.mockResolvedValue(false);
   await expect(read("alice", 1)).rejects.toThrow("无法连接展柜");
+});
+
+const job = { item, files: [], parts: [], modNote: "", coverIndex: 0 };
+
+it("云端不可用且队列无法落盘时，批量与单件都不能承诺补传", async () => {
+  api.boot.mockResolvedValue(false);
+  vi.stubGlobal("indexedDB", { open() { throw Error("存储不可用"); } });
+  await expect(addOrQueue(job)).rejects.toThrow(/本机存储/);
+  expect(localStorage.getItem("lemo.cabinet.outbox")).toBeNull();
+  expect(copy()).toEqual(rows);
+});
+
+it("明确拒绝的新增不能转入重试队列", async () => {
+  const open = vi.fn();
+  vi.stubGlobal("indexedDB", { open });
+  api.getList.mockResolvedValue({ items: [] });
+  api.create.mockRejectedValue({ status: 403 });
+  await expect(addOrQueue(job)).rejects.toMatchObject({ status: 403 });
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("回执到达时账号已切换，不覆盖任何一方的副本", async () => {
+  api.update.mockImplementation(async () => {
+    api.session.mockReturnValue("bob");
+    return { ...record, updated: "v2" };
+  });
+  await expect(saveOwnedModel(draft)).rejects.toThrow(/账号/);
+  expect(copy()).toEqual(rows);
 });
