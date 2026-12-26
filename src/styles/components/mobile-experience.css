@@ -1,3 +1,12 @@
+.lm-age-welcome {
+  margin-inline: auto;
+  max-width: 440px;
+  min-height: 65dvh;
+  padding: var(--lemo-space-6);
+  justify-content: center;
+  text-align: center;
+  gap: var(--lemo-space-4);
+}
 .lm-age-sheet {
   max-width: 520px;
   margin-inline: auto;

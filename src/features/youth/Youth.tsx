@@ -75,6 +75,54 @@ function AgeChoice({ id, update, onMinor }: Pick<AgeProps, "id" | "update"> & { 
   );
 }
 
+/** 只在首次登录出现。关闭后仍停在安全页，可重新打开或退出。 */
+export function FirstAge({ id, update }: AgeProps) {
+  const [open, show] = useState(true);
+  const [minor, choose] = useState(false);
+  const [busy, lock] = useState("");
+  const [failed, fail] = useState(false);
+  const pending = useRef(false);
+  const back = () => { if (!pending.current) { choose(false); fail(false); } };
+  const close = () => { if (!pending.current) { back(); show(false); } };
+  async function confirm(band: string) {
+    if (pending.current) return;
+    pending.current = true;
+    lock(band);
+    fail(false);
+    try {
+      update(await send(id, "declare", { band }));
+    } catch {
+      fail(true);
+    } finally {
+      pending.current = false;
+      lock("");
+    }
+  }
+  const choices = minor
+    ? [["14-15", "14–15 周岁"], ["16-17", "16–17 周岁"], ["child", "未满 14 周岁"]]
+    : [["adult", "我已满 18 周岁"], ["teen", "我未成年"]];
+  return (
+    <main className="lm-col lm-age-welcome">
+      <h1 className="lm-section-title">欢迎来到乐模</h1>
+      <Button onClick={() => show(true)}>确认年龄</Button>
+      <Button variant="soft" onClick={exit}>退出登录</Button>
+      <Sheet open={open} title={minor ? "选择年龄段" : "请确认年龄"} className="lm-age-sheet"
+        onClose={close} onStepBack={minor ? back : undefined}
+        headerExtra={minor && <Button variant="soft" disabled={!!busy} onClick={back}>返回</Button>}>
+        <div className="lm-col lm-col--loose">
+          <p className="lm-meta">{minor ? "未满 14 周岁暂不开放社区服务" : "未成年人仅推荐适龄内容"}</p>
+          {choices.map(([value, label]) => (
+            <Button key={value} block variant={value === "adult" ? "primary" : "secondary"}
+              loading={busy === value} disabled={!!busy}
+              onClick={() => value === "teen" ? choose(true) : void confirm(value)}>{label}</Button>
+          ))}
+          {failed && <p role="alert">确认失败，请重试</p>}
+        </div>
+      </Sheet>
+    </main>
+  );
+}
+
 type Step = "guardian" | "band";
 export function AgeSheet({
   id, view, update, close, initialStep, restore,
@@ -152,7 +200,7 @@ export function Protection({
 }) {
   return (
     <main className="lm-col" style={page}>
-      <h1 className="lm-section-title">{view && ["14-15", "16-17"].includes(view.band) ? "模型小课堂" : "未成年人保护中心"}</h1>
+      <h1 className="lm-section-title">{view && ["14-15", "16-17"].includes(view.band) ? "适龄推荐" : "未成年人保护中心"}</h1>
       {view ? (
         view.band === "child" ? <p>未满 14 周岁暂不提供社区服务，请监护人协助处理账号。</p> :
           <Studio key={user + view.band} id={user} view={view} update={update} />
@@ -165,7 +213,7 @@ export function Protection({
     </main>
   );
 }
-// 专区只引用随版本审阅的教程，不从社区、改件库或个性化推荐取内容。
+// 常驻教程离线可用。社区摘要由服务端按可阅读时间和内容范围选取。
 const guides = [
   {
     icon: IconBook, title: "看懂说明书上的零件号", category: "拼装",
@@ -218,66 +266,64 @@ const guides = [
 ];
 
 function Studio({ id, view, update }: AgeProps) {
-  const [lesson, choose] = useState<number>();
-  const [ready, setReady] = useState(false);
+  type Reading = Pick<typeof guides[number], "title" | "paragraphs">;
+  const [lesson, choose] = useState<Reading>();
+  const [feed, setFeed] = useState<View["feed"]>();
   const [error, fail] = useState(false);
+  const [round, retry] = useState(0);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const paused = !!view.reason;
   useEffect(() => {
-    if (lesson === undefined) return;
-    let live = true;
+    if (paused) return;
+    let generation = 0;
     let timer: number | undefined;
     const stop = () => {
-      live = false;
+      generation++;
       clearTimeout(timer);
       choose(undefined);
-      setReady(false);
+      setFeed(undefined);
     };
     async function tick() {
       if (document.hidden) return stop();
+      const n = ++generation;
       const at = performance.now();
       try {
-        const r = await send(id, "minute");
-        if (!live) return;
-        update(r);
+        const r = await send(id, "discover");
+        if (n !== generation) return;
+        const { feed: items, ...next } = r;
+        update(next);
         const ms = (r.seconds || 0) * 1000 - (performance.now() - at);
         if (ms <= 0) return stop();
-        setReady(true);
+        setFeed(items ?? []);
+        fail(false);
         timer = window.setTimeout(() => {
-          setReady(false);
+          setFeed(undefined);
           void tick();
         }, ms);
       } catch {
-        if (live) {
+        if (n === generation) {
           fail(true);
           stop();
         }
       }
     }
     void tick();
-    document.addEventListener("visibilitychange", stop);
+    document.addEventListener("visibilitychange", tick);
     return () => {
-      live = false;
+      generation++;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", stop);
+      document.removeEventListener("visibilitychange", tick);
     };
-  }, [id, lesson, update]);
+  }, [id, paused, round, update]);
 
-  return (
-    <>
-      <div className="lm-row--between">
-        <span className="lm-meta">{view.band} 周岁 · 未成年人模式</span>
-        <span className="lm-meta">今日 {view.used} / {view.cap} 分钟</span>
-      </div>
-      {error && <p role="alert">暂时无法加载，请重试</p>}
-      {view.reason && <p role="status">{view.reason}</p>}
+  function list(rows: typeof guides) {
+    return (
       <div className="lm-panel">
-        {guides.map(({ icon: Icon, title, category }, i) => (
-          <button type="button" className="lm-list-item" key={title} aria-haspopup="dialog"
-            disabled={!!view.reason || lesson !== undefined} onClick={e => {
+        {rows.map(({ icon: Icon, title, category, paragraphs }, i) => (
+          <button type="button" className="lm-list-item" key={i + title} aria-haspopup="dialog"
+            disabled={paused || !feed || !!lesson} onClick={e => {
               trigger.current = e.currentTarget;
-              fail(false);
-              setReady(false);
-              choose(i);
+              choose({ title, paragraphs });
             }}>
             <span className="lm-list-item__icon"><Icon size={21} /></span>
             <span className="lm-list-item__main lm-col">
@@ -288,11 +334,26 @@ function Studio({ id, view, update }: AgeProps) {
           </button>
         ))}
       </div>
-      {lesson !== undefined && !view.reason && (
-        <Sheet open title={guides[lesson].title} className="lm-age-sheet"
+    );
+  }
+  return (
+    <>
+      <div className="lm-row--between">
+        <span className="lm-meta">{view.band} 周岁 · 未成年人模式</span>
+        <span className="lm-meta">今日 {view.used} / {view.cap} 分钟</span>
+      </div>
+      {error && <Button variant="soft" onClick={() => { fail(false); retry(n => n + 1); }}>重新加载</Button>}
+      {view.reason && <p role="status">{view.reason}</p>}
+      {!paused && !!feed?.length && list(feed.map(({ title, category, text }) => ({
+        icon: category === "社区" ? IconBook : IconTools, title, category, paragraphs: text.split(/\n+/),
+      })))}
+      <h2 className="lm-section-title">模型小课堂</h2>
+      {list(guides)}
+      {lesson && !paused && (
+        <Sheet open title={lesson.title} className="lm-age-sheet"
           onClose={() => choose(undefined)} returnFocus={() => trigger.current?.focus({ preventScroll: true })}>
           <article className="lm-col lm-col--loose">
-            {ready ? guides[lesson].paragraphs.map(text => <p key={text}>{text}</p>) : <p role="status">加载中…</p>}
+            {feed ? lesson.paragraphs.map((text, i) => <p key={i}>{text}</p>) : <p role="status">加载中…</p>}
           </article>
         </Sheet>
       )}

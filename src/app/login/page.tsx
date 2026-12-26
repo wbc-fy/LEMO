@@ -3,9 +3,7 @@
 /**
  * 登录 / 注册（指南 31，路由 /login）
  *
- * 版式对齐概念图：顶栏「登录」→ 品牌块（LEMO 乐模 + 一句话）→ 登录/注册等分 tab
- * （选中红下划线）→ 单列字段（用户名/邮箱、密码 + 密码显隐 + 忘记密码）→
- * 整宽主按钮 → 「还没有账号？立即注册」→ 底部说明（注册邮箱选填、有助找回）。
+ * 短信可用时用验证码登录或注册，关闭时保留账号注册。首次年龄声明在会话建立后弹出。
  *
  * 契约（不变）：
  * - 注册保留 Turnstile（一次性 token，发过 /verify 必须重挂控件）；
@@ -20,11 +18,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Link from "next/link";
 import Policies from "@/components/ui/Policies";
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import PhoneRecovery from "@/features/auth/PhoneRecovery";
-import { SmsVerification, type SmsInput } from "@/features/auth/SmsVerification";
+import PhoneEntry from "@/features/auth/PhoneEntry";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { authErrorMessage, safeReturnPath } from "@/features/auth/authFlow";
@@ -199,17 +196,13 @@ function LoginForm({
 
 function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: () => void }) {
   const router = useRouter();
-  const toast = useToast();
   const [serverError, setServerError] = useState("");
-  const [sms, setSms] = useState<SmsInput>();
-  const [ageBand, setAgeBand] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
   /* CF 的 token 一次性：每次发出 /verify 就 +1 重挂控件，否则改完再点会拿死 token */
   const [tsRound, setTsRound] = useState(0);
   const busyRef = useRef(false);
   const {
-    reset,
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
@@ -219,28 +212,13 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
     reValidateMode: "onChange",
   });
 
-  function declareAge(value: string) {
-    if (isSubmitting || value === ageBand) return;
-    reset(REGISTER_DEFAULT);
-    setAgeBand(value);
-    if (ageBand || value === "child") setAccepted(false);
-    setTsToken("");
-    setSms(undefined);
-    setServerError("");
-  }
-
   const onSubmit = handleSubmit(async (data) => {
     if (busyRef.current) return;
     busyRef.current = true;
     try {
       setServerError("");
-      if (!ageBand || ageBand==="child") { setServerError("请选择可注册的年龄段"); return; }
       if (!accepted) {
         setServerError("请先阅读并同意隐私政策与用户协议");
-        return;
-      }
-      if (sms && sms.smsCode.length !== 6) {
-        setServerError("请获取并填写 6 位短信验证码");
         return;
       }
       const token = tsToken;
@@ -248,15 +226,12 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
-          ageBand,
-          ...sms,
+          accepted,
           turnstileToken: token,
           email: data.email,
           password: data.password,
           handle: data.handle,
-          name: data.name || undefined,
         });
-        toast.show("注册成功，欢迎加入乐模！", "success");
         onSuccess();
         router.push(safeReturnPath(window.location.search));
       } catch (err) {
@@ -269,34 +244,6 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
 
   return (
     <form className="lm-auth__form" onSubmit={onSubmit} noValidate>
-      <div className="lm-auth__declaration">
-        <div className="lm-auth__age">
-          <label className="lm-settings__agree">
-            <input type="checkbox" checked={ageBand === "adult"} disabled={isSubmitting}
-              onChange={e => declareAge(e.target.checked ? "adult" : "")} />
-            我已满 18 周岁
-          </label>
-          <ChoiceMenu compact label="未满 18 周岁" value={ageBand === "adult" ? "" : ageBand}
-            onChange={declareAge} options={[
-              { value: "", label: "未满 18 周岁" },
-              { value: "child", label: "未满 14 周岁" },
-              { value: "14-15", label: "14–15 周岁" },
-              { value: "16-17", label: "16–17 周岁" },
-            ]} />
-        </div>
-        <div className="lm-consent">
-          <label><input type="checkbox" checked={accepted} onChange={event => {
-            setAccepted(event.target.checked);
-            if (!event.target.checked) { setTsToken(""); setSms(undefined); }
-            setServerError("");
-          }} />我已阅读并同意</label>
-          <Policies inline />
-        </div>
-      </div>
-      {ageBand === "child" ? (
-        <p>未满 14 周岁暂不开放注册。<Link href="/help#safety">帮助中心</Link></p>
-      ) : ageBand && <>
-      {ageBand !== "adult" && <p className="lm-meta">可浏览适龄内容，请勿用真实姓名注册。</p>}
       <Field
         id="reg-handle"
         label="用户名（LEMO号）"
@@ -323,15 +270,6 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         error={errors.email?.message}
         inputProps={register("email")}
       />
-      {ageBand==="adult" && <Field
-        id="reg-name"
-        label="昵称（选填）"
-        placeholder="不填则默认用用户名"
-        autoComplete="nickname"
-        maxLength={30}
-        error={errors.name?.message}
-        inputProps={register("name")}
-      />}
       <Field
         id="reg-password"
         label="密码"
@@ -351,14 +289,18 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         inputProps={register("passwordConfirm")}
       />
       {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
-      {accepted && <>
-        <Turnstile onToken={setTsToken} resetKey={tsRound} />
-        <SmsVerification register={{ ageBand, token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />
-      </>}
+      <div className="lm-consent">
+        <label><input type="checkbox" checked={accepted} disabled={isSubmitting} onChange={event => {
+          setAccepted(event.target.checked);
+          setTsToken("");
+          setServerError("");
+        }} />我已阅读并同意</label>
+        <Policies inline />
+      </div>
+      {accepted && <Turnstile onToken={setTsToken} resetKey={tsRound} />}
       <Button type="submit" block loading={isSubmitting}>
         注册
       </Button>
-      </>}
       <p className="lm-auth__switch">
         已有账号？
         <button type="button" className="lm-auth__link" onClick={onSwitch}>
@@ -454,11 +396,24 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
 
 export default function LoginPage() {
   /* 三视图：login / register / forgot（忘记密码是轻量面板，不占独立路由） */
-  const [mode, setMode] = useState<Mode | "forgot">("login");
+  const [selected, setMode] = useState<Mode | "forgot">();
+  const [sms, setSms] = useState<boolean>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    pb().send<{ enabled: boolean }>("/api/lemo/sms/status", {
+      method: "GET", requestKey: null, signal: controller.signal, cache: "no-store",
+    }).then(status => {
+      if (!controller.signal.aborted) setSms(status.enabled);
+    }).catch(() => { if (!controller.signal.aborted) fail(true); });
+    return () => controller.abort();
+  }, [attempt]);
+  const mode = selected ?? (sms ? "register" : "login");
   const [nonce, setNonce] = useState(0);
   const onSuccess = () => setNonce((n) => n + 1);
   const local = isLocalBackend() && Boolean(apiConfig.demoPassword);
-  const title = mode === "register" ? "注册" : "登录";
+  const title = mode === "register" && !sms ? "注册" : "登录";
 
   return (
     <>
@@ -471,14 +426,14 @@ export default function LoginPage() {
           <p className="lm-auth__tagline">记录你的模型生活</p>
         </header>
 
-        {mode === "forgot" ? (
+        {sms === undefined && !failed ? <p className="lm-meta" role="status">加载中…</p> : mode === "forgot" ? (
           <section className="lm-auth__panel">
             <ForgotPanel key={`forgot-${nonce}`} onClose={() => setMode("login")} />
           </section>
         ) : (
           <>
             <div className="lm-auth__tabs" role="tablist" aria-label="登录或注册">
-              {(["login", "register"] as const).map((key) => (
+              {(sms ? ["register", "login"] as const : ["login", "register"] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -487,7 +442,7 @@ export default function LoginPage() {
                   className={mode === key ? "lm-auth__tab lm-auth__tab--active" : "lm-auth__tab"}
                   onClick={() => setMode(key)}
                 >
-                  {key === "login" ? "登录" : "注册"}
+                  {sms ? (key === "login" ? "密码登录" : "手机登录") : (key === "login" ? "登录" : "注册")}
                 </button>
               ))}
             </div>
@@ -500,6 +455,8 @@ export default function LoginPage() {
                   onSuccess={onSuccess}
                   onForgot={() => setMode("forgot")}
                 />
+              ) : sms ? <PhoneEntry /> : failed ? (
+                <Button variant="secondary" onClick={() => { fail(false); retry(n => n + 1); }}>重新加载注册方式</Button>
               ) : (
                 <RegisterForm key={`reg-${nonce}`} onSwitch={() => setMode("login")} onSuccess={onSuccess} />
               )}
@@ -508,9 +465,7 @@ export default function LoginPage() {
         )}
 
         <Link className="lm-btn lm-btn--soft" href="/help#safety">投诉举报与账号申诉</Link>
-        <p className="lm-auth__note">
-          {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : <Policies inline />}
-        </p>
+        {mode === "login" && <p className="lm-auth__note"><Policies inline /></p>}
         {local ? (
           <p className="lm-auth__note">
             演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}

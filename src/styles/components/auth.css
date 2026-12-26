@@ -76,24 +76,13 @@
   flex-direction: column;
   gap: var(--lemo-space-3);
 }
-.lm-auth__declaration { display: grid; gap: var(--lemo-space-1); }
-.lm-auth__age {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+.lm-auth__code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--lemo-space-2);
-  font-size: var(--lemo-fs-aux);
 }
-.lm-auth__age .lm-input.lm-choice {
-  width: auto;
-  min-height: var(--lemo-touch-min);
-  background: transparent;
-  border: none;
-  padding-inline: var(--lemo-space-1);
-  color: var(--lemo-text-secondary);
-  font-size: inherit;
-}
+.lm-auth__code .lm-input { min-width: 0; }
+.lm-auth__code .lm-btn { min-height: var(--lemo-touch-min); }
 .lm-auth__field {
   display: flex;
   flex-direction: column;

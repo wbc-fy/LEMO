@@ -17,6 +17,7 @@ import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
 import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
+const FirstAge = dynamic(() => import("@/features/youth/Youth").then(m => m.FirstAge));
 const AgeReminder = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeReminder));
 const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
 
@@ -128,6 +129,9 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
+  if (!exempt && !failed && view?.onboarding) {
+    return <FirstAge key={user} id={user} view={view} update={update} />;
+  }
   const restricted = view?.band && view.band !== "adult";
   if (!exempt && (failed || restricted)) {
     return <Protection key={user} user={user} view={failed ? undefined : view} update={update} retry={() => retry(n => n + 1)} />;

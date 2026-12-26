@@ -91,12 +91,61 @@ function check(e, owner) {
     .bind({ digest, now: Date.now() }).all(rows);
   if (!rows.length) throw invalid();
   const outId = rows[0].nonce;
-  const result = post(endpoint, secret, { action: "check", phoneNumber, outId, verifyCode });
+  const result = post(endpoint, secret, { action: "check", phoneNumber, outId, verifyCode,
+    purpose: owner === "phone-login" ? owner : undefined });
   if (!result.ok || typeof result.receipt !== "string" || !/^v1\.[\w-]{60,240}$/.test(result.receipt)) throw invalid();
   const consumed = e.app.db().newQuery("DELETE FROM lemo_sms WHERE digest={:digest} AND nonce={:outId} AND expires>{:now}")
     .bind({ digest, outId, now: Date.now() }).execute();
   if (consumed.rowsAffected() !== 1) throw invalid();
+  if (owner === "phone-login") {
+    if (typeof result.phoneKey !== "string" || !/^[a-f0-9]{64}$/.test(result.phoneKey))
+      throw new ApiError(503, "手机号登录暂不可用");
+    return { receipt: result.receipt, phoneKey: result.phoneKey };
+  }
   return result.receipt;
+}
+
+function phoneInput(e) {
+  const ctx = input(e, "phone-login");
+  if (ctx.body.accepted !== true) throw new BadRequestError("请先阅读并同意隐私政策与用户协议");
+  return ctx;
+}
+
+function phoneSend(e) {
+  const ctx = phoneInput(e);
+  verifyHuman(e, ctx);
+  limitSend(e, ctx);
+  return e.json(200, issue(e, ctx, "register"));
+}
+
+function phoneAuth(e) {
+  const { ip, phone } = phoneInput(e);
+  require(__hooks + "/_ratecounters.js").enforce(e, [
+    bucket("login-ip:" + ip, 600, 30), bucket("login-phone:" + phone, 600, 10),
+  ]);
+  const { receipt, phoneKey } = check(e, "phone-login");
+  let user;
+  e.app.runInTransaction(tx => {
+    const rows = arrayOf(new DynamicModel({ owner: "" }));
+    tx.db().newQuery("SELECT owner FROM lemo_phone_login WHERE phoneKey={:phoneKey}").bind({ phoneKey }).all(rows);
+    if (rows.length) {
+      user = tx.findRecordById("users", rows[0].owner);
+      if (!eligible(user) || user.getString("accountClass") || user.getBool("platformSample"))
+        throw new ForbiddenError("此账号暂不支持手机号登录");
+      return;
+    }
+    // 只使用服务端生成的普通账号字段，绝不合并请求中的身份、年龄或权限。
+    user = new Record(tx.findCollectionByNameOrId("users"));
+    user.set("handle", "lm_" + $security.randomString(12).toLowerCase());
+    user.set("name", "乐模用户");
+    user.setPassword($security.randomString(48));
+    user.set("smsReceipt", receipt);
+    user.set("youthBand", "pending");
+    tx.save(user);
+    tx.db().newQuery("INSERT INTO lemo_phone_login(phoneKey,owner) VALUES({:phoneKey},{:owner})")
+      .bind({ phoneKey, owner: user.id }).execute();
+  });
+  return $apis.recordAuthResponse(e, user, "otp");
 }
 
 // 找回专用入口。客户端不能指定账号 ID、绑定凭据或短信模板。
@@ -215,4 +264,4 @@ function bind(e) {
   return e.json(200, { ok: true });
 }
 
-module.exports = { send, check, bind, requestReset, reset };
+module.exports = { send, phoneSend, phoneAuth, check, bind, requestReset, reset };

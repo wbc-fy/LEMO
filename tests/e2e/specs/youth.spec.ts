@@ -92,16 +92,10 @@ test("公开互动提示可直接确认成年，提交失败仍能重试", async
   expect(attempts).toBe(2);
 });
 
-test("儿童注册拦截、未成年人模式与求助", async ({ page }) => {
+test("注册后选择未成年、适龄阅读与求助", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("tab", { name: "注册" }).click();
-  const age = page.getByRole("button", { name: /^未满 18 周岁/ });
-  await age.click();
-  await page.getByRole("menuitemradio", { name: "未满 14 周岁" }).click();
-  await expect(page.locator("#reg-handle")).toHaveCount(0);
-  await expect(page.locator("#sms-phone")).toHaveCount(0);
-  await age.click();
-  await page.getByRole("menuitemradio", { name: "16–17 周岁" }).click();
+  await expect(page.getByText("我未成年")).toHaveCount(0);
   const form = page.locator("form.lm-auth__form");
   await form.getByLabel("用户名（LEMO号）").fill("young" + Date.now());
   await form.getByLabel("密码", { exact: true }).fill(state.newUser.password);
@@ -109,6 +103,11 @@ test("儿童注册拦截、未成年人模式与求助", async ({ page }) => {
   await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();
   await form.getByRole("button", { name: "注册", exact: true }).click();
   await expect(page).toHaveURL(/\/me$/, { timeout: 20000 });
+  const age = page.getByRole("dialog");
+  await age.getByRole("button", { name: "我未成年" }).click();
+  await expect(age.getByText("未满 14 周岁", { exact: true })).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await age.getByRole("button", { name: "16–17 周岁" }).click();
   await expect(page.getByRole("heading", { name: "模型小课堂" })).toBeVisible();
   await expect(page.getByText(/配对码|监护授权|等待人工核验/)).toHaveCount(0);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);

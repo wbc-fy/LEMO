@@ -11,13 +11,10 @@ test.describe("认证与会话", () => {
 
     await page.goto("/login");
     await page.getByRole("tab", { name: "注册" }).click();
-    const adult = page.getByRole("checkbox", { name: "我已满 18 周岁" });
-    await expect(adult).not.toBeChecked();
+    await expect(page.getByText("我已满 18 周岁")).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: "我已阅读并同意" })).not.toBeChecked();
-    await adult.check();
     const form = page.locator("form.lm-auth__form");
     await form.getByLabel("用户名（LEMO号）").fill(user.handle);
-    await form.getByLabel("昵称（选填）").fill(user.name);
     await form.getByLabel("密码", { exact: true }).fill(user.password);
     await form.getByLabel("确认密码").fill(user.password);
     const signup = form.getByRole("button", { name: "注册", exact: true });
@@ -29,6 +26,12 @@ test.describe("认证与会话", () => {
     await expect(form.getByLabel("用户名（LEMO号）")).toHaveValue(user.handle);
     await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();
     await signup.click();
+    const age = page.getByRole("dialog", { name: "请确认年龄" });
+    await expect(age).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await page.reload();
+    await age.getByRole("button", { name: "我已满 18 周岁" }).click();
+    await expect(age).toHaveCount(0);
 
     await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
     await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();

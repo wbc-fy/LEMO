@@ -2,6 +2,7 @@
 const teens = ["14-15", "16-17"],
   version = "2026-12-26.1";
 function registration(b, strict) {
+  if (b.ageBand === "pending" && b.accepted === true) return "pending";
   const value = b.ageBand;
   if (value === undefined && !strict) return "";
   if (!["adult", ...teens].includes(value))
@@ -9,7 +10,7 @@ function registration(b, strict) {
   return value;
 }
 function minor(r) {
-  return !!r && ["child", ...teens].includes(r.getString("youthBand"));
+  return !!r && ["pending", "child", ...teens].includes(r.getString("youthBand"));
 }
 function social(r) {
   if (!r || r.isSuperuser()) return;
@@ -93,6 +94,7 @@ function status(tx, me, now, play) {
     required: !band && $os.getenv("LEMO_SECURITY_STRICT") === "1",
     version,
   };
+  if (band === "pending") return { ...out, band: "", onboarding: true, required: true };
   if (!teens.includes(band)) return out;
   const row = links(tx, "owner={:id}", { id })[0];
   // 配对请求本身不阻止阅读。已生效的家庭限额仍优先，失效的监护身份不能放宽它。
@@ -133,7 +135,7 @@ function change(tx, me, b, now) {
     action = b.action;
   if (action === "declare") {
     if (
-      (band && band !== "adult") ||
+      (band && band !== "pending" && band !== "adult") ||
       !["adult", "child", ...teens].includes(b.band) ||
       band === b.band ||
       (me.getBool("isAdmin") && b.band !== "adult")
@@ -258,9 +260,11 @@ function handle(e) {
   if (b.accountId !== id || e.auth.getBool("isBanned") || e.auth.getString("email") === "demo@lemo.local")
     throw new ForbiddenError();
   if (b.action === "status") return status(e.app, e.auth, Date.now(), false);
-  const play = b.action === "minute";
-  // 仅首次自报成年免二次验密。change 在事务内按最新年龄段拒绝重复申报和自行升龄。
-  const firstAdult = b.action === "declare" && b.band === "adult" && !e.auth.getString("youthBand");
+  const discover = b.action === "discover";
+  const play = b.action === "minute" || discover;
+  // 新注册首次选择免验密。更正、监护操作仍须验证身份。
+  const band = e.auth.getString("youthBand");
+  const firstDeclaration = b.action === "declare" && (band === "pending" || (!band && b.band === "adult"));
   require(__hooks + "/_ratecounters.js").enforce(e, [
     {
       bucket: (play ? "youth-minute:" : "youth-auth:") + id,
@@ -272,7 +276,7 @@ function handle(e) {
   ]);
   if (
     !play &&
-    !firstAdult &&
+    !firstDeclaration &&
     (typeof b.password !== "string" ||
       !b.password ||
       b.password.length > 256 ||
@@ -284,8 +288,11 @@ function handle(e) {
     const me = tx.findRecordById("users", id);
     if (me.getBool("isBanned") || me.getString("updated") !== e.auth.getString("updated"))
       throw new ForbiddenError("请刷新账号");
+    if (firstDeclaration && me.getString("youthBand") !== band) throw new ForbiddenError("请刷新账号");
     out = play ? status(tx, me, Date.now(), true) : change(tx, me, b, Date.now());
   });
+  if (discover && teens.includes(out.band) && out.seconds > 0)
+    out.feed = require(__hooks + "/_youthFeed.js").discover(e.app, id);
   return out;
 }
 function cleanup(app, now) {
