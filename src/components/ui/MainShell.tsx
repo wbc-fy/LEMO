@@ -19,6 +19,8 @@ import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
 import { pb, persistedToken, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
+// 安装、更新和离线兜底独立于账号保护边界加载。
+export const WebApp = dynamic(() => import("@/features/pwa/WebApp"));
 // 页脚保留服务端渲染，全屏页和离线编辑入口无需加载备案链接组件。
 const SiteFooter = dynamic(() => import("./SiteFooter"));
 const FirstAge = dynamic(() => loadYouth().then(m => m.FirstAge));

@@ -11,24 +11,37 @@ test("展柜断网冷启动只恢复本人编辑稿，联网核验失败不进�
   const baseURL = process.env.E2E_BASE_URL!;
   const origins = [baseURL, process.env.E2E_PB_URL!];
   for (const url of origins) expect(new URL(url).hostname).toBe("127.0.0.1");
+  // 独立静态域的生产构建也只允许本轮指定的本机回环端口。
+  const assets = process.env.E2E_CABINET_STATIC_ORIGIN || baseURL;
+  if (assets !== baseURL) {
+    expect(assets).toMatch(/^http:\/\/localhost:\d+$/);
+    origins.push(assets);
+  }
   const profile = await mkdtemp(join(tmpdir(), "lemo-cold-"));
-  const name = "冷启动编辑藏品";
+  const name = "冷启动编辑藏品" + Date.now();
   const note = "断网前后保留文字和九张不同照片";
   let context: BrowserContext | undefined;
   let offline = false, deny = false, writes = 0;
   const errors: string[] = [];
   async function start(disconnected: boolean): Promise<Page> {
-    await context?.close();
+    if (context) {
+      // 排除浏览器自身的 HTTP 缓存，只保留工作线程、授权记录和本机草稿。
+      const cdp = await context.newCDPSession(context.pages()[0]);
+      await cdp.send("Network.clearBrowserCache");
+      await context.close();
+    }
     offline = disconnected;
     const ctx = context = await playwright.chromium.launchPersistentContext(profile, {
       headless: true, baseURL, offline, viewport: { width: 390, height: 844 }, serviceWorkers: "allow",
-      args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+      args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"],
     });
     await ctx.routeWebSocket("**/*", socket => socket.close());
     await ctx.route("**/*", async route => {
       const req = route.request(), url = new URL(req.url());
-      if (!origins.includes(url.origin)) {
-        errors.push(url.hostname);
+      const cdn = assets !== baseURL && url.origin === assets;
+      const staticPath = url.pathname.startsWith("/_next/static/") || /^\/(cabinet|mascot)\/[\w-]+\.(svg|webp)$/.test(url.pathname);
+      if (!origins.includes(url.origin) || (cdn && (req.method() !== "GET" || !staticPath))) {
+        errors.push(url.hostname + (cdn ? url.pathname : ""));
         return route.abort("blockedbyclient");
       }
       if (/\/owned_models\/records/.test(url.pathname) && !["GET", "OPTIONS"].includes(req.method())) writes++;
@@ -51,8 +64,16 @@ test("展柜断网冷启动只恢复本人编辑稿，联网核验失败不进�
     await page.getByRole("button", { name: "保存入库", exact: true }).click();
     await expect(page.locator("#item-name")).toBeHidden();
     await page.reload();
-    await page.waitForFunction(async () => "next" in window && !!await caches.match("/cabinet") &&
-      !!localStorage.getItem("lemo.cabinet.localCheck.v1"));
+    // 页面重载可能恰好中断上次准备，等到同一批缓存中外壳和静态依赖都已落盘。
+    await expect.poll(() => page.evaluate(async origin => {
+      const cache = await caches.open("lemo-cabinet-ui-v2");
+      const urls = (await cache.keys()).map(req => req.url);
+      const assets = urls.filter(url => url.startsWith(origin + "/_next/static/"));
+      return "next" in window && !!navigator.serviceWorker.controller &&
+        !!localStorage.getItem("lemo.cabinet.localCheck.v1") &&
+        urls.includes(location.origin + "/cabinet") && urls.length === assets.length + 1 &&
+        assets.some(url => url.endsWith(".js")) && assets.some(url => url.endsWith(".css"));
+    }, assets), { timeout: 30_000 }).toBe(true);
     await page.getByRole("button", { name: "补充照片 " + name, exact: true }).click();
     writes = 0;
     offline = true;
@@ -72,7 +93,8 @@ test("展柜断网冷启动只恢复本人编辑稿，联网核验失败不进�
     await expect(page.locator(".lm-toast").filter({ hasText: "文字和照片已存本机" })).toBeVisible();
 
     page = await start(true);
-    const response = await page.goto("/cabinet");
+    const response = await page.goto("/");
+    expect(new URL(page.url()).pathname).toBe("/cabinet");
     expect(response?.fromServiceWorker()).toBe(true);
     expect(await page.evaluate(() => navigator.onLine)).toBe(false);
     await page.getByRole("button", { name: "编辑 " + name, exact: true }).click();
