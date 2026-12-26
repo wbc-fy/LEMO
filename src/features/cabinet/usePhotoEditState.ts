@@ -21,6 +21,7 @@ import type { PhotoEdit } from "@/lib/api";
 import { prepareCabinetPhoto } from "@/lib/image";
 import { uploadConfig } from "@/lib/config";
 import type { ModelPhoto } from "@/lib/types";
+import type { AlbumDraft } from "./editDraft";
 
 /** 图片条目（三态：existing=服务端已有 / new=本地待上传 / local=离线展示项） */
 export interface PhotoEntry {
@@ -36,10 +37,19 @@ export interface PhotoEntry {
 }
 
 let entrySeq = 0;
+function readPhoto(file: File): Promise<PhotoEntry> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ key: nextKey("new"), src: String(reader.result), kind: "new", file });
+    reader.onerror = reader.onabort = () => reject(Error("照片读取失败，请重试"));
+    reader.readAsDataURL(file);
+  });
+}
 const nextKey = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(entrySeq += 1)}`;
 
 export interface PhotoEditState {
   entries: PhotoEntry[];
+  originalOrder: string[];
   /** 选中封面键；null = 默认（有图 → 首张可上传项；无图 → 预设渐变） */
   coverKey: string | null;
   /** 用户是否动过图片区（编辑态未动 → 封面保留原样，coverTouched 旧语义承接） */
@@ -58,6 +68,7 @@ export interface PhotoEditState {
   /** 追加本地新图（逐张 mime/5MB 校验 + 张数上限；FileReader dataURL 即时预览，
    *  旧 onPickPhoto 校验语义原样承接——toast 走 onError 回调） */
   addFiles: (files: File[]) => void;
+  restoreAlbum: (album: AlbumDraft) => Promise<boolean>;
   removeEntry: (key: string) => void;
   pickCover: (key: string) => void;
   /** 提交用：无变更返回 null（saveOwnedModel 不动 photo 字段的信号）；
@@ -166,16 +177,9 @@ export function usePhotoEditState(opts: {
       batch.count += accepted.length;
       setReading(true);
       // 同一批按选择顺序入列，首图不随异步读取速度变化。
-      const read = (file: File) => new Promise<PhotoEntry | null>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve({
-          key: nextKey("new"), src: String(reader.result), kind: "new", file,
-        });
-        reader.onerror = reader.onabort = () => {
-          if (pending.current === batch) opts.onError(`「${file.name || "所选图片"}」读取失败，请重试`);
-          resolve(null);
-        };
-        reader.readAsDataURL(file);
+      const read = (file: File) => readPhoto(file).catch(() => {
+        if (pending.current === batch) opts.onError(`「${file.name || "所选图片"}」读取失败，请重试`);
+        return null;
       });
       const prepare = async () => {
         if (!opts.preparePhotos) return Promise.all(accepted.map(read));
@@ -219,6 +223,47 @@ export function usePhotoEditState(opts: {
     },
     [entries.length, maxFiles, opts]
   );
+
+  // 恢复只读取本机文件，不发请求。只有整份相册可用时才一起换入，防止半途切号。
+  const restoreAlbum = async (album: AlbumDraft) => {
+    const batch = pending.current;
+    if (batch.count || reading) return false;
+    if (album.confirmed) {
+      if (originalOrder.join("\0") !== album.confirmed.join("\0"))
+        throw Error("已上传的照片有变化，请核对云端相册");
+      album = { ...album, original: originalOrder, keep: originalOrder, files: [] };
+    }
+    const same = originalOrder.length === album.original.length &&
+      originalOrder.every((name, i) => name === album.original[i]);
+    const kept = entries.filter(e => e.kind === "existing" && (!same || album.keep.includes(e.key)));
+    if (same && kept.length !== album.keep.length) throw Error("原照片有变化，请重新打开后核对");
+    if (kept.length + album.files.length > maxFiles)
+      throw Error("云端照片有变化，请先移除重复的选图，再恢复本机草稿");
+    setReading(true);
+    try {
+      const added: PhotoEntry[] = [];
+      for (const file of album.files) {
+        // 直传草稿可能是高分辨率源图。只缩小预览，继续上传时仍使用原文件。
+        const preview = file.size > uploadConfig.maxBytes ? await prepareCabinetPhoto(file, uploadConfig.maxBytes) : file;
+        added.push({ ...await readPhoto(preview), file });
+        if (pending.current !== batch) return false;
+      }
+      const all = [...kept, ...added];
+      const index = album.coverIndex;
+      const key = index === null ? null : index < album.keep.length
+        ? kept.find(e => e.filename === album.keep[index])?.key
+        : added[index - album.keep.length]?.key;
+      entries.forEach(e => cancelPhoto(e.file));
+      setProgress("");
+      setEntries(all);
+      setRemovedFilenames(originalOrder.filter(name => !kept.some(e => e.filename === name)));
+      setCoverKey(key ?? null);
+      setTouched(true);
+      return true;
+    } finally {
+      if (pending.current === batch) setReading(false);
+    }
+  };
 
   const removeEntry = useCallback((key: string) => {
     cancelPhoto(entries.find(e=>e.key===key)?.file);
@@ -274,6 +319,7 @@ export function usePhotoEditState(opts: {
 
   return {
     entries,
+    originalOrder,
     coverKey,
     touched,
     reading,
@@ -285,6 +331,7 @@ export function usePhotoEditState(opts: {
     pickCover,
     moveFirst,
     buildEdit,
+    restoreAlbum,
     coverIndexOf,
     effectiveCoverKey,
   };

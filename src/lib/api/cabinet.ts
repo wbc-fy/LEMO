@@ -646,12 +646,15 @@ async function editAlbum(
   row: Row,
   edit: PhotoEdit,
   index?: number | null,
+  onConfirmed?: (version: string, photos: ModelPhoto[]) => void,
 ) {
   const id = String(row.id);
   const updated = await applyPhotoEdit(table, id, edit, "photo", String(row.updated));
   if (!updated) throw Error("照片未确认");
   checkReceipt(item, updated);
   const photos = derivePhotoList(updated);
+  if (table === "owned_models" && photos.length !== edit.keep.length + edit.add.length) throw Error("相册未完整保存");
+  onConfirmed?.(String(updated.updated), photos);
   const chosen = typeof index === "number" && index >= 0
     ? photos[Math.min(index, photos.length - 1)]
     : photos.find(p => p.filename === item.cover?.photo);
@@ -723,10 +726,10 @@ export async function saveOwnedModel(
   item: OwnedModel,
   edit?: PhotoEdit | null,
   coverIndex?: number | null,
-  syncVisibility = false
+  syncVisibility = false,
+  onConfirmed?: (version: string, photos?: ModelPhoto[]) => void,
 ): Promise<OwnedModel> {
   if (syncVisibility && item.isPublic) await requirePhone();
-  if (edit?.add.length) await (await import("../cabinetPhotos")).waitForDisplay(edit.add);
   if (!(await remoteBoot())) {
     if (apiConfig.backend !== "mock" || syncVisibility) throw Error("云端未确认修改，请联网重试");
     const saved = patchLocalModel({ ...item, ownerId: currentOwnerId() });
@@ -735,11 +738,19 @@ export async function saveOwnedModel(
     return saved;
   }
   let row: Row;
+  if (edit?.add.length) {
+    checkOwner(item.ownerId);
+    const { prepareEditPhotos } = await import("../cabinetPhotos");
+    edit = { ...edit, add: await prepareEditPhotos(edit.add, () => checkOwner(item.ownerId)) };
+    checkOwner(item.ownerId);
+  }
   try {
     const existing = await ownerRecord("owned_models", item.ownerId, item.id);
     checkOwner(item.ownerId);
     checkVersion(existing, item.baseUpdated);
     const data = serializeOwnedModel(item);
+    // 新图可能失败，收到相册回执前保留原来的封面。
+    if (existing && edit?.add.length) delete data.cover;
     if (existing) delete data.legacyId;
     const collection = pb().collection("owned_models");
     row = existing
@@ -753,11 +764,13 @@ export async function saveOwnedModel(
     throw Error("云端未确认修改，请刷新核对或联网重试");
   }
   if (edit && (edit.add.length || edit.remove.length)) {
+    // 文字成功、照片请求中断时，仅允许使用本次写入的回执继续，绝不采纳未知的新版本。
+    onConfirmed?.(String(row.updated));
     try {
-      const { receipt, cover } = await editAlbum("owned_models", item, row, edit, coverIndex);
+      const { receipt, cover } = await editAlbum("owned_models", item, row, edit, coverIndex, onConfirmed);
       return patchLocalModel(savedModel({ ...item, cover }, receipt));
     } catch {
-      throw Error("文字已保存，照片或封面未确认，请刷新核对后再编辑");
+      throw Error("文字已保存，照片或封面未确认，请核对后重试");
     }
   }
   return patchLocalModel(savedModel(item, row));

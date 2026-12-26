@@ -13,6 +13,36 @@ type Job = {
   retry: () => Promise<void>;
 };
 const jobs = new WeakMap<File, Job>();
+// 直传时选择器持有展示图，草稿还要保留生成高清图所需的源文件。
+export function originalPhoto(file: File) {
+  return jobs.get(file)?.source ?? file;
+}
+
+/** IndexedDB 取回的文件没有内存里的上传凭据，确认保存时重新申请。 */
+export async function prepareEditPhotos(files: File[], checkAccount?: () => void) {
+  if (!directEnabled() || !navigator.onLine) {
+    await waitForDisplay(files);
+    return files;
+  }
+  const pending: File[] = [];
+  for (const file of files) {
+    const job = jobs.get(file);
+    if (!job) pending.push(file);
+    else {
+      try { await job.ready; }
+      catch {
+        if (job.controller.signal.aborted) throw Error("已取消照片上传");
+        pending.push(file);
+      }
+    }
+  }
+  if (!pending.length) return files;
+  if (pending.some(file => file.type === "image/gif")) throw Error("直传暂不支持动图，请选择静态照片");
+  const fresh = await prepareDirect(pending.map(originalPhoto), new AbortController().signal, () => {}, checkAccount);
+  await waitForDisplay(fresh);
+  const replacements = new Map(pending.map((file, i) => [file, fresh[i]]));
+  return files.map(file => replacements.get(file) ?? file);
+}
 export const directEnabled = () =>
   Boolean(
     process.env.NEXT_PUBLIC_PHOTO_CDN && process.env.NEXT_PUBLIC_PHOTO_UPLOAD === "1" && pb().authStore.token,
@@ -145,7 +175,7 @@ function connectPhotos() {
   document.head.appendChild(link);
 }
 
-export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void) {
+export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void, checkAccount?: () => void) {
   let done = 0;
   connectPhotos();
   // 高内存设备可重叠两份小文件的解码。大文件和设备信息未知时仍逐张释放位图。
@@ -157,6 +187,7 @@ export async function prepareDirect(files: File[], signal: AbortSignal, progress
   async function reserve(group: Promise<Encoded>[]) {
     const batch = await Promise.all(group);
     signal.throwIfAborted();
+    checkAccount?.();
     const grants = call<Grant[]>(
       { action: "reserve", items: batch.map((b) => [b.thumb.size, b.file.size, 2000000]) },
       signal,

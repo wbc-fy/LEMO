@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { prepareDirect, commitDirect, currentDisplayUrl } from "@/lib/cabinetPhotos";
+import { prepareDirect, commitDirect, currentDisplayUrl, originalPhoto, prepareEditPhotos } from "@/lib/cabinetPhotos";
 
 vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ authStore: { token: "fixture" } }) }));
 afterEach(() => {
@@ -52,6 +52,7 @@ it("双路解码逆序完成仍按选图顺序确认，展示图绑定后优先�
   const work = prepareDirect(files, new AbortController().signal, () => {});
   await vi.advanceTimersByTimeAsync(10);
   const add = await work;
+  expect(add.map(originalPhoto)).toEqual(files);
   expect(decoded[0]).toBe(102);
   expect(loads).toEqual([]);
   await commitDirect("owned_models", "fixture", { add, keep: [], remove: [] });
@@ -62,4 +63,36 @@ it("双路解码逆序完成仍按选图顺序确认，展示图绑定后优先�
   expect(decoded).toHaveLength(4);
   await vi.advanceTimersByTimeAsync(20);
   expect(hd).toBe(true);
+});
+
+it("恢复文件和直传中断的照片重新领取凭据，成功的展示图复用，顺序和高清源文件不变", async () => {
+  vi.stubEnv("NEXT_PUBLIC_PHOTO_CDN", "https://photos.example.invalid");
+  vi.stubEnv("NEXT_PUBLIC_PHOTO_UPLOAD", "1");
+  vi.stubGlobal("navigator", { onLine: true });
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close() {} }));
+  vi.stubGlobal("document", {
+    head: { querySelector: () => true },
+    createElement: () => ({
+      getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: (cb: BlobCallback) => cb(new Blob(["view"], { type: "image/jpeg" })),
+    }),
+  });
+  const ticket = { uploadUrl: "https://upload.invalid/", fields: {} };
+  let reserved = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url === ticket.uploadUrl) return new Response();
+    const { action, items } = JSON.parse(String(init.body));
+    expect(action).toBe("reserve");
+    reserved += items.length;
+    if (reserved === 1) throw Error("断网");
+    return Response.json(items.map(() => ({ id: String(reserved), tickets: [ticket, ticket] })));
+  });
+  const originals = [1, 2, 3].map(n => new File([String(n)], n + ".jpg", { type: "image/jpeg" }));
+  const [failed, ready] = await prepareDirect(originals.slice(0, 2), new AbortController().signal, () => {});
+  const prepared = await prepareEditPhotos([failed, ready, originals[2]]);
+  expect(reserved).toBe(4);
+  expect(prepared[0]).not.toBe(failed);
+  expect(prepared[1]).toBe(ready);
+  expect(prepared[2]).not.toBe(originals[2]);
+  prepared.forEach((file, i) => expect(originalPhoto(file)).toBe(originals[i]));
 });
