@@ -1,47 +1,86 @@
 import type { Snapshot } from "./offline";
+import { installedApp } from "@/lib/appVersion";
+import { openPhotos, shellCache, staticResource, webBuild } from "@/features/pwa/storage";
 
-const ui = "lemo-cabinet-ui-v1";
-const imageCache = (owner: string) => "lemo-cabinet-images-v1-" + owner;
+async function download(href: string) {
+  const url = new URL(href);
+  // 生产 CDN 回源主站。优先用同路径的本站构建产物，不依赖 CDN 开放跨域读取。
+  const local = new URL(url.pathname, location.origin).href;
+  const mime = url.pathname.endsWith(".js") ? /javascript/ : url.pathname.endsWith(".css") ? /text\/css/ : /woff2|octet-stream/;
+  for (const source of new Set([local, href])) {
+    const result = await fetch(source, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(12000) })
+      .catch(() => null);
+    if (result?.ok && mime.test(result.headers.get("content-type") || "")) return result;
+  }
+  throw Error("展柜静态资源不完整");
+}
 
-// 仅抓取不带会话的 /cabinet 外壳和静态依赖。不缓存 RSC 导航、API 或个人页面。
-export async function prepareCabinet() {
-  if (!navigator.onLine || !navigator.serviceWorker || !window.caches) return;
-  await navigator.serviceWorker.register("/lemo-push.js", { scope: "/" });
-  await navigator.serviceWorker.ready;
-  const cache = await caches.open(ui);
-  const page = await fetch("/cabinet", { credentials: "omit", cache: "no-store" });
+async function prepare() {
+  // /cabinet 只有匿名外壳，不得缓存浏览历史中的 HTML、RSC 或 API。
+  const page = await fetch("/cabinet", { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000) });
   if (!page.ok || page.redirected || !page.headers.get("content-type")?.includes("text/html")) return;
   const html = new DOMParser().parseFromString(await page.clone().text(), "text/html");
-  const paths = new Set(Array.from(html.querySelectorAll("script[src],link[href]"), el =>
-    el.getAttribute("src") || el.getAttribute("href") || ""));
-  await Promise.allSettled([import("./Guestbook"), import("./CollectionTagPicker")]);
-  for (const entry of performance.getEntriesByType("resource")) {
-    if (entry.name.startsWith(location.origin + "/_next/static/")) paths.add(entry.name);
+  if (html.querySelector<HTMLMetaElement>('meta[name="lemo-build"]')?.content !== webBuild) return;
+  const paths = new Set<string>();
+  function include(src: string) {
+    const href = staticResource(src, location.origin, process.env.NEXT_PUBLIC_ASSET_PREFIX);
+    if (href) paths.add(href);
+    else if (/\/_next\/static\/.+\.(js|css|woff2)(\?|$)/.test(src)) throw Error("静态域名与当前版本不符");
   }
-  paths.add("/brand/lemo-m15.svg");
-  const requests = [...paths].filter(path => {
-    const u = new URL(path, location.href);
-    if (u.pathname === "/brand/lemo-m15.svg") return u.origin === location.origin;
-    return u.origin === location.origin && u.pathname.startsWith("/_next/static/") &&
-      !u.pathname.includes("hot-update") && /\.(js|css|woff2)$/.test(u.pathname);
-  });
-  await Promise.all([...new Set(requests.map(p => new URL(p, location.href).href))].map(async path => {
-    const request = new Request(path, { credentials: "omit" });
-    if (process.env.NODE_ENV === "production" && await cache.match(request)) return;
-    await cache.add(request);
-  }));
+  for (const node of html.querySelectorAll("script[src],link[href]")) {
+    include(node.getAttribute("src") || node.getAttribute("href") || "");
+  }
+  if (![...paths].some(p => p.endsWith(".js")) || ![...paths].some(p => p.endsWith(".css"))) return;
+  await Promise.all([import("./Guestbook"), import("./CollectionTagPicker")]);
+  for (const entry of performance.getEntriesByType("resource")) {
+    const href = staticResource(entry.name, location.origin, process.env.NEXT_PUBLIC_ASSET_PREFIX);
+    if (href) paths.add(href);
+  }
+  const cache = await caches.open(shellCache);
+  // 文件名带构建指纹。先写依赖，最后一步替换入口，中断时仍可用上次完整版本。
+  const queue = [...paths];
+  async function next() {
+    while (queue.length) {
+      const href = queue.pop()!;
+      if (!await cache.match(href)) await cache.put(href, await download(href));
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, next));
   await cache.put("/cabinet", page);
+  await caches.delete("lemo-cabinet-ui-v1");
+  for (const item of await cache.keys()) {
+    if (new URL(item.url).pathname !== "/cabinet" && !paths.has(item.url)) await cache.delete(item);
+  }
+}
+
+let preparing: Promise<void> | undefined;
+export async function prepareCabinet() {
+  if (!navigator.onLine || !navigator.serviceWorker || !window.caches || process.env.NODE_ENV !== "production") return;
+  // 原生容器不显示网页版安装和更新界面，沿用到展柜才注册的行为。
+  if (installedApp(navigator.userAgent) && !navigator.serviceWorker.controller) {
+    await navigator.serviceWorker.register("/lemo-push.js", { scope: "/" });
+  }
+  if (!preparing) {
+    const work = navigator.locks ? navigator.locks.request(shellCache, prepare) : prepare();
+    preparing = work.then(() => {}).finally(() => { preparing = undefined; });
+  }
+  await preparing;
 }
 
 export async function rememberPhotos(owner: string, snap: Snapshot) {
   if (!window.caches || !navigator.onLine) return;
-  const cache = await caches.open(imageCache(owner));
+  const cache = await openPhotos(owner);
   const paths = new Set<string>();
   for (const m of [...snap.models, ...snap.virtual]) {
     if (m.cover.url) paths.add(m.cover.url);
     for (const photo of m.photos ?? []) paths.add(photo.urlLg || photo.url);
   }
-  const urls = [...paths].filter(path => path && /^(https?:|\/)/.test(path));
+  // 限制自动留存数量，移除已经不在本机展柜中的旧副本。
+  const urls = [...paths].filter(path => path && /^(https?:|\/)/.test(path)).slice(0, 160);
+  const retained = new Set(urls.map(path => new URL(path, location.origin).href));
+  for (const request of await cache.keys()) {
+    if (!retained.has(request.url)) await cache.delete(request);
+  }
   const next = async () => {
     while (urls.length && navigator.onLine) {
       const url = urls.pop()!;
@@ -57,7 +96,7 @@ export async function rememberPhotos(owner: string, snap: Snapshot) {
 
 export async function offlinePhotos(owner: string, snap: Snapshot) {
   if (!window.caches) return snap;
-  const cache = await caches.open(imageCache(owner));
+  const cache = await openPhotos(owner);
   const known = new Map<string,string>();
   async function resolve(src: string) {
     if (!src || !/^(https?:|\/)/.test(src)) return src;

@@ -1,5 +1,7 @@
 "use client";
 
+import { AppEntry } from "@/features/pwa/WebApp";
+
 import BrandMark from "@/components/ui/BrandMark";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -36,9 +38,9 @@ export default function AboutPage() {
       <div className="lm-page lm-about">
         <section className="lm-panel lm-about__version">
           <h1><BrandMark size={56} /> <span>乐模</span></h1>
-          <p className="lm-meta">{app ? "Android · " + app.name + " (" + app.code + ")" : "网页版或旧版客户端 · 无法读取安装版本"}</p>
+          <p className="lm-meta">{app ? "Android · " + app.name + " (" + app.code + ")" : "网页版 · Android 客户端可选"}</p>
           <Button loading={status === "loading"} onClick={check}>
-            {status === "loading" ? "正在检查" : status === "error" ? "重新检查" : "检查更新"}
+            {status === "loading" ? "正在检查" : status === "error" ? "重新检查" : app ? "检查更新" : "查看 Android 版"}
           </Button>
           <div role="status">
             {status === "error" && "暂时无法获取版本信息，请稍后重试。"}
@@ -52,6 +54,7 @@ export default function AboutPage() {
           {release && (newer || !app) && release.url && <a className="lm-btn lm-btn--soft" href={release.url} target="_blank" rel="noopener noreferrer">{app ? "查看更新" : "获取 Android 版"}</a>}
         </section>
         <section className="lm-panel" aria-label="协议与支持">
+          <AppEntry />
           <Policies />
           <Link className="lm-list-item" href="/help"><span className="lm-list-item__main">帮助与反馈</span>›</Link>
         </section>

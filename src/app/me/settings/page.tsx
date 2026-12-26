@@ -1,5 +1,7 @@
 "use client";
 
+import { AppEntry } from "@/features/pwa/WebApp";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { featureFlags } from "@/lib/config";
@@ -92,6 +94,7 @@ export default function SettingsPage() {
       <section>
         <h2>账号与服务</h2>
         <div className="lm-panel">
+          <AppEntry />
           {[
             ["/me/privacy", "隐私与账号"],
             ["/help", "帮助与反馈"],

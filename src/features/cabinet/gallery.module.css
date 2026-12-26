@@ -755,6 +755,10 @@
 
 
 .queue { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 16px; color: var(--lemo-text-secondary); background: var(--lemo-surface-soft); font-size: 13px; }
+/* 移动端头图原本向上铺到页面边缘，状态栏出现时不允许盖住文字与同步按钮。 */
+@media (max-width: 680px) {
+  .queue + .gallery .hero { margin-top: 0; }
+}
 .queue button { color: var(--lemo-primary); border: 0; background: none; min-height: 44px; }
 
 body:has(.queue) :global(.lm-connectivity) { display: none; }
