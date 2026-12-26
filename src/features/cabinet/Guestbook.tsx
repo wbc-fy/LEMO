@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackLayer } from "@/components/ui/useBackLayer";
+import { useStickerPicker } from "@/components/ui/useStickerPicker";
+import { StickerText } from "@/components/ui/XiaoleSticker";
 import { useAuth } from "@/features/auth/useAuth";
 import { commentGroups } from "@/features/feed/commentGroups";
 import ReportSheet from "@/features/feed/ReportSheet";
@@ -93,15 +95,23 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     write(drafts.current.get(target?.id ?? "") ?? "");
     setReply(target);
   }
-  const dismiss = () => setReply(undefined);
-  useBackLayer(composing, dismiss);
+  const change = (value: string) => {
+    drafts.current.set(reply?.id ?? "", value);
+    write(value);
+  };
+  const picker = useStickerPicker(input, change, busy);
+  const dismiss = () => { picker.close(); setReply(undefined); };
+  useBackLayer(composing, picker.open ? picker.close : dismiss, picker.open);
   useLayoutEffect(() => {
     if (!composing) return;
     const field = input.current;
     field?.focus({ preventScroll: true });
     field?.setSelectionRange(field.value.length, field.value.length);
+  }, [composing, reply, sheet]);
+  useEffect(() => {
+    if (!composing || picker.open) return;
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
       e.stopPropagation();
       dismiss();
     };
@@ -109,7 +119,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     return () => {
       window.removeEventListener("keydown", escape, true);
     };
-  }, [composing, reply, sheet]);
+  }, [composing, picker.open]);
 
   // 输入栏由布局直接贴住键盘。只对阅读区的突变做位移补间，不延迟焦点。
   useLayoutEffect(() => {
@@ -231,7 +241,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
       <AvatarLink handle={c.authorHandle} name={c.authorName} cover={c.authorAvatar} size={c.parentId ? 24 : 32} artSize={16} />
       <div className={s.copy}>
         <div className={s.by}><strong>{c.authorName}</strong>{c.authorId === ownerId && <b>柜主</b>}<time>{timeAgo(c.time)}</time></div>
-        <p onClick={isLoggedIn && !book.closed ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}{c.text}</p>
+        <p onClick={isLoggedIn && !book.closed ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}<StickerText text={c.text} /></p>
         <div className={s.actions}>
           {isLoggedIn && !book.closed && <button type="button" onClick={() => compose(c)}>回复</button>}
           {(owner || mine) && <button type="button" disabled={busy} onClick={() => void act(() => remove(c))}>删除</button>}
@@ -259,18 +269,17 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
       {composing && createPortal(<>
         <div className={s.mask} aria-hidden="true" onClick={dismiss} />
         <form className={s.panel} data-sheet={!!sheet} onSubmit={e => { e.preventDefault(); void act(send); }}>
+          {picker.panel}
           <div className={s.reply}>
             <strong>{reply ? "回复 @" + reply.authorName : "写留言"}</strong>
             {reply && <span>{reply.text}</span>}
             <button type="button" aria-label="收起输入框" onClick={dismiss}><IconClose size={16} /></button>
           </div>
           <small>公开留言可能送阿里云 AI 审核，请勿填写私人信息。</small>
-            <div className={s.composer}>
+          <div className={s.composer}>
             <textarea ref={input} rows={1} maxLength={300} aria-label="留言内容" placeholder={reply ? "写下回复…" : "说点什么…"}
-              value={text} readOnly={busy} onChange={e => {
-                drafts.current.set(reply?.id ?? "", e.target.value);
-                write(e.target.value);
-              }} />
+              value={text} readOnly={busy} onChange={e => change(e.target.value)} />
+            {picker.button}
             <button type="submit" disabled={busy || !text.trim()}>发送</button>
           </div>
         </form>

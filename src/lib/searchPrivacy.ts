@@ -4,6 +4,8 @@ import { MODPART_SEARCH_HISTORY_KEY } from "@/features/modparts/modPartSearchHis
 
 export { savesSearches } from "./discovery";
 
+export const KIT_FIRST_PAGE_KEY = "lemo.kits.firstPage.";
+
 // 清除后，返回旧页面也不能恢复之前的关键词。
 export let searchGeneration = 0;
 
@@ -19,7 +21,7 @@ export function clearSearches() {
   // 发现页返回快照含关键词和结果，覆盖按模型分别存储的快照。
   for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
     const key = window.sessionStorage.key(index);
-    if (key?.startsWith("lemo.modparts.discovery.")) window.sessionStorage.removeItem(key);
+    if (key?.startsWith("lemo.modparts.discovery.") || key?.startsWith(KIT_FIRST_PAGE_KEY)) window.sessionStorage.removeItem(key);
   }
 }
 

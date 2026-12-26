@@ -1,9 +1,11 @@
 "use client";
 
+import { StickerText } from "@/components/ui/XiaoleSticker";
+
 /**
  * 正文里的 [S1] 关联到同一条回答的来源卡片（P2-E）。
  *
- * 只把**这条消息 citations 里存在**的编号做成按钮；其他方括号保持纯文本。
+ * 只把**这条消息 citations 里存在**的编号做成按钮；除站内表情外，其他方括号保持纯文本。
  * 不引入 Markdown 解析依赖，保持纯文本 + 可换行。
  */
 export default function CitationText({
@@ -34,7 +36,7 @@ export default function CitationText({
             </button>
           );
         }
-        return part;
+        return <StickerText key={index} text={part} />;
       })}
     </p>
   );

@@ -28,6 +28,7 @@ it("暂停搜索清除关键词与返回快照，保留用户草稿和会话", (
   localStorage.setItem("lemo.modparts.search.history.v1", "b");
   sessionStorage.setItem("lemo.modparts.discovery.v3:kit", "c");
   sessionStorage.setItem("lemo.search.state.v1", "d");
+  sessionStorage.setItem("lemo.kits.firstPage.guest", "[]");
   sessionStorage.setItem("draft", "keep");
   localStorage.setItem("lemo.pb.auth", "keep");
   setSearchSaving(false);

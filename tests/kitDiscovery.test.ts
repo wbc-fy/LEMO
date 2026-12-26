@@ -51,3 +51,16 @@ it("仅按同款今日各平台最低分排序，不沿用昨天或未来报价"
   expect(dailyLowest([item, {...item, hour:hour-1, jd:1}, {...item, hour:hour+1, taobao:300},
     {...item, hour:hour+8, jd:2}],hour+2)).toEqual({k:{cents:300,market:"taobao"}});
 });
+
+it("上轮首批即使偏好最高也后置，小目录保留全部款，显式排序不受影响", () => {
+  const first = orderLibrary(kits, "", taste).slice(0,30);
+  const previous = new Set(first.map(k => k.id));
+  const next = { ...taste, previous };
+  const ordered = orderLibrary(kits, "", next);
+  expect(ordered.slice(-30)).toEqual(first);
+  expect(new Set(ordered).size).toBe(kits.length);
+  const small = [...first, ordered[0]];
+  expect(orderLibrary(small, "", next)).toEqual([ordered[0], ...first]);
+  const prices = { [first[0].id]: 1 };
+  expect(orderLibrary(small, "low", next, prices)[0]).toBe(first[0]);
+});

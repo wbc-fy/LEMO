@@ -1112,30 +1112,6 @@
   cursor: default;
 }
 
-.lm-qreply__emojis {
-  display: flex;
-  gap: var(--lemo-space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.lm-qreply__emojis::-webkit-scrollbar {
-  display: none;
-}
-
-.lm-qreply__emojis button {
-  flex: none;
-  width: var(--lemo-touch-min);
-  height: var(--lemo-touch-min);
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  font-size: 24px;
-  line-height: 1;
-  cursor: pointer;
-}
-
 /* 移动端展开面板不显示旧底栏（取消/字数/发送）；发送在工具行右侧 */
 
 .lm-qreply__target {
@@ -1239,7 +1215,6 @@
 .lm-qreply__cancel { min-width: var(--lemo-touch-min); }
 .lm-qreply__target button { flex: none; min-height: var(--lemo-touch-min); }
 .lm-qreply__quote { display: block; color: var(--lemo-text-secondary); }
-.lm-qreply__tool[aria-expanded="true"] { background: var(--lemo-primary-soft); color: var(--lemo-primary); }
 .lm-qreply__collapsed > svg { flex: none; }
 .lm-discussion .lm-cmt__tool { align-self: center; }
 

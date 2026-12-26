@@ -9,7 +9,7 @@ import { releaseDays, type Watch } from "./kitWatch";
 
 export type MatchKind = "exact" | "similar" | "suggested";
 export type Candidate = { kit: Kit; text: string; phonetic?: string };
-export type Facet = Pick<Kit, "id" | "brand" | "grade" | "scale" | "productType" | "releaseDate">;
+export type Facet = Pick<Kit, "id" | "brand" | "grade" | "scale" | "productType" | "releaseDate"> & { lookKey?: string };
 export const sortOptions = [
   { value: "", label: "为你推荐" },
   { value: "low", label: "价格从低到高" },
@@ -140,7 +140,7 @@ function kitRefinements(rows: Kit[], keyword: string) {
   return [...counts].filter(([term, n]) => n < rows.length && keyword.length + term.length < 160).sort((a,b) => b[1] - a[1]).slice(0, 6).map(([value]) => value);
 }
 
-export type Taste = { seed: number; watch: Watch; owned: Set<string>; interests?: Interests; interestWeight?: number };
+export type Taste = { looks?: ReadonlyMap<string, number>; previous?: ReadonlySet<string>; seed: number; watch: Watch; owned: Set<string>; interests?: Interests; interestWeight?: number };
 
 // 每次浏览固定一个种子。只在本机将关注厂商、想买和展柜型号转换为偏好。
 export function orderLibrary(rows: Facet[], sort: LibrarySort, taste: Taste, prices: Record<string, number> = {}) {
@@ -169,12 +169,13 @@ export function orderLibrary(rows: Facet[], sort: LibrarySort, taste: Taste, pri
   }
   return rows.map(kit => {
     let score = visitAffinity(kitFeatures(kit), taste.interests);
+    if (!owned.has(kit.id)) score += taste.looks?.get(kit.id) ?? 0;
     if (kit.brand && brands.has(kit.brand)) score += 0.55;
     if (wished.has(kit.id)) score += 0.65;
     if (owned.has(kit.id)) score -= 0.5;
     features(kit).forEach((key, i) => {
       if (key) score += [0.36, 0.2, 0.12, 0.09][i] * Math.min(1, (affinity[i].get(key) ?? 0) / 2);
     });
-    return { kit, score: randomScore(seed, kit.id) + score * (taste.interestWeight ?? 100) / 100 };
-  }).sort((a,b) => b.score - a.score || a.kit.id.localeCompare(b.kit.id)).map(row => row.kit);
+    return { kit, repeated: Number(taste.previous?.has(kit.id) ?? false), score: randomScore(seed, kit.id) + score * (taste.interestWeight ?? 100) / 100 };
+  }).sort((a,b) => a.repeated - b.repeated || b.score - a.score || a.kit.id.localeCompare(b.kit.id)).map(row => row.kit);
 }

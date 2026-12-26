@@ -26,6 +26,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
+import { StickerText } from "@/components/ui/XiaoleSticker";
 import ReportSheet from "@/features/feed/ReportSheet";
 import {
   addComment,
@@ -77,7 +78,7 @@ export default function ThreadSection({
   recommendations?: ReactNode;
   children?: ReactNode;
 }) {
-  const { user, isLoggedIn, loggedOut } = useAuth();
+  const { user, isLoggedIn, loggedOut, ready: authReady } = useAuth();
   const { likeCountOf } = useInteractions();
   const embedded = target !== "post";
   const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
@@ -767,7 +768,7 @@ export default function ThreadSection({
                         {...pressProps(f.id)}
                       >
                         {byline(f, true)}
-                        <p className="lm-cmt__text">{f.text}</p>
+                        <p className="lm-cmt__text"><StickerText text={f.text} /></p>
                         {metaRow(f, f.id)}
                         {reactionsRow(f)}
 
@@ -797,7 +798,7 @@ export default function ThreadSection({
                                           回复 {replyName}：
                                         </span>
                                       ) : "："}
-                                      <span>{k.text}</span>
+                                      <span><StickerText text={k.text} /></span>
                                     </p>
                                     {metaRow(k, f.id)}
                                     {reactionsRow(k)}
@@ -837,12 +838,13 @@ export default function ThreadSection({
       {/* 吸底栏遮挡补偿（放在白底内容之外） */}
       {!embedded && <div className="lm-thread__spacer" aria-hidden />}
 
+      {/* 记住首屏的点击，等身份确认再打开，避免从临时访客切到本人时重建输入框丢草稿。 */}
       <QuickReplyBar
         embedded={embedded}
         key={user?.id ?? "guest"}
         busy={sending}
         loggedOut={loggedOut}
-        open={composerOpen}
+        open={composerOpen && authReady}
         onOpenChange={setComposerOpen}
         replyTarget={replyTarget}
         onClearTarget={() => setReplyTarget(null)}
