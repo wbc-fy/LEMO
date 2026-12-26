@@ -85,7 +85,9 @@ export async function startPocketBase(test, extraEnv = {}) {
     ...extraEnv,
   };
   const run = (...args) => {
-    const result = spawnSync(binary, args, { windowsHide: true, cwd: root, env, encoding: "utf8", timeout: 30_000 });
+    // Windows 全库迁移在磁盘繁忙时会超过 30 秒。只放宽初始化等待，业务请求与测试总时限不变。
+    const timeout = process.platform === "win32" && args[0] === "migrate" ? 120_000 : 30_000;
+    const result = spawnSync(binary, args, { windowsHide: true, cwd: root, env, encoding: "utf8", timeout });
     if (result.error) throw result.error;
     return result;
   };
@@ -126,7 +128,7 @@ export async function startPocketBase(test, extraEnv = {}) {
   });
 
   const api = makeClient(baseUrl);
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + (process.platform === "win32" ? 60_000 : 15_000);
   let ready = false;
   while (!stopped && Date.now() < deadline) {
     // 先确认本进程启动，再探测健康，避免误用恰好抢占端口的进程。

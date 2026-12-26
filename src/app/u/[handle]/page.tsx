@@ -22,7 +22,8 @@ import DMButton from "@/features/profile/DMButton";
 import FollowButton from "@/features/profile/FollowButton";
 import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import ProfileTabs from "@/features/profile/ProfileTabs";
-import { getOwnedModelsPage, listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { getAuthorPage, getAuthorHighlight, getAuthorSummary } from "@/lib/api/posts/authorStats";
+import { getOwnedModelsPage, listModPartsPage, listShopsByOwner, getUserByHandle } from "@/lib/api";
 import { getProfileRegion } from "@/lib/api/profileRegion";
 import { featureFlags } from "@/lib/config";
 
@@ -35,9 +36,10 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [notes, likes, partsPage, shops, cabinet, ipRegion] = await Promise.all([
-    getPostsByAuthor(user.id),
-    getPublicLikes(user.id),
+  const [notes, likes, summary, partsPage, shops, cabinet, ipRegion] = await Promise.all([
+    getAuthorPage(user.id, "notes").catch(() => null),
+    getAuthorPage(user.id, "likes").catch(() => null),
+    getAuthorSummary(user.id).catch(() => null),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
     getOwnedModelsPage(user.id, 1, 8).catch(() => null),
@@ -46,9 +48,9 @@ export default async function UserProfilePage({ params }: Props) {
   const parts = partsPage?.parts ?? [];
 
   /* 只从公开、非广告、有照片的笔记中选取代表作。 */
-  const totalLikes = notes.reduce((sum, p) => sum + (p.likes ?? 0), 0);
-  const highlight = notes.filter(note => !note.isAd && note.covers?.[0]?.url && !note.covers[0].noteArt)
-    .sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0))[0];
+  const highlight = summary?.highlight
+    ? await getAuthorHighlight(user.id, summary.highlight, notes?.items ?? []).catch(() => undefined)
+    : undefined;
   const samples = cabinet?.items.filter(item => item.ownerId === user.id && item.cover?.url).slice(0, 3) ?? [];
   const cabinetHref = "/u/" + encodeURIComponent(user.handle) + "/cabinet";
 
@@ -61,10 +63,10 @@ export default async function UserProfilePage({ params }: Props) {
           ipRegion={ipRegion}
           subtitle={user.bio}
           stats={[
-            { label: "笔记", value: notes.length },
+            { label: "笔记", value: summary?.total ?? notes?.total ?? null },
             { label: "粉丝", value: user.stats.followers },
             { label: "关注", value: user.stats.following ?? 0 },
-            { label: "获赞", value: totalLikes },
+            { label: "获赞", value: summary?.likes ?? null },
           ]}
           actions={
             <>
@@ -99,7 +101,10 @@ export default async function UserProfilePage({ params }: Props) {
         )}
 
         <div id="profile-parts">
-          <ProfileTabs notes={notes} likes={likes} parts={parts} shops={shops} official={user.official} />
+          <ProfileTabs key={user.id} author={user.id}
+            notes={notes?.items ?? []} noteTotal={notes?.total ?? null}
+            likes={likes?.items ?? []} likeTotal={likes?.total ?? null}
+            parts={parts} shops={shops} official={user.official} />
         </div>
         <div className="lm-profile-page__more">
           <BlockButton profileUserId={user.id} displayName={user.name} />

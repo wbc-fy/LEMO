@@ -197,6 +197,58 @@ beforeEach(() => {
   });
 });
 
+describe("删除历史会话", () => {
+  const cid = "conv00000000001";
+  const row = { id: cid, title: "测试会话", updated: "" };
+  const message = { id: "m1", role: "user" as const, content: "原消息", status: "done" as const, tools: [], citations: [] };
+
+  beforeEach(() => {
+    useAgentStore.setState({ owner: "alice", conversationId: cid, messages: [message], conversations: [row] });
+  });
+
+  it("服务端未确认时保留当前会话和历史，重试成功才清理", async () => {
+    const store = useAgentStore.getState();
+    mocks.fetch.mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce(jsonResponse({ ok: false }))
+      .mockRejectedValueOnce(Error("网络断开"));
+    for (let i = 0; i < 3; i++) {
+      await store.deleteConversation(cid);
+      expect(useAgentStore.getState()).toMatchObject({
+        conversationId: cid, messages: [message], conversations: [row], error: expect.stringContaining("未能确认删除"),
+      });
+    }
+    expect(mocks.fetch).toHaveBeenCalledTimes(3);
+    await store.deleteConversation(cid);
+    expect(useAgentStore.getState()).toMatchObject({ conversationId: null, messages: [], conversations: [], error: null });
+  });
+
+  it("重复点按仅发一次删除，旧列表晚到不能恢复已删会话", async () => {
+    const pending = deferred<MockResponse>();
+    const old = deferred<MockResponse>();
+    const store = useAgentStore.getState();
+    mocks.fetch.mockReturnValueOnce(old.promise).mockReturnValueOnce(pending.promise);
+    const refresh = store.refreshHistory();
+    const remove = store.deleteConversation(cid);
+    await store.deleteConversation(cid);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    pending.resolve(jsonResponse({ ok: true }));
+    await remove;
+    old.resolve(jsonResponse({ ok: true, conversations: [row] }));
+    await refresh;
+    expect(useAgentStore.getState().conversations).toEqual([]);
+  });
+
+  it("切号后的失败回执不影响新账号", async () => {
+    const pending = deferred<MockResponse>();
+    mocks.fetch.mockReturnValueOnce(pending.promise);
+    const remove = useAgentStore.getState().deleteConversation(cid);
+    useAgentStore.getState().syncOwner("bob");
+    pending.reject(Error("超时"));
+    await remove;
+    expect(useAgentStore.getState()).toMatchObject({ owner: "bob", error: null, messages: [] });
+  });
+});
+
 describe("P2-E 引用按 assistant 消息隔离", () => {
   it("两轮都出现 S1 时各自保留当轮来源", async () => {
     mocks.chat.push(sseResponse(sse("第一轮 [S1]", [citation("发布笔记", "docs/help/publish-note.md")])));
