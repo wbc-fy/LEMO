@@ -34,6 +34,8 @@ import { useCabinetKits, useCabinetKitState } from "@/features/modparts/KitMarke
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { useKitWatch } from "./useKitWatch";
+import { lookBoosts } from "@/lib/kitLooks";
+import { SimilarKits, useSimilarKits } from "./SimilarKits";
 import { useVisit } from "@/features/feed/useVisit";
 import { kitFeatures, profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
@@ -283,9 +285,13 @@ export function Library({ request }: { request?: string }) {
       const [result, prices] = await Promise.all([
         (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
-      const interests = profile(savesSearches() ? visitsFor(sessionUserId()) : [], Date.now());
+      const visits = savesSearches() ? visitsFor(sessionUserId()) : [];
+      const now = Date.now();
+      const interests = profile(visits, now);
+      const looks = !query.keyword && !query.sort && !query.trend
+        ? lookBoosts(result.facets, visits, result.bank, now) : undefined;
       const facets = query.keyword && !query.sort ? result.facets
-        : orderLibrary(result.facets, query.sort, { seed: seed.current, previous: initial ? previousIds.current : undefined, watch, owned, interests, interestWeight: tuning().interest }, prices?.amounts);
+        : orderLibrary(result.facets, query.sort, { seed: seed.current, previous: initial ? previousIds.current : undefined, watch, owned, interests, looks, interestWeight: tuning().interest }, prices?.amounts);
       // 详情浏览会改变兴趣分，返回时保留原顺序，同时剔除下架款、补上新增款。
       let ids = facets.map(item => item.id);
       if (pinned) {
@@ -407,7 +413,8 @@ export function Library({ request }: { request?: string }) {
 
 export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
-  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : []);
+  const similar = useSimilarKits(kit?.id === id ? id : undefined);
+  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [open, setOpen] = useState(false);
@@ -526,6 +533,8 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
       <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
+    {/* 相似款可能晚于正文加载，放在末尾，避免挤动已定位的评论和购买入口。 */}
+    <SimilarKits key={id} items={similar?.items} />
     {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
   </main>;
 }
