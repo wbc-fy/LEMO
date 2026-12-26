@@ -2,7 +2,11 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { sessionUserId, logout, youthRequest as send, type YouthItem as Item, type YouthView as View } from "@/lib/pocketbase";
-import { IconClose } from "@/components/ui/Icons";
+import { useRouter } from "next/navigation";
+import type { AgeProps } from "@/components/ui/MainShell";
+import Sheet from "@/components/ui/Sheet";
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+import { IconClose, IconChevronRight } from "@/components/ui/Icons";
 import Button from "@/components/ui/Button";
 import dynamic from "next/dynamic";
 const Policies = dynamic(() => import("@/components/ui/Policies"));
@@ -38,10 +42,7 @@ const page = {
   margin: "auto",
   padding: "max(28px, env(safe-area-inset-top)) 18px 100px",
 };
-type AgeProps = { id: string; view: View; update: (v: View) => void };
-
-function AgeOptions({ id, view, update, dismiss }: AgeProps & { dismiss?: () => void }) {
-  const [expanded, expand] = useState(false);
+function AgeChoice({ id, update, onMinor }: Pick<AgeProps, "id" | "update"> & { onMinor: () => void }) {
   const [busy, lock] = useState(false);
   const [failed, fail] = useState(false);
   const working = useRef(false);
@@ -59,55 +60,84 @@ function AgeOptions({ id, view, update, dismiss }: AgeProps & { dismiss?: () => 
       lock(false);
     }
   }
-  const adult = view.band === "adult";
   return (
     <>
-      <section className="lm-panel lm-col" style={{ padding: "var(--lemo-space-3)" }}>
-        <div className="lm-row--between">
-          {adult ? (
-            <strong role="status">已满 18 周岁</strong>
-          ) : (
-            <strong>{expanded ? "未满 18 周岁" : view.required ? "公开互动前，请确认年龄" : "请如实确认年龄"}</strong>
-          )}
-          {dismiss && (
-            <button type="button" className="lm-icon-btn" aria-label="暂不确认" onClick={dismiss} disabled={busy}>
-              <IconClose size={18} />
-            </button>
-          )}
-        </div>
-        <div className="lm-row" style={{ flexWrap: "wrap" }}>
-          {!adult && !expanded && (
-            <Button type="button" style={{ flex: "1 0 auto" }} loading={busy} onClick={confirmAdult}>
-              我已满 18 周岁
-            </Button>
-          )}
-          <Button
-            type="button"
-            style={{ flex: "1 0 auto" }}
-            variant="secondary"
-            aria-expanded={expanded}
-            disabled={busy}
-            onClick={() => {
-              fail(false);
-              expand(!expanded);
-            }}
-          >
-            {expanded ? "收起" : adult ? "监护人管理与年龄更正" : "未满 18 周岁"}
-          </Button>
-        </div>
-        {failed && <p role="alert">确认失败，请重试</p>}
-      </section>
-      {expanded && <Controls id={id} view={view} update={update} />}
+      <div className="lm-row" style={{ flexWrap: "wrap" }}>
+        <Button type="button" style={{ flex: "1 0 auto" }} loading={busy} onClick={confirmAdult}>
+          我已满 18 周岁
+        </Button>
+        <Button type="button" style={{ flex: "1 0 auto" }} variant="secondary" disabled={busy} onClick={onMinor}>
+          未满 18 周岁
+        </Button>
+      </div>
+      {failed && <p role="alert">确认失败，请重试</p>}
     </>
+  );
+}
+
+type Step = "guardian" | "band";
+export function AgeSheet({
+  id, view, update, close, initialStep, restore,
+}: AgeProps & { close: () => void; initialStep?: Step; restore?: () => void }) {
+  const [step, show] = useState<Step | undefined>(initialStep);
+  const router = useRouter();
+  const adult = view.band === "adult";
+  const bandTitle = adult ? "更正年龄段" : "未满 18 周岁";
+  const title = step === "guardian" ? "监护人管理" : step ? bandTitle : "年龄与未成年人保护";
+  const back = step && !initialStep ? () => show(undefined) : undefined;
+  const done = (next: View) => {
+    update(next);
+    if (next.band !== view.band) close();
+  };
+  return (
+    <Sheet open title={title} onClose={close} onStepBack={back} returnFocus={restore}
+      className="lm-age-sheet"
+      headerExtra={back && <Button variant="soft" onClick={back}>返回</Button>}>
+      {step ? (
+        <Controls key={step} id={id} view={view} update={done} step={step} />
+      ) : (
+        <div className="lm-col">
+          {adult ? (
+            <>
+              <div className="lm-row--between lm-age-status">
+                <span className="lm-meta">当前年龄段</span><strong role="status">已满 18 周岁</strong>
+              </div>
+              <button type="button" className="lm-list-item" onClick={() => show("guardian")}>
+                <span className="lm-list-item__main">监护人管理</span><IconChevronRight size={16} />
+              </button>
+              <button type="button" className="lm-list-item" onClick={() => show("band")}>
+                <span className="lm-list-item__main">更正年龄段</span><IconChevronRight size={16} />
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="lm-meta">请如实确认年龄</p>
+              <AgeChoice id={id} update={done} onMinor={() => show("band")} />
+            </>
+          )}
+          <button type="button" className="lm-list-item" onClick={() => navigateFromLayer("/help#safety", router)}>
+            <span className="lm-list-item__main">举报、申诉与监护人求助</span><IconChevronRight size={16} />
+          </button>
+        </div>
+      )}
+    </Sheet>
   );
 }
 
 export function AgeReminder(props: AgeProps) {
   const [hidden, hide] = useState(false);
+  const [minor, show] = useState(false);
   if (hidden) return null;
   return (
     <aside className="lm-page lm-col" style={{ maxWidth: 560 }}>
-      <AgeOptions {...props} dismiss={() => hide(true)} />
+      <div className="lm-row--between">
+        <strong>公开互动前，请确认年龄</strong>
+        <button type="button" className="lm-icon-btn" aria-label="暂不确认" onClick={() => hide(true)}>
+          <IconClose size={18} />
+        </button>
+      </div>
+      <AgeChoice id={props.id} update={props.update} onMinor={() => show(true)} />
+      {minor && <AgeSheet {...props} initialStep="band" close={() => show(false)} />}
     </aside>
   );
 }
@@ -123,25 +153,17 @@ export function Protection({
   update: (v: View) => void;
   retry: () => void;
 }) {
-  const settings = view && (!view.band || view.band === "adult");
   return (
     <main className="lm-col" style={page}>
-      <h1 className="lm-section-title">{settings ? "年龄与未成年人保护" : "未成年人保护中心"}</h1>
-      {!view ? (
+      <h1 className="lm-section-title">未成年人保护中心</h1>
+      {view ? (
+        <Controls key={user + view.band} id={user} view={view} update={update} />
+      ) : (
         <>
           无法确认保护状态<Button onClick={retry}>重新检查</Button>
         </>
-      ) : settings ? (
-        <AgeOptions key={user + view.band} id={user} view={view} update={update} />
-      ) : (
-        <Controls key={user + view.band} id={user} view={view} update={update} />
       )}
-      {settings ? (
-        <>
-          <Link className="lm-list-item" href="/help#safety">举报、申诉与监护人求助</Link>
-          <Link className="lm-btn lm-btn--soft" href="/me/privacy">返回隐私与账号</Link>
-        </>
-      ) : <Help />}
+      <Help />
     </main>
   );
 }
@@ -233,11 +255,13 @@ function Controls({
   view,
   update,
   admin = false,
+  step,
 }: {
   id: string;
   view: View;
   update: (v: View) => void;
   admin?: boolean;
+  step?: Step;
 }) {
   const [password, pw] = useState(""),
     [code, input] = useState(""),
@@ -322,10 +346,8 @@ function Controls({
       {view.band === "child" ? (
         <p>未满 14 周岁暂不提供社区服务，请监护人协助处理账号与个人信息。</p>
       ) : (
-        <section className="lm-col lm-panel" style={stack}>
-          <h2 className="lm-section-title">
-            {admin ? "监护关系核验" : adult ? "监护人管理" : teen ? "监护授权" : "确认年龄段"}
-          </h2>
+        <section className={step ? "lm-col lm-col--loose" : "lm-col lm-panel"} style={step ? undefined : stack}>
+          {!step && <h2 className="lm-section-title">{admin ? "监护关系核验" : "监护授权"}</h2>}
           <label>
             每次操作请重新输入本人密码
             <input
@@ -368,7 +390,7 @@ function Controls({
               )}
             </>
           )}
-          {adult && !admin && (
+          {adult && step === "guardian" && (
             <>
               <Button variant="soft" disabled={busy} onClick={() => run("family")}>
                 查看和调整我的授权
@@ -383,7 +405,7 @@ function Controls({
                   onChange={(e) => input(e.target.value.trim())}
                 />
               </label>
-              <Policies inline />
+              <Policies embedded />
               <label>
                 <input type="checkbox" checked={agree} onChange={(e) => check(e.target.checked)} />{" "}
                 我是该用户的成年监护人，已阅读未成年人保护说明，同意为提供适龄练习、控制时长和处理安全问题使用年龄段、双方账号关联和用时记录。可随时撤回，撤回后停止练习。
@@ -450,9 +472,8 @@ function Controls({
               )}
             </article>
           ))}
-          {!admin && !teen && (
-            <details open={!adult}>
-              <summary>{adult ? "更正本人年龄段" : "请选择本人年龄段"}</summary>
+          {step === "band" && (
+            <>
               <p>确认未成年后，改为成年需申请核验。已有公开内容需另行申请处理。</p>
               <ChoiceMenu
                 label="本人年龄段"
@@ -468,7 +489,7 @@ function Controls({
               <Button disabled={busy || !band} onClick={() => run("declare", { band })}>
                 确认本人年龄段
               </Button>
-            </details>
+            </>
           )}
           <span role="status">{msg}</span>
         </section>

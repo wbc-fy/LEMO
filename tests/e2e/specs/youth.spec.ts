@@ -5,7 +5,11 @@ test("首次确认成年只需点一次，刷新后不再提示，监护操作�
   const user = state.accounts.bob;
   await loginAs(page, user);
   await page.goto("/me/privacy");
-  await page.getByRole("link", { name: "年龄与未成年人保护" }).click();
+  const row = page.getByRole("button", { name: /年龄与未成年人保护/ });
+  const dialog = page.getByRole("dialog");
+  await row.click();
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/me\/privacy$/);
   const adult = page.getByRole("button", { name: "我已满 18 周岁" });
   const password = page.locator('input[type="password"]');
   await expect(adult).toBeVisible();
@@ -18,7 +22,7 @@ test("首次确认成年只需点一次，刷新后不再提示，监护操作�
   await page.getByRole("button", { name: "未满 18 周岁", exact: true }).click();
   await expect(adult).toHaveCount(0);
   await expect(password).toBeVisible();
-  await page.getByRole("button", { name: "收起" }).click();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
   await expect(password).toHaveCount(0);
   const requests: unknown[] = [];
   await page.route("**/api/lemo/youth", async (route) => {
@@ -29,7 +33,8 @@ test("首次确认成年只需点一次，刷新后不再提示，监护操作�
     await route.continue();
   });
   await adult.click();
-  const status = page.getByRole("status").filter({ hasText: "已满 18 周岁" });
+  await expect(dialog).toHaveCount(0);
+  const status = row.getByText("已满 18 周岁");
   await expect(status).toBeVisible();
   expect(requests).toEqual([{ accountId: user.id, action: "declare", band: "adult" }]);
   await expect(password).toHaveCount(0);
@@ -37,8 +42,23 @@ test("首次确认成年只需点一次，刷新后不再提示，监护操作�
   await expect(status).toBeVisible();
   await expect(adult).toHaveCount(0);
   await expect(password).toHaveCount(0);
-  await page.getByRole("button", { name: "监护人管理与年龄更正" }).click();
+  await row.click();
+  await expect(dialog.getByText("已满 18 周岁")).toBeVisible();
+  await expect(password).toHaveCount(0);
+  await dialog.getByRole("button", { name: "监护人管理" }).click();
   await expect(password).toBeVisible();
+  await password.fill("private");
+  await page.goBack();
+  await expect(dialog.getByRole("button", { name: "更正年龄段" })).toBeVisible();
+  await expect(password).toHaveCount(0);
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/me\/privacy$/);
+  await page.goto("/me/privacy/youth");
+  await expect(dialog.getByText("已满 18 周岁")).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeVisible();
 });
 
 test("公开互动提示可直接确认成年，提交失败仍能重试", async ({ page }) => {

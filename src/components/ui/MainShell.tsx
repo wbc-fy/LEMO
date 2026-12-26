@@ -6,7 +6,7 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
@@ -66,6 +66,10 @@ export default function MainShell({ children }: { children: ReactNode }) {
   );
 }
 
+// 弹窗和列表共用外层已核对的账号状态。
+export type AgeProps = { id: string; view: YouthView; update: (v: YouthView) => void };
+export const AgeContext = createContext<AgeProps | null>(null);
+
 export function YouthBoundary({ children }: { children: ReactNode }) {
   useTouchPress();
   const path = usePathname();
@@ -124,14 +128,18 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
-  const restricted = view && (path === "/me/privacy/youth" || (view.band && view.band !== "adult"));
+  const restricted = view?.band && view.band !== "adult";
   if (!exempt && (failed || restricted)) {
     return <Protection key={user} user={user} view={failed ? undefined : view} update={update} retry={() => retry(n => n + 1)} />;
   }
   // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
   const checking = !exempt && !view;
   return <div inert={checking} style={{display: checking ? "none" : "contents"}}>
-    {!exempt && view?.required && <AgeReminder key={user} id={user} view={view} update={update} />}
-    {children}
+    {!exempt && view?.required && !path.startsWith("/me/privacy") && (
+      <AgeReminder key={user} id={user} view={view} update={update} />
+    )}
+    <AgeContext.Provider value={user && view ? { id: user, view, update } : null}>
+      {children}
+    </AgeContext.Provider>
   </div>;
 }

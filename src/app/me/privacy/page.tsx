@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
+import { useContext, useEffect, useRef, useState } from "react";
+import { AgeContext } from "@/components/ui/MainShell";
 import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
 import { SmsVerification } from "@/features/auth/SmsVerification";
@@ -15,6 +18,27 @@ import { clearSearches, savesSearches, setSearchSaving } from "@/lib/searchPriva
 import { featureFlags } from "@/lib/config";
 import { IconChevronRight } from "@/components/ui/Icons";
 
+const AgeSheet = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeSheet));
+
+function AgeSettings({ initiallyOpen }: { initiallyOpen: boolean }) {
+  const props = useContext(AgeContext);
+  const [open, show] = useState(initiallyOpen);
+  const trigger = useRef<HTMLButtonElement>(null);
+  if (!props) return null;
+  return (
+    <>
+      <button type="button" className="lm-list-item" aria-haspopup="dialog"
+        ref={trigger} onClick={() => show(true)}>
+        <span className="lm-list-item__main">年龄与未成年人保护</span>
+        <span className="lm-meta" role="status">{props.view.band === "adult" ? "已满 18 周岁" : "待确认"}</span>
+        <IconChevronRight size={16} />
+      </button>
+      {open && <AgeSheet key={props.id} {...props} close={() => show(false)}
+        restore={() => trigger.current?.focus({ preventScroll: true })} />}
+    </>
+  );
+}
+
 function Row({ href, label }: { href: string; label: string }) {
   return <Link className="lm-list-item" href={href}>
     <span className="lm-list-item__main">{label}</span><IconChevronRight size={16} />
@@ -24,6 +48,7 @@ function Row({ href, label }: { href: string; label: string }) {
 export default function PrivacyPage() {
   const { user, ready, isLoggedIn, refresh } = useAuth();
   const toast = useToast();
+  const ageLink = usePathname() === "/me/privacy/youth";
   const [saving, setSaving] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const account = isLoggedIn && user && !isDemoSession() ? user : null;
@@ -95,7 +120,8 @@ export default function PrivacyPage() {
         <h2>账号与服务</h2>
         {account && <SmsVerification key={account.id} />}
         <div className="lm-panel">
-          {account && <Row href="/me/privacy/youth" label="年龄与未成年人保护" />}
+          {account && <AgeSettings key={account.id} initiallyOpen={ageLink} />}
+          {!account && ready && ageLink && <Row href="/login?returnTo=/me/privacy/youth" label="登录后确认年龄" />}
           {account && <Row href="/me/privacy/rights" label="个人信息查阅、导出与申请" />}
           <Policies />
           {account ? <Row href="/me/privacy/close" label="注销账号" /> :
