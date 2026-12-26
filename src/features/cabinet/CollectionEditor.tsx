@@ -95,6 +95,7 @@ export default function CollectionEditor({
   const [preview, setPreview] = useState(false);
   const [picking, setPicking] = useState(false); // 藏品选择器开关
   const toast = useToast();
+  const creationId = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步发布期间）
 
   /* ---- 心愿选择器开关状态 ----
@@ -116,7 +117,7 @@ export default function CollectionEditor({
 
   /* 打开时初始化：编辑已有 → 载入其内容；新建 → 尝试恢复草稿 */
   useEffect(() => {
-    if (!open) return;
+    if (!open) { creationId.current = ""; return; }
     setPreview(false);
     setPicking(false);
     setWishPicker(null);
@@ -198,7 +199,7 @@ export default function CollectionEditor({
     }
     busyRef.current = true;
     const set: CollectionSet = {
-      id: editingSet?.id ?? uid("set"),
+      id: editingSet?.id ?? (creationId.current ||= uid("set")),
       ownerId,
       ownerHandle,
       baseUpdated: editingSet?.baseUpdated,
@@ -212,7 +213,7 @@ export default function CollectionEditor({
     try {
       const result = await saveCollectionSet(set);
       // 成功：清草稿、重置表单、通知父组件
-      draft.clearDraft();
+      if (!editingSet) draft.clearDraft();
       reset(SET_FORM_DEFAULT);
       toast.show(isPublic ? "收藏集已提交公开审核" : "已保存，仅自己可见");
       onSaved(result.saved);
