@@ -192,7 +192,7 @@ public class MainActivity extends BridgeActivity {
         String section = getIntent().getStringExtra("nativeSection");
         if (!("kits".equals(section) || "mod-parts".equals(section) || "publish".equals(section)
                 || "cabinet".equals(section) || "me".equals(section) || "messages".equals(section)
-                || "help".equals(section) || "search".equals(section))) return;
+                || "help".equals(section) || "search".equals(section) || "login".equals(section))) return;
         WebView view = bridge.getWebView();
         view.stopLoading();
         view.loadUrl(Uri.parse(bridge.getServerUrl()).buildUpon().path("/" + section)

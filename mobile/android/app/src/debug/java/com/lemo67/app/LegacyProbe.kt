@@ -24,7 +24,38 @@ import kotlin.coroutines.resume
 internal object LegacyProbe {
     private val lock = Mutex()
 
-    suspend fun inspect(context: Context): Inventory? = lock.withLock {
+    /** 只在固定来源、禁联网的本地文档中交接会话。绝不向远程页面注入脚本或凭据。 */
+    private suspend fun session(context: Context, script: String): String = lock.withLock {
+        withTimeout(12000) {
+            withContext(Dispatchers.Main) {
+                val view = WebView(context)
+                try {
+                    prepare(view, "void 0")
+                    view.eval(script)
+                } finally { view.destroy() }
+            }
+        }
+    }
+
+    suspend fun webAccount(context: Context): Account? {
+        val raw = session(context, "JSON.parse(localStorage.getItem('lemo.pb.auth') || 'null')")
+        if (raw == "null") return null
+        return Account(JSONObject(raw))
+    }
+
+    suspend fun transfer(context: Context, account: Account?) {
+        val script = if (account == null) {
+            "localStorage.removeItem('lemo.pb.auth');localStorage.setItem('lemo.auth.choice','out');" +
+                "localStorage.getItem('lemo.pb.auth') === null"
+        } else {
+            val auth = JSONObject.quote(account.auth.toString())
+            "localStorage.setItem('lemo.pb.auth',$auth);localStorage.setItem('lemo.auth.choice','user');" +
+                "JSON.parse(localStorage.getItem('lemo.pb.auth')).record.id === '${account.owner}'"
+        }
+        check(session(context, script) == "true")
+    }
+
+    suspend fun inspect(context: Context, expectedOwner: String? = null): Inventory? = lock.withLock {
         withTimeout(120_000) {
             val reader = withContext(Dispatchers.IO) {
                 context.assets.open("legacy-cabinet.js").bufferedReader().use { it.readText() }
@@ -35,6 +66,7 @@ internal object LegacyProbe {
                     prepare(view, reader)
                     val manifest = JSONObject(String(readPart(view, 16 * 1024 * 1024), Charsets.UTF_8))
                     if (manifest.optBoolean("signedOut")) return@withContext null
+                    if (expectedOwner != null) check(manifest.getString("owner") == expectedOwner)
                     val archive = CabinetArchive(context, manifest)
                     withContext(Dispatchers.IO) {
                         archive.importWeb { size ->

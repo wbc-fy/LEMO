@@ -103,7 +103,10 @@ configurations.configureEach {
 }
 
 dependencies {
-    // 第一阶段的原生入口和只读迁移工具仅打进调试包。
+    // 原生预览依赖仅打进调试包。Room 使用 Java 处理器，避免引入额外的 Kotlin 构建插件。
+    debugImplementation 'androidx.room:room-runtime:2.6.1'
+    debugAnnotationProcessor 'androidx.room:room-compiler:2.6.1'
+    debugImplementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     debugImplementation 'androidx.activity:activity-compose:1.9.2'
     debugImplementation 'androidx.compose.foundation:foundation:1.7.6'
     debugImplementation 'androidx.compose.material:material-icons-core:1.7.6'

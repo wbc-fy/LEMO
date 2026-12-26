@@ -1,8 +1,7 @@
 package com.lemo67.app
 
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import androidx.activity.viewModels
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,9 +39,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 工程验证版不预加载网站。点击明确的在线入口后才创建原有的受控容器。 */
 class NativeActivity : ComponentActivity() {
+    private val model by viewModels<ShelfModel>()
     private var scan: Job? = null
     private var report by mutableStateOf<String?>(null)
     private var running by mutableStateOf(false)
@@ -52,15 +54,24 @@ class NativeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
-            NativeHome(report, running, offline, ::inspect) { section ->
-                val network = getSystemService(ConnectivityManager::class.java)
-                offline = network?.activeNetwork?.let { network.getNetworkCapabilities(it) }
-                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
-                if (!offline) {
-                    startActivity(Intent(this, MainActivity::class.java).putExtra("nativeSection", section))
+            LaunchedEffect(model.account?.owner) {
+                scan?.cancel()
+                report = null
+            }
+            NativeHome(model, report, running, offline, ::inspect) { section ->
+                offline = !online()
+                if (!offline) model.openWeb {
+                    if (!isFinishing && !isDestroyed)
+                        startActivity(Intent(this, MainActivity::class.java).putExtra("nativeSection", section))
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        offline = false
+        model.resume()
     }
 
     private fun inspect() {
@@ -68,8 +79,14 @@ class NativeActivity : ComponentActivity() {
         running = true
         scan = lifecycleScope.launch {
             report = try {
-                val inventory = LegacyProbe.inspect(this@NativeActivity)
-                inventory?.summary() ?: "没有找到当前账号。请先在此安装包的在线版登录，其他账号的资料不会被读取。"
+                val owner = model.account?.owner
+                val inventory = LegacyProbe.inspect(this@NativeActivity, owner)
+                val diff = if (owner == null || inventory == null) "" else withContext(Dispatchers.IO) {
+                    model.repo.compareLegacy(this@NativeActivity, owner)
+                }
+                if (owner != model.account?.owner) null
+                else inventory?.summary()?.plus(if (diff.isBlank()) "" else "\n$diff")
+                    ?: "没有找到当前账号的在线版资料，请先登录在线版。"
             } catch (_: TimeoutCancellationException) {
                 "检查超时，原始数据仍保留。请重新检查。"
             } catch (error: CancellationException) {
@@ -107,57 +124,84 @@ private val pages = listOf(
 )
 
 @Composable
-private fun NativeHome(report: String?, running: Boolean, offline: Boolean, inspect: () -> Unit,
+private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, offline: Boolean, inspect: () -> Unit,
                        open: (String) -> Unit) {
     var index by rememberSaveable { mutableIntStateOf(0) }
     val scroll = pages.map { rememberScrollState() }
     val page = pages[index]
     BackHandler(enabled = index != 0) { index = 0 }
-    Column(Modifier.fillMaxSize().background(colorResource(R.color.lemo_bg_page)).safeDrawingPadding(),
+    val account = model.account
+    var login by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(model.pending) { if (model.pending != null) login = true }
+    LaunchedEffect(account?.owner) {
+        if (account != null && login) { login = false; index = 3 }
+    }
+    val grid = key(account?.owner) { rememberShelfState() }
+    Column(Modifier.fillMaxSize().background(colorResource(R.color.lemo_bg_page)).safeDrawingPadding().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll[index])
-            .padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.splash_logo), null, Modifier.size(40.dp))
-                Spacer(Modifier.width(12.dp))
-                Label(page.title, 23, bold = true)
-                Spacer(Modifier.weight(1f))
-                Label("原生预览", 13, muted)
-            }
-            if (index == 0 || index == 3) {
-                val home = index == 0
-                Column(Modifier.fillMaxWidth().background(soft, RoundedCornerShape(20.dp)).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Label(if (home) "把收藏带到新版" else "展柜迁移检查", 23, bold = true)
-                    Label(when {
-                        home -> "核对这台手机上的藏品、照片和制作记录。"
-                        running -> "正在读取本机记录并逐张核对照片…"
-                        else -> report ?: "只读检查当前账号的本机资料，不上传、不删除，原有展柜仍可使用。"
-                    }, 15)
-                    Action(Modifier.background(colorResource(R.color.lemo_primary), RoundedCornerShape(12.dp)),
-                        solid = true, enabled = home || !running,
-                        click = { if (home) index = 3 else inspect() }) { color ->
-                        Box(Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                            Label(when {
-                                home -> "查看迁移检查"
-                                running -> "检查中…"
-                                report != null -> "重新检查"
-                                else -> "开始检查"
-                            }, 15, color, true)
+        if (login && account == null) {
+            SignIn(model, offline, { login = false }, { open("login") })
+            return@Column
+        }
+        if (index == 3 && account != null) {
+            ShelfScreen(Modifier.weight(1f), model, account, grid, offline, report, running, inspect) { open("cabinet") }
+        } else {
+            Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll[index])
+                .padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.splash_logo), null, Modifier.size(40.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Label(page.title, 23, bold = true)
+                    Spacer(Modifier.weight(1f))
+                    Label("原生预览", 13, muted)
+                }
+                if (index == 0 || index == 3 || index == 4) {
+                    val home = index != 3
+                    Column(Modifier.fillMaxWidth().background(soft, RoundedCornerShape(20.dp)).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Label(account?.name ?: "随时查看你的收藏", 23, bold = true)
+                        Label(if (account == null) "登录并同步展柜后，断网也能浏览已保存的藏品和照片。"
+                            else "我的展柜保存在这台设备上，离线时也能查看。", 15)
+                        Primary(if (account == null) "登录乐模" else "打开我的展柜", true) {
+                            if (account == null) login = true else index = 3
+                        }
+                        if (index == 4 && account != null) Link("退出并切换账号") { model.logout() }
+                        if (model.busy && account != null) Label("正在更新展柜，已保存的内容可继续浏览。", 14, muted)
+                        if (model.notice.isNotEmpty()) Label(model.notice, 14)
+                    }
+                    if (index != 4 && account == null) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label("旧版展柜", 16, bold = true)
+                        Label(when {
+                            home -> "核对这台手机上的藏品、照片和制作记录。"
+                            running -> "正在读取本机记录并逐张核对照片…"
+                            else -> report ?: "只读检查当前账号的本机资料，不上传、不删除，原有展柜仍可使用。"
+                        }, 15)
+                        Action(Modifier.background(colorResource(R.color.lemo_primary), RoundedCornerShape(12.dp)),
+                            solid = true, enabled = home || !running,
+                            click = { if (home) index = 3 else inspect() }) { color ->
+                            Box(Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                                Label(when {
+                                    home -> "查看迁移检查"
+                                    running -> "检查中…"
+                                    report != null -> "重新检查"
+                                    else -> "开始检查"
+                                }, 15, color, true)
+                            }
                         }
                     }
                 }
-            }
-            Label("在线版", 13, muted, true)
-            if (offline) Label("当前离线，联网后请重新点选。仍可检查本机展柜。", 13, muted)
-            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
-                page.links.forEachIndexed { position, (label, path) ->
-                    if (position > 0) Spacer(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(divider))
-                    Action(Modifier.fillMaxWidth(), click = { open(path) }) { color ->
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Label(label, 15, color)
-                            Spacer(Modifier.weight(1f))
-                            Label("›", 17, color)
+                Label("在线版", 13, muted, true)
+                if (offline) Label("当前离线，联网后请重新点选。仍可检查本机展柜。", 13, muted)
+                Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
+                    page.links.forEachIndexed { position, (label, path) ->
+                        if (position > 0) Spacer(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(divider))
+                        Action(Modifier.fillMaxWidth(), click = { open(path) }, enabled = !model.busy) { color ->
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Label(label, 15, color)
+                                Spacer(Modifier.weight(1f))
+                                Label("›", 17, color)
+                            }
                         }
                     }
                 }
@@ -184,18 +228,18 @@ private fun NativeHome(report: String?, running: Boolean, offline: Boolean, insp
 }
 
 // 与站点 tokens.css 对齐，系统减少动态效果时仅改变前景。
-private val muted = Color(0xff666666)
-private val ink = Color(0xff333333)
-private val soft = Color(0xfffff0f2)
+internal val muted = Color(0xff666666)
+internal val ink = Color(0xff333333)
+internal val soft = Color(0xfffff0f2)
 private val divider = Color(0xffeeeeee)
 
 @Composable
-private fun Label(value: String, size: Int, color: Color = ink, bold: Boolean = false) =
+internal fun Label(value: String, size: Int, color: Color = ink, bold: Boolean = false) =
     BasicText(value, style = TextStyle(color = color, fontSize = size.sp, lineHeight = (size + 8).sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
 
 @Composable
-private fun Action(modifier: Modifier, click: () -> Unit, normal: Color = ink, solid: Boolean = false,
+internal fun Action(modifier: Modifier, click: () -> Unit, normal: Color = ink, solid: Boolean = false,
                    enabled: Boolean = true, content: @Composable (Color) -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

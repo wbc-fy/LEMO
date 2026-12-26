@@ -1,6 +1,6 @@
 # LEMO Mobile
 
-Android 调试包已加入 [Kotlin + Jetpack Compose 原生入口与本机迁移检查](../docs/mobile/NATIVE_PHASE1.md)。调试包与正式包分开安装，不能互读数据。
+Android 调试包提供 [Kotlin + Jetpack Compose 原生入口与本机迁移检查](../docs/mobile/NATIVE_PHASE1.md)和[原生登录、Room 离线展柜](../docs/mobile/NATIVE_PHASE2.md)。调试包与正式包分开安装，不能互读数据。第一次请联网登录并等待展柜同步。
 
 正式包继续使用受控 Capacitor 容器加载线上移动端：
 
