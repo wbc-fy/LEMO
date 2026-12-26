@@ -350,7 +350,10 @@
 .lm-search-page__designer-follow .lm-btn::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  /* 只在纵向补足热区，右侧不超出用户卡片。 */
+  inset: 0;
+  height: var(--lemo-touch-min);
+  margin-block: auto;
 }
 .lm-search-page__designer-follow .lm-btn--primary {
   background: var(--lemo-surface);
