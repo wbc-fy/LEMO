@@ -1,4 +1,5 @@
 import { test, expect } from "../support/fixtures";
+import { settleFrames } from "../support/helpers";
 
 for (const width of [360, 390, 960, 1280]) {
   test("按压与取消保持图标底色和布局 " + width, async ({ page }) => {
@@ -105,4 +106,38 @@ test("触屏单选菜单按住和滑走不展开，轻触、键盘仍可打开",
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
+});
+
+test("厂商菜单在返回事件到达前重新打开，下一次系统返回只关闭菜单", async ({ page }) => {
+  await page.setViewportSize({ width: 373, height: 779 });
+  await page.goto("/kits");
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  const trigger = page.getByRole("button", { name: /^厂商，/ });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+  // 只延后浏览器这一次返回，保留真正的历史遍历、popstate 与 Next 路由处理。
+  const resume = await page.evaluateHandle(() => {
+    const original = history.back;
+    let requested = false;
+    history.back = () => { requested = true; };
+    return () => new Promise<void>((resolve, reject) => {
+      history.back = original;
+      if (!requested) return reject(new Error("菜单关闭时没有请求返回"));
+      window.addEventListener("popstate", () => resolve(), { once: true });
+      history.back();
+    });
+  });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await resume.evaluate(run => run());
+  await settleFrames(page);
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("menu", { name: "厂商" })).toBeVisible();
+  await page.goBack();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(/\/kits$/);
 });
