@@ -24,10 +24,10 @@ const limit = uploadConfig.maxPhotos;
 const label = (row: Album) => row.title || "随拍 · " + formatDate(row.created);
 const refs = (row: Album) => row.photo.map((_,i) => row.id + ":" + i);
 
-function photoUrl(b: Album, name: string, token: string, thumb = false) {
-  return pb().files.getURL(b, name, {
-    ...(token ? { token } : {}), ...(thumb ? {thumb:"320x320"} : {}),
-  });
+// 本人查看图集时，文件凭证在真正读取照片时获取，避免长时间停留后失效。
+function photoUrl(b: Album, name: string, owner: boolean, thumb = false) {
+  const url = pb().files.getURL({ collectionName: collection, id: b.id }, name, thumb ? { thumb: "320x320" } : {});
+  return owner ? url + "#lemo-review" : url;
 }
 
 export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedModel; editable: boolean; onEdit?: (model: OwnedModel) => void }) {
@@ -39,7 +39,6 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
   const picker = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<Album[]>([]);
   const [record, setRecord] = useState("");
-  const [token, setToken] = useState("");
   const [refresh, reload] = useState(0);
   const [title, setTitle] = useState("");
   const [adding, appendTo] = useState<Album | null>(null);
@@ -70,9 +69,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
         filter: "model=" + q(row.id) + (owner ? "" : " && published=true"),
         sort: "-created,-id", requestKey: rk(),
       });
-      const key = owner && list.length ? await pb().files.getToken({ requestKey: rk() }) : "";
       if (!active) return;
-      setToken(key);
       setRows(list);
     }
     read().catch(() => { if (active && owner) fail("图集暂不可用，请确认藏品已同步后重试"); });
@@ -109,10 +106,10 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
   const current = active.map(f => f.ref);
   useEffect(() => {
     replace?.(active.map(({b,name,ref}) => {
-      const full = photoUrl(b,name,token);
-      return {filename: ref, url: photoUrl(b,name,token,true), urlLg: full, urlFull: full};
+      const full = photoUrl(b,name,owner);
+      return {filename: ref, url: photoUrl(b,name,owner,true), urlLg: full, urlFull: full};
     }));
-  }, [replace,active,token]);
+  }, [replace,active,owner]);
 
   function reset() {
     appendTo(null); select([]); publish(false); setTitle(""); create(false); fail("");
@@ -288,7 +285,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       return <div className={s.batch} key={b.id}>
         <button className={s.row} aria-expanded={!!draft || isOpen} disabled={!!draft || editing}
           onClick={()=>expand(isOpen ? "" : b.id)}>
-          {b.photo.length ? <img src={photoUrl(b,b.photo[0],token,true)} alt="" loading="lazy"/> : <i className={s.emptyAlbum}><IconPlus size={18}/></i>}
+          {b.photo.length ? <ReviewImage src={photoUrl(b,b.photo[0],owner,true)} alt="" loading="lazy"/> : <i className={s.emptyAlbum}><IconPlus size={18}/></i>}
           <span><strong>{label(b)}</strong>
           <small>{b.photo.length} 张{owner && (b.published && model.isPublic ? " · 公开" : " · 仅自己")} · {formatDate(b.created).replaceAll("-", ".")}</small></span>
           {main && <b>主图集</b>}
@@ -297,16 +294,12 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
         {(draft || isOpen) && <>
           {owner && !draft && !editing && !syncing && b.photo.length > 1 && <small>长按拖动调整顺序</small>}
           <div className={s.grid} data-album-grid>
-            <AlbumTiles names={b.photo} title={label(b)} thumbnail={name=>photoUrl(b,name,token,true)}
+            <AlbumTiles names={b.photo} title={label(b)} thumbnail={name=>photoUrl(b,name,owner,true)}
               editable={owner && !draft && !editing && !syncing} busy={busy}
               ranks={draft ? refs(b).map(ref=>draft.indexOf(ref)) : undefined}
               remove={i=>void removePhoto(b,i)} reorder={names=>changePhotos(b,names)}
-              open={async i=>{
+              open={i=>{
                 if (draft) return toggle(b.id+":"+i);
-                if (!b.published || !model.isPublic) {
-                  try {setToken(await pb().files.getToken({requestKey:rk()}));}
-                  catch {fail("暂时无法查看私密照片");return;}
-                }
                 show(i);
               }} />
             {owner && !draft && adding?.id === b.id && pending}
@@ -333,7 +326,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
       </div>;
     })}
     {visibleCount < visible.length && <button onClick={()=>reveal(n=>n+6)}>查看更多图集</button>}
-    {slide !== null && opened && <Lightbox open onClose={()=>show(null)} images={opened.photo.map(name=>photoUrl(opened,name,token))}
+    {slide !== null && opened && <Lightbox open onClose={()=>show(null)} images={opened.photo.map(name=>photoUrl(opened,name,owner))}
       index={slide} onIndexChange={show} alt={label(opened)} />}
   </section>;
 }

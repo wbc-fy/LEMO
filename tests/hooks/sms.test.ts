@@ -78,13 +78,26 @@ it("严格模式临时关闭短信，注册保留私人能力但不公开自填�
   const {app,guard}=setup("0","100","1");
   const record=new MockRecord({data:{handle:"player1",name:"自填昵称",bio:"自填简介",smsReceipt:"fake"}});
   Object.assign(record,{getUnsavedFiles:()=>[]});
-  const {e,nextCount}=makeRecordEvent({collection:"users",record,app,body:{...body,ageBand:"adult"}});
+  const {e,nextCount}=makeRecordEvent({collection:"users",record,app,body:{...body,ageBand:"adult",acceptedRevision:"2026-12-26.2"}});
   e.realIP=()=>"192.0.2.1";
   handlerOf(guard,"onRecordCreateRequest")(e);
   expect(nextCount()).toBe(1);
   expect(record.getString("name")).toBe("乐模用户");
   expect(record.getString("bio")).toBe("");
   expect(record.getString("smsReceipt")).toBe("");
+});
+
+it("严格模式不能跳过或伪造协议确认版本，不消耗短信与人机校验", () => {
+  for (const acceptedRevision of [undefined, "", "旧版", true]) {
+    const { app, guard, transport } = setup("1", "100", "1");
+    const record = new MockRecord({ data: { handle: "signupcheck" } });
+    const { e, nextCount } = makeRecordEvent({
+      collection: "users", record, app, body: { ...body, ageBand: "adult", acceptedRevision },
+    });
+    expect(() => handlerOf(guard, "onRecordCreateRequest")(e)).toThrow(/隐私政策/);
+    expect(nextCount()).toBe(0);
+    expect(transport).not.toHaveBeenCalled();
+  }
 });
 
 it("开关开启后未绑定账号不能直接公开昵称或伪造绑定", () => {

@@ -1,4 +1,5 @@
 // 单次限量扫描。容器不持有数据库写权限、OSS 密钥或用户数据。
+import {recoverCovers} from "./lib/cover-recovery.mjs";
 import {inspectSeries,priorityFor} from "./lib/kit-coverage.mjs";
 import {weiboCycle} from "./lib/weibo-cycle.mjs";
 import {domesticCycle} from "./lib/domestic-cycle.mjs";
@@ -29,6 +30,16 @@ const light=batchLimit===2;
 const alerts=existsSync("/input/demand.json")?JSON.parse(readFileSync("/input/demand.json","utf8")):[];
 const requested=priorityFor(alerts,now);
 summary.demand=alerts.length;
+if (existsSync("/input/cover-tasks.json")) {
+  try {
+    const tasks = JSON.parse(readFileSync("/input/cover-tasks.json"));
+    const results = await recoverCovers(tasks,get,hashes);
+    writeFileSync("/output/cover-results.json",JSON.stringify(results));
+    summary.coverChecks = results.length;
+  } catch {
+    summary.coverError = true;
+  }
+}
 if(!light){
   const {gaps,...coverage}=await inspectSeries({db,get,now,records,alerts});
   summary.coverage=coverage;
@@ -54,7 +65,7 @@ for(const k of lookupStores) {
   const c=db.prepare("SELECT * FROM cursor WHERE k=?").get(k)??{page:1,next:0,head:0};
   if(c.next>now){blocked.add(k);summary.sources[k]="cooldown";continue;}
   if(!scanStores.includes(k))continue;
-  const page=catalogPage(c,now);
+  const page=catalogPage(c,now,light);
   try {
     const url="https://"+sources[k][0]+"/products.json?limit="+pageSize+"&page="+page;
     const products=JSON.parse(await get(url)).products;

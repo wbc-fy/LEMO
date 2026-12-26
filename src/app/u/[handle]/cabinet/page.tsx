@@ -58,6 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title, description,
     openGraph: { title, description, siteName: "乐模 LEMO", type: "website",
+      url: "https://lemo67.com/u/" + encodeURIComponent(handle) + "/cabinet",
       images: [new URL(cover, "https://lemo67.com").href] },
   };
 }

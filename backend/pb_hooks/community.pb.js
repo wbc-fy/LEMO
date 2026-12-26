@@ -20,7 +20,7 @@ routerAdd("GET", "/api/lemo/admin/community", e => {
   const daily = arrayOf(new DynamicModel({ day: "", posts: 0, authors: 0 }));
   e.app.db().newQuery(
     "SELECT substr(created,1,10) AS day, count(*) AS posts, count(DISTINCT nullif(authorId,'')) AS authors " +
-    "FROM posts WHERE created >= {:start} AND status='published' AND isAd=0 GROUP BY day ORDER BY day"
+    "FROM posts WHERE created >= {:start} AND status='published' AND isAd=0 AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id=posts.authorId AND u.accountClass IN ('sample','test')) GROUP BY day ORDER BY day"
   ).bind({ start: new Date(start).toISOString().slice(0, 10) }).all(daily);
   const health = new DynamicModel({ blocked: 0, subscriptions: 0, queued: 0, failures: 0, reports: 0 });
   e.app.db().newQuery(
@@ -29,5 +29,6 @@ routerAdd("GET", "/api/lemo/admin/community", e => {
     "count(*) AS subscriptions, count(CASE WHEN queued>0 THEN 1 END) AS queued, " +
     "count(CASE WHEN attempts>=4 THEN 1 END) AS failures FROM push_devices WHERE expires>{:now}"
   ).bind({ day, now }).one(health);
-  return e.json(200, { day, daily, health });
+  const groups = require(__hooks + "/_accountControls.js").stats(e.app);
+  return e.json(200, { day, daily, health, groups });
 }, $apis.requireAuth("users"));

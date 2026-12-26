@@ -56,6 +56,9 @@
 # ============================================================
 
 {$LEMO_DOMAIN} {
+	# 记录反代实际接收连接的本地端点。容器地址可能已经过 NAT，不代表公网原始目标。
+	log_append destination_ip {http.request.local.host}
+	log_append destination_port {http.request.local.port}
 	request_header -X-Lemo-Green
 	respond /api/lemo/internal/green* 403
 	log {
@@ -148,6 +151,8 @@ www.{$LEMO_DOMAIN} {
 # 含 /api/*（REST + 文件直链）与 /_/（超管后台）；后台想收 IP 白名单在这块加 @path 规则
 # 仅集合 GET 允许压缩，SSE 使用独立连接池。
 {$LEMO_API_DOMAIN} {
+	log_append destination_ip {http.request.local.host}
+	log_append destination_port {http.request.local.port}
 	request_header -X-Lemo-Green
 	handle /api/lemo/internal/green* {
 		respond 403

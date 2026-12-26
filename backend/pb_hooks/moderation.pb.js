@@ -331,6 +331,7 @@ onRecordCreateRequest((e) => {
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
   if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
+  if (!superuser && e.collection.name !== "private_messages") require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments", "private_messages");
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
@@ -465,4 +466,5 @@ onRecordUpdateRequest((e) => {
   }
   require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
+  require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments");

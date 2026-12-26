@@ -176,3 +176,47 @@ test("默认共用 2 GiB，追加照片只扣新增空间，超额不改变图�
   assert.equal(album.photo.length,2);
   assert.equal(album.photo[0],result.body.photo[0]);
 });
+
+test("公开图集送审后本人仍可查看所有照片，其他账号和游客不可见", async t => {
+  const {api,superuser,baseUrl} = await startPocketBase(t);
+  async function sign(handle, isAdmin = false) {
+    const password = randomBytes(20).toString("hex");
+    await superuser.create("users",{handle,name:handle,password,passwordConfirm:password,isAdmin});
+    return api.signIn("users",handle,password);
+  }
+  const owner = await sign("album_self"), peer = await sign("album_peer"), admin = await sign("album_mod",true);
+  const model = await owner.create("owned_models",{
+    isPublic:true,ownerId:owner.user.id,legacyId:"album_pending",modelName:"外拍",status:"done",addedAt:new Date().toISOString(),
+  });
+  const patrol = body => admin.request("POST","/api/lemo/patrol",body);
+  const initial = (await patrol({})).body;
+  assert.equal((await patrol({action:"configure",settings:{...initial.settings,mode:"away"},
+    revision:0,note:"验证图集权限",confirmed:true})).status,200);
+  const form = new FormData();
+  form.set("ownerId",owner.user.id);
+  form.set("model",model.id);
+  form.set("title","照片");
+  form.set("published","true");
+  for (const name of ["gt.webp","blue.webp"]) {
+    form.append("photo",new Blob([await readFile("public/cabinet/"+name)],{type:"image/webp"}),name);
+  }
+  const row = await owner.create("owned_albums",form);
+  assert.match(row.reviewKey,/^wait_/);
+  assert.equal(row.photo.length,2);
+  const ticket = async actor => (await actor.request("POST","/api/files/token",{})).body.token;
+  const mine = await ticket(owner), theirs = await ticket(peer);
+  for (const actor of [api,peer]) assert.equal((await actor.tryGet("owned_albums",row.id)).status,404);
+  for (const name of row.photo) {
+    for (const size of ["","&thumb=320x320"]) {
+      const url = baseUrl+"/api/files/owned_albums/"+row.id+"/"+name+"?"+size;
+      const get = (key,actor) => fetch(url+"&token="+key,{headers:actor ? {Authorization:actor.token} : {}});
+      assert.equal((await fetch(url)).status,404);
+      assert.equal((await get(mine)).status,404);
+      assert.equal((await get(theirs,peer)).status,404);
+      assert.equal((await get(mine,peer)).status,404);
+      const res = await get(mine,owner);
+      assert.equal(res.status,200);
+      assert.ok((await res.arrayBuffer()).byteLength>0);
+    }
+  }
+});

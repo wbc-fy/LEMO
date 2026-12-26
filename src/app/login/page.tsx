@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
 import Link from "next/link";
 import Policies from "@/components/ui/Policies";
+import policies from "../../../mobile/www/policies.json";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
@@ -237,6 +238,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
+          acceptedRevision: policies.revision,
           ageBand,
           ...sms,
           turnstileToken: token,

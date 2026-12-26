@@ -175,7 +175,8 @@ export const registerFormSchema = z
     handle: z
       .string()
       .trim()
-      .regex(/^[a-z0-9_]{3,20}$/, "句柄为 3-20 位小写字母、数字或下划线"),
+      .regex(/^[a-z0-9_]{3,20}$/, "句柄为 3-20 位小写字母、数字或下划线")
+      .refine((v) => !/(?:^|[^0-9])1[3-9][0-9]{9}(?![0-9])/.test(v), "乐模号会公开显示，请勿使用手机号"),
     name: z.string().trim().max(30, "昵称不超过 30 字"),
     password: z.string().min(8, "密码至少 8 位").max(72, "密码不超过 72 位"),
     passwordConfirm: z.string().min(1, "请再次输入密码"),

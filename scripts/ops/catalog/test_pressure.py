@@ -67,6 +67,28 @@ class LoadTests(unittest.TestCase):
                 commit.assert_not_called()
                 expose.assert_not_called()
 
+    def test_scan_failure_does_not_mark_covers_failed(self):
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(publish, "WORK", Path(d)),
+            patch.object(publish.os, "chown", create=True),
+            patch.object(publish, "snapshot", return_value=[]),
+            patch.object(publish, "run", return_value=b"[]"),
+            patch.object(publish.recovery, "gallery", return_value={}),
+            patch.object(publish.recovery, "plan", return_value=({}, [])),
+            patch.object(publish, "cover_error") as covers,
+            patch.object(publish, "guarded_scan", side_effect=RuntimeError("sqlite")) as scan,
+        ):
+            (Path(d)/"hashes").write_bytes(b"")
+            with self.assertRaisesRegex(RuntimeError, "sqlite"):
+                publish.scan(Path(d), ".35", 8)
+            covers.assert_not_called()
+            args = scan.call_args.args[0]
+            self.assertIn("--read-only", args)
+            self.assertIn("--memory=256m", args)
+            self.assertIn("SQLITE_TMPDIR=/tmp", args)
+            self.assertIn("/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777", args)
+
     def test_unhealthy(self):
         with patch.object(publish, "run", return_value=b"healthy\nunhealthy\n"):
             with self.assertRaises(pressure.Deferred):

@@ -27,6 +27,10 @@ onRecordEnrich((e) => {
   e.next();
 }, "reports");
 
+routerAdd("GET", "/api/lemo/profile-region/{id}", e => require(__hooks + "/_ipRegion.js").current(e));
+
 cronAdd("lemo_safety_cleanup", "19 3 * * *", () => {
   require(__hooks + "/_safety.js").cleanup($app, Date.now());
+  $app.db().newQuery("DELETE FROM lemo_profile_regions WHERE at <= {:before}")
+    .bind({ before: Date.now() - 90 * 86400000 }).execute();
 });

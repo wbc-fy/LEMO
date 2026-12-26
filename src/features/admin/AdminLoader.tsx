@@ -33,6 +33,7 @@ import AnnouncementsPanel from "./AnnouncementsPanel";
 import ContentPanel from "./ContentPanel";
 import JobsPanel from "./JobsPanel";
 import OpsPanel from "./OpsPanel";
+import AutomationPanel from "./AutomationPanel";
 import OrgsPanel from "./OrgsPanel";
 import ShopsPanel from "./ShopsPanel";
 import OverviewPanel from "./OverviewPanel";
@@ -54,6 +55,7 @@ const ADMIN_TABS = [
   { key: "shops", label: "店铺外链" },
   { key: "orgs", label: "组织认领" },
   { key: "ops", label: "运维观测" },
+  { key: "automation", label: "自动化管理中心" },
   { key: "patrol", label: "内容巡查" },
   { key: "recycle", label: "稿件处置" },
   { key: "content", label: "内容" },
@@ -143,6 +145,7 @@ export default function AdminLoader() {
     shops: visited.has("shops") ? <ShopsPanel /> : null,
     orgs: visited.has("orgs") ? <OrgsPanel /> : null,
     ops: visited.has("ops") ? <OpsPanel /> : null,
+    automation: activeKey === "automation" ? <AutomationPanel key={uid} openJobs={() => openPanel("jobs")} /> : null,
     patrol: visited.has("patrol") ? <PatrolPanel /> : null,
     recycle: visited.has("recycle") ? <RecyclePanel /> : null,
     content: visited.has("content") ? <ContentPanel /> : null,
