@@ -48,8 +48,11 @@ export function brandVariants(value: string) {
   const name = brandName(value);
   return [name, ...(Object.hasOwn(brands, name) ? brands[name] : [])];
 }
+export function brandKey(value: string) {
+  return norm(brandName(value));
+}
 export function sameBrand(a: string, b: string) {
-  return norm(brandName(a)) === norm(brandName(b));
+  return brandKey(a) === brandKey(b);
 }
 
 // 同一短词可有多种解释，保留原话与否定关系交给规划器判断。

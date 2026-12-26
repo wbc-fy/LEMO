@@ -1,0 +1,69 @@
+.panel {
+  display: grid;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+}
+.panel h2 {
+  font-size: var(--lemo-fs-h2);
+  margin: 0;
+}
+.panel p,
+.brand,
+.card small {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+  margin: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lemo-space-4) var(--lemo-space-3);
+}
+.card {
+  display: grid;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.art {
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--lemo-radius-sm);
+  overflow: hidden;
+  text-align: center;
+}
+.art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+  min-width: 0;
+}
+.card strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--lemo-fs-body);
+  line-height: 1.5;
+  min-height: 3em;
+}
+.reason {
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+}
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .card:hover strong {
+    color: var(--lemo-primary);
+  }
+  .art {
+    aspect-ratio: 4/3;
+  }
+}
