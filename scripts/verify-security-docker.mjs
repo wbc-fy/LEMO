@@ -7,13 +7,14 @@
  *    - 验证游客登录被限流（429），而 Next→PB 的 auth-refresh（已认证、共享容器 IP）
  *      不被误伤；记录接口在并发下不 429。
  * 2) /_/ 真实访问控制：
- *    - Caddy 2.4.6 + 临时 PB 上游，验证非白名单来源 /_/ 与超管认证 API 返回 404，
+ *    - 与生产相同的 Caddy + 临时 PB 上游，验证非白名单来源 /_/ 与超管认证 API 返回 404，
  *      白名单 CIDR 内返回 200，普通 /api/* 不受影响。
  *
  * 用法：node scripts/verify-security-docker.mjs [--keep]
  * 退出码：0 全绿；1 有断言失败；2 环境不可用。
  */
 import { spawn, spawnSync } from "node:child_process";
+import { isIP } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +23,7 @@ const keep = process.argv.includes("--keep");
 const SKIP_BUILD = process.argv.includes("--skip-build") || process.env.LEMO_VERIFY_SKIP_BUILD === "1";
 const PB_IMAGE = process.env.LEMO_PB_TEST_IMAGE || "lemo-verify-pb:head";
 const WEB_IMAGE = process.env.LEMO_WEB_TEST_IMAGE || "lemo-verify-web:head";
-const CADDY_IMAGE = process.env.LEMO_CADDY_IMAGE || "caddy:2.4.6";
+const CADDY_IMAGE = process.env.LEMO_CADDY_IMAGE || "caddy:2.11.9";
 const SUPER_EMAIL = "verify@lemo.invalid";
 const SUPER_PASS = "verify-pass-123456789";
 const results = [];
@@ -293,6 +294,10 @@ async function adminAccessScenario() {
     const file = "/var/log/caddy/access-api.log";
     const has = (word) => run(["exec", caddyName, "grep", "-Fq", word, file]).status;
     check("访问日志：真实写入且测试凭据未落盘", probe.stdout === "200" && has(marker) === 0 && has("synthetic-" + marker) === 1);
+    const marked = run(["exec", caddyName, "grep", "-F", marker, file]);
+    const logged = JSON.parse(marked.stdout.trim().split("\n").at(-1) || "{}");
+    check("访问日志：目标网关地址与端口为实际接收端点",
+      isIP(logged.destination_ip || "") > 0 && String(logged.destination_port) === "443");
     run(["exec", caddyName, "rm", "-f", "/tmp/lemo-caddy.sha256"]);
     const stale = run(["exec", caddyName, "sh", "/etc/caddy/check.sh"]);
     check("反代：缺少启动配置指纹时拒绝通过", stale.status === 1 && stale.stderr.includes("config-drift"));

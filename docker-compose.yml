@@ -44,6 +44,7 @@ services:
     volumes:
       - pb_data:/pb/pb_data
       - ./.model-sync/prices:/run/lemo-prices:ro
+      - ${LEMO_IP_REGION_PATH:-./.model-sync/ip-regions}:/run/lemo-ip-regions:ro
       - worker_auth:/run/lemo-worker
     environment:
       # 384 MiB 硬上限内给 SQLite、套接字和突发分配留余量。Go 软目标不能替代容器限制。
@@ -51,6 +52,7 @@ services:
       GOMAXPROCS: ${LEMO_PB_GOMAXPROCS:-2}
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
       LEMO_PRICE_DIR: /run/lemo-prices
+      LEMO_IP_REGION_DIR: ${LEMO_IP_REGION_PATH:+/run/lemo-ip-regions}
       ONEBOUND_KEY: ${ONEBOUND_KEY:-}
       ONEBOUND_SECRET: ${ONEBOUND_SECRET:-}
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
@@ -216,7 +218,7 @@ services:
   # compose 自动读同目录 .env，故 npm run deploy 的 `up -d` 无需改脚本即可带上本服务。
   caddy:
     profiles: ["proxy"]
-    image: caddy:2
+    image: caddy:2.11.9
     container_name: lemo-caddy
     command: ["sh", "/etc/caddy/start.sh"]
     healthcheck:

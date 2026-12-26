@@ -1,6 +1,6 @@
 // 年龄段由服务端写入隐藏字段。适龄阅读无需配对，家庭管理仅能收紧限制。
 const teens = ["14-15", "16-17"],
-  version = "2026-12-26.2";
+  version = "2026-12-26.3";
 function registration(b, strict) {
   if (b.ageBand === "pending" && b.acceptedRevision === version) return "pending";
   const value = b.ageBand;

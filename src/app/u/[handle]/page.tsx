@@ -23,6 +23,7 @@ import FollowButton from "@/features/profile/FollowButton";
 import ProfileCoverHeader from "@/features/profile/ProfileCoverHeader";
 import ProfileTabs from "@/features/profile/ProfileTabs";
 import { getOwnedModelsPage, listModPartsPage, listShopsByOwner, getPostsByAuthor, getPublicLikes, getUserByHandle } from "@/lib/api";
+import { getProfileRegion } from "@/lib/api/profileRegion";
 import { featureFlags } from "@/lib/config";
 
 interface Props {
@@ -34,12 +35,13 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [notes, likes, partsPage, shops, cabinet] = await Promise.all([
+  const [notes, likes, partsPage, shops, cabinet, ipRegion] = await Promise.all([
     getPostsByAuthor(user.id),
     getPublicLikes(user.id),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
     getOwnedModelsPage(user.id, 1, 8).catch(() => null),
+    getProfileRegion(user.id),
   ]);
   const parts = partsPage?.parts ?? [];
 
@@ -56,6 +58,7 @@ export default async function UserProfilePage({ params }: Props) {
       <div className="lm-page lm-col lm-profile-page">
         <ProfileCoverHeader
           user={user}
+          ipRegion={ipRegion}
           subtitle={user.bio}
           stats={[
             { label: "笔记", value: notes.length },
