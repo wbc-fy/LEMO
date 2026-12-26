@@ -54,6 +54,8 @@ async function readFromRoute(
     : `postId=${encodeURIComponent(postId)}`;
   const payload = await pb().send<EngagementPayload>(`/api/lemo/comment-engagement?${qs}`, {
     method: "GET",
+    // 登录态就绪会重读留言，旧视图的请求可能晚到。由各自的视图丢弃过期结果。
+    requestKey: null,
   });
   if (!payload || payload.ok !== true) throw new Error("engagement route unavailable");
   const out: Record<string, CommentEngagement> = {};
