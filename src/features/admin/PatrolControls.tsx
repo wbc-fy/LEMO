@@ -3,6 +3,7 @@ import DutyCenter, { dutyDetail } from "./DutyCenter";
 import { useEffect, useState } from "react";
 import { pb } from "@/lib/pocketbase";
 import Button from "@/components/ui/Button";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { errText } from "./shared";
@@ -43,7 +44,7 @@ const yuan = (amount: number) => (amount / 10000).toFixed(4).replace(/0{1,2}$/, 
 function ReviewBudget({ ai }: Pick<Snapshot, "ai">) {
   if (!ai?.month) return null;
   return (
-    <section aria-label="AI 审核用量" className="lm-col" style={{ gap: 6, fontVariantNumeric: "tabular-nums" }}>
+    <section aria-label="AI 审核用量" className="lm-admin-block lm-admin-budget lm-duty">
       <div className="lm-flow-row">
         <strong>AI 审核 · {ai.month}</strong>
         <span className="lm-meta">
@@ -59,13 +60,15 @@ function ReviewBudget({ ai }: Pick<Snapshot, "ai">) {
         <strong>剩余额度 {yuan(ai.remaining)} 元</strong>
       </div>
       <p className="lm-meta">
-        月预算 {yuan(ai.budget)} 元，预留 {yuan(ai.reserve)} 元，可用上限 {yuan(ai.cap)} 元。
-        按北京时间每月重置，余额不足时整稿转人工。
+        预算 {yuan(ai.budget)} 元 · 预留 {yuan(ai.reserve)} 元 · 上限 {yuan(ai.cap)} 元
       </p>
-      <p className="lm-meta">
-        用量只统计已收到结果的项目。费用按整稿预扣估算，含中断和超时，以云账单为准。
-        {ai.legacy > 0 && <>含旧版预扣 {yuan(ai.legacy)} 元，旧账未分项统计。</>}
-      </p>
+      <details>
+        <summary>计费规则</summary>
+        <p className="lm-meta">
+          按北京时间每月重置，余额不足转人工。用量只计已返回结果，预扣含中断和超时，实际费用以云账单为准。
+          {ai.legacy > 0 && <>含旧版预扣 {yuan(ai.legacy)} 元，未分项统计。</>}
+        </p>
+      </details>
     </section>
   );
 }
@@ -89,6 +92,9 @@ const clock = (minute: number) =>
   Number.isFinite(minute)
     ? String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0")
     : "";
+const units = (count: number) => Array.from({ length: count }, (_, i) => String(i).padStart(2, "0"));
+const hours = units(24);
+const minutes = units(60);
 const describe = (s: Settings) =>
   [
     modes[s.mode],
@@ -206,11 +212,10 @@ export function PatrolControls() {
   }
   return (
     <section
-      className="lm-card lm-card--pad lm-col"
-      style={{ gap: 12, minWidth: 0, overflowWrap: "anywhere" }}
+      className="lm-admin-patrol"
       aria-label="社区值守"
     >
-      <div className="lm-flow-row">
+      <div className="lm-admin-heading">
         <strong>当前值守 · {state ? modes[state.mode] : "读取中"}</strong>
         <Button size="sm" variant="soft" disabled={busy} onClick={() => void run()}>
           刷新状态
@@ -219,114 +224,126 @@ export function PatrolControls() {
       {error && <p role="alert">{error}</p>}
       <ComplianceReview onSaved={() => void run({ action: "refreshLog" })} />
       <DutyCenter onSaved={() => void run({ action: "refreshLog" })} />
-      <ReviewBudget ai={state?.ai} />
       {s && state && (
         <>
-          <p className="lm-meta">
-            无人值守和夜审期间，公开内容可照常提交，仅人工复核后展示。此时暂停机审领稿和自动放行，期间提交的稿件恢复正常模式后仍需人工复核。私信正常收发，仅核查收件人举报的消息。紧急停写会暂停发布、放行、私信发送、点赞和关注。私人草稿、收藏、举报和申诉仍可用。
-          </p>
-          <ChipRow
-            ariaLabel="值守模式"
-            activeKey={s.mode}
-            items={["normal", "away", "stop"].map((key) => ({ key, label: modes[key] }))}
-            onChange={(mode) => set({ ...s, mode })}
-          />
-          <label>
-            <input
-              type="checkbox"
-              checked={s.night}
-              onChange={(e) => set({ ...s, night: e.target.checked })}
-            />{" "}
-            正常模式下按北京时间夜审（可跨日）
-          </label>
-          {s.night && (
-            <div className="lm-flow-row">
-              {(["start", "end"] as const).map((k) => (
-                <label key={k}>
-                  {k === "start" ? "开始" : "结束"}
-                  <input
-                    className="lm-input"
-                    type="time"
-                    value={clock(s[k])}
-                    onChange={(e) => set({ ...s, [k]: e.target.valueAsNumber / 60000 })}
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-          <label>
-            <input
-              type="checkbox"
-              checked={s.media}
-              onChange={(e) => set({ ...s, media: e.target.checked })}
-            />{" "}
-            全天预审公开图片和改件附件
-          </label>
-          <input
-            className="lm-input"
-            maxLength={300}
-            aria-label="调整原因"
-            placeholder="调整原因（必填）"
-            value={reason}
-            onChange={(e) => why(e.target.value)}
-          />
-          <Button
-            disabled={
-              busy ||
-              !reason.trim() ||
-              !Number.isInteger(s.start) ||
-              !Number.isInteger(s.end) ||
-              s.start === s.end
-            }
-            variant={s.mode === "stop" ? "danger" : "primary"}
-            onClick={() => void save()}
-          >
-            保存值守设置
-          </Button>
-          <PublicQueue onChange={() => void run()} />
-          <p className="lm-meta">笔记请到「稿件处置 → 待审稿件」逐张核对。无法核验的文件请退回。</p>
-          <Button variant="soft" disabled={busy} onClick={() => void open(1)}>
-            查看待审改件与附件
-          </Button>
-          {parts?.length === 0 && <span>本页暂无待审改件</span>}
-          {parts?.map((p) => (
-            <article className="lm-col" key={p.id + p.updated}>
-              <strong>{p.title}</strong>
-              <p>{p.intro}</p>
-              <p>{p.fitText}</p>
-              <span>
-                {p.buyLabel} {p.buyUrl}
-              </span>
-              <MediaReview
-                kind="mod_parts"
-                id={p.id}
-                updated={p.updated}
-                title={p.title}
-                files={p.effectPhotos || []}
-                processed={!!p.processedKey}
-                attachment={[p.glbKey, p.processedKey].filter(Boolean).join(" / ")}
-                done={() => {
-                  void open(1);
-                  void run();
-                }}
+          <section className="lm-admin-block lm-flow-tools">
+            <h3>待审内容</h3>
+            <PublicQueue onChange={() => void run()} />
+            <p className="lm-meta">笔记在「稿件处置」审核。无法核验的文件请退回。</p>
+            <Button variant="soft" disabled={busy} onClick={() => void open(1)}>
+              查看待审改件与附件
+            </Button>
+            {parts?.length === 0 && <span>本页暂无待审改件</span>}
+            {parts?.map((p) => (
+              <article className="lm-col" key={p.id + p.updated}>
+                <strong>{p.title}</strong>
+                <p>{p.intro}</p>
+                <p>{p.fitText}</p>
+                <span>
+                  {p.buyLabel} {p.buyUrl}
+                </span>
+                <MediaReview
+                  kind="mod_parts"
+                  id={p.id}
+                  updated={p.updated}
+                  title={p.title}
+                  files={p.effectPhotos || []}
+                  processed={!!p.processedKey}
+                  attachment={[p.glbKey, p.processedKey].filter(Boolean).join(" / ")}
+                  done={() => {
+                    void open(1);
+                    void run();
+                  }}
+                />
+              </article>
+            ))}
+            {parts && (
+              <div className="lm-flow-row">
+                {page > 1 && (
+                  <Button disabled={busy} variant="soft" onClick={() => void open(page - 1)}>
+                    上一页
+                  </Button>
+                )}
+                {more && (
+                  <Button disabled={busy} variant="soft" onClick={() => void open(page + 1)}>
+                    下一页
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+          <ReviewBudget ai={state.ai} />
+          <details className="lm-admin-block lm-duty">
+            <summary>调整值守模式与夜审时间</summary>
+            <div className="lm-flow-tools">
+              <p className="lm-meta">
+                无人值守和夜审期间暂停机审及自动放行，收到的稿件仍需人工复核。私信照常收发，仅核查被举报消息。紧急停写将暂停发布、放行、发私信、点赞和关注。
+              </p>
+              <ChipRow
+                ariaLabel="值守模式"
+                activeKey={s.mode}
+                items={["normal", "away", "stop"].map((key) => ({ key, label: modes[key] }))}
+                onChange={(mode) => set({ ...s, mode })}
               />
-            </article>
-          ))}
-          {parts && (
-            <div className="lm-flow-row">
-              {page > 1 && (
-                <Button disabled={busy} variant="soft" onClick={() => void open(page - 1)}>
-                  上一页
-                </Button>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={s.night}
+                  onChange={(e) => set({ ...s, night: e.target.checked })}
+                />{" "}
+                正常模式下按北京时间夜审（可跨日）
+              </label>
+              {s.night && (
+                <div className="lm-flow-tools">
+                  {(["start", "end"] as const).map(k => {
+                    const label = k === "start" ? "开始" : "结束";
+                    const [hour, minute] = clock(s[k]).split(":");
+                    return (
+                      <div key={k} className="lm-admin-night">
+                        <span>{label}</span>
+                        <ChoiceMenu label={label + "小时"} value={hour} options={hours}
+                          onChange={next => set({ ...s, [k]: Number(next) * 60 + Number(minute) })} />
+                        <span>:</span>
+                        <ChoiceMenu label={label + "分钟"} value={minute} options={minutes}
+                          onChange={next => set({ ...s, [k]: Number(hour) * 60 + Number(next) })} />
+                      </div>
+                    );
+                  })}
+                  {s.start === s.end && <p className="lm-field__error">开始和结束时间不能相同</p>}
+                </div>
               )}
-              {more && (
-                <Button disabled={busy} variant="soft" onClick={() => void open(page + 1)}>
-                  下一页
-                </Button>
-              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={s.media}
+                  onChange={(e) => set({ ...s, media: e.target.checked })}
+                />{" "}
+                全天预审公开图片和改件附件
+              </label>
+              <input
+                className="lm-input"
+                maxLength={300}
+                aria-label="调整原因"
+                placeholder="调整原因（必填）"
+                value={reason}
+                onChange={(e) => why(e.target.value)}
+              />
+              <Button
+                disabled={
+                  busy ||
+                  !reason.trim() ||
+                  !Number.isInteger(s.start) ||
+                  !Number.isInteger(s.end) ||
+                  s.start === s.end
+                }
+                variant={s.mode === "stop" ? "danger" : "primary"}
+                onClick={() => void save()}
+              >
+                保存值守设置
+              </Button>
             </div>
-          )}
-          <details>
+          </details>
+          <details className="lm-admin-block lm-duty">
             <summary>管理员巡查台账</summary>
             <div className="lm-col" style={{ gap: 10, paddingTop: 12 }}>
               {state.items.map((item) => (

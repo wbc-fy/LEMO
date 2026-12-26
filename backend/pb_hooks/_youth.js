@@ -1,7 +1,8 @@
-// 年龄段由服务端写入隐藏字段。监护授权只开放适龄专区，永不解锁公开互动。
+// 年龄段由服务端写入隐藏字段。适龄阅读无需配对，家庭管理仅能收紧限制。
 const teens = ["14-15", "16-17"],
-  version = "2026-12-26.2";
+  version = "2026-12-26.3";
 function registration(b, strict) {
+  if (b.ageBand === "pending" && b.acceptedRevision === version) return "pending";
   const value = b.ageBand;
   if (value === undefined && !strict) return "";
   if (!["adult", ...teens].includes(value))
@@ -9,13 +10,13 @@ function registration(b, strict) {
   return value;
 }
 function minor(r) {
-  return !!r && ["child", ...teens].includes(r.getString("youthBand"));
+  return !!r && ["pending", "child", ...teens].includes(r.getString("youthBand"));
 }
 function social(r) {
   if (!r || r.isSuperuser()) return;
   if (minor(r)) throw new ForbiddenError("未成年人模式下无法公开互动");
   if (r.getString("youthBand") !== "adult" && $os.getenv("LEMO_SECURITY_STRICT") === "1")
-    throw new ForbiddenError("请先在未成年人保护中心确认年龄段");
+    throw new ForbiddenError("请先在隐私与账号中确认年龄");
 }
 function blocked(app, id) {
   if (!id) return false;
@@ -93,10 +94,19 @@ function status(tx, me, now, play) {
     required: !band && $os.getenv("LEMO_SECURITY_STRICT") === "1",
     version,
   };
+  if (band === "pending") return { ...out, band: "", onboarding: true, required: true };
   if (!teens.includes(band)) return out;
   const row = links(tx, "owner={:id}", { id })[0];
-  const active = row && row.state === "active" && validGuardian(tx, row.guardian);
-  const cap = active ? Math.min(max(band), row.cap) : 0;
+  // 配对请求本身不阻止阅读。已生效的家庭限额仍优先，失效的监护身份不能放宽它。
+  let cap = max(band);
+  if (row?.state === "active") cap = validGuardian(tx, row.guardian) ? Math.min(cap, row.cap) : 0;
+  if (cap && (!row || row.state !== "active")) {
+    const hold = new DynamicModel({ paused: 0 });
+    tx.db().newQuery(
+      "SELECT EXISTS(SELECT 1 FROM lemo_youth_events WHERE actor={:id} AND action='hold' AND at>={:day}) paused",
+    ).bind({ id, day: Date.parse(clock(now).day + "T00:00:00+08:00") }).one(hold);
+    if (hold.paused) cap = 0;
+  }
   const time = allowance(now, usage(tx, id), cap);
   Object.assign(out, {
     state: row?.state || "none",
@@ -105,7 +115,7 @@ function status(tx, me, now, play) {
     used: time.used,
     reason: time.reason,
   });
-  if (!play || !active || time.reason) return out;
+  if (!play || time.reason) return out;
   if (now >= time.until) {
     time.until = Math.min(now + minute, Date.parse(time.day + "T22:00:00+08:00"));
     tx.db()
@@ -125,7 +135,7 @@ function change(tx, me, b, now) {
     action = b.action;
   if (action === "declare") {
     if (
-      (band && band !== "adult") ||
+      (band && band !== "pending" && band !== "adult") ||
       !["adult", "child", ...teens].includes(b.band) ||
       band === b.band ||
       (me.getBool("isAdmin") && b.band !== "adult")
@@ -134,6 +144,9 @@ function change(tx, me, b, now) {
     if (links(tx, "guardian={:id}", { id }).length) throw new BadRequestError("请先撤回现有监护授权");
     me.set("youthBand", b.band);
     tx.save(me);
+    if (minor(me)) {
+      tx.db().newQuery("DELETE FROM push_devices WHERE owner={:id}").bind({ id }).execute();
+    }
     log(tx, "", id, action, now);
     return status(tx, me, now, false);
   }
@@ -207,6 +220,8 @@ function change(tx, me, b, now) {
   const row = links(tx, "ref={:ref}", { ref: b.ref })[0];
   if (!row) throw new ApiError(409, "记录已更新");
   if (action === "withdraw" && (row.owner === id || row.guardian === id)) {
+    // 撤回后不保留双方关联；当日不能靠解除关系绕开已生效的暂停或缩短时长。
+    if (row.state === "active") log(tx, "", row.owner, "hold", now);
     tx.db().newQuery("DELETE FROM lemo_youth WHERE ref={:ref}").bind({ ref: row.ref }).execute();
   } else if (action === "limit" && row.guardian === id && row.state === "active") {
     if (
@@ -245,7 +260,11 @@ function handle(e) {
   if (b.accountId !== id || e.auth.getBool("isBanned") || e.auth.getString("email") === "demo@lemo.local")
     throw new ForbiddenError();
   if (b.action === "status") return status(e.app, e.auth, Date.now(), false);
-  const play = b.action === "minute";
+  const discover = b.action === "discover";
+  const play = b.action === "minute" || discover;
+  // 新注册首次选择免验密。更正、监护操作仍须验证身份。
+  const band = e.auth.getString("youthBand");
+  const firstDeclaration = b.action === "declare" && (band === "pending" || (!band && b.band === "adult"));
   require(__hooks + "/_ratecounters.js").enforce(e, [
     {
       bucket: (play ? "youth-minute:" : "youth-auth:") + id,
@@ -257,6 +276,7 @@ function handle(e) {
   ]);
   if (
     !play &&
+    !firstDeclaration &&
     (typeof b.password !== "string" ||
       !b.password ||
       b.password.length > 256 ||
@@ -268,8 +288,11 @@ function handle(e) {
     const me = tx.findRecordById("users", id);
     if (me.getBool("isBanned") || me.getString("updated") !== e.auth.getString("updated"))
       throw new ForbiddenError("请刷新账号");
+    if (firstDeclaration && me.getString("youthBand") !== band) throw new ForbiddenError("请刷新账号");
     out = play ? status(tx, me, Date.now(), true) : change(tx, me, b, Date.now());
   });
+  if (discover && teens.includes(out.band) && out.seconds > 0)
+    out.feed = require(__hooks + "/_youthFeed.js").discover(e.app, id);
   return out;
 }
 function cleanup(app, now) {

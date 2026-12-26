@@ -48,7 +48,7 @@
   line-height: 1.15;
   color: var(--lemo-text);
 }
-/* 待处理举报 > 0：警示色（文案侧同时有「需尽快处理」，不只靠颜色） */
+/* 待处理举报非零时突出显示数量 */
 .lm-admin-stat__num--warn {
   color: var(--lemo-warning);
 }
@@ -161,4 +161,155 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* 身份和状态允许换行，权限开关与封禁操作分区。 */
+.lm-admin-users, .lm-admin-users__list {
+  display: grid;
+  gap: var(--lemo-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+}
+.lm-admin-users__identity {
+  display: grid;
+  grid-template-columns: var(--lemo-touch-min) minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: var(--lemo-space-2);
+  padding-block: var(--lemo-space-2);
+}
+.lm-admin-users__avatar {
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  overflow: hidden;
+  border-radius: 50%;
+}
+.lm-admin-users__limits {
+  display: grid;
+  text-align: end;
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-admin-users__limits b { color: var(--lemo-warning); }
+.lm-admin-users__controls, .lm-admin-users__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lemo-space-2);
+  align-items: center;
+}
+.lm-admin-users__controls {
+  padding-block: var(--lemo-space-2);
+  border-top: 1px solid var(--lemo-border);
+}
+.lm-admin-users .lm-admin-switch, .lm-admin-users__actions .lm-btn {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  gap: var(--lemo-space-1);
+}
+.lm-admin-users .lm-admin-switch { border-radius: var(--lemo-radius-sm); }
+.lm-admin-users__actions > :last-child { margin-inline-start: auto; }
+@media (min-width: 960px) {
+  .lm-admin-users__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.lm-admin-users__list { align-items: start; }
+.lm-admin-users__manage > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+  border-top: 1px solid var(--lemo-border);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+  list-style: none;
+}
+.lm-admin-users__manage > summary::-webkit-details-marker { display: none; }
+.lm-admin-users__manage > summary strong {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--lemo-text);
+}
+.lm-admin-users__manage > summary::after {
+  content: "";
+  width: var(--lemo-space-2);
+  height: var(--lemo-space-2);
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-right: var(--lemo-space-1);
+}
+.lm-admin-users__manage[open] > summary::after { transform: rotate(225deg); }
+
+.lm-admin-patrol, .lm-admin-budget {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lemo-space-3);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-admin-budget .lm-flow-row, .lm-admin-patrol .lm-duty > .lm-flow-row {
+  justify-content: space-between;
+}
+.lm-admin-budget p { margin: 0; }
+.lm-admin-budget > .lm-flow-row:first-child {
+  min-height: var(--lemo-touch-min);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-admin-patrol .lm-flow-tools > label {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-height: var(--lemo-touch-min);
+}
+.lm-report-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+  border-bottom: 1px solid var(--lemo-border);
+}
+.lm-report-tools .lm-chip-row { min-width: 0; }
+.lm-report-tools .lm-btn {
+  flex: none;
+  font-size: var(--lemo-fs-aux);
+  padding-inline: var(--lemo-space-2);
+}
+.lm-adminpanel .lm-report-options {
+  justify-content: flex-start;
+  column-gap: var(--lemo-space-3);
+}
+.lm-adminpanel .lm-report-options > button { padding-inline: 0; }
+.lm-adminpanel > :is(.lm-auth__field, [aria-label="个人信息申请处理"]) {
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4);
+  border-radius: var(--lemo-radius-card);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+}
+.lm-adminpanel > :is(.lm-auth__field, [aria-label="个人信息申请处理"]) > .lm-btn--soft {
+  justify-content: space-between;
+  text-align: start;
+  color: var(--lemo-text);
+  background: var(--lemo-surface-soft);
+  padding-inline: var(--lemo-space-3);
+  font-weight: 500;
+}
+.lm-adminpanel > :is(.lm-auth__field, [aria-label="个人信息申请处理"]) > .lm-btn--soft::after {
+  content: "";
+  width: var(--lemo-space-2);
+  height: var(--lemo-space-2);
+  border: solid var(--lemo-text-secondary);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+
+.lm-admin-night {
+  display: grid;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
 }

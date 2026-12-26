@@ -15,11 +15,10 @@ test.describe("认证与会话", () => {
       (r) => r.name.includes("/_next/static/chunks/") && (r as PerformanceResourceTiming).responseStatus === 200,
     ))).toBe(true);
     await page.getByRole("tab", { name: "注册" }).click();
-    await page.getByRole("button",{name:/^年龄段/}).click();
-    await page.getByRole("menuitemradio",{name:"已满 18 周岁"}).click();
+    await expect(page.getByText("我已满 18 周岁")).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: "我已阅读并同意" })).not.toBeChecked();
     const form = page.locator("form.lm-auth__form");
     await form.getByLabel("用户名（LEMO号）").fill(user.handle);
-    await form.getByLabel("昵称（选填）").fill(user.name);
     await form.getByLabel("密码", { exact: true }).fill(user.password);
     await form.getByLabel("确认密码").fill(user.password);
     const signup = form.getByRole("button", { name: "注册", exact: true });
@@ -36,6 +35,23 @@ test.describe("认证与会话", () => {
     await expect(form.getByLabel("用户名（LEMO号）")).toHaveValue(user.handle);
     await form.getByRole("checkbox", { name: "我已阅读并同意" }).check();
     await signup.click();
+    const age = page.getByRole("dialog", { name: "请确认年龄" });
+    await expect(age).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.getByText("确认年龄", { exact: true })).toHaveCount(0);
+    const welcome = page.locator(".lm-age-welcome");
+    const centers = await welcome.locator("img, h1").evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    }));
+    expect(centers).toHaveLength(2);
+    expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "确认年龄", exact: true }).click();
+    await expect(age).toBeVisible();
+    await page.reload();
+    await age.getByRole("button", { name: "我已满 18 周岁" }).click();
+    await expect(age).toHaveCount(0);
 
     await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
     await expect(page.getByText(`LEMO号：${user.handle}`)).toBeVisible();

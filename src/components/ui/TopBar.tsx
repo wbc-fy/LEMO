@@ -23,6 +23,7 @@ interface TopBarProps {
   /** 标题（二级页面）；不传时显示品牌 Logo */
   title?: ReactNode;
   showBack?: boolean;
+  backLabel?: string;
   /** 无历史（新标签直落）时的兜底返回落点；有历史时一律历史返回 */
   backHref?: string;
   /** 返回导航前可同步保存当前页面的本机状态。 */
@@ -34,7 +35,7 @@ interface TopBarProps {
   className?: string;
 }
 
-export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, hideGlobalSearch, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backLabel = "返回上一页", backHref, onBeforeBack, canGoBack, immersive = false, hideGlobalSearch, children, className }: TopBarProps) {
   const router = useRouter();
   const onBack = async () => {
     if (canGoBack && !(await canGoBack())) return;
@@ -57,7 +58,7 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
               data-lemo-back=""
               onClick={onBack}
               className="lm-icon-btn"
-              aria-label="返回上一页"
+              aria-label={backLabel}
               style={{ display: "inline-flex", alignItems: "center" }}
             >
               <IconChevronLeft size={22} strokeWidth={2} />

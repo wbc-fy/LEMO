@@ -46,6 +46,18 @@ describe("短信认证内部接口", () => {
     expect(transport.mock.calls[1][1].query).toHaveProperty("VerifyCode", "123456");
   });
 
+  it("仅手机号登录校验返回独立、稳定的内部索引", async () => {
+    vi.mocked(Client.prototype.callApi).mockResolvedValue({ body: { Code: "OK", Success: true, Model: { VerifyResult: "PASS" } } });
+    const login = async (phone?: string) => (await request("check", secret, "phone-login", undefined, phone)).json();
+    const first = await login();
+    const second = await login();
+    expect(first.phoneKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(second.phoneKey).toBe(first.phoneKey);
+    expect(second.receipt).not.toBe(first.receipt);
+    expect((await login("13900000000")).phoneKey).not.toBe(first.phoneKey);
+    expect(await (await request("check")).json()).not.toHaveProperty("phoneKey");
+  });
+
   it("绑定模板独立，客户端模板无效，拒绝缺失用途或无绑定凭据的重置", async () => {
     const transport = vi.mocked(Client.prototype.callApi);
     transport.mockResolvedValue({ body: { Code: "OK", Success: true } });

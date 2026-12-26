@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { pb, sessionUserId, persistedUserId } from "@/lib/pocketbase";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
+import type { AdminTarget } from "./adminHomeModel";
 import { errText } from "./shared";
 
 const labels: Record<string, string> = {
@@ -64,8 +65,8 @@ async function request<T>(body: Record<string, unknown>) {
   if (accountId !== sessionUserId() || accountId !== persistedUserId()) throw new Error("账号已切换");
   return result;
 }
-type Props = { onOpen?: (tab: string) => void; onSaved?: () => void };
-export default function DutyCenter({ onOpen, onSaved }: Props) {
+type Props = { onOpen?: (tab: AdminTarget) => void; onSaved?: () => void; active?: boolean; revision?: number };
+export default function DutyCenter({ onOpen, onSaved, active = true, revision }: Props) {
   const [data, set] = useState<Summary>();
   const [cursor, page] = useState(0);
   const [error, fail] = useState("");
@@ -86,26 +87,52 @@ export default function DutyCenter({ onOpen, onSaved }: Props) {
     }
   }, [cursor, onOpen]);
   useEffect(() => {
+    if (!active) return;
     void refresh();
     const update = () => {
       if (!document.hidden) void refresh();
     };
     const timer = setInterval(update, 60000);
-    document.addEventListener("visibilitychange", update);
+    if (!onOpen) document.addEventListener("visibilitychange", update);
     return () => {
       seq.current++;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [refresh]);
+  }, [refresh, active, revision, onOpen]);
   const alerts = data?.groups.filter((g) => g.total > 0 && g.kind !== "drills") ?? [];
   const sum = alerts.reduce((s, g) => s + g.total, 0),
     late = alerts.reduce((s, g) => s + g.late, 0);
+  const drills = data?.groups.find(g => g.kind === "drills")?.total ?? 0;
+  if (onOpen) {
+    return (
+      <section className="lm-admin-block lm-duty" aria-label="日常履职中心">
+        <div className="lm-admin-heading">
+          <h2>日常履职</h2>
+          <Button variant="soft" onClick={() => onOpen("patrol")}>巡查与应急登记</Button>
+        </div>
+        <div className="lm-duty__summary" role="status">
+          <strong>{data ? (data.checks ? "已确认巡查 " + data.checks + " 次" : "今日尚未确认巡查") : error || "正在核对待办…"}</strong>
+          {data && <span>待跟进 {sum}　<b data-alert={late > 0}>超时 {late}</b></span>}
+        </div>
+        <details className="lm-admin-disclosure">
+          <summary>待办明细</summary>
+          {alerts.map(g => (
+            <p className="lm-duty__queue" key={g.kind}>
+              <span>{groups[g.kind] ?? g.kind} · {g.total}</span>
+              <b data-alert={g.late > 0}>超时 {g.late}</b>
+            </p>
+          ))}
+          <p className="lm-admin-caption">风险与应急 1 小时提醒，其余 24 小时。待补充不计时，演练单列。</p>
+        </details>
+        <p className="lm-admin-caption">{data && "北京时间 " + time(data.now)}</p>
+      </section>
+    );
+  }
   return (
     <section
       aria-label="日常履职中心"
-      className="lm-card lm-card--pad lm-flow-tools"
-      style={{ minWidth: 0, overflowWrap: "anywhere" }}
+      className="lm-admin-block lm-duty lm-flow-tools"
     >
       <div className="lm-flow-row">
         <strong>日常履职中心</strong>
@@ -123,7 +150,7 @@ export default function DutyCenter({ onOpen, onSaved }: Props) {
             <strong>{data.checks ? "今日已确认巡查 " + data.checks + " 次" : "今日尚未确认巡查"}</strong> ·
             待跟进 {sum} · 超时 {late}
           </div>
-          <small className="lm-meta">北京时间 {time(data.now)} · 打开时每分钟更新</small>
+          <small className="lm-meta">北京时间 {time(data.now)} · 每分钟更新</small>
           {alerts.length > 0 && (
             <div className="lm-flow-tools">
               {alerts.map((g) => (
@@ -136,57 +163,39 @@ export default function DutyCenter({ onOpen, onSaved }: Props) {
               ))}
             </div>
           )}
-          <p className="lm-meta">
-            真实风险与应急登记满 1 小时提醒，其他队列满 24 小时提醒。待补充仅跟进。演练单列，数量按队列统计。
-          </p>
-          {onOpen ? (
-            <div className="lm-flow-row">
-              <Button size="sm" onClick={() => onOpen("patrol")}>
-                巡查与应急登记
-              </Button>
-              <Button size="sm" variant="soft" onClick={() => onOpen("reports")}>
-                处理举报和申请
-              </Button>
-            </div>
-          ) : (
-            <>
-              <p>
-                未结演练 {data.groups.find((g) => g.kind === "drills")?.total ?? 0} · 未结事项按登记顺序排列
-              </p>
-              {data.open.map((item) => (
-                <Pending
-                  key={data.day + ":" + item.id}
-                  item={item}
-                  data={data}
-                  saved={() => {
-                    page(0);
-                    void refresh();
-                    onSaved?.();
-                  }}
-                />
-              ))}
-              {cursor > 0 && (
-                <Button variant="soft" onClick={() => page(0)}>
-                  返回最早事项
-                </Button>
-              )}
-              {data.more && (
-                <Button variant="soft" onClick={() => page(data.open.at(-1)!.id)}>
-                  下一批事项
-                </Button>
-              )}
-              <Register
-                key={data.day}
-                day={data.day}
-                saved={() => {
-                  page(0);
-                  void refresh();
-                  onSaved?.();
-                }}
-              />
-              <ExportDay key={"export" + data.day} day={data.day} />
-            </>
+          {drills > 0 && <p>未结演练 {drills}</p>}
+          {data.open.map((item) => (
+            <Pending
+              key={data.day + ":" + item.id}
+              item={item}
+              data={data}
+              saved={() => {
+                page(0);
+                void refresh();
+                onSaved?.();
+              }}
+            />
+          ))}
+          {cursor > 0 && (
+            <Button variant="soft" onClick={() => page(0)}>
+              返回最早事项
+            </Button>
           )}
+          {data.more && (
+            <Button variant="soft" onClick={() => page(data.open.at(-1)!.id)}>
+              下一批事项
+            </Button>
+          )}
+          <Register
+            key={data.day}
+            day={data.day}
+            saved={() => {
+              page(0);
+              void refresh();
+              onSaved?.();
+            }}
+          />
+          <ExportDay key={"export" + data.day} day={data.day} />
         </>
       )}
     </section>
@@ -317,7 +326,7 @@ function Register({ day, saved }: Saved & { day: string }) {
         <textarea
           className="lm-textarea"
           aria-label="发现与处置"
-          placeholder="发现、已采取措施与下一步，空队列请说明核查情况"
+          placeholder="发现、处置及后续安排"
           maxLength={300}
           value={note}
           onChange={(e) => {
@@ -325,7 +334,7 @@ function Register({ day, saved }: Saved & { day: string }) {
             check(false);
           }}
         />
-        <small>只记录脱敏摘要，勿填联系方式、未成年人姓名或消息原文。登记不会自动处置内容或对外报送。</small>
+        <small>勿填联系方式、未成年人姓名或消息原文。登记不会自动处置或报送。</small>
         <Confirm
           label={
             inspect
@@ -422,6 +431,9 @@ function ExportDay({ day }: { day: string }) {
       document.removeEventListener("visibilitychange", hide);
     };
   }, [password]);
+  const dateTime = Date.parse(date + "T00:00:00Z");
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= day && Number.isFinite(dateTime)
+    && new Date(dateTime).toISOString().slice(0, 10) === date;
   async function download() {
     lock(true);
     enter("");
@@ -456,17 +468,19 @@ function ExportDay({ day }: { day: string }) {
       <summary>导出履职记录</summary>
       <div className="lm-flow-tools">
         <p>
-          按北京时间导出当日所有管理员确认的巡查、事件、演练与办结记录。文件含账号编号和摘要，请在私人设备妥善保管。
+          按北京时间导出当日全体管理员的履职记录。含账号编号和摘要，请妥善保管。
         </p>
         <input
           aria-label="履职日期"
-          type="date"
+          placeholder="履职日期 YYYY-MM-DD"
           className="lm-input"
-          max={day}
+          maxLength={10}
+          aria-invalid={!validDate}
           value={date}
           disabled={busy}
           onChange={(e) => set(e.target.value)}
         />
+        {!validDate && <span className="lm-field__error">请填写不晚于今天的有效日期，如 {day}</span>}
         <input
           aria-label="导出核验密码"
           type="password"
@@ -477,7 +491,7 @@ function ExportDay({ day }: { day: string }) {
           value={password}
           onChange={(e) => enter(e.target.value)}
         />
-        <Button disabled={busy || !password || !date} onClick={() => void download()}>
+        <Button disabled={busy || !password || !validDate} onClick={() => void download()}>
           核验并下载 JSON
         </Button>
         {message && <p role="status">{message}</p>}
