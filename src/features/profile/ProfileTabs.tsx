@@ -13,6 +13,7 @@
  *
  * 所有内容都由 RSC 传入：本组件不取数，也不区分"自己/访客"——三态门控在页头。
  */
+import { useAuthorFeed } from "@/features/profile/AuthorFeed";
 import { useState } from "react";
 import Tabs from "@/components/ui/Tabs";
 import ChipRow from "@/components/ui/Chips";
@@ -34,6 +35,9 @@ const PART_FILTERS = [
 type PartFilter = (typeof PART_FILTERS)[number]["key"];
 
 interface ProfileTabsProps {
+  author?: string;
+  noteTotal?: number | null;
+  likeTotal?: number | null;
   notes: Post[];
   likes: Post[];
   /** flag 关闭或该用户无收录时传空数组 → 不出设计作品 tab */
@@ -43,7 +47,9 @@ interface ProfileTabsProps {
   official?: boolean;
 }
 
-export default function ProfileTabs({ notes, likes, parts, shops = [], official }: ProfileTabsProps) {
+export default function ProfileTabs({ notes, likes, author, noteTotal, likeTotal, parts, shops = [], official }: ProfileTabsProps) {
+  const published = useAuthorFeed(author, "notes", notes, noteTotal);
+  const liked = useAuthorFeed(author, "likes", likes, likeTotal);
   const hasParts = (parts?.length ?? 0) > 0;
   /* 默认页：有设计作品就落作品，否则落笔记（指南 09「无作品默认笔记」） */
   const [tab, setTab] = useState<string>(hasParts ? "parts" : "notes");
@@ -57,8 +63,8 @@ export default function ProfileTabs({ notes, likes, parts, shops = [], official 
 
   const tabs = [
     ...(hasParts ? [{ key: "parts", label: `设计作品 ${parts?.length ?? 0}` }] : []),
-    { key: "notes", label: `笔记 ${notes?.length ?? 0}` },
-    { key: "likes", label: `喜欢 ${likes?.length ?? 0}` },
+    { key: "notes", label: `笔记 ${published.count}` },
+    { key: "likes", label: `喜欢 ${liked.count}` },
   ];
 
   return (
@@ -99,25 +105,27 @@ export default function ProfileTabs({ notes, likes, parts, shops = [], official 
           /* 面板二：TA 的笔记 */
           notes: (
             <div>
-              {(notes?.length ?? 0) === 0 ? (
+              {!published.items.length && !published.action ? (
                 <EmptyState icon={<IconFileText size={40} strokeWidth={1.5} />} text="TA 还没有发布笔记" />
               ) : (
                 <WaterfallFeed>
-                  {notes.map((post) => <NoteCard key={post.id} post={post} />)}
+                  {published.items.map((post) => <NoteCard key={post.id} post={post} />)}
                 </WaterfallFeed>
               )}
+              {published.action}
             </div>
           ),
           /* 面板三：TA 公开喜欢的内容（心形常红：那是主页主人赞过的） */
           likes: (
             <div>
-              {(likes?.length ?? 0) === 0 ? (
+              {!liked.items.length && !liked.action ? (
                 <EmptyState icon={<IconHeart size={40} strokeWidth={1.5} />} text="TA 还没有公开的喜欢记录" />
               ) : (
                 <WaterfallFeed>
-                  {likes.map((post) => <NoteCard key={post.id} post={post} forceLiked />)}
+                  {liked.items.map((post) => <NoteCard key={post.id} post={post} forceLiked />)}
                 </WaterfallFeed>
               )}
+              {liked.action}
             </div>
           ),
         }}
