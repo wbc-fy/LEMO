@@ -41,7 +41,6 @@
   fill: var(--lemo-surface);
   letter-spacing: .02em;
 }
-.lm-sticker[data-tone="star"] text { fill: var(--lemo-sticker-gold); }
 
 :is(.lm-msg-bubble, .lm-agentmsg__bubble--user):has(> .lm-sticker[data-solo]) {
   background: transparent;

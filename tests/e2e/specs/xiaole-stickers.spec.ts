@@ -67,6 +67,9 @@ test("小乐表情在短屏、触摸和键盘下可选，取消不丢草稿", as
     await touch("touchStart", [point]);
     await touch("touchEnd", []);
     await expect(grid.getByRole("button")).toHaveCount(16);
+    const captions = grid.locator(".lm-sticker text");
+    await expect(captions).toHaveCount(16);
+    expect(await captions.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).fill === "rgb(255, 255, 255)"))).toBe(true);
     await expect.poll(() => grid.locator("img").evaluateAll(nodes =>
       nodes.every(node => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0))).toBe(true);
     await expect(button(page, "发送")).toBeInViewport();
