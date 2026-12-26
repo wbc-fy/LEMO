@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import PocketBase from "pocketbase";
 
@@ -67,7 +69,7 @@ function rejected(result, ...statuses) {
 }
 
 test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_000 }, async (t) => {
-  const { api: guest, baseUrl, superuser } = await startPocketBase(t, {
+  const { api: guest, baseUrl, superuser, dataDir } = await startPocketBase(t, {
     LEMO_INTERNAL_SECRET: SECRET,
     LEMO_INTERNAL_ALLOW_OPEN: "",
   });
@@ -257,6 +259,47 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     ));
     assert.equal(listedWithKey.totalItems, 0, "内部凭证不应扩大他人记录读取权限");
     rejected(await createAs(bob, messageData(alice, aliceConvId)), 400, 403);
+  });
+
+  await t.test("删除会话核对身份和归属，父行删除失败时恢复全部消息，并发重试只生效一次", async () => {
+    const target = await conversation(alice);
+    const first = ok(await createAs(alice, messageData(alice, target.id, { role: "user" })));
+    const second = ok(await createAs(alice, messageData(alice, target.id, { citations: [citation()] }),
+      { "X-Lemo-Internal-Key": SECRET }));
+    const remove = (token, key = SECRET) => raw(
+      baseUrl, "POST", "/api/lemo/agent/history/delete", token,
+      { conversationId: target.id, ownerId: alice.user.id }, { "X-Lemo-Internal-Key": key },
+    );
+    rejected(await remove(""), 401);
+    rejected(await remove(superuser.token), 401);
+    rejected(await remove(alice.token, "wrong"), 403);
+    const denied = await remove(bob.token);
+    rejected(denied, 404);
+
+    // 只给本轮临时库注入故障，确保真实 SQL 在第二步失败时完整回滚。
+    const db = new DatabaseSync(join(dataDir, "data.db"));
+    try {
+      db.exec("CREATE TRIGGER fail_agent_delete BEFORE DELETE ON agent_conversations BEGIN SELECT RAISE(ABORT,'test'); END");
+      rejected(await remove(alice.token), 503);
+      db.exec("DROP TRIGGER fail_agent_delete");
+    } finally {
+      db.close();
+    }
+    assert.equal((await alice.get("agent_conversations", target.id)).id, target.id);
+    assert.equal((await stored(first.id)).conversationId, target.id);
+    assert.equal((await stored(second.id)).citations?.[0]?.sourceId, "docs/help/publish-note.md");
+
+    const pair = await Promise.all([remove(alice.token), remove(alice.token)]);
+    assert.deepEqual(pair.map(r => r.status).sort(), [200, 404]);
+    assert.deepEqual(pair.find(r => r.status === 404).body, denied.body);
+    assert.deepEqual(ok(pair.find(r => r.status === 200)), { ok: true });
+    rejected(await superuser.tryGet("agent_conversations", target.id), 404);
+    rejected(await superuser.tryGet("agent_messages", first.id), 404);
+    rejected(await superuser.tryGet("agent_messages", second.id), 404);
+    assert.equal((await stored(trustedId)).conversationId, aliceConvId, "不能误删同账号其他会话");
+    const late = await createAs(alice, messageData(alice, target.id), { "X-Lemo-Internal-Key": SECRET });
+    rejected(late, 400, 403, 404);
+    assert.equal((await superuser.list("agent_messages", 'conversationId="' + target.id + '"')).length, 0);
   });
 
   await t.test("7. 钩子异常失败关闭：503 且不落库", async (st) => {

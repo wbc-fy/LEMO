@@ -92,7 +92,7 @@ export async function PATCH(req: Request) {
   }
 }
 
-/** DELETE /api/agent/history?id= —— 删除本人会话：先逐条删消息再删会话（PB 无级联） */
+/** DELETE /api/agent/history?id= —— 会话和消息由 PB 在同一事务中删除。 */
 export async function DELETE(req: Request) {
   const limited = rateLimitResponse(req, "agent-history", 120, 60_000);
   if (limited) return limited;
@@ -104,13 +104,20 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ ok: false, error: "会话 id 不对" }, { status: 400 });
   }
   try {
-    const msgs = await pb.collection("agent_messages").getFullList({
-      filter: pb.filter("conversationId = {:cid}", { cid }),
+    const result = await pb.send<{ ok: boolean }>("/api/lemo/agent/history/delete", {
+      method: "POST",
+      body: { conversationId: cid },
+      signal: AbortSignal.timeout(10_000),
     });
-    for (const m of msgs) await pb.collection("agent_messages").delete(m.id);
-    await pb.collection("agent_conversations").delete(cid);
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ ok: false, error: "删除失败（会话不存在或不属于你）" }, { status: 404 });
+    if (result?.ok === true) return NextResponse.json({ ok: true });
+  } catch (err) {
+    const failure = err as { status?: number; response?: { code?: string } } | null;
+    if (failure?.status === 404 && failure.response?.code === "conversation_missing") {
+      return NextResponse.json({ ok: false, error: "删除失败（会话不存在或不属于你）" }, { status: 404 });
+    }
+    if (failure?.status === 401 || failure?.status === 403) {
+      return NextResponse.json({ ok: false, error: "当前无法删除该会话" }, { status: failure.status });
+    }
   }
+  return NextResponse.json({ ok: false, error: "未能确认删除，请刷新后重试" }, { status: 503 });
 }

@@ -5,6 +5,7 @@
  * - 列表行拆在 OfficialRows（动态行 / 公告行）
  * - 活动：当前 Organization 没有活动类型字段，给诚实空态，不放假列表入口
  */
+import { useAuthorFeed } from "@/features/profile/AuthorFeed";
 import { useState } from "react";
 import { EmptyState } from "@/components/ui/States";
 import { IconFileText, IconMegaphone } from "@/components/ui/Icons";
@@ -15,14 +16,19 @@ type Tab = "posts" | "notices" | "events";
 
 export default function OfficialFeed({
   posts,
+  author,
+  total,
   announcements,
 }: {
   posts: Post[];
+  author: string;
+  total: number | null;
   announcements: { title: string; date: string }[];
 }) {
+  const feed = useAuthorFeed(author, "notes", posts, total);
   const [tab, setTab] = useState<Tab>("posts");
-  const tabs: { key: Tab; label: string; count: number }[] = [
-    { key: "posts", label: "全部动态", count: posts.length },
+  const tabs: { key: Tab; label: string; count: number | string }[] = [
+    { key: "posts", label: "全部动态", count: feed.count },
     { key: "notices", label: "公告", count: announcements.length },
     { key: "events", label: "活动", count: 0 },
   ];
@@ -45,11 +51,12 @@ export default function OfficialFeed({
       </div>
 
       {tab === "posts" ? (
-        posts.length ? (
+        feed.items.length || feed.action ? (
           <div className="lm-official__rows">
-            {posts.map((p) => (
+            {feed.items.map((p) => (
               <OfficialPostRow key={p.id} post={p} />
             ))}
+            {feed.action}
           </div>
         ) : (
           <EmptyState icon={<IconFileText size={40} strokeWidth={1.5} />} text="该账号还没有发布动态" />
