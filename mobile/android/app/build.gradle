@@ -105,6 +105,10 @@ configurations.configureEach {
 dependencies {
     // 原生预览依赖仅打进调试包。Room 使用 Java 处理器，避免引入额外的 Kotlin 构建插件。
     debugImplementation 'androidx.room:room-runtime:2.6.1'
+    debugImplementation 'androidx.work:work-runtime-ktx:2.9.1'
+    debugImplementation 'androidx.startup:startup-runtime:1.1.1'
+    debugImplementation 'androidx.exifinterface:exifinterface:1.3.7'
+    androidTestImplementation 'androidx.work:work-testing:2.9.1'
     debugAnnotationProcessor 'androidx.room:room-compiler:2.6.1'
     debugImplementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     debugImplementation 'androidx.activity:activity-compose:1.9.2'

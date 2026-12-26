@@ -3,6 +3,8 @@ package com.lemo67.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -26,6 +28,7 @@ internal class ShelfState {
     val pages = List(3) { mutableStateOf<LocalPage?>(null) }
     var selected by mutableStateOf<ShelfDatabase.Piece?>(null)
     var review by mutableStateOf(false)
+    var showDrafts by mutableStateOf(false)
 }
 
 @Composable
@@ -68,19 +71,26 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
     LaunchedEffect(tab, revision) { read(false) }
     Column(modifier.widthIn(max = 860.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
         val chosen = state.selected
+        if (state.showDrafts) {
+            Drafts(model) { state.showDrafts = false }
+            return@Column
+        }
         if (chosen != null) {
-            Detail(chosen, model.repo) { state.selected = null }
+            Detail(chosen, model) { state.selected = null }
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Label("我的展柜", 24, bold = true)
-            Link(if (model.busy) "正在同步…" else "刷新", !model.busy, model::refresh)
+            Label("我的展柜", 21, bold = true)
+            Link("草稿" + if (model.drafts.isEmpty()) "" else " ${model.drafts.size}") { state.showDrafts = true }
+            Link(if (model.busy) "同步中" else "刷新", !model.busy, model::refresh)
+            Link("＋ 入柜") { model.edit() }
         }
         val stamp = visible?.stamp
         val status = when {
             error -> "本地读取失败，请重试。"
             visible == null -> "正在读取本机收藏…"
+            stamp == null && model.jobs.isNotEmpty() -> "已存入本机，联网后同步。"
             stamp == null && model.busy -> "首次同步，请保持联网。"
             stamp == null -> "尚无本机副本，请联网后刷新。"
             else -> {
@@ -91,7 +101,7 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
         }
         Label(status, 13, muted)
         if (model.notice.isNotBlank()) Label(model.notice, 14)
-        if (offline) Label("当前离线，可继续查看本机收藏。", 14)
+        if (offline) Label("离线可入柜和编辑，联网后自动同步。", 14)
         Tabs(sections.values.toList(), tab) { state.tab = it }
         LazyVerticalGrid(GridCells.Adaptive(148.dp), state = grid, modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,6 +120,9 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Label(row.title, 15, color, true)
                             Label(subtitle(row), 13, muted)
+                            if (section == "owned_models") model.jobs.find { it.itemId == row.itemId }?.let {
+                                Label(syncState(it), 13, colorResource(R.color.lemo_primary), true)
+                            }
                         }
                     }
                 }
@@ -174,14 +187,66 @@ private fun Photo(row: ShelfDatabase.Piece, index: Int, repo: ShelfRepository, l
 }
 
 @Composable
-private fun Detail(row: ShelfDatabase.Piece, repo: ShelfRepository, back: () -> Unit) {
+private fun Drafts(model: ShelfModel, back: () -> Unit) {
+    BackHandler { back() }
+    Link("‹  返回展柜", click = back)
+    Label("本机草稿", 22, bold = true)
+    Label(if (model.drafts.isEmpty()) "还没有草稿" else "仅保存在本机，提交后才会同步。", 14, muted)
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        items(model.drafts, key = { it.itemId }) { draft ->
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                Label(draft.title, 17, bold = true)
+                val saved = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(draft.saved))
+                Label("$saved · ${JSONArray(draft.photos).length()} 张照片", 13, muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Link("继续编辑") { model.edit(draft = draft) }
+                    Discard("删除草稿") { model.dismiss(draft) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Discard(label: String, action: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Link("取消") { confirm = false }
+        Link("确认$label") { confirm = false; action() }
+    } else Link(label) { confirm = true }
+}
+
+private fun syncState(job: ShelfDatabase.Change) = when (job.state) {
+    "blocked" -> "同步未完成"
+    "conflict" -> "云端有变更，已暂停"
+    "working" -> "正在同步"
+    "retry" -> "等待重试"
+    else -> "待联网同步"
+}
+
+@Composable
+private fun Detail(row: ShelfDatabase.Piece, model: ShelfModel, back: () -> Unit) {
+    val repo = model.repo
+    val owned = row.section == "owned_models"
+    val job = if (owned) model.jobs.find { it.itemId == row.itemId } else null
     BackHandler { back() }
     var current by remember(row) { mutableIntStateOf(0) }
     val count = JSONArray(row.photos).length()
     val detail = JSONObject(row.detail)
-    Link("‹  返回展柜", click = back)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Link("‹  返回展柜", click = back)
+        if (owned) Link("编辑藏品") { model.edit(row) }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (job != null) {
+            Label(syncState(job), 15, bold = true)
+            if (job.state == "retry" || job.state == "blocked") Link("重新同步") { model.retry(job) }
+            if (job.state == "conflict" || job.state == "blocked") {
+                Label("已保留本机版本。放弃后请刷新核对，已上传的内容不会撤回。", 14, muted)
+                Discard("放弃本机修改") { model.dismiss(job); back() }
+            }
+        }
         Box(Modifier.widthIn(max = 520.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp))) {
             Photo(row, current, repo, true)
         }

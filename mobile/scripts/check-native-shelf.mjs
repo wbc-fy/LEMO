@@ -63,7 +63,7 @@ async function prepareAccounts(api, superuser, password) {
   }
 }
 
-test("原生展柜 · 两账号、跨页、补图、短信、断网重启", { timeout: 240000 }, async t => {
+test("原生展柜 · 登录、断网重启、草稿、入柜和联网续传", { timeout: 360000 }, async t => {
   assert.match(port || "", /^[1-9][0-9]{3,4}$/);
   assert.notEqual(port, "5037");
   assert.match(serial || "", /^emulator-[0-9]+$/);
@@ -95,14 +95,59 @@ test("原生展柜 · 两账号、跨页、补图、短信、断网重启", { ti
   });
   const password = randomBytes(14).toString("hex");
   await prepareAccounts(api, superuser, password);
-  async function check(step, method) {
+  await superuser.create("users", {
+    handle: "shelfwriter", name: "原生入柜", password, passwordConfirm: password, verified: true, youthBand: "adult",
+  });
+  const editor = await superuser.create("users", {
+    handle: "shelfeditor", name: "编辑测试", password, passwordConfirm: password, verified: true, youthBand: "adult",
+  });
+  const actor = await api.signIn("users", "shelfeditor", password);
+  await actor.create("owned_models", {
+    ownerId: editor.id, legacyId: "om_existing", modelName: "原有藏品", status: "display", boxes: 1,
+    addedAt: new Date().toISOString(), cover: { gradient: ["#DFE9FA", "#F9F6F0"] },
+  });
+  const sample = randomBytes(10).toString("hex");
+  async function check(step, method, suite = "OfflineShelfTest") {
     const output = await adb("shell", "am", "instrument", "-w", "-e", "phase2", step, "-e", "fixture", password,
-      "-e", "class", "com.lemo67.app.OfflineShelfTest#" + method, runner);
+      "-e", "sample", sample, "-e", "class", "com.lemo67.app." + suite + "#" + method, runner);
     assert.match(output, /OK \(1 test\)/, output);
     t.diagnostic(method + " 通过");
   }
   await adb("reverse", "tcp:18724", "tcp:" + new URL(baseUrl).port);
   try {
+    await check("prepare", "prepareLocalDraft", "ShelfWriteTest");
+  } finally {
+    await adb("reverse", "--remove", "tcp:18724");
+  }
+  assert.equal(await adb("reverse", "--list"), "");
+  await adb("shell", "am", "force-stop", "com.lemo67.app.debug");
+  await check("draft", "editDisconnected", "ShelfWriteTest");
+  await adb("shell", "am", "force-stop", "com.lemo67.app.debug");
+  await adb("reverse", "tcp:18724", "tcp:" + new URL(baseUrl).port);
+  try {
+    await check("resume", "reconnectAndRetry", "ShelfWriteTest");
+    await check("existing", "syncExisting", "ExistingEditTest");
+  } finally {
+    await adb("reverse", "--remove", "tcp:18724");
+  }
+  assert.equal(await adb("reverse", "--list"), "");
+  await check("webseed", "seedSynthetic", "WebEditDraftTest");
+  await check("edit", "saveExistingOffline", "ExistingEditTest");
+  await adb("shell", "am", "force-stop", "com.lemo67.app.debug");
+  await check("webread", "readOnlyAfterRestart", "WebEditDraftTest");
+  await adb("reverse", "tcp:18724", "tcp:" + new URL(baseUrl).port);
+  try {
+    await check("switch", "switchAndReturn", "ExistingEditTest");
+  } finally {
+    await adb("reverse", "--remove", "tcp:18724");
+  }
+  assert.equal(await adb("reverse", "--list"), "");
+  await adb("shell", "am", "force-stop", "com.lemo67.app.debug");
+  await check("restore", "restoreAndSubmit", "ExistingEditTest");
+  await adb("shell", "am", "force-stop", "com.lemo67.app.debug");
+  await adb("reverse", "tcp:18724", "tcp:" + new URL(baseUrl).port);
+  try {
+    await check("cover", "finishCoverOnly", "ExistingEditTest");
     const { revision } = JSON.parse(await read("../www/policies.json"));
     const send = await api.request("POST", "/api/lemo/sms/phone-send", {
       smsPhone: "13800000000", acceptedRevision: revision, turnstileToken: "human",

@@ -1,0 +1,273 @@
+package com.lemo67.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.startup.Initializer
+import androidx.work.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+private const val MODELS = "/api/collections/owned_models/records"
+private const val PARTS = "/api/collections/owned_model_parts/records"
+private class Changed : Exception()
+private class NeedsAttention : Exception()
+
+/** 与旧版 CabinetQueue 的 67509 号任务分离。仅在原生调试包替换默认初始化器。 */
+class ShelfInitializer : Initializer<WorkManager> {
+    override fun create(context: Context): WorkManager {
+        WorkManager.initialize(context, Configuration.Builder().setJobSchedulerJobIdRange(100000, 199999).build())
+        return WorkManager.getInstance(context)
+    }
+
+    override fun dependencies() = emptyList<Class<out Initializer<*>>>()
+}
+
+internal fun scheduleShelf(context: Context, owner: String) {
+    val request = OneTimeWorkRequestBuilder<ShelfWorker>()
+        .setInputData(workDataOf("owner" to owner))
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork("shelf-$owner", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+}
+
+class ShelfWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val owner = inputData.getString("owner") ?: return@withContext Result.failure()
+        val api = ShelfModel.createApi()
+        val repo = ShelfRepository(applicationContext, api)
+        val vault = SessionVault(applicationContext)
+        val saved = vault.restore()?.takeIf { it.owner == owner } ?: return@withContext Result.success()
+        if (repo.dao.changes(owner, "job").none { it.state in retryStates }) return@withContext Result.success()
+        try {
+            val verified = api.refresh(saved)
+            val access = api.check(verified)
+            if (access.getBoolean("required") || access.getString("band") !in listOf("", "adult"))
+                return@withContext Result.success()
+            val writer = ShelfSync(applicationContext, repo, api, verified) {
+                !isStopped && vault.restore()?.owner == owner
+            }
+            if (writer.drain()) Result.retry() else Result.success()
+        } catch (e: CancellationException) { throw e }
+        catch (_: AccessDenied) { Result.success() }
+        catch (_: Exception) { Result.retry() }
+    }
+}
+
+private val retryStates = setOf("queued", "working", "retry")
+
+/** 每个请求前复核账号。写入回执属于特定提交版本，不能删除后来保存的草稿。 */
+internal class ShelfSync(
+    private val context: Context, private val repo: ShelfRepository, private val api: NativeApi,
+    private val account: Account, private val active: () -> Boolean
+) {
+    private val dao = repo.dao
+    private val owner = account.owner
+    private val token = account.token
+
+    private suspend fun checkOwner() {
+        currentCoroutineContext().ensureActive()
+        if (!active()) throw AccessDenied()
+    }
+
+    suspend fun drain(): Boolean = ShelfRepository.writes.withLock {
+        var retry = false
+        for (job in dao.changes(owner, "job").asReversed()) {
+            if (job.state !in retryStates) continue
+            checkOwner()
+            if (!progress(job, "working")) continue
+            try { send(job) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Changed) { progress(job, "conflict") }
+            catch (_: AccessDenied) { progress(job, "retry"); throw AccessDenied() }
+            catch (e: Exception) {
+                val temporary = when (e) {
+                    is ApiFailure -> e.status == 408 || e.status == 429 || e.status >= 500
+                    is IOException -> true
+                    else -> false
+                }
+                progress(job, if (temporary) "retry" else "blocked")
+                if (temporary) retry = true
+            }
+        }
+        retry
+    }
+
+    private fun progress(job: ShelfDatabase.Change, state: String) =
+        dao.progress(owner, job.itemId, job.version, state, job.receipt) == 1
+
+    private fun remember(job: ShelfDatabase.Change, remote: JSONObject, stage: String) {
+        job.receipt = JSONObject().put("stage", stage).put("row", remote).toString()
+        check(progress(job, "working"))
+    }
+
+    private suspend fun lookup(form: ShelfForm): JSONObject? {
+        checkOwner()
+        if (!form.isNew) {
+            val id = form.original.getString("id")
+            require(ownerPattern.matches(id))
+            return try { api.json("$MODELS/$id", token) }
+            catch (e: ApiFailure) { if (e.status == 404) throw Changed() else throw e }
+        }
+        require(form.id.matches(Regex("om_[0-9a-f]{32}")))
+        val filter = Uri.encode("ownerId='$owner' && legacyId='${form.id}'")
+        val list = api.json("$MODELS?filter=$filter&perPage=2", token).getJSONArray("items")
+        if (list.length() > 1) throw Changed()
+        return list.optJSONObject(0)
+    }
+
+    private fun sameFields(row: JSONObject, body: JSONObject): Boolean =
+        body.keys().asSequence().all { key ->
+            when (key) {
+                "price", "boxes" -> row.optDouble(key, 0.0) == body.optDouble(key, 0.0)
+                "addedAt" -> row.optString(key).take(10) == body.getString(key).take(10)
+                "cover" -> true
+                else -> row.optString(key) == body.getString(key)
+            }
+        }
+
+    private fun verify(row: JSONObject, form: ShelfForm) {
+        val id = row.getString("id")
+        if (!ownerPattern.matches(id) || row.getString("ownerId") != owner ||
+            row.optString("legacyId").ifEmpty { id } != form.id) throw Changed()
+    }
+
+    private fun endpoint(row: JSONObject): String {
+        val updated = row.getString("updated").also { require(it.isNotBlank()) }
+        return "$MODELS/${row.getString("id")}?expectedUpdatedAt=" + Uri.encode(updated)
+    }
+
+    private suspend fun send(job: ShelfDatabase.Change) {
+        val form = ShelfForm.resume(job)
+        require(form.owner == owner && form.validate() == null)
+        val body = form.fields()
+        val receipt = job.receipt.takeIf { it.isNotEmpty() }?.let { JSONObject(it) }
+        val previous = receipt?.getJSONObject("row")
+        val stage = receipt?.getString("stage")
+        var remote = lookup(form)
+        if (remote != null) verify(remote, form)
+        if (previous == null) {
+            if (remote == null) {
+                if (!form.isNew) throw Changed()
+                checkOwner()
+                // 固定主键和业务编号双保险，服务端完成创建但客户端没收到回包时先查再继续。
+                remote = api.json(MODELS, token, body.put("id", form.id.drop(3).take(15)))
+            } else if (form.isNew) {
+                if (remote.getString("id") != form.id.drop(3).take(15) || !sameFields(remote, body) ||
+                    photoNames(remote).isNotEmpty()) throw Changed()
+            } else if (remote.getString("updated") != form.original.getString("updated")) {
+                // 只有本次文字请求可能已被接受、且云端相册和封面仍与基线一致时才可续传。
+                if (sameFields(form.original, body) || !sameFields(remote, body) ||
+                    photoNames(remote) != photoNames(form.original) ||
+                    remote.optJSONObject("cover")?.toString() != form.original.optJSONObject("cover")?.toString())
+                    throw Changed()
+            } else if (!sameFields(remote, body)) {
+                checkOwner()
+                remote = api.patch(endpoint(remote), token, body)
+            }
+            verify(remote, form)
+            remember(job, remote, "row")
+        } else if (remote == null || previous.getString("id") != remote.getString("id") ||
+            !sameFields(remote, body)) throw Changed()
+
+        val base = previous ?: remote
+        val replace = form.frames.map { it.remote } != photoNames(form.original)
+        val before = photoNames(base)
+        val names = photoNames(remote)
+        val target = form.frames.indices.map { "lm" + job.version.take(16) + "p" + it }
+        if (stage == null || stage == "row") {
+            // 文件名包含本次提交和序号。相册请求回包丢失时，逐一匹配再决定是否补传。
+            val already = names.size == target.size && names.indices.all { names[it].startsWith(target[it] + "_") }
+            // 本次相册 PATCH 只修改 photo。即使文件名完全吻合，也不能据此认领网页后来选择的封面。
+            if (replace && already && base.optJSONObject("cover")?.toString() != remote.optJSONObject("cover")?.toString())
+                throw Changed()
+            if (replace && !already) {
+                if (form.mixed || remote.getString("updated") != base.getString("updated") || names != before)
+                    throw Changed()
+                remote = album(form, remote, target)
+                verify(remote, form)
+            } else if (!replace && (names != before || remote.getString("updated") != base.getString("updated")))
+                throw Changed()
+            if (photoNames(remote).size != form.frames.size) throw Changed()
+            remember(job, remote, "photos")
+        } else if (names != before) throw Changed()
+
+        val selected = photoNames(remote).getOrNull(form.cover).orEmpty()
+        val cover = remote.optJSONObject("cover") ?: JSONObject()
+        if (cover.optString("photo") != selected) {
+            if (previous != null && stage != "row" && remote.getString("updated") != previous.getString("updated"))
+                throw Changed()
+            checkOwner()
+            if (selected.isEmpty()) cover.remove("photo") else cover.put("photo", selected)
+            val expected = photoNames(remote)
+            remote = api.patch(endpoint(remote), token, JSONObject().put("cover", cover))
+            verify(remote, form)
+            if (expected != photoNames(remote) || remote.optJSONObject("cover")?.optString("photo").orEmpty() != selected)
+                throw Changed()
+        }
+        remember(job, remote, "cover")
+        if (form.mod.isNotBlank()) addNote(remote.getString("id"), form.mod.trim())
+        checkOwner()
+        val saved = ShelfDatabase.Piece().apply {
+            owner = form.owner
+            section = "owned_models"
+            itemId = form.id
+            title = remote.getString("modelName")
+            detail = remote.toString()
+            photos = JSONArray(form.displayKeys).toString()
+            position = -1
+        }
+        val ack = ShelfDatabase.Change().apply {
+            owner = form.owner
+            itemId = form.id
+            kind = "ack"
+            version = job.version
+            detail = remote.getString("updated")
+            payload = remote.getString("id")
+            photos = JSONArray(form.frames.map { it.key }).toString()
+        }
+        dao.finish(job, saved, ack)
+    }
+
+    private suspend fun album(form: ShelfForm, remote: JSONObject, names: List<String>): JSONObject {
+        if (form.frames.isEmpty()) {
+            checkOwner()
+            return api.patch(endpoint(remote), token, JSONObject().put("photo", JSONArray()))
+        }
+        val files = mutableListOf<File>()
+        try {
+            val upload = form.frames.mapIndexed { index, frame ->
+                checkOwner()
+                val ext = if (frame.remote.isBlank()) "jpg" else frame.remote.substringAfterLast('.').lowercase()
+                if (ext !in setOf("jpg", "jpeg", "png", "webp", "gif", "avif")) throw NeedsAttention()
+                val source = if (frame.remote.isBlank()) repo.photo(owner, frame.key) else {
+                    // 绝不将离线缩略图覆盖原图。保留照片必须先从原文件接口完整取回。
+                    if (frame.remote !in photoNames(remote)) throw Changed()
+                    val temp = File.createTempFile("shelf-", ".part", context.cacheDir)
+                    files.add(temp)
+                    val path = "/api/files/owned_models/${remote.getString("id")}/" + Uri.encode(frame.remote)
+                    temp.writeBytes(api.photo(path, token))
+                    temp
+                }
+                if (!source.isFile || source.length() !in 1L..5242880L) throw NeedsAttention()
+                UploadImage(names[index] + "." + ext, "image/" + if (ext == "jpg") "jpeg" else ext, source)
+            }
+            checkOwner()
+            return api.patch(endpoint(remote), token, null, upload)
+        } finally { files.forEach { it.delete() } }
+    }
+
+    private suspend fun addNote(id: String, note: String) {
+        checkOwner()
+        val filter = Uri.encode("ownedModelId='$id' && modPartId=''")
+        val existing = api.json("$PARTS?filter=$filter&perPage=200", token).getJSONArray("items")
+        if ((0 until existing.length()).any { existing.getJSONObject(it).getString("note") == note }) return
+        checkOwner()
+        api.json(PARTS, token, JSONObject().put("ownedModelId", id).put("note", note))
+    }
+}

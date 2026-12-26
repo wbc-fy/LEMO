@@ -70,16 +70,32 @@ internal class ApiFailure(val status: Int) : IOException()
 /** 调试应用固定访问正式 API。设备测试在测试进程中注入独立的本机服务。 */
 internal open class NativeApi {
     protected open val base = "https://api.lemo67.com"
-    private fun request(path: String, token: String?, body: JSONObject?, limit: Int, origin: String = base): ByteArray {
+    private fun request(path: String, token: String?, body: JSONObject?, limit: Int, origin: String = base,
+                        method: String = if (body == null) "GET" else "POST",
+                        album: List<UploadImage>? = null): ByteArray {
         val conn = URL(origin + path).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 8000
-            conn.readTimeout = 15000
+            conn.readTimeout = if (album == null) 15000 else 60000
             conn.useCaches = false
             if (token != null) conn.setRequestProperty("Authorization", token)
-            if (body != null) {
-                conn.requestMethod = "POST"
+            conn.requestMethod = method
+            if (album != null) {
+                conn.doOutput = true
+                val boundary = "lemo" + nonce()
+                conn.setChunkedStreamingMode(65536)
+                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                java.io.DataOutputStream(conn.outputStream.buffered()).use { out ->
+                    for (file in album) {
+                        out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"${file.name}\"\r\n")
+                        out.writeBytes("Content-Type: ${file.mime}\r\n\r\n")
+                        file.source.inputStream().use { it.copyTo(out, 65536) }
+                        out.writeBytes("\r\n")
+                    }
+                    out.writeBytes("--$boundary--\r\n")
+                }
+            } else if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -103,6 +119,9 @@ internal open class NativeApi {
     }
     fun json(path: String, token: String? = null, body: JSONObject? = null) =
         JSONObject(String(request(path, token, body, 12 * 1024 * 1024), Charsets.UTF_8))
+
+    internal open fun patch(path: String, token: String, body: JSONObject?, album: List<UploadImage>? = null) =
+        JSONObject(String(request(path, token, body, 4 * 1024 * 1024, method = "PATCH", album = album), Charsets.UTF_8))
 
     fun photo(path: String, token: String): ByteArray {
         val limit = 8 * 1024 * 1024

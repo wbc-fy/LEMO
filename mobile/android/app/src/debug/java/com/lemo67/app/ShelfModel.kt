@@ -9,7 +9,11 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.InvalidationTracker
+import androidx.work.WorkManager
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 internal fun Context.online(): Boolean {
@@ -39,6 +43,154 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     private var restored = false
     private var lastCheck = 0L
     private var attempt = 0
+    private val editing = Mutex()
+    var form by mutableStateOf<ShelfForm?>(null)
+        private set
+    var writing by mutableStateOf(false)
+        private set
+    var editorMessage by mutableStateOf("")
+        private set
+    var jobs by mutableStateOf<List<ShelfDatabase.Change>>(emptyList())
+        private set
+    var drafts by mutableStateOf<List<ShelfDatabase.Change>>(emptyList())
+        private set
+    private var activeOwner: String? = null
+    private var reload: Job? = null
+    private val updates = object : InvalidationTracker.Observer("mutations") {
+        override fun onInvalidated(tables: Set<String>) {
+            viewModelScope.launch { activeOwner?.let { readChanges(it) } }
+        }
+    }
+
+    init { ShelfDatabase.open(app).invalidationTracker.addObserver(updates) }
+
+    override fun onCleared() {
+        ShelfDatabase.open(app).invalidationTracker.removeObserver(updates)
+        super.onCleared()
+    }
+
+    private fun readChanges(owner: String, resume: Boolean = false) {
+        reload?.cancel()
+        reload = viewModelScope.launch {
+            val (saved, queued) = withContext(Dispatchers.IO) {
+                repo.dao.changes(owner, "draft") to repo.dao.changes(owner, "job")
+            }
+            if (account?.owner != owner) return@launch
+            drafts = saved
+            jobs = queued
+            revision++
+            if (resume && queued.isNotEmpty()) scheduleShelf(app, owner)
+        }
+    }
+
+    fun selectOwner(owner: String?) {
+        if (activeOwner == owner) return
+        activeOwner?.let { WorkManager.getInstance(app).cancelUniqueWork("shelf-$it") }
+        activeOwner = owner
+        form = null
+        editorMessage = ""
+        drafts = emptyList()
+        jobs = emptyList()
+        reload?.cancel()
+        if (owner != null) readChanges(owner, true)
+    }
+
+    fun edit(piece: ShelfDatabase.Piece? = null, draft: ShelfDatabase.Change? = null) {
+        val owner = account?.owner ?: return
+        if (writing) return
+        val saved = draft ?: drafts.find { it.itemId == piece?.itemId }
+        val queued = jobs.find { it.itemId == piece?.itemId }
+        editorMessage = if (saved != null) "已恢复本机草稿" else ""
+        form = try {
+            when {
+                saved != null -> ShelfForm.resume(saved)
+                queued != null -> ShelfForm.resume(queued)
+                piece != null -> ShelfForm.edit(piece)
+                else -> ShelfForm.new(owner)
+            }.also { require(it.owner == owner) }
+        } catch (_: Exception) {
+            notice = "无法读取这条记录，请刷新后再试。"
+            null
+        }
+    }
+
+    // 同一表单的自动保存与提交按点击顺序串行执行，离开编辑页也不会取消最后一次保存。
+    fun change(next: ShelfForm) {
+        if (writing || next.owner != account?.owner || next.id != form?.id) return
+        form = next
+        editorMessage = "正在保存…"
+        viewModelScope.launch {
+            editing.withLock {
+                if (form !== next) return@withLock
+                try {
+                    withContext(Dispatchers.IO) { repo.dao.write(next.change(true)) }
+                    if (form === next) editorMessage = "草稿已存本机"
+                } catch (_: Exception) {
+                    if (form === next) editorMessage = "本机保存失败，请检查存储空间"
+                }
+            }
+        }
+    }
+
+    fun back(after: () -> Unit) {
+        if (writing) return
+        if (editorMessage.isBlank()) {
+            form = null
+            after()
+        } else save(false, after)
+    }
+
+    fun save(submit: Boolean, after: () -> Unit) {
+        val current = form ?: return
+        if (writing || current.owner != account?.owner) return
+        if (submit) current.validate()?.let { editorMessage = it; return }
+        writing = true
+        viewModelScope.launch {
+            try {
+                val accepted = editing.withLock {
+                    withContext(Dispatchers.IO) {
+                        val draft = current.change(true)
+                        repo.dao.write(draft)
+                        if (!submit) return@withContext true
+                        val next = current.forSubmit(repo.dao)
+                        for (frame in next.frames.filter { it.remote.isEmpty() })
+                            check(repo.photo(current.owner, frame.key).length() > 0)
+                        repo.dao.submit(next.change(false), draft.version, next.parentVersion)
+                    }
+                }
+                if (form !== current) return@launch
+                if (!accepted) {
+                    editorMessage = "草稿已保存。请先处理这件藏品的待同步版本。"
+                    return@launch
+                }
+                form = null
+                notice = if (submit) "" else "已存入本机草稿"
+                revision++
+                after()
+                if (submit) scheduleShelf(app, current.owner)
+            } catch (_: Exception) {
+                if (form === current) editorMessage = "保存未完成，请检查照片和本机空间。"
+                else notice = "已保存到本机，请重新打开展柜以继续同步。"
+            } finally { writing = false }
+        }
+    }
+
+    fun retry(job: ShelfDatabase.Change) {
+        if (job.owner != account?.owner) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (job.state == "blocked") repo.dao.progress(job.owner, job.itemId, job.version, "retry", job.receipt)
+            }
+            if (account?.owner == job.owner) scheduleShelf(app, job.owner)
+        }
+    }
+
+    fun dismiss(change: ShelfDatabase.Change) {
+        if (change.owner != account?.owner) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.dao.remove(change.owner, change.itemId, change.kind, change.version)
+        }
+    }
 
     private fun stopOldTasks(keep: String? = null) {
         if (CabinetQueue.session?.owner != keep) {
@@ -179,6 +331,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     }
 
     fun logout() {
+        selectOwner(null)
         val previous = work
         previous?.cancel()
         attempt++
@@ -193,6 +346,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     }
 
     private suspend fun clear(message: String, clearWeb: Boolean = true) {
+        selectOwner(null)
         account = null
         pending = null
         stopOldTasks()

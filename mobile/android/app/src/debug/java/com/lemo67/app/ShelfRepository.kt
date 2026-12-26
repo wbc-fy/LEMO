@@ -32,8 +32,9 @@ internal fun decodePhoto(file: File, edge: Int): Bitmap? {
 
 internal class ShelfRepository(context: Context, private val api: NativeApi,
                                db: ShelfDatabase = ShelfDatabase.open(context)) {
-    private val dao = db.shelf()
+    internal val dao = db.shelf()
     private val root = File(context.noBackupFilesDir, "shelf-photos")
+    private val originals = File(context.noBackupFilesDir, "shelf-import")
 
     fun page(owner: String, section: String, offset: Int, size: Int = 24): LocalPage =
         dao.readPage(owner, section, size, offset).let { LocalPage(it.rows, it.count, it.stamp) }
@@ -43,6 +44,8 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
 
     // 文件名仅由固定的 API 文件路径派生，不接受服务端提供的文件系统路径。
     fun photo(owner: String, key: String): File {
+        if (ownerPattern.matches(owner) && key.matches(Regex("local_[a-f0-9]{32}")))
+            return File(originals, "$owner/$key")
         require(ownerPattern.matches(owner) && key.matches(Regex("[0-9a-f]{64}")))
         return File(root, "$owner/$key")
     }
@@ -99,6 +102,13 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
         val pieces = mutableListOf<ShelfDatabase.Piece>()
         val kept = mutableSetOf<String>()
         val pending = linkedMapOf<String, String>()
+        // 本机已确认的原图可直接展示。刷新时即使网络在目录读取后断开，也不应丢掉这些照片。
+        val imported = dao.imported(account.owner).associate { piece ->
+            val data = JSONObject(piece.detail)
+            val cover = data.optJSONObject("cover")?.optString("photo")
+            data.getString("id") to photoNames(data).sortedBy { it != cover }
+                .zip(JSONArray(piece.photos).strings()).toMap()
+        }
         for ((table, entries) in records) {
             for ((index, row) in entries.withIndex()) {
                 currentCoroutineContext().ensureActive()
@@ -112,14 +122,9 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
                 }
                 val id = row.getString("id")
                 require(id.matches(Regex("[A-Za-z0-9_-]+")))
-                val files = row.optJSONArray("photo") ?: JSONArray().apply {
-                    (row.opt("photo") as? String)?.takeIf { it.isNotBlank() }?.let { put(it) }
-                }
                 val cover = row.optJSONObject("cover")?.optString("photo")
                 val photos = JSONArray()
-                val names = (0 until files.length()).map { files.getString(it) } +
-                    row.optString("cloudPhotos").split(",").filter { it.matches(Regex("[a-zA-Z0-9]{28}[+]?")) }
-                        .map { "oss:" + it.take(28) }
+                val names = photoNames(row)
                 for (name in names.sortedBy { it != cover }) {
                     currentCoroutineContext().ensureActive()
                     require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\\' !in name)
@@ -127,8 +132,10 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
                     val path = if (name.matches(Regex("oss:[a-zA-Z0-9]{28}")))
                         "/api/cabinet/photos?id=" + name.drop(4) + "&edge=1440&preview=1"
                     else "/api/files/$table/$id/" + Uri.encode(name) + thumb
-                    val key = MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
-                        .joinToString("") { "%02x".format(it) }
+                    val cached = if (table == "owned_models") imported[id]?.get(name) else null
+                    val key = cached?.takeIf { it.startsWith("local_") && photo(account.owner, it).length() > 0 }
+                        ?: MessageDigest.getInstance("SHA-256").digest(path.toByteArray())
+                            .joinToString("") { "%02x".format(it) }
                     if (photo(account.owner, key).length() == 0L) pending[key] = path
                     photos.put(key)
                     kept.add(key)
@@ -162,8 +169,16 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
         }
         dao.mark(stamp)
         // 只在数据库提交成功后清理本账号已无引用的旧图。缓存目录与旧版待办彻底分开。
+        for (kind in listOf("draft", "job")) {
+            dao.changes(account.owner, kind).forEach { kept.addAll(JSONArray(it.photos).strings()) }
+        }
         File(root, account.owner).listFiles()?.filter { it.name.matches(Regex("[0-9a-f]{64}")) &&
             it.name !in kept }?.forEach { it.delete() }
+        // 导入后尚在编辑中的图片有宽限期。缺图时保留本机原图以便排查和恢复。
+        val expiry = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        if (stamp.missing == 0) File(originals, account.owner).listFiles()?.filter {
+            it.name.matches(Regex("local_[a-f0-9]{32}")) && it.name !in kept && it.lastModified() < expiry
+        }?.forEach { it.delete() }
     }
 
     fun compareLegacy(context: Context, owner: String): String {
@@ -179,5 +194,5 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
         return "旧版实体缓存 ${previous.size} 件，本机已同步 ${ids.size} 件，旧缓存中有 ${(previous - ids).size} 件未匹配。"
     }
 
-    private companion object { val writes = Mutex() }
+    internal companion object { val writes = Mutex() }
 }

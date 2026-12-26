@@ -57,6 +57,7 @@ class NativeActivity : ComponentActivity() {
             LaunchedEffect(model.account?.owner) {
                 scan?.cancel()
                 report = null
+                model.selectOwner(model.account?.owner)
             }
             NativeHome(model, report, running, offline, ::inspect) { section ->
                 offline = !online()
@@ -137,10 +138,24 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
         if (account != null && login) { login = false; index = 3 }
     }
     val grid = key(account?.owner) { rememberShelfState() }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(colorResource(R.color.lemo_bg_page)).safeDrawingPadding().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (login && account == null) {
             SignIn(model, offline, { login = false }, { open("login") })
+            return@Column
+        }
+        val form = model.form
+        if (form != null && form.owner == account?.owner) {
+            key(form.owner, form.id) {
+                ShelfEditor(model, form) {
+                    index = 3
+                    grid.selected = null
+                    grid.tab = 0
+                    grid.showDrafts = false
+                    scope.launch { grid.grids[0].scrollToItem(0) }
+                }
+            }
             return@Column
         }
         if (index == 3 && account != null) {
@@ -155,6 +170,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                     Spacer(Modifier.weight(1f))
                     Label("原生预览", 13, muted)
                 }
+                if (index == 2 && account != null) Primary("添加藏品", true) { model.edit() }
                 if (index == 0 || index == 3 || index == 4) {
                     val home = index != 3
                     Column(Modifier.fillMaxWidth().background(soft, RoundedCornerShape(20.dp)).padding(24.dp),
