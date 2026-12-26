@@ -97,6 +97,18 @@ describe("P2-E 回答依据", () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
+  it("展开回答依据后，站内链接在当前窗口打开并保留各自的路径", () => {
+    const paths = ["/kits/bandai002304000", "/kits", "/mod-parts", "/help#tools"];
+    render(h(AgentCitations, {
+      baseId: "m1",
+      citations: paths.map((href, i) => citation({ marker: "S" + (i + 1), href })),
+      open: true, activeMarker: null, onToggle: vi.fn(),
+    }));
+    const links = screen.getAllByRole("link");
+    expect(links.map(link => link.getAttribute("href"))).toEqual(paths);
+    for (const link of links) expect(link.hasAttribute("target")).toBe(false);
+  });
+
   it("长摘录在卡片内换行展示（不截断为调试字段）", () => {
     const long = "很长的帮助摘录。".repeat(120);
     render(h(AgentCitations, {
