@@ -79,7 +79,16 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             drafts = saved
             jobs = queued
             revision++
-            if (resume && queued.isNotEmpty()) scheduleShelf(app, owner)
+            if (resume && queued.any { it.state in setOf("queued", "working", "retry") }) {
+                val scheduled = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val manager = WorkManager.getInstance(app)
+                        if (manager.getWorkInfosForUniqueWork("shelf-$owner").get().none { !it.state.isFinished })
+                            scheduleShelf(app, owner).result.get()
+                    }.isSuccess
+                }
+                if (!scheduled && account?.owner == owner) notice = "已保存到本机，请重新打开应用以继续同步。"
+            }
         }
     }
 
@@ -148,26 +157,21 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         viewModelScope.launch {
             try {
                 val accepted = editing.withLock {
-                    withContext(Dispatchers.IO) {
-                        val draft = current.change(true)
-                        repo.dao.write(draft)
-                        if (!submit) return@withContext true
-                        val next = current.forSubmit(repo.dao)
-                        for (frame in next.frames.filter { it.remote.isEmpty() })
-                            check(repo.photo(current.owner, frame.key).length() > 0)
-                        repo.dao.submit(next.change(false), draft.version, next.parentVersion)
-                    }
+                    withContext(Dispatchers.IO) { repo.saveLocal(app, current, submit) }
                 }
                 if (form !== current) return@launch
-                if (!accepted) {
+                if (accepted == LocalSave.BUSY) {
                     editorMessage = "草稿已保存。请先处理这件藏品的待同步版本。"
                     return@launch
                 }
                 form = null
-                notice = if (submit) "" else "已存入本机草稿"
+                notice = when {
+                    accepted == LocalSave.NEEDS_SCHEDULING -> "已保存到本机，请重新打开应用以继续同步。"
+                    !submit -> "已存入本机草稿"
+                    else -> ""
+                }
                 revision++
                 after()
-                if (submit) scheduleShelf(app, current.owner)
             } catch (_: Exception) {
                 if (form === current) editorMessage = "保存未完成，请检查照片和本机空间。"
                 else notice = "已保存到本机，请重新打开展柜以继续同步。"
@@ -230,6 +234,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
 
     fun resume() {
         if (busy) return
+        activeOwner?.let { readChanges(it, true) }
         val returning = marker.getBoolean("active", false)
         if (restored && !returning && (account == null || !app.online() ||
                 System.currentTimeMillis() - lastCheck < 60000)) return

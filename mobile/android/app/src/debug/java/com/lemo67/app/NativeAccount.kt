@@ -67,9 +67,9 @@ internal class SessionVault(context: Context) {
 internal class AccessDenied : IOException()
 internal class ApiFailure(val status: Int) : IOException()
 
-/** 调试应用固定访问正式 API。设备测试在测试进程中注入独立的本机服务。 */
+/** 预览和专项验收分包固定地址，后台冷启动也不会切换到另一环境。 */
 internal open class NativeApi {
-    protected open val base = "https://api.lemo67.com"
+    protected open val base = BuildConfig.NATIVE_BASE
     private fun request(path: String, token: String?, body: JSONObject?, limit: Int, origin: String = base,
                         method: String = if (body == null) "GET" else "POST",
                         album: List<UploadImage>? = null): ByteArray {
@@ -113,6 +113,7 @@ internal open class NativeApi {
                     if (out.size() + n > limit) throw IOException()
                     out.write(buf, 0, n)
                 }
+                if (conn.contentLength >= 0 && out.size() != conn.contentLength) throw IOException("响应未完整接收")
                 out.toByteArray()
             }
         } finally { conn.disconnect() }

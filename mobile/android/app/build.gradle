@@ -52,6 +52,15 @@ android {
             applicationIdSuffix ".debug"
             versionNameSuffix "-dev"
             debuggable true
+            buildConfigField 'String', 'NATIVE_BASE', '"https://api.lemo67.com"'
+        }
+        // 只用于 USB 验收。没有启动页，进程被系统回收后也只能回到本机临时后端。
+        syncLab {
+            initWith debug
+            applicationIdSuffix ".synclab"
+            versionNameSuffix "-sync-lab"
+            matchingFallbacks = ['debug']
+            buildConfigField 'String', 'NATIVE_BASE', '"http://127.0.0.1:18725"'
         }
         release {
             if (hasReleaseSigning) {
@@ -60,6 +69,13 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    sourceSets {
+        syncLab {
+            java.srcDir 'src/debug/java'
+            res.srcDir 'src/debug/res'
         }
     }
 
@@ -94,6 +110,11 @@ repositories {
 // AndroidX test 传递依赖同时带入 kotlin-stdlib 1.8 与旧 jdk7/jdk8 1.6.21，
 // instrumentation APK 会 duplicate class，UTP 又需要 1.9 的 EnumEntriesKt；
 // 统一钉到 Capacitor 7 使用的 Kotlin 1.9.25。
+configurations {
+    syncLabImplementation.extendsFrom debugImplementation
+    syncLabAnnotationProcessor.extendsFrom debugAnnotationProcessor
+}
+
 configurations.configureEach {
     resolutionStrategy {
         force "org.jetbrains.kotlin:kotlin-stdlib:1.9.25"

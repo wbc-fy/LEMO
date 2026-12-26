@@ -1,0 +1,278 @@
+/** 真正的系统后台任务。只向本机临时库转发，绝不接触正式包和网页存储。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createHash, randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+import { startPocketBase } from "../../tests/pocketbase/instance.mjs";
+
+const run = promisify(execFile);
+const app = "com.lemo67.app.synclab";
+const channel = "tcp:18725";
+const port = process.env.ANDROID_ADB_SERVER_PORT;
+const transport = process.env.LEMO_SYNC_TRANSPORT;
+const serial = process.env.LEMO_TEST_SERIAL;
+const usb = process.env.LEMO_SYNC_TARGET === "usb";
+const cold = process.env.LEMO_SYNC_MODE === "cold";
+const manual = usb && process.env.LEMO_SYNC_RADIO === "manual";
+const target = usb ? ["-t", transport] : ["-s", serial];
+
+async function adb(...args) {
+  const { stdout } = await run("adb", ["-P", port, ...target, ...args], {
+    windowsHide: true, timeout: 60000, encoding: "utf8",
+  });
+  return stdout.trim();
+}
+
+async function step(name) {
+  const result = await adb("shell", "content", "call", "--uri", "content://" + app + ".check", "--method", name);
+  const data = result.match(/sample=([a-zA-Z0-9+/=]+)/);
+  assert.ok(data, "验收包未返回结果 " + name + " " + result.slice(-180));
+  const state = JSON.parse(Buffer.from(data[1], "base64").toString("utf8"));
+  assert.ok(!state.failure, name + " " + state.failure);
+  return state;
+}
+
+async function device() {
+  assert.ok(["background", "cold"].includes(process.env.LEMO_SYNC_MODE));
+  assert.match(port || "", /^[1-9][0-9]{3,4}$/);
+  if (usb) {
+    assert.match(transport || "", /^[1-9][0-9]*$/);
+    assert.match(await adb("shell", "getprop", "ro.kernel.qemu"), /^(0|)$/);
+  } else {
+    assert.equal(process.env.LEMO_SYNC_TARGET, "avd");
+    assert.notEqual(port, "5037");
+    assert.match(serial || "", /^emulator-[0-9]+$/);
+    assert.equal((await adb("emu", "avd", "name")).split("\n")[0].trim(), "phase2");
+    assert.equal(await adb("shell", "getprop", "ro.kernel.qemu"), "1");
+  }
+  assert.equal(await adb("shell", "pm", "list", "packages", app), "package:" + app);
+  assert.ok(!(await adb("reverse", "--list")).includes(channel));
+}
+
+async function radio(offline) {
+  assert.ok(!usb && serial.startsWith("emulator-") && port !== "5037");
+  await adb("shell", "cmd", "connectivity", "airplane-mode", offline ? "enable" : "disable");
+  await adb("shell", "svc", "wifi", offline ? "disable" : "enable");
+  for (let i = 0; i < 25; i++) {
+    const status = (await adb("shell", "dumpsys", "connectivity")).match(/Active default network: (\S+)/);
+    if (status && (status[1] === "none") === offline) return;
+    await delay(1000);
+  }
+  assert.fail("模拟器未切换网络");
+}
+
+// 真机由本人操作。仅检查默认网络是否存在，不记录网络名称、地址、卡号等资料。
+async function waitForUserNetwork(offline) {
+  assert.ok(manual);
+  const deadline = Date.now() + 120000;
+  do {
+    const line = await adb("shell", "dumpsys connectivity | grep 'Active default network:'");
+    if (/Active default network: (none|[0-9]+)/.test(line) && line.includes("none") === offline) return;
+    await delay(1800);
+  } while (Date.now() < deadline);
+  assert.fail("真机没有在约定时间切换网络");
+}
+
+const models = "/api/collections/owned_models/records";
+async function gateway(baseUrl, password, t) {
+  const counts = { create: 0, edit: 0, album: 0, cover: 0, lost: 0, unavailable: 0 };
+  const albums = new Map();
+  let seeded = false;
+  let active = false;
+  let first = true;
+  let error;
+  const server = createServer(async (req, res) => {
+    try {
+      if (req.url === "/lab/seed" && !seeded) {
+        seeded = true;
+        return res.end(JSON.stringify({ password }));
+      }
+      if (req.url === "/lab/ping") return res.end("{}");
+      const path = new URL(req.url, baseUrl);
+      if (path.origin !== baseUrl || !path.pathname.startsWith("/api/")) return res.writeHead(404).end();
+      if (active) {
+        if (first && !usb) {
+          first = false;
+          counts.unavailable++;
+          return res.writeHead(503).end("{}");
+        }
+        // 慢响应、间歇性服务不可用、成功后的半截回包分开计数。
+        await delay(220);
+      }
+      const parts = [];
+      for await (const chunk of req) parts.push(chunk);
+      const bytes = Buffer.concat(parts);
+      const headers = {};
+      for (const name of ["authorization", "content-type"]) if (req.headers[name]) headers[name] = req.headers[name];
+      let kind;
+      if (path.pathname === models && req.method === "POST") kind = "create";
+      if (path.pathname.startsWith(models + "/") && req.method === "PATCH") {
+        if (headers["content-type"]?.startsWith("multipart/")) kind = "album";
+        else kind = JSON.parse(bytes).cover ? "cover" : "edit";
+      }
+      if (kind) {
+        counts[kind]++;
+        if (kind === "album") {
+          const key = path.pathname;
+          albums.set(key, (albums.get(key) || 0) + 1);
+        }
+      }
+      const reply = await fetch(path, { method: req.method, headers, redirect: "error",
+        body: bytes.length ? bytes : undefined, signal: AbortSignal.timeout(15000) });
+      const answer = Buffer.from(await reply.arrayBuffer());
+      if (kind && reply.ok && (usb ? kind === "album" : kind === "create" || kind === "cover" && counts.cover === 1)) {
+        counts.lost++;
+        res.writeHead(reply.status, { "content-length": answer.length, "content-type": "application/json" });
+        res.write(answer.subarray(0, 4));
+        await delay(80);
+        return res.destroy();
+      }
+      res.writeHead(reply.status, { "content-type": reply.headers.get("content-type") || "application/json" });
+      res.end(answer);
+    } catch (e) {
+      error = e;
+      res.destroy();
+    }
+  });
+  await new Promise((ok, no) => server.once("error", no).listen(0, "127.0.0.1", ok));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  return {
+    endpoint: "tcp:" + server.address().port, counts, albums,
+    connected() { active = true; },
+    disconnect() { server.closeAllConnections(); },
+    check() { if (error) throw error; },
+  };
+}
+
+test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { timeout: 720000 }, async t => {
+  await device();
+  const version = await adb("shell", "getprop", "ro.build.version.sdk");
+  const report = message => console.log(new Date().toISOString(), message);
+  report((usb ? "USB 真机" : "隔离模拟器") + " API " + version + (cold ? " · 回收进程" : " · 普通后台"));
+  const { baseUrl, api, superuser } = await startPocketBase(t);
+  const password = randomBytes(18).toString("hex");
+  const user = await superuser.create("users", { handle: "syncfixture", name: "同步验收", verified: true,
+    password, passwordConfirm: password, youthBand: "adult" });
+  const actor = await api.signIn("users", "syncfixture", password);
+  const original = await actor.create("owned_models", { ownerId: user.id, legacyId: "om_existing",
+    modelName: "已有模型", addedAt: new Date().toISOString(), status: "display", boxes: 1,
+    cover: { gradient: ["#ffe9ee", "#edf0fa"] } });
+  const proxy = await gateway(baseUrl, password, t);
+  let attached = false;
+  async function attach() {
+    await adb("reverse", "--no-rebind", channel, proxy.endpoint);
+    attached = true;
+  }
+  async function detach() {
+    if (attached) {
+      const lines = (await adb("reverse", "--list")).split("\n");
+      assert.ok(lines.some(line => line.trim().endsWith(channel + " " + proxy.endpoint)));
+      await adb("reverse", "--remove", channel);
+      proxy.disconnect();
+      attached = false;
+    }
+  }
+  t.after(detach);
+  await attach();
+  assert.ok((await step("seed")).ready);
+  await detach();
+  if (manual) {
+    report("准备完成，等待本人手动断网");
+    await waitForUserNetwork(true);
+  }
+  if (!usb) await radio(true);
+  const before = await step("enqueue");
+  assert.equal(before.states.length, 2);
+  assert.equal(before.count, 2);
+  assert.deepEqual(before.drafts, ["另存的草稿"]);
+  assert.equal(new Set(Object.values(before.files).flat()).size, 18);
+  if (!usb || manual) {
+    assert.equal(before.online, false);
+    report("已核对 Android 无默认网络且应用离线");
+  }
+  report("断路提交完成，2 件待办、18 张不同图片、1 份独立草稿");
+  await delay(3000);
+  if (cold) await adb("shell", "am", "kill", "--user", "current", app);
+  await delay(2500);
+  const alive = await adb("shell", "pidof", app).catch(e => {
+    if (e.code === 1 && !e.stderr) return "";
+    throw e;
+  });
+  const gone = !alive;
+  if (cold) assert.ok(gone, "未能确认进程回收，不能计为冷启动");
+  report(gone ? "已确认验收进程退出" : "系统保留了验收进程");
+  const offline = await actor.list("owned_models", "");
+  assert.equal(offline.length, 1);
+  assert.equal(offline[0].modelName, "已有模型");
+  assert.equal(proxy.counts.create + proxy.counts.edit + proxy.counts.album, 0);
+  proxy.connected();
+  await attach();
+  if (manual) {
+    report("离线写入和隔离核对完成，等待本人手动联网");
+    await waitForUserNetwork(false);
+  }
+  if (!usb) await radio(false);
+  const start = Date.now();
+  report("链路已恢复，仅从临时服务端观察，未打开应用或手动触发任务");
+  let observation = "";
+  const list = () => actor.list("owned_models", "");
+  const complete = rows => rows.length === 2 && rows.every(row =>
+    row.photo?.length === 9 && row.cover?.photo === row.photo[6]);
+  let rows;
+  do {
+    proxy.check();
+    rows = await list();
+    const summary = JSON.stringify(proxy.counts);
+    if (summary !== observation) {
+      report("请求观察 " + summary);
+      observation = summary;
+    }
+    if (complete(rows)) break;
+    await delay(2500);
+  } while (Date.now() - start < 240000);
+  report("云端写入次数 " + JSON.stringify(proxy.counts));
+  assert.ok(complete(rows), "自动同步未完成");
+  if (cold) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
+  const elapsed = Math.round((Date.now() - start) / 1000);
+  assert.equal(rows.find(row => row.legacyId === "om_existing")?.id, original.id);
+  assert.equal(new Set(rows.map(row => row.legacyId)).size, 2);
+  for (const row of rows) {
+    const added = row.id !== original.id;
+    assert.equal(row.ownerId, user.id);
+    assert.equal(row.modelName, added ? "离线新增" : "离线修改");
+    assert.equal(row.note, "离线备注" + (added ? 0 : 1));
+    assert.equal(row.boxes, 2);
+    assert.equal(row.price, 65.5);
+    const actual = [];
+    for (const name of row.photo) {
+      const response = await fetch(baseUrl + "/api/files/owned_models/" + row.id + "/" + encodeURIComponent(name),
+        { headers: { Authorization: actor.token }, signal: AbortSignal.timeout(5000) });
+      assert.equal(response.status, 200);
+      actual.push(createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex"));
+    }
+    assert.deepEqual(actual, before.files[row.modelName]);
+  }
+  report("云端可见耗时 " + elapsed + " 秒，原记录 ID、文字、两组九图哈希及第七张封面一致");
+  // 丢失最后一个封面响应时，云端可能先于本机确认。仍需等调度器自行完成对账。
+  let state;
+  do {
+    await delay(4000);
+    state = await step("inspect");
+    if (!state.states.length && state.tasks.every(s => s === "SUCCEEDED")) break;
+  } while (Date.now() - start < 340000);
+  assert.deepEqual(state.states, []);
+  assert.ok(state.tasks.every(s => s === "SUCCEEDED"));
+  assert.equal(state.count, 2);
+  assert.deepEqual(state.files, before.files);
+  assert.deepEqual(state.drafts, before.drafts);
+  if (gone) assert.notEqual(state.pid, before.pid);
+  assert.equal((await list()).length, 2);
+  proxy.check();
+  assert.deepEqual([...proxy.albums.values()], [1, 1]);
+  assert.deepEqual(proxy.counts, { create: 1, edit: 1, album: 2, cover: 2, lost: 2, unavailable: usb ? 0 : 1 });
+  report("后台任务结束，草稿未变，待办归零，无重复创建、相册或封面写入");
+  await detach();
+});
