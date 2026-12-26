@@ -45,6 +45,7 @@ export const control = z
   .strict();
 const count = z.number().int().nonnegative();
 const metric = count.nullish();
+const rounds = z.object({ completed: count, failed: count });
 const task = z.object({
   key: z.enum(Object.keys(tasks) as [keyof typeof tasks, ...(keyof typeof tasks)[]]),
   state: z.enum(Object.keys(states) as [keyof typeof states, ...(keyof typeof states)[]]),
@@ -58,6 +59,7 @@ const task = z.object({
   checked: metric,
   valid: metric,
   offers: metric,
+  rounds: z.object({ light: rounds, full: rounds }).optional(),
   problem: z.object({ at: count, result: z.enum(["failed", "dependency"]) }).nullish(),
   events: z
     .array(z.object({ at: count, result: z.enum(["done", "failed", "dependency", "deferred"]) }))

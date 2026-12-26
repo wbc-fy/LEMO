@@ -25,6 +25,7 @@ test("后台自动化中心只在确认后提交，缺失指标和窄屏均可�
         tasks: [
           {
             key: "catalog",
+            rounds: { full: { completed: 0, failed: 24 }, light: { completed: 21, failed: 0 } },
             state: writes ? "paused" : "scheduled",
             events: [{ at: 1750000000, result: "deferred" }],
           },
@@ -38,6 +39,8 @@ test("后台自动化中心只在确认后提交，缺失指标和窄屏均可�
   const open = page.getByRole("button", { name: /自动化管理中心/ });
   await open.click();
   await expect(page.getByText("需要关注")).toBeVisible();
+  await expect(page.getByText("深采 · 0/24（0%）")).toBeVisible();
+  await expect(page.getByText("轻采 · 21/21（100%）")).toBeVisible();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await page.setViewportSize({ width: 390, height: 810 });

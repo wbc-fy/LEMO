@@ -76,7 +76,10 @@ def scheduled(key):
             state = "scheduled"
     row = dict(key=key, state=state, last=timestamp(svc.get("ExecMainExitTimestamp", "")),
                next=timestamp(timer.get("NextElapseUSecRealtime", "")), events=[])
-    lines = command("journalctl", "-q", "-r", "-u", name+".service", "--since=-24h", "-n", "500",
+    mode = None
+    if key == "catalog":
+        row["rounds"] = {kind: dict(completed=0, failed=0) for kind in ("light", "full")}
+    lines = command("journalctl", "-q", "-r", "-u", name+".service", "--since=-24h", "-n", "3000" if key == "catalog" else "500",
                     "-o", "json", "--output-fields=MESSAGE", "--no-pager")
     for line in reversed(lines.splitlines()):
         log = json.loads(line)
@@ -93,6 +96,23 @@ def scheduled(key):
             event = "deferred"
         elif msg.startswith("Finished "):
             event = "done"
+        # 按启动回执配对。暂缓不算成功，失败后的 systemd 日志不能重复计数。
+        if key == "catalog":
+            receipt = {}
+            if msg.startswith("{") and '"status"' in msg:
+                try:
+                    receipt = json.loads(msg)
+                except ValueError:
+                    pass
+            status = receipt.get("status")
+            if status == "running":
+                limit = receipt.get("batchLimit")
+                mode = "light" if limit == 2 else "full" if limit in (4, 8) else None
+            elif mode and (status in ("completed", "failed") or event == "failed"):
+                row["rounds"][mode]["completed" if status == "completed" else "failed"] += 1
+                mode = None
+            elif status == "deferred" or event == "done":
+                mode = None
         if event and (not row["events"] or event != "failed" or row["events"][-1]["result"] != "failed"):
             row["events"].append(dict(at=at, result=event))
         if key == "quotes" and (m := re.search(r"查询 (\d+) 有效款 (\d+) 有效平台报价 (\d+)", msg)):
