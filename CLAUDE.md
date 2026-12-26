@@ -51,6 +51,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
     - **合并到 `main`、部署上线仍需用户当轮明示**：用户就某项需求明说「落地 / 合并 / 发版」时该次动作视为已授权；历史指令（「上次让部署过」）不构成后续授权（LESSONS §七.6）。
     - **禁止在 `E:\LEMO` 主工作树做需要构建的验证**：`npm run build`、删 `.next`、`next start` 会污染用户「一键启动」脚本的 `next dev`（症状=整页无样式，LESSONS §1.1）。验证放独立工作树 + 独立端口，不占用用户 `:3000` / `:8090`。
     - 合并前 CI 必须绿；PR 描述按模板写模块、兼容性、验证证据、依赖顺序。
+    - **每次确认 PR 合入 `main` 后，必须立即同步本机 `main`**。在主工作树确认当前分支为 `main`，执行 `git pull --ff-only origin main`（Fork 用 `upstream`），核对领先和落后均为 0。只执行 `git fetch` 不算完成。若分支不符、无法快进或本地改动阻挡同步，保留现场并报告原因，禁止强制重置或清理用户文件。
     - 完整条文见 [Fork 与 PR 流程](docs/CONTRIBUTING.md)（所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现）。
 13. **OSS 上传一律 rclone copy 目录形（2026-10-31 立线）**：copyto 会被预检查 403「The bucket you access does not belong to you」中止（PutObject 根本没发出），文案伪装成桶归属问题、极易误诊为 RAM 策略损坏；RAM 策略改完生效有分钟级延迟、多版本看默认（LESSONS §九.1/§九.2）
 
@@ -79,3 +80,5 @@ npx tsc --noEmit  →  npm test  →  npm run build  →  浏览器 CDP 验证�
 以上全程在**功能分支的独立工作树**里跑（不在主工作树构建，见红线 12）。
 
 收尾清单：在独立工作树跑完闸门 → 杀 headless 浏览器与临时服务器 → 删 %TEMP% 临时脚本/profile → 清 localStorage 测试数据 → push 分支并开 PR（CI 绿）→ 汇报 PR 链接 + `git status --short`；**不直推 `main`、未明示不合并/不发版**；不碰用户的 `:3000` dev server 与主工作树 `.next`。
+
+每次 PR 合入 `main` 后，按红线 12 同步主工作树，汇报本地 `main` 的提交短哈希、领先数和落后数。

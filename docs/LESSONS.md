@@ -262,6 +262,11 @@ Japan Figure 的原地址可能 302 到同站 /en-cn/products/，只改下载器
 - 根因：复合条件提前返回未使开发编译剔除模型索引的动态导入。
 - 对策：用 Node 运行时与 production 的正向条件直接包住导入，分别验证开发页 200、生产调试入口 404。
 
+### Windows 工作树经目录联接时，Node 脚本可能静默退出
+
+- 在目录联接下运行 P2G 测试时，子进程没有输出且退出码为 0。Node 将 `import.meta.url` 解析到实际路径，`process.argv[1]` 却保留联接路径，导致入口判断失败。
+- 在该工作树运行 `node -p "require('fs').realpathSync.native('.')"`，切换到输出目录再执行验证。同一条 Smoke 拒绝用例应输出 `smoke_group_forbidden` 并返回 3。
+
 ### 1.1 `next dev` 运行中执行 `npm run build` → 页面"假死"
 - **症状**：SSR HTML 完全正常（curl 检查全过），但页面上**一切点击无响应**、抽屉/弹窗打不开，像产品 bug
 - **根因**：dev server 与生产构建共用 `.next` 目录，build 覆写后旧 dev server 引用的 chunk 全部 404 → 页面从未水合（只有 SSR 骨架，无 React）
@@ -1096,6 +1101,8 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 ---
 
 ## 七、流程与协作
+
+**合并后只执行 `git fetch` 会让本地 `main` 停在旧版本**（2026-12-16、12-26）：PR #178 合并后本机落后 61 个提交，#359 合并后又落后 45 个。默认的 `git fetch origin` 只更新远程跟踪分支。每次合并后按[送审与合并](CONTRIBUTING.md#送审与合并)在主工作树快进，核对领先、落后均为 0，并保留用户文件。
 
 **PR 处于合并冲突态时 GitHub 抑制全部 pull_request workflow（含 synchronize/reopened/ready_for_review）**（2026-12-01 agent 批实证）：症状=push 后 `gh pr checks` 恒 "no checks reported"、按 head_sha 查 run 与 check-suite 全 0，而 opened 事件的首跑正常——极易误诊为平台事件丢失（本次连空提交、draft→ready 都试了无效）。**第一判据=`gh pr view --json mergeable`：CONFLICTING 即此因**（官方 troubleshooting 明文：有合并冲突的 PR 不跑 pull_request 活动）。对策=merge main 解冲突（共享文件两节都留）再 push，synchronize 立即复活。伴生：main 被并行会话推进后，CHANGELOG 顶部是高频冲突面。
 
