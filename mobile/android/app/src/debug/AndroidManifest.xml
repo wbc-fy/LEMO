@@ -15,5 +15,11 @@
             <meta-data android:name="com.lemo67.app.ShelfInitializer" android:value="androidx.startup" />
         </provider>
         <activity android:name=".NativeActivity" android:exported="false" />
+        <receiver android:name=".ShelfRecovery" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

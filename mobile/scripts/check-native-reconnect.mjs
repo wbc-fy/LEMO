@@ -18,6 +18,8 @@ const usb = process.env.LEMO_SYNC_TARGET === "usb";
 const cold = process.env.LEMO_SYNC_MODE === "cold";
 const manual = usb && process.env.LEMO_SYNC_RADIO === "manual";
 const target = usb ? ["-t", transport] : ["-s", serial];
+const profile = process.env.LEMO_SYNC_PROFILE || "normal";
+const hold = profile === "lock" ? Number(process.env.LEMO_SYNC_LOCK_SECONDS || "900") : 0;
 
 async function adb(...args) {
   const { stdout } = await run("adb", ["-P", port, ...target, ...args], {
@@ -37,6 +39,9 @@ async function step(name) {
 
 async function device() {
   assert.ok(["background", "cold"].includes(process.env.LEMO_SYNC_MODE));
+  assert.ok(["normal", "lock", "saver", "reboot", "lost-job", "idle"].includes(profile));
+  if (profile !== "normal") assert.ok(!usb && cold, "电量、进程和重启故障注入只允许在隔离模拟器进行");
+  if (profile === "lock") assert.ok(Number.isInteger(hold) && hold >= 600 && hold <= 7200);
   assert.match(port || "", /^[1-9][0-9]{3,4}$/);
   if (usb) {
     assert.match(transport || "", /^[1-9][0-9]*$/);
@@ -74,6 +79,100 @@ async function waitForUserNetwork(offline) {
     await delay(1800);
   } while (Date.now() < deadline);
   assert.fail("真机没有在约定时间切换网络");
+}
+
+// 这些操作仅限独立 adb 服务上的一次性模拟器，禁止在 USB 真机上自动执行。
+async function assertAvd() {
+  assert.ok(!usb && port !== "5037" && /^emulator-\d+$/.test(serial));
+  assert.equal((await adb("emu", "avd", "name")).split("\n")[0].trim(), "phase2");
+  assert.equal(await adb("shell", "getprop", "ro.kernel.qemu"), "1");
+}
+
+async function waitUntil(check, message, seconds = 40) {
+  const deadline = Date.now() + seconds * 1000;
+  do {
+    if (await check()) return;
+    await delay(1500);
+  } while (Date.now() < deadline);
+  assert.fail(message);
+}
+
+async function sleeping() {
+  return /mWakefulness=(Asleep|Dozing)/.test(await adb("shell", "dumpsys", "power")) &&
+    /\bshowing=true/.test(await adb("shell", "dumpsys", "window", "policy"));
+}
+
+async function saving() {
+  const power = await adb("shell", "dumpsys", "power");
+  return power.includes("mIsPowered=false") && power.includes("mSettingBatterySaverEnabled=true") &&
+    /Battery saver state machine:\s+Enabled=true\s+full=true/.test(power);
+}
+
+async function stress(t, report) {
+  if (profile === "normal") return;
+  await assertAvd();
+  if (profile === "lost-job") {
+    // 故意丢弃系统登记，不运行任务。Room 和 WorkManager 自己的数据库完整保留。
+    const registered = async () => (await adb("shell", "dumpsys", "jobscheduler", app))
+      .split("\n").filter(line => /JOB #/.test(line) && line.includes(app + "/") && line.includes("SystemJobService"));
+    assert.ok((await registered()).length > 0, "未找到可移除的调度登记");
+    await adb("shell", "cmd", "jobscheduler", "cancel", "-u", "0", app);
+    assert.equal((await registered()).length, 0);
+    report("已确认仅移除验收包的系统任务登记，进程仍未启动");
+  } else if (profile === "reboot") {
+    const bootId = () => adb("shell", "cat", "/proc/sys/kernel/random/boot_id");
+    const old = await bootId();
+    assert.ok(old.length >= 32);
+    await adb("reboot");
+    await waitUntil(async () => {
+      try { return await bootId() !== old && await adb("shell", "getprop", "sys.boot_completed") === "1"; }
+      catch { return false; }
+    }, "等待模拟器重启超时", 360);
+    await assertAvd();
+    // sys.boot_completed 可能早于凭据存储解锁。等待真正完成，不能将 UNLOCKING 计为通过。
+    await waitUntil(async () =>
+      await adb("shell", "am", "get-started-user-state", "0") === "RUNNING_UNLOCKED",
+    "用户存储在重启后仍未解锁", 120);
+    assert.match(await adb("shell", "dumpsys", "connectivity"), /Active default network: none/);
+    report("已确认内核重新启动、用户存储已解锁，系统仍离线");
+  } else {
+    const disabled = await adb("shell", "locksettings", "get-disabled");
+    assert.ok(["true", "false"].includes(disabled));
+    t.after(async () => {
+      await assertAvd();
+      if (profile === "idle") await adb("shell", "dumpsys", "deviceidle", "unforce");
+      if (profile === "saver") await adb("shell", "cmd", "power", "set-mode", "0");
+      await adb("shell", "cmd", "battery", "reset");
+      await adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
+      if (disabled === "true") await adb("shell", "locksettings", "set-disabled", "true");
+    });
+    await adb("shell", "cmd", "battery", "unplug", "-f");
+    await adb("shell", "cmd", "battery", "set", "status", "3");
+    await adb("shell", "cmd", "battery", "set", "level", "65");
+    await waitUntil(async () => (await adb("shell", "dumpsys", "power")).includes("mIsPowered=false"), "未进入非充电状态");
+    if (profile === "saver") {
+      await adb("shell", "cmd", "power", "set-mode", "1");
+      await waitUntil(saving, "省电模式未生效");
+      report("已确认非充电且开启省电模式");
+    } else {
+      if (disabled === "true") await adb("shell", "locksettings", "set-disabled", "false");
+      await adb("shell", "input", "keyevent", "KEYCODE_SLEEP");
+      await waitUntil(sleeping, "系统未锁屏");
+      if (profile === "idle") {
+        await adb("shell", "dumpsys", "deviceidle", "force-idle");
+        assert.equal(await adb("shell", "cmd", "deviceidle", "get", "deep"), "IDLE");
+        report("已确认进入深度休眠");
+      } else {
+        report("已确认熄屏锁定，连续离线等待 " + hold + " 秒");
+        const end = Date.now() + hold * 1000;
+        while (Date.now() < end) {
+          await delay(Math.min(60000, end - Date.now()));
+          assert.ok(await sleeping(), "等待期间未保持锁屏");
+        }
+        report("锁屏等待结束，将保持锁定恢复网络");
+      }
+    }
+  }
 }
 
 const models = "/api/collections/owned_models/records";
@@ -147,7 +246,7 @@ async function gateway(baseUrl, password, t) {
   };
 }
 
-test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { timeout: 720000 }, async t => {
+test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { timeout: 1100000 + hold * 1000 }, async t => {
   await device();
   const version = await adb("shell", "getprop", "ro.build.version.sdk");
   const report = message => console.log(new Date().toISOString(), message);
@@ -204,6 +303,7 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   const gone = !alive;
   if (cold) assert.ok(gone, "未能确认进程回收，不能计为冷启动");
   report(gone ? "已确认验收进程退出" : "系统保留了验收进程");
+  await stress(t, report);
   const offline = await actor.list("owned_models", "");
   assert.equal(offline.length, 1);
   assert.equal(offline[0].modelName, "已有模型");
@@ -217,6 +317,14 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   if (!usb) await radio(false);
   const start = Date.now();
   report("链路已恢复，仅从临时服务端观察，未打开应用或手动触发任务");
+  if (profile === "idle") {
+    const phase = await adb("shell", "cmd", "deviceidle", "get", "deep");
+    report("联网后深度休眠状态 " + phase + "，等待 30 秒后解除模拟休眠");
+    await delay(30000);
+    const endPhase = await adb("shell", "cmd", "deviceidle", "get", "deep");
+    report("解除模拟休眠前状态 " + endPhase + "，已收到的写入 " + JSON.stringify(proxy.counts));
+    await adb("shell", "dumpsys", "deviceidle", "unforce");
+  }
   let observation = "";
   const list = () => actor.list("owned_models", "");
   const complete = rows => rows.length === 2 && rows.every(row =>
@@ -234,6 +342,8 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
     await delay(2500);
   } while (Date.now() - start < 240000);
   report("云端写入次数 " + JSON.stringify(proxy.counts));
+  if (profile === "lock") assert.ok(await sleeping(), "写入完成前已解除锁定");
+  if (profile === "saver") assert.ok(await saving(), "写入完成前已退出省电模式");
   assert.ok(complete(rows), "自动同步未完成");
   if (cold) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
   const elapsed = Math.round((Date.now() - start) / 1000);

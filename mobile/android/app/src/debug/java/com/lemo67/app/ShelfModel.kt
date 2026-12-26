@@ -79,13 +79,9 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             drafts = saved
             jobs = queued
             revision++
-            if (resume && queued.any { it.state in setOf("queued", "working", "retry") }) {
+            if (resume && queued.any { it.state in retryStates }) {
                 val scheduled = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val manager = WorkManager.getInstance(app)
-                        if (manager.getWorkInfosForUniqueWork("shelf-$owner").get().none { !it.state.isFinished })
-                            scheduleShelf(app, owner).result.get()
-                    }.isSuccess
+                    runCatching { ShelfRecovery.reconcile(app) }.isSuccess
                 }
                 if (!scheduled && account?.owner == owner) notice = "已保存到本机，请重新打开应用以继续同步。"
             }
@@ -94,7 +90,10 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
 
     fun selectOwner(owner: String?) {
         if (activeOwner == owner) return
-        activeOwner?.let { WorkManager.getInstance(app).cancelUniqueWork("shelf-$it") }
+        activeOwner?.let {
+            WorkManager.getInstance(app).cancelUniqueWork("shelf-$it")
+            ShelfRecovery.watch(app, false)
+        }
         activeOwner = owner
         form = null
         editorMessage = ""
@@ -185,7 +184,10 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             withContext(Dispatchers.IO) {
                 if (job.state == "blocked") repo.dao.progress(job.owner, job.itemId, job.version, "retry", job.receipt)
             }
-            if (account?.owner == job.owner) scheduleShelf(app, job.owner)
+            if (account?.owner == job.owner) {
+                if (!app.online()) ShelfRecovery.watch(app, true)
+                scheduleShelf(app, job.owner)
+            }
         }
     }
 
@@ -193,6 +195,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         if (change.owner != account?.owner) return
         viewModelScope.launch(Dispatchers.IO) {
             repo.dao.remove(change.owner, change.itemId, change.kind, change.version)
+            if (change.kind == "job") runCatching { ShelfRecovery.reconcile(app) }
         }
     }
 

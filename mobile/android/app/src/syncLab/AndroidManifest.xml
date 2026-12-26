@@ -12,5 +12,11 @@
         <!-- 仅 shell 或同等系统权限能驱动，普通应用不能向此包提交内容。 -->
         <provider android:name=".SyncLabProvider" android:authorities="${applicationId}.check"
             android:exported="true" android:permission="android.permission.DUMP" />
+        <receiver android:name=".ShelfRecovery" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

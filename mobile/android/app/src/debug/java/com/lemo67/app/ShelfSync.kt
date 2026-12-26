@@ -28,7 +28,7 @@ class ShelfInitializer : Initializer<WorkManager> {
     override fun dependencies() = emptyList<Class<out Initializer<*>>>()
 }
 
-internal fun scheduleShelf(context: Context, owner: String): Operation {
+internal fun scheduleShelf(context: Context, owner: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE): Operation {
     val request = OneTimeWorkRequestBuilder<ShelfWorker>()
         .setInputData(workDataOf("owner" to owner))
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -38,7 +38,7 @@ internal fun scheduleShelf(context: Context, owner: String): Operation {
             if (Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
         .build()
-    return WorkManager.getInstance(context).enqueueUniqueWork("shelf-$owner", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    return WorkManager.getInstance(context).enqueueUniqueWork("shelf-$owner", policy, request)
 }
 
 internal enum class LocalSave { SAVED, BUSY, NEEDS_SCHEDULING }
@@ -54,6 +54,7 @@ internal fun ShelfRepository.saveLocal(context: Context, form: ShelfForm, submit
     if (!dao.submit(next.change(false), draft.version, next.parentVersion)) return LocalSave.BUSY
     return try {
         // 已落库后即使系统拒绝调度也不能再次新建。重新登录或回到前台会从 Room 补排。
+        if (!context.online()) ShelfRecovery.watch(context, true)
         scheduleShelf(context, form.owner).result.get(8, TimeUnit.SECONDS)
         LocalSave.SAVED
     } catch (_: Exception) { LocalSave.NEEDS_SCHEDULING }
@@ -62,6 +63,7 @@ internal fun ShelfRepository.saveLocal(context: Context, form: ShelfForm, submit
 class ShelfWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val owner = inputData.getString("owner") ?: return@withContext Result.failure()
+        if (applicationContext.online()) ShelfRecovery.watch(applicationContext, false)
         val api = ShelfModel.createApi()
         val repo = ShelfRepository(applicationContext, api)
         val vault = SessionVault(applicationContext)
@@ -92,7 +94,7 @@ class ShelfWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
     }
 }
 
-private val retryStates = setOf("queued", "working", "retry")
+internal val retryStates = setOf("queued", "working", "retry")
 
 /** 每个请求前复核账号。写入回执属于特定提交版本，不能删除后来保存的草稿。 */
 internal class ShelfSync(

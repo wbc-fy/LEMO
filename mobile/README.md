@@ -1,6 +1,6 @@
 # LEMO Mobile
 
-[安卓第四阶段专项验收](../docs/mobile/NATIVE_PHASE4.md)记录独立测试包、真实断网与后台重连结果。遇到系统限制后台启动时，请重新打开应用并等待待同步标记消失。
+[安卓第四阶段专项验收](../docs/mobile/NATIVE_PHASE4.md)记录独立测试包、真机断网和模拟器锁屏、省电与重启测试。原生预览版在离线提交时会登记联网通知，设备重启后会在首次解锁后核对待办。若手机限制了后台运行，请联网打开应用并等待待同步标记消失，无需重新入柜。
 
 Android 调试包提供 [Kotlin + Jetpack Compose 原生入口与本机迁移检查](../docs/mobile/NATIVE_PHASE1.md)、[原生登录、Room 离线展柜](../docs/mobile/NATIVE_PHASE2.md)和[拍照入柜、离线编辑与自动同步](../docs/mobile/NATIVE_PHASE3.md)。第一次请联网登录并等待展柜同步。草稿留在本机，提交后会写入当前账号的真实展柜。调试包与正式包分开安装，不能互读数据。
 
