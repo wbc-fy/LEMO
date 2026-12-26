@@ -14,6 +14,7 @@
  *   - 并发双击撞 UNIQUE → 视为「已表态」（与 follows 同款幂等）；
  *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
+import { requirePhone } from "@/lib/phoneGate";
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
 import { pb, sessionUserId } from "../../pocketbase";
 
@@ -172,6 +173,7 @@ export async function toggleCommentReaction(input: {
     return false;
   }
   try {
+    await requirePhone();
     await pb().collection("comment_reactions").create({
       ownerId,
       postId: input.postId,

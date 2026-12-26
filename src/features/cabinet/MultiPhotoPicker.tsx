@@ -1,4 +1,6 @@
 "use client";
+import { useState } from "react";
+import ReviewImage from "@/components/ui/ReviewImage";
 
 /**
  * 批次13④：藏品多图选择器（AddItemSheet 第①步 / VirtualCard「管理图片」共用）。
@@ -18,7 +20,7 @@
  */
 import Cover from "@/components/ui/Cover";
 import styles from "./entry.module.css";
-import { IconCamera, IconGallery, IconChevronRight } from "@/components/ui/Icons";
+import { IconCamera, IconGallery } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 import type { PhotoEntry } from "./usePhotoEditState";
 
@@ -38,6 +40,7 @@ interface MultiPhotoPickerProps {
    *  本 Sheet 只编图片，不放预设入口防「选了预设却没保存」的误导） */
   showPresets?: boolean;
   cabinet?: boolean;
+  libraryImage?: string;
   compact?: boolean;
   busy?: boolean;
   onAddFiles: (files: File[]) => void;
@@ -56,6 +59,7 @@ export default function MultiPhotoPicker({
   label = "① 照片",
   showPresets = true,
   cabinet = false,
+  libraryImage,
   compact = false,
   busy = false,
   onAddFiles,
@@ -63,6 +67,7 @@ export default function MultiPhotoPicker({
   onPickCover,
   onSelectPreset,
 }: MultiPhotoPickerProps) {
+  const [showArt, setShowArt] = useState(false);
   const hasEntries = entries.length > 0;
   const canAdd = entries.length < maxFiles && !busy;
 
@@ -83,6 +88,7 @@ export default function MultiPhotoPicker({
   );
 
   const selectedArt = presets[presetIndex]?.noteArt;
+  const artLabel = selectedArt && presetLabels?.[selectedArt];
   const presetGrid = (
     <div className="lm-mpp-presets">
       {presets.map((c, i) => (
@@ -100,24 +106,47 @@ export default function MultiPhotoPicker({
     </div>
   );
 
+  if (compact && !hasEntries && showPresets) {
+    return (
+      <section className="lm-publish-media" aria-label={label}>
+        <label className="lm-publish-media__add">
+          <IconCamera size={22} aria-hidden />
+          <span>添加图片<small>最多 {maxFiles} 张</small></span>
+          {fileInput}
+        </label>
+        <button type="button" className="lm-mpp-presets-toggle" aria-expanded={showArt}
+          aria-label={artLabel ? "预设封面，AI 生成，已选" + artLabel : "预设封面，AI 生成"}
+          onClick={() => setShowArt(!showArt)}>
+          {selectedArt ? (
+            <span className="lm-publish-media__thumbnail">
+              <Cover cover={presets[presetIndex]} ratio="4-5" artSize={18} />
+            </span>
+          ) : <IconGallery size={22} aria-hidden />}
+          <span className="lm-publish-media__name">{artLabel || "预设封面"}<small>AI 生成</small></span>
+        </button>
+        {showArt && presetGrid}
+      </section>
+    );
+  }
+
   if (cabinet && !hasEntries) {
     return (
       <section>
-        <label className={styles.upload}>
-          <IconGallery size={23} />
-          <strong>添加藏品照片</strong>
-          <span>从相册选择 · 最多 {maxFiles} 张</span>
+        <label className={libraryImage ? styles.libraryCover : styles.upload}>
+          {libraryImage ? (
+            <>
+              <img src={libraryImage} alt="模型库封面" />
+              <span><IconGallery size={16} />换成自己的照片</span>
+            </>
+          ) : (
+            <>
+              <IconCamera size={24} />
+              <strong>添加藏品照片</strong>
+              <span>最多 {maxFiles} 张 · 自动压缩</span>
+            </>
+          )}
           {fileInput}
         </label>
-        <details className={styles.presets}>
-          <summary className={styles.row}>
-            <span className={styles.sample}>
-              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" artSize={15} />
-            </span>
-            预设封面 <small>暂无照片时使用</small><IconChevronRight size={16} />
-          </summary>
-          {presetGrid}
-        </details>
       </section>
     );
   }
@@ -125,10 +154,14 @@ export default function MultiPhotoPicker({
   return (
     <section className="lm-col" style={{ gap: 8 }}>
       <span className="lm-field__label">
-        {cabinet ? <>藏品照片 <small>{entries.length} / {maxFiles}</small></> : label}
+        {cabinet ? <>藏品照片
+          <small className={styles.photoTools}>
+            {entries.length} / {maxFiles}
+            {canAdd && <label>＋ 继续添加{fileInput}</label>}
+          </small></> : label}
       </span>
 
-      {!hasEntries && (!showPresets || compact) ? (
+      {!hasEntries && !showPresets ? (
         /* 纯图片管理态（VirtualCard）：无图时只给「添加图片」大瓦片 */
         <>
           <div className="lm-mpp-grid">
@@ -139,17 +172,7 @@ export default function MultiPhotoPicker({
               </label>
             ) : null}
           </div>
-          {compact && showPresets ? (
-            <details>
-              <summary className="lm-mpp-presets-toggle">
-                预设封面
-                {presetLabels && <span className="lm-meta">AI 生成{selectedArt && " · " + presetLabels[selectedArt]}</span>}
-              </summary>
-              {presetGrid}
-            </details>
-          ) : (
-            <p className="lm-meta" style={{ margin: 0 }}>最多 {maxFiles} 张</p>
-          )}
+          <p className="lm-meta">最多 {maxFiles} 张</p>
         </>
       ) : hasEntries ? (
         <>
@@ -167,7 +190,7 @@ export default function MultiPhotoPicker({
                     onClick={() => onPickCover(entry.key)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- src 三态（thumb url/dataURL/本地副本 url）通吃，Cover 组件的渐变占位语义在此不适用 */}
-                    <img src={entry.src} alt="" loading="lazy" decoding="async" />
+                    <ReviewImage src={entry.src} alt="" loading="lazy" decoding="async" />
                     {isCover ? <span className="lm-mpp-badge">封面</span> : null}
                   </button>
                   {entry.kind !== "local" ? (
@@ -183,16 +206,18 @@ export default function MultiPhotoPicker({
                 </div>
               );
             })}
-            {canAdd ? (
+            {!cabinet && canAdd ? (
               <label className="lm-mpp-add" style={{ cursor: busy ? "wait" : "pointer" }}>
                 + 添加图片
                 {fileInput}
               </label>
             ) : null}
           </div>
-          <p className="lm-meta" style={{ margin: 0 }}>
-            {cabinet ? "轻点照片设为封面" : `点图设为封面，最多 ${maxFiles} 张`}
-          </p>
+          {!compact && (
+            <p className="lm-meta" style={{ margin: 0 }}>
+              {cabinet ? "轻点照片设为封面" : `点图设为封面，最多 ${maxFiles} 张`}
+            </p>
+          )}
         </>
       ) : (
         <>

@@ -49,7 +49,7 @@ export function authErrorMessage(err: unknown, fallback: string): string {
   const data = e?.response?.data;
   if (data?.handle) return "该用户名已被占用，换一个试试";
   if (data?.email) return "该邮箱已被注册，可直接登录";
-  if (e?.message?.includes("人机验证")) return e.message;
+  if (e?.message && /人机验证|短信|手机号|隐私政策/.test(e.message)) return e.message;
   if (e?.status === 403) return "登录被拒绝：账号已被封禁。若认为有误，请联系管理员";
   if (e?.status === 400) return fallback;
   return e?.message || "操作失败，请稍后重试";

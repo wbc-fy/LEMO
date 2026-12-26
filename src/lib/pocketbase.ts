@@ -24,7 +24,7 @@
  */
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { releaseDevice } from "./devicePush";
-import PocketBase, { AsyncAuthStore } from "pocketbase";
+import PocketBase, { AsyncAuthStore, type RecordModel } from "pocketbase";
 import { readWithRetry } from "./network";
 import { apiConfig } from "./config";
 
@@ -192,14 +192,21 @@ export async function login(identity: string, password: string): Promise<string>
   return auth.record.id;
 }
 
-/**
- * 注册新账号（11-17 推广期形态：邮箱选填 + 用户名/密码即可注册，验证门槛暂停）。
- * - create 成功后**直接自动登录**（authRule 已去 verified 子句，迁移 1795600000）；
- * - email 空串=选填未填；填了也不发验证邮件（推广期暂停），找回走 requestPasswordReset；
- * - choice 置 "user"：真实账号意向已表达，ensureSession 不再静默回落演示身份；
- * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"已被占用"）。
- */
+/** 验证码成功后才持久化登录，离开表单时丢弃迟到的响应。 */
+export async function loginByPhone(smsPhone: string, smsCode: string, acceptedRevision: string, signal: AbortSignal) {
+  const p = pb();
+  const { token, record } = await p.send<{ token: string; record: RecordModel }>("/api/lemo/sms/phone-auth", {
+    method: "POST", body: { smsPhone, smsCode, acceptedRevision }, signal, requestKey: null, cache: "no-store", redirect: "error",
+  });
+  if (signal.aborted) return;
+  if (!token || !record?.id) throw new Error("登录失败");
+  lsSet(AUTH_CHOICE_KEY, "user");
+  p.authStore.save(token, record);
+}
+
+/** 未开启短信时仍允许通过原账号表单注册。 */
 export async function register(input: {
+  acceptedRevision: string;
   turnstileToken?: string;
   email?: string;
   password: string;
@@ -214,6 +221,7 @@ export async function register(input: {
     handle: input.handle,
     name: input.name ?? "",
     turnstileToken: input.turnstileToken ?? "",
+    ageBand: "pending", acceptedRevision: input.acceptedRevision,
   });
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
   await p.collection("users").authWithPassword(input.email || input.handle, input.password);
@@ -291,4 +299,46 @@ export function isDemoSession(): boolean {
   if (!client?.authStore.isValid) return false;
   const rec = client.authStore.record as { email?: string } | undefined;
   return rec?.email === apiConfig.demoEmail;
+}
+
+// 分龄与监护请求仅作用于当前持久会话，切换账号后丢弃结果。
+export type YouthItem = {
+  ref: string;
+  state: string;
+  owner?: string;
+  guardian?: string;
+  max: number;
+  cap: number;
+  at?: number;
+};
+export type YouthView = {
+  onboarding?: boolean;
+  feed?: { title: string; text: string; category: string }[];
+  version: string;
+  band: string;
+  required: boolean;
+  state?: string;
+  ref?: string;
+  used?: number;
+  cap?: number;
+  reason?: string;
+  seconds?: number;
+  code?: string;
+  items?: YouthItem[];
+};
+
+function currentYouthAccount(id: string) {
+  return id === sessionUserId() && id === persistedUserId();
+}
+export async function youthRequest(id: string, action: string, data: Record<string, unknown> = {}) {
+  if (!currentYouthAccount(id)) throw Error();
+  const r = await pb().send<YouthView>("/api/lemo/youth", {
+    method: "POST",
+    requestKey: null,
+    cache: "no-store",
+    redirect: "error",
+    body: { ...data, accountId: id, action },
+  });
+  if (!currentYouthAccount(id)) throw Error();
+  return r;
 }

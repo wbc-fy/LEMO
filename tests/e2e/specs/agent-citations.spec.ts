@@ -149,3 +149,39 @@ for (const width of [390,1280]) {
     expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   });
 }
+
+test("站外推荐在手机上按完整型号提供图片搜索", async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await loginAs(page,state.accounts.alice);
+  await page.route("**/api/agent/state",r=>r.fulfill({json:{ok:true,enabled:true,exp:0}}));
+  const name="万代 HG 1/144 RX-78-2 & 限定版";
+  await page.route("**/api/agent/chat",r=>r.fulfill({
+    contentType:"text/event-stream",
+    body:'event: text_delta\ndata: '+JSON.stringify({text:"站外推荐｜"+name})+'\n\nevent: done\ndata: {"messageId":"testabcdefghijk"}\n\n',
+  }));
+  await page.goto("/agent");
+  await page.getByLabel("向小乐提问").fill("推荐一款限定版");
+  await page.getByRole("button",{name:"发送",exact:true}).click();
+  const link=page.getByRole("link",{name:/查看这款模型的图片/});
+  await expect(link).toBeInViewport();
+  await expect(link).toHaveAttribute("href","https://www.bing.com/images/search?q="+encodeURIComponent(name));
+  await expect(link).toHaveAttribute("rel",/noreferrer/);
+  await page.clock.install();
+  const touch = (type: string, x = 0) => link.dispatchEvent(type, {
+    pointerType: "touch", isPrimary: true, pointerId: 5, clientX: x,
+  });
+  await touch("pointerdown");
+  await touch("pointerup");
+  await expect(link).not.toHaveAttribute("data-lm-pressed", "");
+  await touch("pointerdown");
+  await page.clock.fastForward(550);
+  await expect(link).toHaveCSS("scale", "0.98");
+  await touch("pointermove", 30);
+  await touch("pointercancel");
+  await expect(link).not.toHaveAttribute("data-lm-pressed", "");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await touch("pointerdown");
+  await expect(link).toHaveCSS("scale", "1");
+  await touch("pointerup");
+  await expect(page.locator(".lm-agentcites__item")).toHaveCount(0);
+});

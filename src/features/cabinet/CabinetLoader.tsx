@@ -12,6 +12,9 @@
  * 抖动导致无谓重拉；登录/登出切换时 id/handle 变化 → 自动按新身份重取。
  */
 import { useEffect, useState } from "react";
+import { demoPhotos, flushCabinet, localItem, mock, pendingRows, readSnapshot, saveSnapshot, syncEvent, type Snapshot } from "./offline";
+import { offlinePhotos, prepareCabinet } from "./offlineAssets";
+import { persistedUserId } from "@/lib/pocketbase";
 import styles from "./gallery.module.css";
 import { ErrorBox, SkeletonGrid } from "@/components/ui/States";
 import LoginPrompt from "@/features/auth/LoginPrompt";
@@ -22,6 +25,7 @@ import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/
 
 interface CabinetData {
   uid: string;
+  cached: boolean;
   stage: OwnedModel[];
   models: OwnedModel[];
   virtual: VirtualCollectible[];
@@ -41,11 +45,52 @@ function CabinetSkeleton() {
 
 export default function CabinetLoader() {
   const { user, loggedOut, ready } = useAuth();
-  const uid = user?.id ?? "";
+  const uid = user && (mock || user.id === persistedUserId()) ? user.id : "";
   const uhandle = user?.handle ?? "";
   const [data, setData] = useState<CabinetData | null>(null);
+  const [pending, setPending] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    const refresh = async () => {
+      const rows = await pendingRows(uid).catch(() => []);
+      if (active) setPending(rows.map(job => job.item.id));
+    };
+    const sync = (event: Event) => {
+      const { owner, saved, failed } = (event as CustomEvent).detail;
+      if (owner !== uid) return;
+      if (failed) setFailed(true);
+      if (saved) setData(prev => prev && prev.uid === uid ? {
+        ...prev, models: [saved, ...prev.models.filter(m => m.id !== saved.id)],
+      } : prev);
+      void refresh();
+    };
+    const connect = () => {
+      setOffline(!navigator.onLine);
+      if (navigator.onLine) {
+        setFailed(false);
+        void prepareCabinet().catch(() => {});
+        setReloadKey(k => k + 1);
+      }
+    };
+    setOffline(!navigator.onLine);
+    void refresh();
+    void prepareCabinet().catch(() => {});
+    window.addEventListener(syncEvent, sync);
+    window.addEventListener("offline", connect);
+    window.addEventListener("online", connect);
+    return () => {
+      active = false;
+      window.removeEventListener(syncEvent, sync);
+      window.removeEventListener("offline", connect);
+      window.removeEventListener("online", connect);
+    };
+  }, [uid]);
 
   /* 关注者数**单独取 1 条**，不搭 useAuth 的便车——见 users.mapRecordToUser 头注：
      TopBar 是每页各自渲染的，useAuth 因此每次路由切换都重跑，把 getUserStats 的
@@ -73,13 +118,31 @@ export default function CabinetLoader() {
     setError(false);
     void (async () => {
       try {
-        const [models, virtual, sets, stage] = await Promise.all([
-          getOwnedModels(uid),
-          getVirtualCollectibles(uid),
-          getCollectionSets(uhandle),
-          getCabinetStage(uid),
-        ]);
-        if (active) setData({ uid, models, virtual, sets, stage });
+        let snapshot: Snapshot;
+        let cached = false;
+        try {
+          if (!navigator.onLine) throw Error();
+          await flushCabinet().catch(() => {});
+          const [models, virtual, sets, stage] = await Promise.all([
+            getOwnedModels(uid, !mock), getVirtualCollectibles(uid),
+            getCollectionSets(uhandle), getCabinetStage(uid),
+          ]);
+          snapshot = { models, virtual, sets, stage };
+          if (active) void saveSnapshot(uid, snapshot)?.catch(() => {});
+        } catch {
+          cached = true;
+          const local = await readSnapshot(uid);
+          if (!local) throw Error();
+          snapshot = await offlinePhotos(uid, local).catch(() => local);
+        }
+        const jobs = await pendingRows(uid).catch(() => []);
+        const queued = new Set(jobs.map(job => job.item.id));
+        const loaded = await demoPhotos(uid, snapshot.models).catch(() => snapshot.models);
+        const models = [...jobs.map(localItem), ...loaded.filter(m => !queued.has(m.id))];
+        if (active) {
+          setData({ ...snapshot, uid, models, cached });
+          setPending([...queued]);
+        }
       } catch {
         if (active) setError(true);
       }
@@ -89,7 +152,7 @@ export default function CabinetLoader() {
     };
   }, [ready, loggedOut, uid, uhandle, reloadKey]);
 
-  if (loggedOut) return <LoginPrompt title="登录后查看我的展柜" />;
+  if (loggedOut || (ready && !uid)) return <LoginPrompt title="登录后查看我的展柜" />;
   if (!ready || !user) return <CabinetSkeleton />;
   if (error) {
     return <ErrorBox desc="展柜数据加载失败，请重试" onRetry={() => setReloadKey((k) => k + 1)} />;
@@ -102,8 +165,16 @@ export default function CabinetLoader() {
     stats: { ...user.stats, followers: followers ?? user.stats.followers },
   };
 
-  return (
+  return <>
+    {(pending.length > 0 || offline || data.cached) && <div className={styles.queue} role="status">
+      <span>{pending.length ? "已存本机 · " + pending.length + " 件待上传" : "离线浏览 · 可以继续入柜"}</span>
+      {pending.length > 0 && !offline && <button type="button" onClick={() => {
+        setFailed(false);
+        void flushCabinet(true).catch(() => setFailed(true));
+      }}>{failed ? "重新上传" : "立即同步"}</button>}
+    </div>}
     <CabinetView
+      pendingIds={pending}
       key={owner.id}
       mode="own"
       initialStage={data.stage}
@@ -112,5 +183,5 @@ export default function CabinetLoader() {
       initialVirtual={data.virtual}
       initialSets={data.sets}
     />
-  );
+  </>;
 }

@@ -8,16 +8,21 @@ const brands: Record<string, string[]> = {
   Alter: ["阿尔塔", "阿尔特"],
   MegaHouse: ["Mega House", "MH社"],
   "Max Factory": ["MaxFactory"],
-  寿屋: ["狗屋", "壽屋", "Kotobukiya"],
+  寿屋: ["狗屋", "壽屋", "Kotobukiya", "コトブキヤ", "壽屋KOTOBUKIYA", "Kotobukiya 壽屋"],
   万代: [
     "财团B",
     "财团B社",
     "万代南梦宫模型",
     "Bandai",
     "Bandai Spirits",
+    "バンダイスピリッツ",
+    "バンダイ",
+    "Bandai Hobby Site",
     "萬代",
   ],
-  田宫: ["田宫双星", "双星田宫", "田宮", "Tamiya"],
+  酋长大陆: ["Sheik Mainland", "酋長大陸"],
+  摩动核: ["摩動核", "Motor Nuclear", "Moto Nuclear"],
+  田宫: ["タミヤ", "田宫双星", "双星田宫", "田宮", "Tamiya"],
   小号手: ["喇叭手", "Trumpeter"],
   青岛社: ["Aoshima"],
   长谷川: ["Hasegawa"],
@@ -38,6 +43,10 @@ const canonical = new Map(
 );
 export function brandName(value: string) {
   return canonical.get(norm(value)) ?? value;
+}
+export function brandVariants(value: string) {
+  const name = brandName(value);
+  return [name, ...(Object.hasOwn(brands, name) ? brands[name] : [])];
 }
 export function sameBrand(a: string, b: string) {
   return norm(brandName(a)) === norm(brandName(b));

@@ -6,6 +6,10 @@ export type MascotMood =
   | "idle"
   | "greet"
   | "happy"
+  | "wink"
+  | "proud"
+  | "wow"
+  | "shy"
   | "thinking"
   | "answer"
   | "confused"
@@ -39,6 +43,8 @@ function readEnabled(): boolean {
 
 type MascotStore = {
   mood: MascotMood;
+  agentMood: string | null;
+  composer: HTMLElement | null;
   /** null = 默认侧挂锚点（CSS right/bottom）；有值 = 用户拖过的 left/top 像素 */
   pos: MascotPos | null;
   enabled: boolean;
@@ -51,6 +57,8 @@ type MascotStore = {
 
 export const useMascotStore = create<MascotStore>((set) => ({
   mood: "idle",
+  agentMood: null,
+  composer: null,
   pos: readPos(),
   enabled: true,
   bubble: null,
@@ -84,15 +92,12 @@ if (typeof window !== "undefined" && !readEnabled()) {
 }
 
 let revertTimer = 0;
-/** 对话事件联动：摆一个表情，ms 后回待机（sleep 除外，由组件唤醒逻辑管） */
-export function mascotReact(mood: MascotMood, ms = 2600) {
-  const s = useMascotStore.getState();
-  s.setMood(mood);
-  if (typeof window !== "undefined") {
-    window.clearTimeout(revertTimer);
-    revertTimer = window.setTimeout(() => {
-      const cur = useMascotStore.getState();
-      if (cur.mood === mood) cur.setMood("idle");
-    }, ms);
+/** 对话表情只覆盖对话页，流式生成期间由请求负责结束。 */
+export function mascotReact(agentMood: string | null, ms = 2600) {
+  useMascotStore.setState({ agentMood });
+  if (typeof window === "undefined") return;
+  window.clearTimeout(revertTimer);
+  if (agentMood && ms > 0) {
+    revertTimer = window.setTimeout(() => useMascotStore.setState({ agentMood: null }), ms);
   }
 }

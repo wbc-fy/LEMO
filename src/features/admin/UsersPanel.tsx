@@ -18,11 +18,11 @@
  *
  * 交互取舍：verified/official = 低风险可逆 → 直接乐观更新（失败回滚+toast）；
  * isAdmin = 高危授权 → 先 站内确认 再走同一乐观更新链（自我撤销有专属警示文案）。
- * 隐私：email 受 emailVisibility 保护本面板拿不到——明示「邮箱仅超管在 /_/ 可见」。
+ * 隐私：email 受 emailVisibility 保护本面板拿不到——仅展示验证状态。
  */
 import DesignerManager, { usePrimaryAdmin } from "./DesignerManager";
 import { confirmAction } from "@/components/ui/ActionDialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import ChipRow from "@/components/ui/Chips";
 import Cover from "@/components/ui/Cover";
@@ -87,7 +87,8 @@ export default function UsersPanel() {
   const me = sessionUserId();
   const [query, setQuery] = useState("");
   const [paged, setPaged] = useState<Paged<User> | null>(null); // null = 首载未完成
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(true);
+  const searchVersion = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [seq, setSeq] = useState(0); // ErrorBox 重试触发
@@ -105,7 +106,9 @@ export default function UsersPanel() {
   /* 批次13 问题1：挂载即拉全量（空查询=全列表）；输入 300ms 防抖重拉第 1 页 */
   useEffect(() => {
     let active = true;
+    searchVersion.current++;
     setSearching(true);
+    setLoadingMore(false);
     const timer = setTimeout(() => {
       listUsersPaged(1, PER_PAGE, query.trim())
         .then((p) => { if (active) { setPaged(p); setError(""); } })
@@ -132,6 +135,9 @@ export default function UsersPanel() {
     if (ov === undefined) return "默认";
     return ov === 0 ? "无限" : `${ov}/日`;
   };
+
+  // 清空输入或填入小数不能误设为无限。只有显式填写 0 才表示无限。
+  const quotaValid = /^\d+$/.test(quotaDraft) && Number.isSafeInteger(Number(quotaDraft));
 
   const openQuota = (u: User) => {
     setBanTarget(null);
@@ -163,18 +169,21 @@ export default function UsersPanel() {
   /** 续页追加（id 去重防跨页漂移重复；PatrolPanel「加载更多」同款语义） */
   const loadMore = async () => {
     if (!paged || paged.page >= paged.totalPages || loadingMore) return;
+    if (searching) return;
+    const version = searchVersion.current;
     setLoadingMore(true);
     try {
       const next = await listUsersPaged(paged.page + 1, PER_PAGE, query.trim());
-      const seen = new Set(paged.items.map((x) => x.id));
-      setPaged({
-        ...next,
-        items: [...paged.items, ...next.items.filter((x) => !seen.has(x.id))],
+      if (version !== searchVersion.current) return;
+      setPaged(previous => {
+        if (!previous || previous.page !== paged.page) return previous;
+        const seen = new Set(previous.items.map(x => x.id));
+        return { ...next, items: [...previous.items, ...next.items.filter(x => !seen.has(x.id))] };
       });
     } catch (err) {
-      toast.show(`加载更多失败：${errText(err)}`, "error", () => void loadMore());
+      if (version === searchVersion.current) toast.show(`加载更多失败：${errText(err)}`, "error");
     } finally {
-      setLoadingMore(false);
+      if (version === searchVersion.current) setLoadingMore(false);
     }
   };
 
@@ -201,10 +210,10 @@ export default function UsersPanel() {
   /** isAdmin 指认/撤销：高危授权，先确认再走 toggleFlag（自我撤销专属警示） */
   const toggleAdmin = async (u: User, next: boolean) => {
     const text = next
-      ? `确认将 @${u.handle} 指认为运营管理员？对方可删除任意内容、封禁用户、管理敏感词，以及指认/撤销其他管理员。`
+      ? `授权 @${u.handle} 后，对方可删除任意内容、封禁用户、管理敏感词和其他管理员。`
       : u.id === me
-        ? `这是你自己的账号：撤销后你将立即失去运营后台权限（页面即时降级），需超管或其他管理员恢复。确认撤销？`
-        : `确认撤销 @${u.handle} 的运营管理员权限？撤销即时生效——对方即使在线也会立刻失去权限。`;
+        ? `你将立即失去后台权限，需由其他管理员或超管恢复。确认撤销？`
+        : `确认撤销 @${u.handle} 的管理员权限？立即生效。`;
     if (!await confirmAction(next ? "授予管理员权限" : "撤销管理员权限", text)) return;
     await toggleFlag(u, "isAdmin", next);
   };
@@ -214,7 +223,7 @@ export default function UsersPanel() {
   const confirmBan = async () => {
     if (!banTarget) return;
     const label = banDurationLabel(banDuration);
-    if (!await confirmAction("封禁用户", `确认封禁 @${banTarget.handle}（时长：${label}）？封禁立即生效：在线会话会被马上踢出，封禁期间无法登录和发布内容。`)) return;
+    if (!await confirmAction("封禁用户", `封禁 @${banTarget.handle}（${label}）？对方将立即下线，期间无法登录、发布或发私信。`)) return;
     setBanning(true);
     try {
       await setUserBan(banTarget.id, banDuration);
@@ -222,7 +231,7 @@ export default function UsersPanel() {
       const until =
         days === null ? "2099-12-31 23:59:59" : new Date(Date.now() + days * 86400000).toISOString();
       patchUser(banTarget.id, { isBanned: true, bannedUntil: until });
-      toast.show(`已封禁 @${banTarget.handle}（${label}），在线会话已即时踢出，到期自动解封`, "success");
+      toast.show(`已封禁 @${banTarget.handle}（${label}）`, "success");
       setBanTarget(null);
     } catch (err) {
       toast.show(`封禁失败：${errText(err)}`, "error", () => void confirmBan());
@@ -251,18 +260,17 @@ export default function UsersPanel() {
   const hasMore = paged ? paged.page < paged.totalPages : false;
 
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
-      <p className="lm-meta" style={{ margin: 0 }}>
-        默认显示全部用户（最新注册在前，每页 {PER_PAGE} 条）；输入昵称或 LEMO 号（handle）可模糊过滤。
-        邮箱仅超级管理员在 PB 后台（/_/）可见，本面板不展示。
-      </p>
+    <div className="lm-admin-users">
       <SearchInput
         value={query}
         onChange={setQuery}
-        placeholder="过滤昵称或 LEMO 号…（清空 = 全部用户）"
+        placeholder="搜索昵称或 LEMO 号"
         ariaLabel="搜索用户"
       />
 
+      <p role="status" className="lm-admin-caption">
+        {searching ? "正在查询…" : paged ? "共 " + paged.totalItems + " 位用户 · 最新注册优先" : "未能获取用户数"}
+      </p>
       {searching && !paged ? (
         <SkeletonRows count={5} />
       ) : error ? (
@@ -273,36 +281,28 @@ export default function UsersPanel() {
         />
       ) : (
         <>
-          <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
+          <ul className="lm-admin-users__list" aria-busy={searching} inert={searching || undefined}>
             {items.map((u) => (
-              <li key={u.id} className="lm-card lm-card--pad lm-row" style={{ gap: 12, alignItems: "flex-start" }}>
-                <span style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none" }} aria-hidden>
-                  <Cover cover={u.avatar} height={44} artSize={22} />
-                </span>
-                <div className="lm-col" style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                  <div className="lm-row lm-row--between" style={{ gap: 8 }}>
-                    <span className="lm-col" style={{ minWidth: 0, gap: 0 }}>
-                      <b className="lm-ellipsis-1">{u.name}{u.id === me ? "（我）" : ""}</b>
-                      <span className="lm-meta lm-ellipsis-1">@{u.handle}</span>
-                    </span>
-                    <span className="lm-row" style={{ gap: 6, flex: "none", alignItems: "center" }}>
-                      <span className="lm-badge">额度 {quotaText(u)}</span>
-                      <Button size="sm" variant="secondary" onClick={() => openQuota(u)}>
-                        额度
-                      </Button>
-                      {u.isBanned ? (
-                        <span className="lm-badge lm-badge--warning">封禁至 {banUntilText(u)}</span>
-                      ) : null}
-                      <Button
-                        size="sm"
-                        variant={u.isBanned ? "secondary" : "danger"}
-                        onClick={() => { setBanTarget(u); setBanDuration("week"); }}
-                      >
-                        {u.isBanned ? "封禁管理" : "封禁"}
-                      </Button>
-                    </span>
+              <li key={u.id} className="lm-admin-block">
+                <div className="lm-admin-users__identity">
+                  <span className="lm-admin-users__avatar" aria-hidden>
+                    <Cover cover={u.avatar} height={44} artSize={22} />
+                  </span>
+                  <div>
+                    <b>{u.name}{u.id === me ? "（我）" : ""}</b>
+                    <p className="lm-admin-caption">@{u.handle}</p>
                   </div>
-                  <div className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <div className="lm-admin-users__limits">
+                    <span>额度 {quotaText(u)}</span>
+                    {u.isBanned && <b>封禁至 {banUntilText(u)}</b>}
+                  </div>
+                </div>
+                <details className="lm-admin-users__manage">
+                  <summary>
+                    <span>{[u.isAdmin && "管理员", u.official && "官方认证", u.verified && "邮箱已验证"].filter(Boolean).join(" · ") || "普通用户"}</span>
+                    <strong>管理账号</strong>
+                  </summary>
+                  <div className="lm-admin-users__controls">
                     <FlagSwitch
                       flag="verified"
                       checked={Boolean(u.verified)}
@@ -315,7 +315,6 @@ export default function UsersPanel() {
                       disabled={busyId === u.id}
                       onToggle={(next) => void toggleFlag(u, "official", next)}
                     />
-                    {primary && <Button size="sm" variant="secondary" onClick={() => setHonorTarget(u)}>荣誉与认证</Button>}
                     <FlagSwitch
                       flag="isAdmin"
                       checked={Boolean(u.isAdmin)}
@@ -323,18 +322,24 @@ export default function UsersPanel() {
                       onToggle={(next) => void toggleAdmin(u, next)}
                     />
                   </div>
-                </div>
+                  <div className="lm-admin-users__actions">
+                    <Button size="sm" variant="secondary" onClick={() => openQuota(u)}>调整额度</Button>
+                    {primary && <Button size="sm" variant="secondary" onClick={() => setHonorTarget(u)}>荣誉与认证</Button>}
+                    <Button size="sm" variant={u.isBanned ? "secondary" : "danger"}
+                      onClick={() => { setBanTarget(u); setBanDuration("week"); }}>
+                      {u.isBanned ? "封禁管理" : "封禁"}
+                    </Button>
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
           {hasMore ? (
-            <Button variant="secondary" block loading={loadingMore} onClick={() => void loadMore()}>
-              加载更多（已显示 {items.length} / {paged?.totalItems ?? items.length} 位用户）
+            <Button variant="secondary" block disabled={searching} loading={loadingMore} onClick={() => void loadMore()}>
+              加载更多 · {items.length}/{paged?.totalItems ?? items.length}
             </Button>
           ) : (
-            <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>
-              共 {paged?.totalItems ?? items.length} 位用户，已全部显示
-            </p>
+            <p className="lm-admin-caption">已显示全部结果</p>
           )}
         </>
       )}
@@ -349,9 +354,7 @@ export default function UsersPanel() {
         {banTarget ? (
           <div className="lm-col" style={{ gap: 14 }}>
             <p className="lm-meta" style={{ margin: 0 }}>
-              封禁立即生效：对方在线会话会被马上踢出下线，封禁期间无法登录、发帖、评论和发私信；
-              限时封禁到期后自动解封（无需人工操作）。当前状态：
-              {banTarget.isBanned ? `封禁中（至 ${banUntilText(banTarget)}）` : "正常"}。
+              {banTarget.isBanned ? `封禁中（${banUntilText(banTarget)}）` : "账号正常"} · 限时封禁到期自动解除
             </p>
             <div className="lm-col" style={{ gap: 6 }}>
               <span className="lm-field__label">封禁时长</span>
@@ -383,17 +386,20 @@ export default function UsersPanel() {
         {quotaTarget ? (
           <div className="lm-col" style={{ gap: 14 }}>
             <p className="lm-meta" style={{ margin: 0 }}>
-              管理员本人恒为无限额度。此处设置该用户每日向小乐提问的上限；0 = 无限；「恢复默认」= 删除覆盖、回落系统默认。当前：{quotaText(quotaTarget)}。
+              小乐提问 · 当前{quotaText(quotaTarget)}{quotaTarget.isAdmin && "（管理员不限次数）"}
             </p>
             <div className="lm-col" style={{ gap: 6 }}>
-              <span className="lm-field__label">每日上限</span>
+              <label className="lm-field__label" htmlFor="quota-limit">每日上限（0 表示无限）</label>
               <input
                 className="lm-input"
+                id="quota-limit"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 value={quotaDraft}
                 onChange={(e) => setQuotaDraft(e.target.value)}
                 aria-label="每日提问上限"
+                aria-invalid={!quotaValid}
               />
               <ChipRow
                 items={[
@@ -408,7 +414,8 @@ export default function UsersPanel() {
                 ariaLabel="额度预设"
               />
             </div>
-            <Button block loading={savingQuota} onClick={() => void saveQuota(Math.max(0, parseInt(quotaDraft, 10) || 0))}>
+            {!quotaValid && <span role="alert" className="lm-field__error">请输入 0 或正整数</span>}
+            <Button block disabled={!quotaValid} loading={savingQuota} onClick={() => void saveQuota(Number(quotaDraft))}>
               保存额度
             </Button>
             <Button variant="secondary" block disabled={savingQuota} onClick={() => void saveQuota(null)}>

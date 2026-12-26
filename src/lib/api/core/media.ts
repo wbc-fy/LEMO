@@ -59,12 +59,19 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
-    return photoNames(row, fieldKey).map((filename) => ({
+    const preview = row.reviewKey || row.isPublic === false || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
+    const legacy = photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
-      url: fileUrl(row, filename, "640x0"),
-      urlLg: fileUrl(row, filename, "1080x0"),
-      urlFull: pbPublic().files.getURL(row, filename),
+      url: fileUrl(row, filename, "640x0")+preview,
+      urlLg: fileUrl(row, filename, "1080x0")+preview,
+      urlFull: pbPublic().files.getURL(row, filename)+preview,
+    }));
+    const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
+    if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
+    return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
+      const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
+      return {filename:"oss:"+id,url:path+"480"+preview,urlLg:path+"1440"+preview,urlFull:path+"2560"+preview};
     }));
   } catch {
     return [];
@@ -152,11 +159,32 @@ export async function uploadPhoto(
       .collection(collection)
       .update<Record<string, unknown>>(recordId, fd);
     const filename = photoNames(row, fieldKey)[0] ?? "";
+    if (!filename && collection==="users" && row.reviewKey) return { url: "" };
     if (!filename) return null;
     return { url: pb().files.getURL(row, filename) };
   } catch {
     return null;
   }
+}
+
+// 缓存仅属于本次提交，弱网重试复用已处理的照片，不写本地持久存储。
+type PostBatch = {
+  coverIndex?: number | null;
+  progress?: (message: string) => void;
+  prepared: WeakMap<File, File>;
+};
+function batchQuery(batch?: PostBatch) {
+  const index = batch?.coverIndex;
+  return index != null && index >= 0 ? { postCoverIndex: String(index) } : undefined;
+}
+async function prepareUpload(file: File, index: number, total: number, batch?: PostBatch) {
+  if (!batch) return compressImageFile(file);
+  const cached = batch.prepared.get(file);
+  if (cached) return cached;
+  batch.progress?.(`正在处理图片 ${index + 1}/${total}`);
+  const ready = await compressImageFile(file);
+  batch.prepared.set(file, ready);
+  return ready;
 }
 
 /**
@@ -169,20 +197,30 @@ export async function uploadPhotoMulti(
   collection: string,
   recordId: string,
   files: File[],
-  fieldKey = "photo"
-): Promise<{ photos: ModelPhoto[] } | null> {
+  fieldKey = "photo",
+  batch?: PostBatch,
+): Promise<{ photos: ModelPhoto[]; cover?: string; row?: Row } | null> {
+  if (!files.length) return { photos: [] };
+  const direct = collection==="owned_models" ? await import("../../cabinetPhotos") : null;
   try {
-    if (!files.length) return { photos: [] };
+    if (direct?.hasDirect(files)) {
+      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files});
+      return {photos:derivePhotoList(row), row};
+    }
     const fd = new FormData();
-    for (const f of files) {
-      const cf = await compressImageFile(f);
+    for (const [i, f] of files.entries()) {
+      const cf = await prepareUpload(f, i, files.length, batch);
       fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
     }
+    batch?.progress?.("图片上传中，请保留当前页面");
     const row = await pb()
       .collection(collection)
-      .update<Row>(recordId, fd, { requestKey: rk() });
-    return { photos: derivePhotoList(row, fieldKey) };
-  } catch {
+      .update<Row>(recordId, fd, { requestKey: rk(), query: batchQuery(batch) });
+    const photos = derivePhotoList(row, fieldKey);
+    if (batch) return { photos, cover: Array.isArray(row.covers) ? row.covers[0]?.photo : undefined };
+    return collection === "owned_models" ? { photos, row } : { photos };
+  } catch (err) {
+    if (direct?.hasDirect(files)) throw err;
     return null;
   }
 }
@@ -190,6 +228,7 @@ export async function uploadPhotoMulti(
 /** 批次13④：图片编辑意图（saveOwnedModel/saveVirtualPhotos 共用契约）。
  *  keep/remove 用服务端 filename（ModelPhoto.filename），add 为本地新图。 */
 export interface PhotoEdit {
+  postBatch?: PostBatch;
   /** 保留的既有图（REPLACE 语义下需 fetch-blob 重传，见 applyPhotoEdit） */
   keep: string[];
   /** 删除的既有图（无新增时走 photo- 文本值轻量路径） */
@@ -219,21 +258,35 @@ export async function applyPhotoEdit(
   expectedRev?: number
 ): Promise<Row | null> {
   if (!edit.add.length && !edit.remove.length && !edit.reorder) return null;
+  if (["owned_models","virtual_collectibles"].includes(collection)) {
+    const {hasDirect,commitDirect}=await import("../../cabinetPhotos");
+    if (hasDirect(edit.add) || [...edit.keep,...edit.remove].some(k=>k.startsWith("oss:")))
+      return commitDirect(collection,recordId,edit,baseUpdated);
+  }
   try {
     const fd = new FormData();
     if (expectedRev !== undefined) fd.set("rev", String(expectedRev));
+    const batch = collection === "posts" && edit.add.length ? edit.postBatch : undefined;
     if (edit.add.length) {
       if (edit.keep.length) {
+        batch?.progress?.("正在读取保留的图片");
         const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
-        for (const name of edit.keep) {
-          // getURL 第三参是 FileOptions({thumb?})；文件直链路径与字段名无关，不传
-          const res = await fetch(pb().files.getURL(row, name));
-          if (!res.ok) return null; // kept 拉取失败：整体放弃（不静默丢图）
-          fd.append(fieldKey, await res.blob(), name);
+        // 展柜补图按三张一组并发取回旧图，仍按原顺序提交，任一失败则取消整批替换。
+        const size = batch || collection === "owned_models" || collection === "virtual_collectibles" ? 3 : 1;
+        for (let i = 0; i < edit.keep.length; i += size) {
+          const names = edit.keep.slice(i, i + size);
+          const blobs = await Promise.all(names.map(async name => {
+            const res = await fetch(pb().files.getURL(row, name), {
+              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+            });
+            if (!res.ok) throw new Error("原图片读取失败");
+            return res.blob();
+          }));
+          blobs.forEach((blob, index) => fd.append(fieldKey, blob, names[index]));
         }
       }
-      for (const f of edit.add) {
-        const cf = await compressImageFile(f);
+      for (const [i, f] of edit.add.entries()) {
+        const cf = await prepareUpload(f, i, edit.add.length, batch);
         fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
       }
     } else if (edit.reorder && edit.keep.length) {
@@ -241,17 +294,20 @@ export async function applyPhotoEdit(
          任一拉取失败整体放弃（不静默丢图，add 路径同款教义） */
       const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
       for (const name of edit.keep) {
-        const res = await fetch(pb().files.getURL(row, name));
+        const res = await fetch(pb().files.getURL(row, name), {
+              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+            });
         if (!res.ok) return null;
         fd.append(fieldKey, await res.blob(), name);
       }
     } else {
       for (const name of edit.remove) fd.append(`${fieldKey}-`, name);
     }
+    batch?.progress?.("图片上传中，请保留当前页面");
     return await pb().collection(collection).update<Row>(recordId, fd, {
       requestKey: rk(),
       // B5 版本基线走 query（multipart body 不经 JSON  bind，query 恒可达钩子）
-      query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : undefined,
+      query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : batchQuery(batch),
     });
   } catch {
     return null;

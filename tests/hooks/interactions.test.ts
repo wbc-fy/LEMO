@@ -112,13 +112,13 @@ describe("create×like：计数与通知", () => {
     expect(ev.nextCount()).toBe(1);
   });
 
-  it("fav → 不动 likes 计数、通知 kind=favorite", () => {
+  it("fav → 不动 likes 计数，不向作者发送收藏通知", () => {
     const { app, hook } = fixture();
     const { ev } = interactionEvent(app, { kind: "fav" });
     handlerOf(hook, "onRecordAfterCreateSuccess")(ev.e);
     expect(app.queries).toHaveLength(0); // 收藏不是赞
-    expect(app.saved[0].data.kind).toBe("favorite");
-    expect(String(app.saved[0].data.text)).toContain("收藏了你的帖子");
+    expect(app.saved).toHaveLength(0);
+    expect(ev.nextCount()).toBe(1);
   });
 
   it("聚合键命中 → 刷新既有行不新建（bump 语义）", () => {

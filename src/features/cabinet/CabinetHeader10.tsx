@@ -1,4 +1,5 @@
 "use client";
+import { featureFlags } from "@/lib/config";
 
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 
@@ -7,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
 import AvatarLink from "@/components/ui/AvatarLink";
-import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward, IconGlobe } from "@/components/ui/Icons";
+import { IconChevronLeft, IconChevronRight, IconGallery, IconPlus, IconForward } from "@/components/ui/Icons";
 import FollowButton from "@/features/profile/FollowButton";
 import type { OwnedModel, User } from "@/lib/types";
 import { storageGet, storageSet } from "@/lib/utils";
@@ -18,6 +19,7 @@ const PrintSheet=dynamic(()=>import("./PrintSheet"),{ssr:false});
 import {confirmAction} from "@/components/ui/ActionDialog";
 import {JournalContext} from "./Journal";
 import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
+import { SharePanel } from "./SharePanel";
 import {ShareExtras} from "./CabinetExport";
 import {IconEdit,IconPlay} from "@/components/ui/Icons";
 import Lightbox from "@/components/ui/Lightbox";
@@ -34,7 +36,6 @@ interface Props {
   virtualCount: number;
   setsCount: number;
   likes?: number;
-  onShare: () => Promise<void>;
   toolbar?: ReactNode;
   treasures?: ReactNode;
   section: string;
@@ -53,7 +54,6 @@ export default function CabinetHeader10({
   virtualCount,
   setsCount,
   likes,
-  onShare,
   toolbar, treasures, preview, leavePreview,
   section,
   onSection,
@@ -148,25 +148,21 @@ export default function CabinetHeader10({
             </>:<button type="button" onClick={c.retry}>重试同步</button>)}
             {preview&&<button disabled={blocked} type="button" onClick={()=>{setSharing(false);preview()}}><IconPlay size={18}/>预览访客视角</button>}
             {leavePreview?<button type="button" onClick={()=>{setSharing(false);leavePreview()}}><IconChevronLeft size={19}/>返回我的展柜</button>:!add&&user?.id===owner.id?<button type="button" onClick={()=>navigateFromLayer("/cabinet")}><IconChevronLeft size={19}/>返回我的展柜</button>:null}
-            {add && !blocked && owner.handle && (
-              <a href={"/u/" + encodeURIComponent(owner.handle) + "/cabinet"} aria-label="公开版">
-                <IconGlobe size={19} />打开公开链接
-              </a>
-            )}
-            <button type="button" disabled={blocked} onClick={() => { setSharing(false); void onShare(); }}>
-              <IconForward size={19} />复制展柜链接
-            </button>
-            {current && (
+            {!owner.handle && <p role="alert">暂时无法获取柜主信息，请刷新重试</p>}
+            <SharePanel title={cabinetName(c)}
+              path={blocked || !owner.handle ? "" : "/u/" + encodeURIComponent(owner.handle) + "/cabinet"}
+              image={current?.isPublic && !current.reviewKey ? image : undefined} />
+            {featureFlags.cabinetPosters && current && (
               <button type="button" onClick={() => { setSharing(false); onStudio(current); }}>
                 <IconGallery size={19} />海报工坊
               </button>
             )}
-            {add&&<>
+            {featureFlags.cabinetPosters && add && <>
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("three")}}><IconGallery size={19}/>人生三柜海报</button>
               <button type="button" disabled={blocked} onClick={()=>{setSharing(false);print("wall")}}><IconGallery size={19}/>全柜合影</button>
             </>}
-            {add&&<ShareExtras c={c} current={current} photos={photos}/>}
-            {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}入手价、私人备注和私密日志仅自己可见。</p>}
+            {add&&<ShareExtras key={owner.id} c={c} current={current}/>}
+            {add && <p className={s.hint}>{c.status==="local"?"离线预览仅在本机生效。":"访客预览与分享使用同一公开页面。"}公开心得会随藏品展示。入手价、私人心得和私密日志仅自己可见。</p>}
           </div>
         </Sheet>
         </div>

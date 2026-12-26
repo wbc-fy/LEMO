@@ -1,5 +1,6 @@
 "use client";
 
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useEffect, useState } from "react";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { IconStar } from "@/components/ui/Icons";
@@ -12,17 +13,23 @@ import { coverSource, featuredKey, maxFeatured } from "./featured";
 import styles from "./detail.module.css";
 
 interface Props {
+  inMenu?: boolean;
   model: OwnedModel;
   ids: string[];
   onChange: (next: string[]) => void;
   onPhoto?: (model: OwnedModel) => void;
 }
 
-export default function StageAction({ model, ids, onChange, onPhoto }: Props) {
+export default function StageAction({ model, ids, onChange, onPhoto, inMenu }: Props) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const active = ids.includes(model.id);
   async function toggle() {
+    if (!active && !model.isPublic) {
+      toast.show("请先在编辑中选择公开展示", "info");
+      onPhoto?.(model);
+      return;
+    }
     if (!coverSource(model)) {
       toast.show("先给这件藏品补一张照片，再放上展台", "info");
       onPhoto?.(model);
@@ -50,9 +57,13 @@ export default function StageAction({ model, ids, onChange, onPhoto }: Props) {
       setSaving(false);
     }
   }
+  const label = <><IconStar size={17} filled={active} />{active ? "从展台撤下" : "放上展台"}</>;
+  if (inMenu) {
+    return <Menu.Item className="lm-choice-item" disabled={saving} onSelect={() => void toggle()}>{label}</Menu.Item>;
+  }
   return (
     <button type="button" disabled={saving} data-drawer-action className={styles.stageAction} onClick={() => void toggle()}>
-      <IconStar size={16} filled={active} />{active ? "从展台撤下" : "放上展台"}
+      {label}
     </button>
   );
 }

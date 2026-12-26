@@ -7,7 +7,7 @@
  * 2026-10-24：中心图形从系统 emoji 字体换成自绘线描（`coverArt.tsx` 按 emoji 语义键
  * 查 icons/art.tsx 的组件）。**数据里的 `cover.emoji` 字段照旧不动**——它现在只是
  * 一个语义键，生产行与本机副本都靠它取图，改名等于白走一遍 §四 11 站 + 迁移风险。
- * 批次3④：CoverStyle.url 启用 —— 有真实照片时优先渲染 <img>（objectFit: cover，
+ * 批次3④：CoverStyle.url 启用 —— 有真实照片时优先渲染 <ReviewImage>（objectFit: cover，
  * .lm-cover 已 position:relative + overflow:hidden）；加载失败（服务器不可达/
  * 文件被删）onError 回落渐变+图形占位，不破图约定不变。
  * 批次13③：img 加 loading="lazy" + decoding="async"（渐变底天然就是加载期占位，
@@ -17,6 +17,7 @@
  * cover 裁切铺满，全部既有消费点零回归）。
  * 转客户端组件仅为承载 onError 回落态；RSC 页面照常消费（客户端岛渲染）。
  */
+import ReviewImage from "@/components/ui/ReviewImage";
 import { memo, useEffect, useState } from "react";
 import type { CoverStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -110,7 +111,7 @@ function Cover({
            lazy+async 批次13③（视口外不加载、解码不阻塞主线程）。
            批次14 限高变体：静态流内按原始比例自适应（max-width/max-height 双封顶，
            CSS 约束替换算法保比例），flex 居中；四周是容器中性底，不再是彩色占位渐变 */
-        <img
+        <ReviewImage
           src={url}
           alt=""
           loading={eager ? "eager" : "lazy"}

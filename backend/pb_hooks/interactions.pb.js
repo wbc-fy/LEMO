@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * user_interactions 事件处理器（点赞/收藏的计数 + 通知，单文件独占本集合事件）。
+ * user_interactions 事件处理器（点赞计数与通知、私人收藏，单文件独占本集合事件）。
  * 批次4 首创；批次5③ 兑现两条 backlog：通知聚合去重 + 取消互动撤回通知。
  *
  * ⚠️ 为什么计数和通知合在一个 handler（而不是拆 counters/notifier 两文件）：
@@ -44,6 +44,10 @@ onRecordCreateRequest((e) => {
   }
   const rec = e.record;
   if (!rec) throw new BadRequestError("缺少互动记录", null);
+  if (rec.getString("kind") === "like") {
+    require(__hooks + "/_phoneGate.js").check(e.auth);
+    require(__hooks + "/_patrol.js").guard(e.app, "reaction");
+  }
   rec.set("ownerId", e.auth.id);
   let banned = false;
   try {
@@ -65,7 +69,7 @@ onRecordAfterCreateSuccess((e) => {
     const rec = e.record;
     if (!rec) return;
     const kind = rec.getString("kind");
-    if (kind !== "like" && kind !== "fav") return;
+    if (kind !== "like") return; // 收藏只保存在本人账号，不生成或刷新通知。
 
     const actorId = rec.getString("ownerId");
     const postId = rec.getString("postId");
@@ -98,7 +102,7 @@ onRecordAfterCreateSuccess((e) => {
       }
     }
 
-    // ② 通知：帖子作者收 like/favorite（自己互动自己的帖不通知）
+    // ② 通知：帖子作者只收 like（自己互动自己的帖不通知）
     const recipient = post.getString("authorId");
     if (!recipient || recipient === actorId) return;
     // 接收者守卫：非真实用户（种子帖的 mock authorId）→ 不产垃圾通知行
@@ -120,10 +124,8 @@ onRecordAfterCreateSuccess((e) => {
     } catch (err) { /* 用户已删除等：用回落值 */ }
 
     const title = post.getString("title") || "帖子";
-    const notifKind = kind === "like" ? "like" : "favorite";
-    const text = kind === "like"
-      ? actorName + " 赞了你的帖子《" + title + "》"
-      : actorName + " 收藏了你的帖子《" + title + "》";
+    const notifKind = "like";
+    const text = actorName + " 赞了你的帖子《" + title + "》";
     const now = new Date().toISOString();
 
     // 聚合去重：同 (ownerId,kind,actorId,postId) 已有行 → 刷新既有行不新建
@@ -171,7 +173,7 @@ onRecordAfterDeleteSuccess((e) => {
     const rec = e.record;
     if (!rec) return;
     const kind = rec.getString("kind");
-    if (kind !== "like" && kind !== "fav") return;
+    if (kind !== "like") return; // 收藏只保存在本人账号，不生成或刷新通知。
     const actorId = rec.getString("ownerId");
     const postId = rec.getString("postId");
     if (!postId) return;
@@ -206,7 +208,7 @@ onRecordAfterDeleteSuccess((e) => {
       notif = e.app.findFirstRecordByFilter(
         "notifications",
         "ownerId={:o} && kind={:k} && actorId={:a} && postId={:p}",
-        { o: recipient, k: kind === "like" ? "like" : "favorite", a: actorId, p: postId },
+        { o: recipient, k: "like", a: actorId, p: postId },
       );
     } catch (err) {
       notif = null;

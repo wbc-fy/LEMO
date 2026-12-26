@@ -8,9 +8,10 @@ import { useBackLayer } from "@/components/ui/useBackLayer";
  * 视觉对齐全站：浅灰底 + 白卡 + 12px 圆角 + 红色主操作；粉色只保留在小乐形象。
  */
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { IconChevronLeft, IconHourglass, IconSpark } from "@/components/ui/Icons";
 import { useMascotStore } from "@/features/mascot/mascotStore";
+import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 import { pb } from "@/lib/pocketbase";
 import { cn } from "@/lib/utils";
 import { useAgentStore } from "./agentStore";
@@ -21,6 +22,7 @@ import AgentStateCard from "./AgentStateCard";
 import AgentWelcome from "./AgentWelcome";
 
 export default function AgentChat() {
+  const conversationId = useAgentStore((s) => s.conversationId);
   const messages = useAgentStore((s) => s.messages);
   const streaming = useAgentStore((s) => s.streaming);
   const error = useAgentStore((s) => s.error);
@@ -35,20 +37,23 @@ export default function AgentChat() {
   const mascotEnabled = useMascotStore((s) => s.enabled);
   const setMascotEnabled = useMascotStore((s) => s.setEnabled);
 
-  const [authed, setAuthed] = useState(false);
+  const owner = useAgentStore(s => s.owner);
+  const setOwner = useAgentStore(s => s.syncOwner);
+  const authed = !!owner;
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const client = pb();
-    setAuthed(client.authStore.isValid);
-    return client.authStore.onChange(() => setAuthed(client.authStore.isValid));
-  }, []);
+    const sync = () => setOwner(client.authStore.isValid ? client.authStore.record?.id ?? "" : "");
+    sync();
+    return client.authStore.onChange(sync);
+  }, [setOwner]);
 
   useEffect(() => {
     if (!authed) return;
     void refreshHistory();
     void fetchState();
-  }, [authed, refreshHistory, fetchState]);
+  }, [authed, owner, refreshHistory, fetchState]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -84,7 +89,15 @@ export default function AgentChat() {
     }
   }
 
+  const needsAttachment = lastUser?.startsWith(PHOTO_MARK) || lastUser?.startsWith(CABINET_MARK);
   const enabled = state?.enabled !== false;
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const composer = mainRef.current?.querySelector<HTMLElement>(".lm-agentcomposer") ?? null;
+    useMascotStore.setState({ composer });
+    return () => useMascotStore.setState({ composer: null });
+  }, [authed, enabled, owner, conversationId]);
+
   const statusText = streaming
     ? "正在想…"
     : !authed
@@ -99,7 +112,7 @@ export default function AgentChat() {
       <div className="lm-agentpage">
         <div className="lm-agentlayout">
           <AgentHistory variant="sidebar" />
-          <main className="lm-agentmain">
+          <main ref={mainRef} className="lm-agentmain">
             <header className="lm-agenthead">
               <Link href="/" className="lm-agenthead__back lm-only-mobile" aria-label="返回首页">
                 <IconChevronLeft size={22} strokeWidth={2} />
@@ -122,6 +135,7 @@ export default function AgentChat() {
                   className={cn("lm-agenthead__pet", !mascotEnabled && "lm-agenthead__pet--off")}
                   aria-label={mascotEnabled ? "收起桌宠" : "唤回桌宠"}
                   aria-pressed={mascotEnabled}
+                  title="显示或收起小乐悬浮入口"
                   onClick={() => setMascotEnabled(!mascotEnabled)}
                 >
                   <IconSpark size={16} strokeWidth={1.9} />
@@ -156,7 +170,7 @@ export default function AgentChat() {
               ) : (
                 <div className="lm-agentlog">
                   {messages.map((m) => (
-                    <AgentMessage key={m.id} msg={m} canRegenerate={m.id === lastAssistantId} />
+                    <AgentMessage key={m.id} msg={m} canRegenerate={!needsAttachment && m.id === lastAssistantId} />
                   ))}
                   <div ref={endRef} className="lm-agentlog__end" />
                 </div>
@@ -167,7 +181,7 @@ export default function AgentChat() {
               <div className="lm-agenterror" role="alert">
                 <span className="lm-agenterror__text">{error}</span>
                 <div className="lm-agenterror__acts">
-                  {lastUser ? (
+                  {lastUser && !needsAttachment ? (
                     <button
                       type="button"
                       className="lm-btn lm-btn--sm lm-btn--secondary"
@@ -186,7 +200,7 @@ export default function AgentChat() {
 
             {authed ? (
               enabled ? (
-                <AgentInput />
+                <AgentInput key={owner + ":" + (conversationId ?? "new")} />
               ) : (
                 <div className="lm-agentcomposer">
                   <div className="lm-agentcomposer__inner">

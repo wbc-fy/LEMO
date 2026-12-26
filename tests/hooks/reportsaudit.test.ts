@@ -43,7 +43,7 @@ describe("reports update：处置盖章 + 冲突闸", () => {
     new MockRecord({
       id: "rep000000001",
       collection: "reports",
-      data: { targetKind: "post", targetId: "p1", status: next },
+      data: { targetKind: "post", targetId: "p1", status: next, resultNote: "核查后已处置" },
       original: { targetKind: "post", targetId: "p1", status: prev },
     });
   const appWith = () =>

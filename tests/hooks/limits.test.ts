@@ -15,7 +15,7 @@
  *   - windowStart 由服务端按固定窗口向下取整（定长 UTC "YYYY-MM-DD HH:MM:SS"）；
  *   - 举报目标桶按举报人去重、且不再拦新举报人（只记数不 429）。
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authOf, handlerOf, loadHook, makeApp, makeRecordEvent, MockRecord } from "./_harness";
 import type { AppMock } from "./_harness";
 
@@ -121,20 +121,26 @@ describe("评论限流：独立原子计数表（moderation）", () => {
     const e = commentEvent({ app });
     handlerOf(hook(), "onRecordCreateRequest")(e.e);
     expect(e.nextCount()).toBe(1);
-    expect(app.queries.length).toBe(2);
-    for (const q of app.queries) expect(q.sql).toMatch(ATOMIC_SQL);
+    const counters = app.queries.filter(q => !q.sql.includes("lemo_patrol_config"));
+    expect(counters.length).toBe(2);
+    for (const q of counters) expect(q.sql).toMatch(ATOMIC_SQL);
   });
 
-  it("阈值 env 覆盖 + 窗口缩放只认显式 LEMO_LIMIT_WINDOW_SCALE", () => {
+  it("阈值 env 覆盖 + 窗口缩放只认显式 LEMO_LIMIT_WINDOW_SCALE", ({ onTestFinished }) => {
+    // 让计数与断言共享固定时钟，避免执行途中跨越 2 秒窗口。
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date("2026-12-22T10:15:03.999Z"));
     const app = makeApp({ rowsAffected: () => 1, ...postsTable() });
     const e = commentEvent({ app });
     handlerOf(
-      hook({ LEMO_LIMIT_COMMENT_PER_MIN: "3", LEMO_LIMIT_WINDOW_SCALE: "30" }),
+      loadHook("moderation.pb.js", { clock: Date, env: { LEMO_LIMIT_COMMENT_PER_MIN: "3", LEMO_LIMIT_WINDOW_SCALE: "30" } }),
       "onRecordCreateRequest",
     )(e.e);
     const q = queryFor(app, "comment:user:u1")!;
     expect(q.params.limit).toBe(3);
     /* 60 秒 / 30 = 2 秒固定窗口 */
+    expect(q.params.w).toBe("2026-12-22 10:15:02");
     assertWindowStart(q.params.w, 2);
   });
 

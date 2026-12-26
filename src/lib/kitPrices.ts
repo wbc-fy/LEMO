@@ -5,6 +5,23 @@ export const currentHour = () => Math.floor(Date.now() / 3600000);
 export const dayStart = (hour: number) => Math.floor((hour + 8) / 24) * 24 - 8;
 export const dateLabel = (hour: number) => new Date((hour + 8) * 3600000).toISOString().slice(0, 10);
 
+// 详情卡片按平台独立找最后一次有效记录，保留真实采集日，不生成补线数据。
+export function latestPlatformPrices(rows: Quote[], now: number) {
+  return platforms.map(market => {
+    let latest: Quote | undefined;
+    for (const row of rows) {
+      if (!Number.isSafeInteger(row.hour) || row.hour > now || row.hour < 0 ||
+          !Number.isSafeInteger(row[market]) || row[market] <= 0) continue;
+      if (!latest || row.hour > latest.hour ||
+          (row.hour === latest.hour && row[market] < latest[market])) latest = row;
+    }
+    if (!latest) return { market };
+    const age = (dayStart(now) - dayStart(latest.hour)) / 24;
+    const status = age === 0 ? "今日采集" : age === 1 ? "昨日采集" : age > 7 ? "已过期" : age + "天前采集";
+    return { market, cents: latest[market], date: dateLabel(latest.hour), status };
+  });
+}
+
 // 兼容已有的小时记录，按北京时间逐日、逐版本、逐平台取最低有效分值。
 export function dailyPrices(rows: Quote[], now: number) {
   const days = new Map<string, Quote>();
@@ -61,17 +78,4 @@ export function priceSeries(rows: Quote[], today: number, days: number, market: 
       } : null,
     };
   }).filter(point => point !== null);
-}
-
-// 只标记当前可查看的 90 日窗口中至少有一段连续日线的型号。
-export function trendIds(rows: Quote[], now: number) {
-  const after = dayStart(now) - 89 * 24;
-  const last = new Map<string, number>();
-  const ids = new Set<string>();
-  for (const {kit, hour} of dailyPrices(rows, now)) {
-    if (hour < after) break;
-    if (last.get(kit) === hour + 24) ids.add(kit);
-    last.set(kit, hour);
-  }
-  return [...ids].sort();
 }

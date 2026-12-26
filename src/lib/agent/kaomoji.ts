@@ -5,6 +5,10 @@
  * 口令只给情绪名，不给整排符号，避免模型照抄成一串表情。
  */
 const moods: Record<string, readonly string[]> = {
+  困惑: ["(・・?)", "(๑•̌.•̑๑)", "(⊙.☉)"],
+  生气: ["(｡•ˇ‸ˇ•｡)", "(╬￣皿￣)", "(๑•̀д•́๑)"],
+  害怕: ["(º﹏º)", "(°△°;)", "(⊙﹏⊙)"],
+  嫌弃: ["(；¬д¬)", "(﹁﹏﹁)", "(눈﹏눈)"],
   开心: ["(๑ˊᗜˋ๑)", "(ﾉ´ヮ´)", "(｡･ω･｡)", "(=^･ω･^=)", "(๑>ᴗ<๑)"],
   忍笑: ["(๑´ლ`๑)", "(≧艸≦*)", "(つ≧▽≦)", "(￣▽￣)", "(๑´艸`๑)"],
   得意: ["( •̀ ω •́ ✧)", "(๑•̀ㅂ•́✧)", "(￣︶￣*)", "(⌐■_■)", "(๑˃̀ᴗ˂́)"],
@@ -22,6 +26,21 @@ const moods: Record<string, readonly string[]> = {
   撒娇: ["(๑´• ₃ •̀๑)", "(｡>﹏<｡)", "(๑˘ ₃ ˘๑)", "(◍•ᴗ•◍)", "(っ˘ω˘ς)"],
   得意洋洋: ["(๑✧∀✧๑)", "(๑•̀ᴗ•́✧)", "(✧◡✧)", "(๑˃ᴗ˂๑)", "(๑>◡<๑)"],
 };
+
+// 只认小乐回复末尾的已知颜文字。复杂表情仅在对话页显示。
+const expressionByFace = new Map<string, string>();
+for (const [name, sprite] of Object.entries({
+  困惑: "puzzled", 生气: "angry", 害怕: "scared", 嫌弃: "disgusted",
+  开心: "happy", 偷瞄: "wink", 得意: "proud", 得意洋洋: "proud",
+  惊喜: "wow", 期待: "wow", 害羞: "shy",
+})) {
+  for (const face of moods[name]) expressionByFace.set(face, sprite);
+}
+
+export function replyExpression(text: string) {
+  const face = text.slice(-40).trimEnd().match(/[（(]([^（）()\r\n]{1,24})[)）]$/u);
+  return face ? expressionByFace.get(`(${face[1]})`) : undefined;
+}
 
 export const KAOMOJI_LIST = Object.values(moods).flat();
 // 直答仅提供可选情绪，不向模型展示一长串可模仿的符号。

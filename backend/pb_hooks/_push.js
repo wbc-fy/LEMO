@@ -5,7 +5,8 @@ function queue(e) {
   const owner = e.record.getString(inbox ? "recipientId" : "ownerId");
   if (!owner || (inbox && (e.record.getBool("read") || e.record.getBool("deletedForRecipient")))) return;
   e.app.db().newQuery("UPDATE push_devices SET queued={:now}, revision={:rev}, attempts=0 " +
-    "WHERE owner={:owner} AND expires>{:now} AND " + (inbox ? "inbox" : "activity") + "=1")
+    "WHERE owner={:owner} AND expires>{:now} AND " + (inbox ? "inbox" : "activity") + "=1 " +
+    "AND EXISTS(SELECT 1 FROM users WHERE id={:owner} AND youthBand NOT IN ('pending','child','14-15','16-17'))")
     .bind({ now: Date.now(), rev: $security.randomString(18), owner }).execute();
 }
 
@@ -14,6 +15,9 @@ function dispatch(app) {
   app.db().newQuery("DELETE FROM push_devices WHERE expires<={:now}").bind({ now }).execute();
   const secret = String($os.getenv("LEMO_PUSH_SECRET") || "");
   if (secret.length < 32) return;
+  // 发出前复核旧版已入队的提醒，按账号主键查询。
+  app.db().newQuery("DELETE FROM push_devices WHERE queued>0 AND EXISTS " +
+    "(SELECT 1 FROM users WHERE id=push_devices.owner AND youthBand IN ('pending','child','14-15','16-17'))").execute();
   const rows = app.findRecordsByFilter("push_devices",
     "queued>0 && afterTime<={:now} && expires>{:now}", "queued,id", 30, 0, { now });
   if (!rows.length) return;

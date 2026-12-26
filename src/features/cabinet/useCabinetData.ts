@@ -28,6 +28,8 @@
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
 import { confirmAction } from "@/components/ui/ActionDialog";
+import { cabinetKitImage } from "@/features/kits/KitCovers";
+import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -51,7 +53,7 @@ import type {
   VirtualCollectible,
 } from "@/lib/types";
 import useDebouncedValue from "@/lib/useDebouncedValue";
-import { cn, copyText, storageGet, storageSet } from "@/lib/utils";
+import { cn, storageGet, storageSet } from "@/lib/utils";
 
 /** 展柜三类数据的分页状态。paged=false = 全量本地结果（own 模式/离线演示），
  *  不参与「加载更多」与服务端条件重跑（R-10 后续）。 */
@@ -137,7 +139,6 @@ export interface CabinetDataApi {
   /** 批次3：关闭添加/编辑抽屉（同时清编辑态） */
   closeAdd: () => void;
   onSetSaved: (set: CollectionSet) => void;
-  onShare: () => Promise<void>;
   /** R-10：公开展柜分页状态与加载更多 */
   paging: Partial<Record<CabinetKind, PagingState>>;
   loadingMore: CabinetKind | null;
@@ -159,7 +160,29 @@ export default function useCabinetData({
   const [sortKey, setSortKey] = useState<CabinetSortKey>("addedAt");
   const [sortDir, setSortDir] = useState<CabinetSortDir>("desc");
   const [layout, setLayout] = useState<CabinetLayout>("gallery");
-  const [models, setModels] = useState<OwnedModel[]>(initialModels ?? []);
+  const [records, setModels] = useState<OwnedModel[]>(initialModels ?? []);
+  // 服务端仅保存模型关联。刷新后按当前页批量补图，用户上传的照片始终优先。
+  const [kitImages, setKitImages] = useState(new Map<string, string>());
+  const missing = JSON.stringify([...new Set(records.flatMap(m =>
+    m.kitId && !m.cover.url && !m.photos?.length && !kitImages.has(m.kitId) ? [m.kitId] : []))]);
+  useEffect(() => {
+    if (missing === "[]") return;
+    let active = true;
+    void kitsByIds(JSON.parse(missing)).then(async kits => {
+      const rows = await Promise.all(kits.map(async kit => [kit.id, await cabinetKitImage(kit)] as const));
+      if (!active) return;
+      setKitImages(previous => {
+        const next = new Map(previous);
+        for (const [id, url] of rows) if (url) next.set(id, url);
+        return next;
+      });
+    }).catch(() => { /* 模型库暂不可用时仍显示藏品信息 */ });
+    return () => { active = false; };
+  }, [missing]);
+  const models = useMemo(() => records.map(m => {
+    const url = m.kitId && !m.cover.url && !m.photos?.length && kitImages.get(m.kitId);
+    return url ? { ...m, cover: { ...m.cover, url } } : m;
+  }), [records, kitImages]);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
   const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
   const [paging, setPaging] = useState<Partial<Record<CabinetKind, PagingState>>>(initialPaging ?? {});
@@ -441,14 +464,6 @@ export default function useCabinetData({
     setSets((list) => [set, ...list.filter((s) => s.id !== set.id)]);
   }, []);
 
-  const onShare = async () => {
-    /* 分享落点 = 公开展柜本身（/u/<handle>/cabinet），不是公开主页 /u/<handle>——
-       后者是笔记/喜欢，展柜分享出去落在笔记流上属于串语义 */
-    const url = typeof window !== "undefined" ? `${window.location.origin}/u/${owner.handle}/cabinet` : "";
-    const ok = await copyText(url);
-    toast.show(ok ? "展柜链接已复制，快去分享吧" : "复制失败，请手动复制地址栏链接", ok ? "success" : "error");
-  };
-
   const gridClass = cn(
     "lm-grid-cabinet",
     layout === "single" && "lm-grid-cabinet--single",
@@ -547,7 +562,6 @@ export default function useCabinetData({
     openAddNew,
     closeAdd,
     onSetSaved,
-    onShare,
     paging,
     loadingMore,
     loadMore,

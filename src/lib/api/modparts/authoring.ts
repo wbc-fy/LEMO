@@ -238,11 +238,11 @@ export async function listMyModParts(): Promise<ModPart[]> {
 }
 
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
-export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number }>> {
+export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number; pending?: boolean }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
     const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev }, { requestKey: rk() });
-    return { ok: true, data: { rev: Number(updated.rev ?? 0) } };
+    return { ok: true, data: { rev: Number(updated.rev ?? 0), pending: updated.status === "pending" } };
   } catch (e) {
     const saved = expectedRev !== undefined ? (await getMyModPart(partId).catch(() => null))?.data : undefined;
     if (saved?.status === status) return { ok: true, data: { rev: saved.rev ?? 0 } };

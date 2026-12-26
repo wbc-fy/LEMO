@@ -7,6 +7,7 @@ const note = z.object({
   brand: z.string().max(240),
   name: z.string().min(1).max(600),
   sourceUrl: z.string().max(2000),
+  keywords: z.array(z.string().min(2).max(24).regex(/[一-龥]/)).max(16).optional(),
   title: z.string().min(2).max(180).regex(/[一-龥]/),
   text: z.string().min(25).max(260).regex(/[一-龥]/),
   url: z.string().max(1500).url().startsWith("https://"),
@@ -31,7 +32,11 @@ export async function liveNotes(): Promise<Notes> {
       const parsed = note.safeParse(row);
       if (!parsed.success) continue;
       const fixed = catalogNote(id);
-      if (fixed?.name === parsed.data.name && fixed.brand === parsed.data.brand) continue;
+      if (fixed?.name === parsed.data.name && fixed.brand === parsed.data.brand) {
+        // 旧资料可能只有正文。增量译名不能替换已审校的介绍和出处。
+        data[id] = { ...parsed.data, text: fixed.text, url: fixed.url };
+        continue;
+      }
       data[id] = parsed.data;
     }
     cache = { key, data };

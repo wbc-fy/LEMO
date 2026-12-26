@@ -1,8 +1,12 @@
+import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
+import { readAgentState, type AgentState } from "./readState";
+export type { AgentState } from "./readState";
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
 import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
 import { uid } from "@/lib/utils";
-import { mascotReact, useMascotStore } from "@/features/mascot/mascotStore";
+import { replyExpression } from "@/lib/agent/kaomoji";
+import { mascotReact } from "@/features/mascot/mascotStore";
 import { readEntryContext } from "./entry";
 
 export type ToolCard = { name: string; result: unknown | null };
@@ -16,20 +20,9 @@ export type UiMessage = {
   citations: CitationSource[];
 };
 export type ConversationRow = { id: string; title: string; updated: string; lastMessageAt?: string };
-export type AgentState = {
-  exp: number;
-  level: number;
-  name: string;
-  into: number;
-  per: number;
-  progress: number;
-  mood: string;
-  chatCount: number;
-  /** 服务端 LEMO_AGENT_ENABLED；false 时页面仍可看历史/工具箱，但发消息会 503 */
-  enabled?: boolean;
-};
-
 type SendOpts = {
+  image?: string;
+  cabinet?: { keyword: string };
   reuseLastUser?: boolean;
   regenerate?: boolean;
   /** regenerate：成功后要移除的旧 assistant 消息 id（成功前保留可恢复） */
@@ -39,6 +32,8 @@ type SendOpts = {
 };
 
 type AgentStore = {
+  owner: string;
+  syncOwner: (owner: string) => void;
   messages: UiMessage[];
   streaming: boolean;
   conversationId: string | null;
@@ -79,6 +74,16 @@ function authHeader(): Record<string, string> {
 }
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
+  owner: "",
+  syncOwner: owner => {
+    if (owner === get().owner) return;
+    // 账号切换使对话、附件、旧请求和历史列表一起失效。
+    lifecycle++;
+    controller?.abort();
+    mascotReact(null);
+    set({ owner, messages: [], streaming:false, conversationId:null, error:null,
+      conversations:[], histOpen:false, state:null });
+  },
   messages: [],
   streaming: false,
   conversationId: null,
@@ -97,14 +102,15 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       return;
     }
     const life = ++lifecycle;
-    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: text.trim(), status: "done", tools: [], citations: [] };
+    const label = (opts?.image ? PHOTO_MARK : "") + (opts?.cabinet ? CABINET_MARK : "");
+    const userMsg: UiMessage = { id: uid("msg"), role: "user", content: label + text.trim(), status: "done", tools: [], citations: [] };
     const botMsg: UiMessage = { id: uid("msg"), role: "assistant", content: "", status: "streaming", tools: [], citations: [] };
     set({
       messages: opts?.reuseLastUser ? [...s.messages, botMsg] : [...s.messages, userMsg, botMsg],
       streaming: true,
       error: null,
     });
-    useMascotStore.getState().setMood("thinking");
+    mascotReact("thinking", 0);
 
     const ctrl = new AbortController();
     controller = ctrl;
@@ -122,6 +128,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         ),
       }));
 
+    let replyTail = "";
     let failed = false;
     let httpFailed = false;
     let persistFailed = false;
@@ -131,7 +138,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
       failed = true;
       failureMessage = message;
       patchBot({ status });
-      if (life === lifecycle) set({ error: message });
+      if (life !== lifecycle) return;
+      set({ error: message });
       mascotReact("confused");
     };
 
@@ -143,6 +151,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           conversationId: get().conversationId,
           requestId: uid("req"),
           message: text.trim(),
+          image: opts?.image,
+          cabinet: opts?.cabinet,
           /* 只有上一轮已落库（会话存在）才走 regenerate 服务端语义；
              首次发送失败时没有 user 行可复用，仍按普通发送补上 */
           regenerate: Boolean(opts?.regenerate && get().conversationId),
@@ -166,6 +176,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         const chunks = buf.split("\n\n");
         buf = chunks.pop() ?? "";
         for (const chunk of chunks) {
+          if (life !== lifecycle) return;
           let event = "message";
           let data = "";
           for (const line of chunk.split("\n")) {
@@ -182,7 +193,14 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           if (event === "start") {
             if (life === lifecycle) set({ conversationId: String(j.conversationId ?? "") || null });
           } else if (event === "text_delta") {
-            patchBot((m) => ({ content: m.content + String(j.text ?? "") }));
+            const delta = String(j.text ?? "");
+            replyTail = (replyTail + delta).slice(-40);
+            patchBot((m) => ({ content: m.content + delta }));
+            // 只在可能收到完整颜文字时检查末尾，支持跨片段的表情。
+            if (!failed && !doneReceived && /[)）]\s*$/u.test(delta)) {
+              const face = replyExpression(replyTail);
+              if (face) mascotReact(face, 0);
+            }
           } else if (event === "tool_start") {
             patchBot((m) => ({ tools: [...m.tools, { name: String(j.name), result: null }] }));
           } else if (event === "tool_result") {
@@ -206,7 +224,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             }
             doneReceived = true;
             patchBot({ status: "done" });
-            mascotReact("answer");
+            mascotReact(replyExpression(replyTail) ?? "answer");
             void get().refreshHistory();
             void get().fetchState();
           }
@@ -250,8 +268,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         }
         if (persistFailed) set({ error: failureMessage || "重新生成失败，已保留上一次回答" });
       }
-      const mood = useMascotStore.getState().mood;
-      if (mood === "thinking") useMascotStore.getState().setMood("idle");
+      if (life === lifecycle && !failed && !doneReceived) mascotReact(null);
     }
   },
 
@@ -268,6 +285,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
     if (idx < 0 || get().streaming) return;
     const lastUser = msgs[idx];
+    if (lastUser.content.startsWith(PHOTO_MARK) || lastUser.content.startsWith(CABINET_MARK)) {
+      set({ error: "图片和展柜仅授权一次，请重新附上资料后发送" });
+      return;
+    }
     /* 重新生成期间旧回答与引用保留在 messages 里（可恢复）；只有 done 成功才移除。
        新增的 streaming assistant 追加在后面，SSE 按新消息 id 更新，不会串到旧回答。 */
     const replaceIds = msgs
@@ -285,6 +306,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   newChat: () => {
     if (get().streaming) return;
+    mascotReact(null);
     lifecycle += 1;
     set({ messages: [], conversationId: null, error: null, histOpen: false });
   },
@@ -292,6 +314,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   loadConversation: async (cid) => {
     if (get().streaming) return;
     /* 请求世代：两个历史请求乱序返回、历史加载与生成交错时，过期响应不得覆盖新状态。 */
+    mascotReact(null);
     const life = ++lifecycle;
     try {
       const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
@@ -343,10 +366,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   refreshHistory: async () => {
+    const owner = get().owner;
     try {
       const res = await fetch("/api/agent/history", { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean; conversations?: ConversationRow[] };
-      if (body.ok) set({ conversations: body.conversations ?? [] });
+      if (owner === get().owner && body.ok) set({ conversations: body.conversations ?? [] });
     } catch {
       /* 历史列表失败不挡对话 */
     }
@@ -367,11 +391,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   fetchState: async () => {
-    if (!pb().authStore.isValid) return;
     try {
-      const res = await fetch("/api/agent/state", { headers: authHeader() });
-      const body = (await res.json()) as { ok: boolean } & AgentState;
-      if (!body.ok) return;
+      const body = await readAgentState();
+      if (!body) return;
       set({ state: body });
       /* 不写桌宠全局心情：/agent 的状态卡自己按 state.mood 兜底；
          否则离开本页后桌宠会一直停在 happy，永不休眠 */

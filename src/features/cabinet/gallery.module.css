@@ -745,10 +745,16 @@
   transition: none;
   transform: none;
 }
-:global(html[data-lemo-android]) .tile:has(.openTile:is(:hover, :active)) img {
+:global(html[data-lemo-android]) .tile:has(.openTile:hover) img {
   transform: none;
 }
 :global(html[data-lemo-android]) :is(.pin, .photoCount) {
   backdrop-filter: none;
 }
 :global(html[data-lemo-android]) .picture { animation: none; }
+
+
+.queue { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 16px; color: var(--lemo-text-secondary); background: var(--lemo-surface-soft); font-size: 13px; }
+.queue button { color: var(--lemo-primary); border: 0; background: none; min-height: 44px; }
+
+body:has(.queue) :global(.lm-connectivity) { display: none; }

@@ -1,5 +1,7 @@
 "use client";
 
+import { editorPictures } from "@/lib/api/privatePictures";
+import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,7 +38,7 @@ const CATEGORY_ITEMS = [
 interface SavedWork {
   id: string;
   rev: number;
-  status: "draft" | "published" | "hidden";
+  status: "draft" | "published" | "hidden" | "pending";
   glbKey?: string;
 }
 
@@ -93,18 +95,21 @@ export default function ModPartUploadPage() {
     setAccount(id);
     if (!id || !featureFlags.modPartsUpload) return;
     let active = true;
+    const pictures = new AbortController();
     const editId = new URLSearchParams(window.location.search).get("draftId");
     void listShopsByOwner(id).then((result) => {
       if (active) setShops(result.filter((shop) => shop.status !== "disabled"));
     });
     if (editId) {
       setLoadingWork(true);
-      void getMyModPart(editId).then(({ data, error }) => {
+      void getMyModPart(editId).then(async ({ data, error }) => {
         if (!active) return;
         if (!data) {
           setLoadError(error || "读不到这条投稿");
           return;
         }
+        const previews = data.status === "published" ? data.effectPhotos : await editorPictures(data.effectPhotos, pictures.signal);
+        if (!active) return;
         setWork({ id: data.id, rev: data.rev ?? 0, status: data.status ?? "draft", glbKey: data.glbKey });
         setTitle(data.title);
         setIntro(data.intro ?? "");
@@ -116,7 +121,7 @@ export default function ModPartUploadPage() {
         setLicense(data.license);
         setDisplayBody(data.displayBody ?? "none");
         setCoverFocus(data.coverFocus);
-        setKept(data.effectPhotos);
+        setKept(previews);
         setKitSel(data.kitIds);
         kitBaseline.current = data.kitIds;
         setShopIds(data.shopIds ?? []);
@@ -126,7 +131,7 @@ export default function ModPartUploadPage() {
         if (active) setLoadingWork(false);
       });
     }
-    return () => { active = false; };
+    return () => { active = false; pictures.abort(); };
   }, []);
 
   function pickPhotos(files: File[]) {
@@ -188,6 +193,7 @@ export default function ModPartUploadPage() {
       buyUrl: buyTrim, buyLabel: buyLabel.trim(),
     };
     try {
+      if ((publishing || current?.status === "published") && !(await canPublish())) return;
       setBusy("正在保存作品…");
       if (!current) {
         if (!draftCandidate.current) draftCandidate.current = nextDraftId();
@@ -251,8 +257,8 @@ export default function ModPartUploadPage() {
         setBusy("正在发布作品…");
         const result = await setModPartStatus(current.id, "published", current.rev);
         if (!result.ok) throw new Error(result.error || "作品尚未发布，可继续编辑或重试。");
-        toast("改件作品已发布", "success");
-        router.push("/mod-parts/" + encodeURIComponent(current.id));
+        toast(result.data?.pending ? "改件已提交审核，通过后公开" : "改件作品已发布", "success");
+        router.push(result.data?.pending ? "/me/parts" : "/mod-parts/" + encodeURIComponent(current.id));
       } else {
         toast(current.status === "draft" ? "已保存到我的投稿" : "改件作品已保存", "success");
         router.push("/me/parts");
@@ -304,7 +310,7 @@ export default function ModPartUploadPage() {
         <fieldset className="lm-page lm-publish__fields" disabled={Boolean(busy)}>
           <legend className="lm-publish__sr">改件作品资料</legend>
           <section className="lm-publish__photos" aria-label="作品图片">
-            <span className="lm-field__label">作品图片（最多 6 张）</span>
+            <span className="lm-field__label">作品图片（最多 {MAX_EFFECT_PHOTOS} 张，每张 ≤ {uploadConfig.maxBytes / MB} MB）</span>
             <ul className="lm-mod-publish__images">
               {kept.map((photo, index) => (
                 <li key={photo.filename}>
@@ -337,7 +343,7 @@ export default function ModPartUploadPage() {
                 </li>
               ) : null}
             </ul>
-            <p className="lm-meta">图文作品发布需至少一张图片，每张不超过 5MB。</p>
+            {!photoCount && !glb && !work?.glbKey && <p className="lm-meta">图文作品至少 1 张图</p>}
             {coverSrc ? (
               <details className="lm-publish__detail">
                 <summary>调整封面取景</summary>
@@ -348,12 +354,12 @@ export default function ModPartUploadPage() {
 
           <div className="lm-publish__field">
             <label className="lm-field__label" htmlFor="mod-publish-title">作品名称（必填）</label>
-            <input id="mod-publish-title" required className="lm-input" value={title} maxLength={80} placeholder="给作品取个名字" onChange={(event) => setTitle(event.target.value)} />
+            <input id="mod-publish-title" required className="lm-input" value={title} maxLength={80} placeholder="输入作品名称" onChange={(event) => setTitle(event.target.value)} />
           </div>
 
           <div className="lm-publish__field">
             <label className="lm-field__label" htmlFor="mod-publish-intro">设计简介</label>
-            <textarea id="mod-publish-intro" className="lm-textarea" value={intro} maxLength={500} rows={4} placeholder="介绍作品特点和适配信息" onChange={(event) => setIntro(event.target.value)} />
+            <textarea id="mod-publish-intro" className="lm-textarea" value={intro} maxLength={500} rows={4} placeholder="作品特点、适配说明" onChange={(event) => setIntro(event.target.value)} />
           </div>
 
           <section className="lm-publish__field" aria-label="分类与适配">
@@ -384,7 +390,7 @@ export default function ModPartUploadPage() {
                     event.target.value = "";
                   }} />
                 </label>
-                <p className="lm-meta">支持 .glb 和 .stl，最大 {Math.round(modGlbConfig.maxBytes / MB)}MB。可在作品发布后补传。</p>
+                <p className="lm-meta">{modGlbConfig.formats.map(ext => "." + ext).join(" / ")} · 最大 {Math.round(modGlbConfig.maxBytes / MB)} MB · 可补传</p>
                 {glb ? (
                   <>
                     <span className="lm-mod-publish__filename">{glb.name}</span>
@@ -414,13 +420,13 @@ export default function ModPartUploadPage() {
           </section>
 
           <section className="lm-publish__field" aria-label="商品链接">
-            <span className="lm-field__label">商品链接（选填）</span>
+            <label className="lm-field__label" htmlFor="mod-publish-buy">商品链接（选填）</label>
             <input
               id="mod-publish-buy"
               className="lm-input"
               inputMode="url"
               autoComplete="off"
-              placeholder="https://…（这件作品的购买页）"
+              placeholder="https://…"
               maxLength={500}
               value={buyUrl}
               onChange={(event) => setBuyUrl(event.target.value)}
@@ -435,7 +441,7 @@ export default function ModPartUploadPage() {
               onChange={(event) => setBuyLabel(event.target.value)}
             />
             <p className="lm-meta">
-              只支持 https://。作品页会优先展示这条精确链接，保存后立即生效（仍会校验协议与域名）。
+              仅支持 HTTPS，优先展示商品链接。
             </p>
           </section>
 
@@ -454,10 +460,7 @@ export default function ModPartUploadPage() {
               </div>
             </section>
           ) : (
-            <p className="lm-meta">
-              还没有店铺外链。想按店铺维度展示？先到
-              <Link href="/me/shops">我的店铺</Link>添加；只想挂这一件作品，填上方「商品链接」即可。
-            </p>
+            <Link className="lm-publish__part-link" href="/me/shops">添加店铺</Link>
           )}
         </fieldset>
 

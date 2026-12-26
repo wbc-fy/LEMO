@@ -9,9 +9,11 @@ import { brandCatalog, brandResults, KIT_PAGE_SIZE, searchKits } from "@/lib/api
 import { changeBrand, changeLine, productTags, type ProductTags } from "@/lib/collectionTags";
 import { collectionPartLimit } from "@/lib/config";
 import { modelBrands } from "@/lib/modelSync";
+import { brandCategories } from "@/lib/brandCategories";
 import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
+import { Picker as KitPicker } from "@/features/modparts/KitSelector";
 import { useTagNames } from "./CollectionTagLinks";
 import s from "./tags.module.css";
 
@@ -23,12 +25,14 @@ const sources = ["站内作品", "市场收录"] as const;
 const brands = [...new Set<string>([...modelBrands, ...productLines.map(line => line.split(" · ")[0])])];
 const batch = 24;
 
-export default function CollectionTagPicker({ initial, allowParts, onSave, cancel }: {
-  initial: Tags; allowParts: boolean; onSave: (tags: Tags) => void; cancel: () => void;
+export default function CollectionTagPicker({ library, initial, allowParts, onSave, cancel }: {
+  library?: { owned: Set<string>; selected?: Kit };
+  initial: Tags; allowParts: boolean; onSave: (tags: Tags, kit?: Kit) => void; cancel: () => void;
 }) {
   const [tags, setTags] = useState(initial);
-  const [lastName, setLastName] = useState("");
+  const [lastName, setLastName] = useState(library?.selected?.name ?? "");
   const [tab, setTab] = useState<Tab>("具体型号");
+  const [category, setCategory] = useState("全部品牌");
   const [market, setMarket] = useState(!allowParts);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -41,11 +45,15 @@ export default function CollectionTagPicker({ initial, allowParts, onSave, cance
   const names = useTagNames(kitId, modPartIds, marketPartIds);
   const count = modPartIds.length + marketPartIds.length;
   const term = query.trim();
+  const browseKits = !!library && tab === "具体型号";
+  const browseBrands = !!library && tab === "品牌" && !term;
+  const group = browseBrands ? brandCategories[category] : undefined;
   const line = productLine.split(" · ")[1];
   const start = () => { setQuery(""); setPage(1); };
   const switchTo = (value: Tab) => { start(); setTab(value); };
 
   useEffect(() => {
+    if (browseKits) return;
     let active = true;
     setState("loading");
     if (page === 1) setRows([]);
@@ -92,7 +100,7 @@ export default function CollectionTagPicker({ initial, allowParts, onSave, cance
       }).catch(() => { if (active) setState("error"); });
     }, term ? 200 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [tab, term, brand, line, page, market, retry]);
+  }, [tab, term, brand, line, page, market, retry, browseKits]);
 
   const selected = (id: string) => tab === "品牌" ? id === brand : tab === "产品线" ? id === productLine
     : tab === "具体型号" ? id === kitId : (market ? marketPartIds : modPartIds).includes(id);
@@ -133,7 +141,7 @@ export default function CollectionTagPicker({ initial, allowParts, onSave, cance
         {picked.map(id => {
           const label = id === brand ? brand : id === productLine ? line : names[id] || (id === kitId ? "已选型号" : "已选改件");
           return <button type="button" key={id} onClick={() => remove(id)} aria-label={"移除" + label}>
-            <span className="lm-ellipsis-1">#{label}</span><IconClose size={13} />
+            <span className="lm-ellipsis-1">{label}</span><IconClose size={13} />
           </button>;
         })}
       </div>}
@@ -142,10 +150,23 @@ export default function CollectionTagPicker({ initial, allowParts, onSave, cance
           onClick={() => { setMarket(!!i); setPage(1); }}>{source}</button>)}
         <small>{count}/{collectionPartLimit}</small>
       </div>}
-      <SearchInput ariaLabel={"搜索" + tab} placeholder={tab === "具体型号" ? "搜索产品名称、型号或别名" : "搜索" + tab}
+      {browseKits ? (
+        <KitPicker library owned={library.owned} category={{ brand, line: line ?? "" }}
+          value={kitId ? [kitId] : []}
+          onPickKit={kit => onSave({ ...tags, ...productTags(kit, tags.name, lastName || names[initial.kitId], productLine) }, kit)}
+        />
+      ) : <>
+      <SearchInput ariaLabel={"搜索" + tab} placeholder={tab === "具体型号" ? "搜索产品名称、型号或别名" : library && tab === "品牌" ? "搜索全部品牌" : "搜索" + tab}
         value={query} onChange={value => { setPage(1); setQuery(value.slice(0, 60)); }} />
-      <div className="lm-kit-results" key={[tab, market, term, brand, line].join(":")}>
-        {rows.map(row => <button type="button" className="lm-kit-result" key={row.id} aria-pressed={selected(row.id)}
+      <div className={browseBrands ? s.brandBrowser : s.results}>
+      {browseBrands && <div className={s.categories} role="group" aria-label="品牌分类">
+        {["全部品牌", ...Object.keys(brandCategories)].map(item =>
+          <button type="button" key={item} aria-pressed={category === item}
+            onClick={() => setCategory(item)}>{item}</button>)}
+      </div>}
+      <div className="lm-kit-results" data-grid={library && (tab === "品牌" || tab === "产品线") ? tab : undefined}
+        key={[tab, market, term, brand, line, category].join(":")}>
+        {rows.filter(row => !group || group.includes(row.id)).map(row => <button type="button" className="lm-kit-result" key={row.id} aria-pressed={selected(row.id)}
           disabled={tab === "改件" && !selected(row.id) && count >= collectionPartLimit} onClick={() => toggle(row)}>
           <span className="lm-kit-copy"><strong>{row.title}</strong>{row.hint && <small>{row.hint}</small>}</span>
           {selected(row.id) && <IconCheck size={16} />}
@@ -155,6 +176,8 @@ export default function CollectionTagPicker({ initial, allowParts, onSave, cance
         {state === "ready" && !rows.length && <p role="status">{brand && tab !== "改件" ? "没有匹配结果，可移除上方标签" : "没有匹配结果"}</p>}
         {state === "ready" && more && <Button block variant="soft" onClick={() => setPage(page + 1)}>加载更多</Button>}
       </div>
+      </div>
+      </>}
     </div>
     <footer className={s.actions}>
       <button type="button" onClick={cancel}>取消</button>

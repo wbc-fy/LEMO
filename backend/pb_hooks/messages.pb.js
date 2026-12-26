@@ -26,15 +26,14 @@
  *    ChatPane/会话列表按各自位移除。
  *
  * ③ GET /api/lemo/admin/message-context?messageId= → {ok, target, context, users, report}
- *    管理员查看被举报私信的会话上下文。三重闸门：
+ *    管理员只查看收件人举报且尚未结案的单条私信。三重闸门：
  *    - 准入：e.auth.isSuperuser() || getBool("isAdmin")（实时读 DB，撤权即时）；
  *    - **审计闸门：必须存在关联 reports 行（targetKind="message" && targetId=本条）
  *      否则 404——暴露面举报驱动，操作员不能凭权任意窥私**（与 posts 巡查的
  *      差别是隐私语义：私信默认任何人不可读，含管理员）；
  *    - 最小字段暴露：消息只回 id/senderId/recipientId/text/created/read，
  *      users 只补 id/handle/name，report 只回处置所需字段。
- *    窗口 = 目标所在会话（双向）按 created 升序取 ≤1000 行后截取目标 ±5 条；
- *    超窗会话（>1000 行）降级只回目标本身（closed beta 规模可接受，注释留痕）。
+ *    context 只兼容返回目标本身，不读取会话其他消息。
  *
  * 鉴权风格：handler 内 e.auth 软判定 + 中文 {ok,error}——**不用 $apis.requireAuth**
  *   （仓内零先例、其英文拒绝体破坏全仓 {ok,error} 中文契约；列为后续硬化候选）。
@@ -136,6 +135,15 @@ routerAdd("POST", "/api/lemo/messages/hide", (e) => {
     const senderId = rec.getString("senderId") || "";
     const recipientId = rec.getString("recipientId") || "";
 
+    if (privileged && !e.auth.getBool("isBanned")) {
+      let report = null;
+      try {
+        report = e.app.findFirstRecordByFilter("reports",
+          "targetKind='message' && targetId={:id} && reporterId={:peer} && status='pending'",
+          { id: messageId, peer: recipientId });
+      } catch (_) { /* 没有待核查举报时保持普通单方隐藏语义 */ }
+      privileged = !!report;
+    } else privileged = false;
     if (privileged) {
       rec.set("deletedForSender", true);
       rec.set("deletedForRecipient", true);
@@ -165,7 +173,7 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
     if (!privileged) {
       try { privileged = !!e.auth.getBool("isAdmin"); } catch (err) { privileged = false; }
     }
-    if (!privileged) return e.json(403, { ok: false, error: "仅管理员可查看" });
+    if (!privileged || e.auth.getBool("isBanned")) return e.json(403, { ok: false, error: "仅管理员可查看" });
 
     let messageId = "";
     try {
@@ -180,7 +188,7 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
     try {
       report = e.app.findFirstRecordByFilter(
         "reports",
-        "targetKind={:kind} && targetId={:tid}",
+        "targetKind={:kind} && targetId={:tid} && status='pending'",
         { kind: "message", tid: messageId }
       );
     } catch (err) { report = null; } // 查无行 = 无举报（404），异常同样拒看（隐私保守）
@@ -202,35 +210,12 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
       created: r.get("created"), // DateTime 原样交 e.json 序列化（RFC3339）
     });
 
-    // 会话窗口：双向 pair 按 created 升序 ≤1000 行，JS 定位目标截取 ±5；
-    // 超窗/定位失败降级只回目标（诚实展示，closed beta 规模注释留痕）
-    const senderId = target.getString("senderId") || "";
-    const recipientId = target.getString("recipientId") || "";
-    let context = [];
-    try {
-      const rows = e.app.findRecordsByFilter(
-        "private_messages",
-        "(senderId={:a} && recipientId={:b}) || (senderId={:b} && recipientId={:a})",
-        "created",
-        1000,
-        0,
-        { a: senderId, b: recipientId }
-      );
-      let idx = -1;
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i] && String(rows[i].id) === messageId) { idx = i; break; }
-      }
-      if (idx >= 0) {
-        const from = Math.max(0, idx - 5);
-        const to = Math.min(rows.length, idx + 6);
-        for (let i = from; i < to; i++) {
-          if (rows[i]) context.push(minMsg(rows[i]));
-        }
-      }
-    } catch (err) {
-      console.log("[messages] message-context 窗口查询异常，降级只回目标: " + err);
-    }
-    if (!context.length) context = [minMsg(target)];
+    const senderId=target.getString("senderId"), recipientId=target.getString("recipientId");
+    if(report.getString("reporterId")!==recipientId||report.getString("status")!=="pending")
+      return e.json(404,{ok:false,error:"没有待核查的收件人举报"})
+    require(__hooks+"/_patrol.js").log(e.app,e.auth.id,"messageReview","reports/"+report.id,"核查被举报单条消息",{})
+    e.response?.header().set("Cache-Control","private, no-store")
+    const context=[minMsg(target)]
 
     // 对话双方最小资料（id/handle/name；查无/异常 → null 前端回落 id 展示）
     const minUser = (id) => {
@@ -272,6 +257,10 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
  * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
  * ============================================================ */
 routerAdd("POST", "/api/lemo/messages/send", (e) => {
+  if (e.auth) {
+    require(__hooks + "/_phoneGate.js").check(e.auth);
+    require(__hooks + "/_patrol.js").guard(e.app, "reaction");
+  }
   try {
     const auth = e.auth;
     if (!auth) return e.json(401, { ok: false, error: "需要登录" });
@@ -304,6 +293,7 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
     // 用 findRecordsByFilter 而不是 findFirstRecordByFilter：前者查无返回空数组（正常），
     // 只有真异常才 throw——这样"未拉黑"与"数据库读失败"能区分开，不必靠异常文案猜。
     try {
+    if(require(__hooks+"/_youth.js").blocked(e.app,recipientId))return e.json(403,{ok:false,error:"对方拒收你的私信"});
       const rows = e.app.findRecordsByFilter(
         "user_blocks",
         "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
@@ -324,24 +314,16 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
       return e.json(503, { ok: false, error: "暂时无法校验发送权限，请稍后重试" });
     }
     // 敏感词（moderation create 拦截镜像，同上：路由绕过 Request 钩子）：
-    // 词表全读、toLowerCase 子串包含、超管豁免、检查自身异常放行+日志。
+    // 词表异常时阻止写入。
     try {
       let superuser = false;
       try { superuser = !!auth.isSuperuser(); } catch (err) { superuser = false; }
       if (!superuser) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            return e.json(400, { ok: false, error: "内容包含违规词「" + (w.getString("word") || word) + "」，请修改后重试" });
-          }
-        }
+        const hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
+        if (hitWord) return e.json(400, { ok:false, error:"内容包含违规词「" + hitWord + "」，请修改后重试" });
       }
     } catch (err) {
-      console.log("[messages] send 敏感词检查异常，放行: " + err);
+      return e.json(503, { ok:false, error:"暂时无法审核，请稍后重试" });
     }
     const col = e.app.findCollectionByNameOrId("private_messages");
     if (clientToken) {
@@ -351,6 +333,12 @@ routerAdd("POST", "/api/lemo/messages/send", (e) => {
       } catch (err) { /* 查无 = 首发送 */ }
     }
     const rec = new Record(col, { senderId: me, recipientId: recipientId, text: text, clientToken: clientToken });
+    try {
+      require(__hooks+"/_dm.js").enforce(e,rec)
+    }catch(err){
+      if(err?.status===429)return e.json(429,{ok:false,error:err.message})
+      return e.json(503,{ok:false,error:"暂时无法校验发送频率"})
+    }
     try {
       e.app.save(rec);
     } catch (err) {

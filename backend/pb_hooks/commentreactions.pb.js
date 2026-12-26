@@ -24,6 +24,8 @@
  */
 
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_phoneGate.js").check(e.auth);
+  require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   /* 白名单必须写在 handler 内联：pb_hooks 的顶层变量在 handler 里不可见（铁律：自包含） */
   const allowedEmojis = ["", "❤️", "😂", "👍", "😮", "😢"];
   const rec = e.record;
@@ -86,6 +88,7 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
       " WHERE c.id = comment_reactions.commentRecord AND c.postId = comment_reactions.postId" +
       " AND (((c.targetType = '' OR c.targetType = 'post') AND p.id IS NOT NULL" +
       " AND (p.status = 'published' OR ({:me} != '' AND p.authorId = {:me}) OR {:moderator} = 1))" +
+      " OR (c.targetType = 'owned' AND EXISTS (SELECT 1 FROM owned_models o WHERE o.id = c.ownedRecord AND o.isPublic=1 AND o.reviewKey=''))" +
       " OR (c.targetType = 'kit' AND k.id IS NOT NULL)" +
       " OR (c.targetType = 'mod_part' AND m.id IS NOT NULL" +
       " AND (m.status = 'published' OR ({:me} != '' AND m.authorId = {:me}) OR {:moderator} = 1))))";

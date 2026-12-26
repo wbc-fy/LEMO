@@ -1,3 +1,4 @@
+import { recordKitDemand } from "@/lib/kitDemand.server";
 import { z } from "zod";
 import { liveNotes } from "@/lib/liveNotes.server";
 import { visualTieBreak } from "@/lib/discoveryTags";
@@ -6,7 +7,7 @@ import { currentTrends } from "@/lib/kitTrends.server";
 import { kitLines, lineCounts } from "@/lib/kitLines";
 import { KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMatching";
 import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
-import { selectKits } from "@/lib/kitDiscovery";
+import { kitHints, selectKits } from "@/lib/kitDiscovery";
 import { hash, publicBase } from "@/lib/knowledge/public-index";
 import { derivePhotoUrl } from "@/lib/api/core/media";
 import { allCovers } from "@/lib/makerCovers";
@@ -17,7 +18,7 @@ const field = z.string().max(120);
 const schema = z.object({
   keyword: z.string().trim().max(160), page: z.number().int().min(1).max(10000),
   brand: field, grade: field, scale: field, line: field.optional(), productType: field.optional(),
-  view: z.enum(["summary", "library"]).optional(), trend: z.boolean().optional(),
+  view: z.enum(["summary", "library"]).optional(), trend: z.boolean().optional(), literal: z.boolean().optional(),
   machineCode: field.optional(), newest: z.boolean().optional(),
 });
 
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
-      matches = selectKits(pool, query.keyword, !!view, visualTieBreak(index, query.keyword));
+      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword));
       orderKits(matches.rows, query);
       if (!trends) {
         if (results.size >= 32) results.delete(results.keys().next().value!);
@@ -75,15 +76,21 @@ export async function POST(request: Request) {
       }
     }
     const { rows, kind } = matches;
+    if (view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
+        !query.line && !query.scale && !query.productType && !query.machineCode && query.keyword) {
+      recordKitDemand(query.keyword, !rows.length || kind === "similar");
+    }
+    const hints = view && page === 1 && query.keyword && !/^\d{13}$/.test(query.keyword)
+      ? kitHints(matches, query.keyword) : undefined;
     if (view === "library") {
       // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
       const facets = rows.map(({ id, brand, grade, scale, productType, releaseDate }) =>
         ({ id, brand, grade, scale, productType, releaseDate }));
-      return Response.json({ facets, kind, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+      return Response.json({ facets, kind, hints, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
     }
     const start = (page - 1) * KIT_PAGE_SIZE;
     const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);
-    if (view === "summary") return Response.json({ items: await summaries(ids, live), total: rows.length, kind });
+    if (view === "summary") return Response.json({ items: await summaries(ids, live), total: rows.length, kind, hints });
     return Response.json({ ids, total: rows.length });
   } catch {
     return new Response(null, { status: 503 });

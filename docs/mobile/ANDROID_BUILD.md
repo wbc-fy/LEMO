@@ -195,7 +195,10 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 ### 官网安装包发布
 
 - 核验签名指纹与上个版本相同、包名为 com.lemo67.app、构建号递增，再把签名 APK 存在服务器 /opt/lemo-releases/android/downloads/lemo-版本名.apk。只放可公开下载的成品。Caddy 只读挂载，仓库不保存安装包。
-- 首次部署先更新 Caddy 挂载和路由。用公网链接完整下载，验证 SHA-256 和旧版覆盖安装，确认后才部署新版 app-version.json。若下载异常，保持旧清单。
+- 保留官网版本化下载链接，旧客户端只信任主站。正式包先传到发布目录以外的同盘临时文件，验签后以新文件名原子移入 downloads，禁止覆盖已发布版本。GitHub 构建产物本身不代表发版。
+- 服务器 android-cdn.path 监听该目录，android-cdn.timer 每五分钟重试。脚本核对签名、包名和版本，用 lemo-backup 内的 rclone copy 上传到 lemo-assets-hb2/downloads，再从 assets.lemo67.com 完整下载，逐字节比对成功才写入 cdn/downloads/同名.apk.sha256。主站对带标记版本返回 302，未切换版本仍从本机下载。验证公网下载与旧版覆盖安装后再发布 app-version.json。
+- 安装时确认服务器有 apksigner、aapt、curl、Docker 和可写资源桶的 lemo-backup。独立工具可放在 /opt/lemo-releases/android/tools/bin。把 scripts/ops/android-cdn.sh 安装为 /usr/local/libexec/lemo-android-cdn（0755），同名 service、path、timer 安装到 /etc/systemd/system。执行 systemctl daemon-reload、systemctl enable --now android-cdn.path android-cdn.timer 和 systemctl start android-cdn.service。检查 journalctl -u android-cdn.service 及下游下载，再验证并热加载 Caddyfile。
+- 回滚时先停 android-cdn.path、android-cdn.timer 和 android-cdn.service，再移走对应标记。原下载地址立即恢复本地文件，无需切换清单。修正后重新启动监听、定时器和服务。
 - 已安装用户下次启动可选择更新，最低支持版本保持不变。网站用户在「关于乐模」点击「检查更新」后可获取安装包。
 - 官网可先部署兼容页面，Android 包独立发布。回滚网站时已安装包继续使用随包协议。验证时还要覆盖无网络、系统手势与三键导航、键盘、长列表边缘滑动和横竖屏切换。
 

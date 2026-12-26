@@ -2,10 +2,11 @@
 
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useRef, useState } from "react";
+import MarketChart from "./MarketChart";
 import DealerPrices from "./DealerPrices";
-import PriceChart from "./PriceChart";
+import type { Observation } from "@/lib/kitMarketBars";
 import { pb } from "@/lib/pocketbase";
-import { currentHour, dailyLowest, dailyPrices, dateLabel, dayStart, markets, platforms, type Quote } from "@/lib/kitPrices";
+import { currentHour, dailyLowest, dailyPrices, dateLabel, dayStart, latestPlatformPrices, markets, platforms, type Quote } from "@/lib/kitPrices";
 import type { Kit } from "@/lib/types";
 
 const money = (cents: number) => cents ? "¥" + (cents / 100).toFixed(2) : "暂无报价";
@@ -94,49 +95,129 @@ export function useLatestPrices(rows: Kit[]) {
 }
 
 export default function KitPrices({ id }: { id: string }) {
-  const [rows, setRows] = useState<Quote[] | null>();
-  const [history, setHistory] = useState(false);
-  const [older, setOlder] = useState<Quote[] | null>();
   const stamp = usePriceWindow();
   const today = dayStart(Math.floor(stamp / 3600000));
+  return <>
+    <PricePanel key={id} id={id} stamp={stamp} today={today} />
+    <DealerPrices id={id} today={today} stamp={stamp} />
+  </>;
+}
+
+function PricePanel({ id, stamp, today }: { id: string; stamp: number; today: number }) {
+  const [snapshot, setSnapshot] = useState<{ id: string; data: Quote[]; failed: boolean }>();
+  const [history, setHistory] = useState(false);
+  const now = Math.floor(stamp / 3600000);
+  const [range, setRange] = useState<number>();
+  const [showLow, setShowLow] = useState(false);
+  const [market, setMarket] = useState<{ days: Observation[]; reference?: boolean; failed?: boolean }>();
   useEffect(() => {
     let active = true;
-    const db = pb();
-    // 额外读取一天，供 90 日线首个样本计算涨跌。
-    const filter = db.filter("kit={:id} && hour >= {:start}", { id, start: today - 90 * 24 });
-    void db.collection("kit_prices").getFullList<Quote>({ filter, requestKey: null })
-      .then(data => { if (active) setRows(dailyPrices(data, currentHour())); })
-      .catch(() => { if (active) setRows(null); });
+    void pb().send<{ days: Observation[]; reference?: boolean }>("/api/lemo/kit-market", {
+      method: "GET", query: { kit: id }, requestKey: null, signal: timeoutSignal(12000),
+    }).then(data => {
+      if (!Array.isArray(data.days)) throw new Error("行情格式异常");
+      if (active) setMarket({ days: data.days.filter(d => d.cents > 0 && d.hour <= today), reference: data.reference });
+    }).catch(() => {
+      if (active) setMarket(prev => ({ days: prev?.days ?? [], reference: prev?.reference, failed: true }));
+    });
     return () => { active = false; };
   }, [id, stamp, today]);
   useEffect(() => {
-    if (!history) return;
     let active = true;
     const db = pb();
-    setOlder(undefined);
-    const filter = db.filter("kit={:id} && hour < {:start}", { id, start: today - 90 * 24 });
-    void db.collection("kit_prices").getFullList<Quote>({ filter, requestKey: null })
-      .then(data => { if (active) setOlder(dailyPrices(data, today - 1)); })
-      .catch(() => { if (active) setOlder(null); });
+    // 最近报价可能早于图表窗口，只取当前型号的报价字段。
+    const filter = db.filter("kit={:id} && hour >= {:start}", { id, start: today - 90 * 24 });
+    void db.collection("kit_prices").getFullList<Quote>({
+      filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
+      signal: timeoutSignal(12000),
+    }).then(data => { if (active) setSnapshot({ id, data, failed: false }); })
+      .catch(() => {
+        if (active) setSnapshot(prev => ({ id, data: prev?.id === id ? prev.data : [], failed: true }));
+      });
     return () => { active = false; };
-  }, [id, today, history]);
+  }, [id, stamp, today]);
 
-  const current = rows?.find(row => row.hour === today);
-  const recent = rows?.filter(row => row.hour < today) ?? [];
-  const past = [...recent, ...(older ?? [])];
+  const current = snapshot?.id === id ? snapshot : undefined;
+  const rows = dailyPrices(current?.data ?? [], now);
+  const [archive, setArchive] = useState<{ key: string; data: Quote[] | null }>();
+  const key = id + "/" + today;
+  const older = archive?.key === key ? archive.data : undefined;
+  const missing = platforms.some(m => !rows.some(row => row[m]));
+  // 近期无记录也可能有长期未更新的型号。历史按型号及北京日期复用，不随每次轮询重复拉取。
+  const longTrend = (showLow || !market?.days.length) && (range === 0 || range === 365);
+  const needOlder = history || longTrend || (missing && current && (!current.failed || rows.length > 0));
+  const loadOlder = Boolean(needOlder && older === undefined);
+  useEffect(() => {
+    if (!loadOlder) return;
+    let active = true;
+    const db = pb();
+    const filter = db.filter("kit={:id} && hour < {:start}", { id, start: today - 90 * 24 });
+    void db.collection("kit_prices").getFullList<Quote>({
+      filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
+      signal: timeoutSignal(12000),
+    }).then(data => { if (active) setArchive({ key, data }); })
+      .catch(() => { if (active) setArchive({ key, data: null }); });
+    return () => { active = false; };
+  }, [id, key, loadOlder, today]);
+  useEffect(() => {
+    setArchive(prev => prev?.data === null ? undefined : prev);
+  }, [stamp]);
+  const latest = latestPlatformPrices([...(current?.data ?? []), ...(older ?? [])], now);
+  const hasPrice = latest.some(quote => quote.cents);
+  const daily = [...rows, ...dailyPrices(older ?? [], today - 1)];
+  const past = daily.filter(row => row.hour < today);
+  const median = market?.days.at(-1);
+  const low = daily[0];
+  const lowest = !median || (showLow && hasPrice);
+  const last = lowest ? low?.hour : median?.hour;
+  const age = last === undefined ? 0 : (today - last) / 24;
+  const days = range ?? (age < 30 ? 30 : age < 90 ? 90 : 0);
+  const failed = current?.failed || market?.failed || older === null;
+  if (!market || !current || (!hasPrice && !median)) {
+    const loading = !market || !current || loadOlder;
+    return <p id="kit-prices" className="lm-product-panel lm-prices" role="status">
+      {loading ? "正在加载报价…" : failed ? "报价暂时无法加载" : "暂无价格数据"}
+    </p>;
+  }
 
-  return <>
-    <DealerPrices id={id} today={today} stamp={stamp} />
-    <section className="lm-product-panel lm-prices" id="kit-prices">
-    <div className="lm-library-head"><h2>平台参考价</h2><span>仅供参考</span></div>
-    <p>数据来自拼多多、淘宝、京东的部分商品报价，可能有遗漏、延迟或误差。请核对款式和优惠条件，以实际结算价为准。</p>
-    {rows == null ? <p role="status">{rows === null ? "报价暂时无法加载" : "正在加载报价…"}</p> : <>
-      <dl>{platforms.map(m => <div key={m}>
-        <dt>{markets[m]}</dt><dd>{money(current?.[m] ?? 0)}</dd>
-      </div>)}</dl>
-      <p>{dateLabel(today)} · 北京时间，按各平台当日已收录的同款报价取低，不含运费和个人优惠。</p>
-      <PriceChart key={today} rows={rows} today={today} />
-      <details onToggle={event => { if (event.currentTarget.open) setHistory(true); }}>
+  return <section className="lm-product-panel lm-prices" id="kit-prices" aria-label="价格行情">
+    <div className="lm-library-head"><h2>价格行情</h2><span>仅供参考</span></div>
+    {failed && <p role="status">部分报价加载失败，已保留可用数据。</p>}
+    <div className="lm-price-options" role="group" aria-label="价格走势">
+      {median && <button aria-pressed={!lowest} onClick={() => setShowLow(false)}>
+        {market.reference ? "平台参考价" : "市场参考价"}
+        <strong>{money(median.cents)}</strong>
+        <time>{median.hour === today ? "今日" : dateLabel(median.hour)} · {median.count}{market.reference ? "个平台" : "家店"}</time>
+      </button>}
+      {low && <button aria-pressed={lowest} onClick={() => setShowLow(true)}>
+        {low.hour === today ? "今日最低" : "最近单日最低"}
+        <strong>{money(Math.min(...platforms.map(m => low[m]).filter(Boolean)))}</strong>
+        <time>{dateLabel(low.hour)}</time>
+      </button>}
+    </div>
+    {hasPrice && <dl aria-live="polite">{latest.map(({market, cents, date, status}) =>
+      <div key={market}>
+        <dt>{markets[market]}</dt>
+        <dd>{cents ? money(cents) : loadOlder ? "查询中…" : older === null || current.failed ? "查询失败" : "暂无报价"}
+          {date && <time dateTime={date}>{date}<br/>{status}</time>}
+        </dd>
+      </div>
+    )}</dl>}
+    <MarketChart key={String(lowest) + today} rows={market.days} daily={daily} lowest={lowest}
+      reference={!!market.reference} today={today} range={days} setRange={setRange} pending={loadOlder} />
+    <details>
+      <summary>价格说明</summary>
+      {median && <p>{market.reference ? "平台参考价取核验通过的平台标价中位数，不计算涨跌。" :
+        "每店每天取最后一笔整盒现货标价，满 3 家取中位数。缺日或样本变化时不算涨跌。"}</p>}
+      {median && <p>周一开周，周、月、年按自然周期内已有日价计算开高低收，边界周期保留整期记录。</p>}
+      <p>人民币计价，按北京时间统计。各平台显示最近有效报价，超过 7 天标为已过期。最低价走势只统计实际采集日。</p>
+      <p>数据来自拼多多、淘宝、京东的部分商品报价，可能延迟或有误。报价不代表全网最低价、实时库存或成交价。运费和个人优惠可能另计，请核对版本和规格，以商家结算页为准。</p>
+    <aside className="lm-price-statement" aria-label="乐模消费倡议">
+      <strong>本站反对价格炒作，倡导理性消费。</strong>
+      <p>价格短期内快速上涨时，不建议追高买入。请结合实际需求和预算，在价格符合预期时购买。</p>
+    </aside>
+    </details>
+    {hasPrice && <details onToggle={event => setHistory(event.currentTarget.open)}>
         <summary>历史价格</summary>
         {past.length > 0 &&
           <div className="lm-prices-history"><table aria-label="历史价格">
@@ -146,8 +227,6 @@ export default function KitPrices({ id }: { id: string }) {
             </tr>)}</tbody>
           </table></div>}
         {older === undefined ? <p>正在加载更早记录…</p> : older === null ? <p>更早的价格暂时无法加载</p> : !past.length && <p>暂无历史报价</p>}
-      </details>
-    </>}
-    </section>
-  </>;
+    </details>}
+  </section>;
 }

@@ -1,4 +1,6 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
+import { canPublish } from "@/lib/phoneGate";
 import { useContext, useState, type ReactNode } from "react";
 import type { OwnedModel, CollectionSet } from "@/lib/types";
 import { saveCollectionSet } from "@/lib/api";
@@ -38,8 +40,9 @@ function Editor({ c, item, close }: { c: Ctx; item: Album; close: () => void }) 
     [q, search] = useState("");
   const { show } = useToast();
   const rest = c.state.albums.filter((x) => x.id !== item.id);
-  function save() {
+  async function save() {
     if (!draft.title.trim() || !draft.ids.length) return show("请填写名称并选取藏品", "info");
+    if (draft.published && !(await canPublish())) return;
     c.save({ albums: [{ ...draft, title: draft.title.trim() }, ...rest] });
     close();
     show("主题收藏集已保存");
@@ -94,7 +97,7 @@ function Editor({ c, item, close }: { c: Ctx; item: Album; close: () => void }) 
                 aria-pressed={draft.ids.includes(x.id)}
                 onClick={() => set({ ...draft, ids: toggle(draft.ids, x.id) })}
               >
-                {x.cover.url && <img src={x.cover.url} alt="" />}
+                {x.cover.url && <ReviewImage src={x.cover.url} alt="" />}
                 <span>
                   {draft.ids.includes(x.id) ? draft.ids.indexOf(x.id) + 1 + " · " : ""}
                   {x.modelName}
@@ -163,11 +166,12 @@ export function JoinAlbum({ c, m, close }: { c: Ctx; m: OwnedModel; close: () =>
             className={s.line}
             key={x.id}
             aria-pressed={x.ids.includes(m.id)}
-            onClick={() =>
+            onClick={async () => {
+              if (x.published && !(await canPublish())) return;
               c.save({
                 albums: c.state.albums.map((y) => (x.id === y.id ? { ...y, ids: toggle(y.ids, m.id) } : y)),
-              })
-            }
+              });
+            }}
           >
             {x.title}
             <small>{x.ids.includes(m.id) ? "已加入" : "加入"}</small>
@@ -233,14 +237,14 @@ function AlbumView({ c, item, close, edit }: { c: Ctx; item: Album; close: () =>
                   } else select(m.id);
                 }}
               >
-                {m.cover.url && <img src={m.cover.url} alt="" />}
+                {m.cover.url && <ReviewImage src={m.cover.url} alt="" />}
                 {m.modelName}
               </button>
             ))}
         </div>
         {chosen && (
           <Sheet open onClose={() => select(undefined)} title={chosen.modelName}>
-            {chosen.cover.url && <img className={s.art} src={chosen.cover.url} alt={chosen.modelName} />}
+            {chosen.cover.url && <ReviewImage className={s.art} src={chosen.cover.url} alt={chosen.modelName} />}
           </Sheet>
         )}
       </div>
@@ -351,7 +355,7 @@ export function Shelves({ virtual = false, library }: { virtual?: boolean; libra
                   const items = lookup(x.ids);
                   return (
                     <button key={x.id} onClick={() => read(x)}>
-                      {items[0]?.cover.url && <img alt="" src={items[0].cover.url} />}
+                      {items[0]?.cover.url && <ReviewImage alt="" src={items[0].cover.url} />}
                       <b>{x.title}</b>
                       <small>
                         {items.length} 件 · {x.published ? "公开" : "仅自己"}

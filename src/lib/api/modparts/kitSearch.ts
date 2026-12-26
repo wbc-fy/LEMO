@@ -1,7 +1,7 @@
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { withKitTitle, type KitTitles } from "../../kitTitles";
 import { apiConfig } from "../../config";
-import { selectKits, type MatchKind, type Facet } from "../../kitDiscovery";
+import { kitHints, selectKits, type KitHints, type MatchKind, type Facet } from "../../kitDiscovery";
 import { rankSearchKits } from "../../searchRank";
 import { kitSearchText } from "../../kitMatching";
 import { lineCounts, kitLines } from "../../kitLines";
@@ -50,9 +50,9 @@ export function kitFilter(query: KitQuery) {
   return clauses.join(" && ");
 }
 
-type SearchPage = { items: Kit[]; total: number; kind?: MatchKind };
+type SearchPage = { hints?: KitHints; items: Kit[]; total: number; kind?: MatchKind };
 // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
-type LibraryPage = { facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
+type LibraryPage = { hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
 async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
   const response = await fetch("/api/search/kits", {
@@ -97,11 +97,12 @@ export async function libraryCandidates(query: KitQuery & { trend: boolean }, tr
       fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
     }));
   const allowed = query.trend && trends ? new Set(trends) : null;
-  if (query.trend && !allowed) throw Error("走势暂不可用");
+  if (query.trend && !allowed) throw Error("热门趋势暂不可用");
   const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
   const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
-  const { rows, kind } = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, true);
-  return { facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+  const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal);
+  const { rows, kind } = result;
+  return { hints: query.keyword ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
 }
 
 export async function searchKits(query: KitQuery, page: number): Promise<SearchPage> {
@@ -113,6 +114,11 @@ export async function searchKits(query: KitQuery, page: number): Promise<SearchP
     } catch {
       // 兼容旧服务和未配置索引的部署，沿用 PB 文字检索。
     }
+  }
+  if (query.catalog && query.keyword && !/^\d{13}$/.test(query.keyword) && apiConfig.backend === "mock") {
+    const result = await libraryCandidates({ ...query, trend: false });
+    return { items: (result.catalogRows ?? []).slice((page-1)*KIT_PAGE_SIZE, page*KIT_PAGE_SIZE),
+      kind: result.kind, hints: result.hints, total: result.facets.length };
   }
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");

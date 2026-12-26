@@ -3,9 +3,7 @@
 /**
  * 登录 / 注册（指南 31，路由 /login）
  *
- * 版式对齐概念图：顶栏「登录」→ 品牌块（LEMO 乐模 + 一句话）→ 登录/注册等分 tab
- * （选中红下划线）→ 单列字段（用户名/邮箱、密码 + 密码显隐 + 忘记密码）→
- * 整宽主按钮 → 「还没有账号？立即注册」→ 底部说明（注册邮箱选填、有助找回）。
+ * 短信可用时用验证码登录或注册，关闭时保留账号注册。首次年龄声明在会话建立后弹出。
  *
  * 契约（不变）：
  * - 注册保留 Turnstile（一次性 token，发过 /verify 必须重挂控件）；
@@ -16,11 +14,15 @@
 import BrandMark from "@/components/ui/BrandMark";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import Link from "next/link";
 import Policies from "@/components/ui/Policies";
+import policies from "../../../mobile/www/policies.json";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
+import PhoneRecovery from "@/features/auth/PhoneRecovery";
+import PhoneEntry from "@/features/auth/PhoneEntry";
 import Turnstile from "@/components/ui/Turnstile";
 import { useToast } from "@/components/ui/Toast";
 import { authErrorMessage, safeReturnPath } from "@/features/auth/authFlow";
@@ -33,7 +35,7 @@ import {
   type LoginFormValues,
   type RegisterFormValues,
 } from "@/lib/formSchemas";
-import { isLocalBackend, login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
+import { pb, isLocalBackend, login as pbLogin, register as pbRegister } from "@/lib/pocketbase";
 
 type Mode = "login" | "register";
 
@@ -195,7 +197,6 @@ function LoginForm({
 
 function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess: () => void }) {
   const router = useRouter();
-  const toast = useToast();
   const [serverError, setServerError] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [tsToken, setTsToken] = useState("");
@@ -226,13 +227,12 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       setTsRound((n) => n + 1);
       try {
         await pbRegister({
+          acceptedRevision: policies.revision,
           turnstileToken: token,
           email: data.email,
           password: data.password,
           handle: data.handle,
-          name: data.name || undefined,
         });
-        toast.show("注册成功，欢迎加入乐模！", "success");
         onSuccess();
         router.push(safeReturnPath(window.location.search));
       } catch (err) {
@@ -272,15 +272,6 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         inputProps={register("email")}
       />
       <Field
-        id="reg-name"
-        label="昵称（选填）"
-        placeholder="不填则默认用用户名"
-        autoComplete="nickname"
-        maxLength={30}
-        error={errors.name?.message}
-        inputProps={register("name")}
-      />
-      <Field
         id="reg-password"
         label="密码"
         type="password"
@@ -300,9 +291,9 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
       />
       {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
       <div className="lm-consent">
-        <label><input type="checkbox" checked={accepted} onChange={event => {
+        <label><input type="checkbox" checked={accepted} disabled={isSubmitting} onChange={event => {
           setAccepted(event.target.checked);
-          if (!event.target.checked) setTsToken("");
+          setTsToken("");
           setServerError("");
         }} />我已阅读并同意</label>
         <Policies inline />
@@ -325,10 +316,20 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
  *  发不出去就如实告知（不假装已发送）。 */
 function ForgotPanel({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
+  const [available, setAvailable] = useState(false);
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    pb().send<{ enabled: boolean }>("/api/lemo/sms/status", { method: "GET", requestKey: null, signal: controller.signal })
+      .then(status => { if (!controller.signal.aborted) setAvailable(status.enabled === true); })
+      .catch(() => { /* 短信状态不可用时保留邮箱找回 */ });
+    return () => controller.abort();
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
 
+  if (phone) return <PhoneRecovery onEmail={() => setPhone(false)} onClose={onClose} />;
   const submit = async () => {
     const value = email.trim();
     if (!value) {
@@ -340,12 +341,11 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
     setFailed(false);
     setMessage("");
     try {
-      const { pb } = await import("@/lib/pocketbase");
       await pb().collection("users").requestPasswordReset(value);
       setMessage("如果该邮箱已注册，重置邮件会在几分钟内送达。");
     } catch {
       setFailed(true);
-      setMessage("当前环境未开通邮件找回，请联系管理员重置密码。");
+      setMessage("重置邮件请求失败，请稍后重试或联系管理员。");
     } finally {
       setBusy(false);
     }
@@ -360,6 +360,9 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
         void submit();
       }}
     >
+      {available ? <Button type="button" variant="soft" disabled={busy}
+        onClick={() => { setMessage(""); setPhone(true); }}>使用手机号找回</Button>
+        : <p className="lm-meta">目前仅支持通过账号邮箱找回密码。</p>}
       <div className="lm-auth__field">
         <label className="lm-field__label" htmlFor="forgot-email">
           注册邮箱
@@ -387,18 +390,33 @@ function ForgotPanel({ onClose }: { onClose: () => void }) {
           返回登录
         </button>
       </p>
-      <p className="lm-auth__note">没填邮箱的账号无法自助找回，请联系管理员。</p>
+      <p className="lm-auth__note">无法通过以上方式找回时，请联系管理员核实账号归属。</p>
     </form>
   );
 }
 
 export default function LoginPage() {
   /* 三视图：login / register / forgot（忘记密码是轻量面板，不占独立路由） */
-  const [mode, setMode] = useState<Mode | "forgot">("login");
+  const [selected, setMode] = useState<Mode | "forgot">();
+  const [sms, setSms] = useState<boolean>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => { controller.abort(); fail(true); }, 5000);
+    pb().send<{ enabled: boolean }>("/api/lemo/sms/status", {
+      method: "GET", requestKey: null, signal: controller.signal, cache: "no-store",
+    }).then(status => {
+      if (typeof status.enabled !== "boolean") throw Error();
+      if (!controller.signal.aborted) setSms(status.enabled);
+    }).catch(() => { if (!controller.signal.aborted) fail(true); }).finally(() => clearTimeout(timer));
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [attempt]);
+  const mode = selected ?? (sms ? "register" : "login");
   const [nonce, setNonce] = useState(0);
   const onSuccess = () => setNonce((n) => n + 1);
   const local = isLocalBackend() && Boolean(apiConfig.demoPassword);
-  const title = mode === "register" ? "注册" : "登录";
+  const title = mode === "register" && !sms ? "注册" : "登录";
 
   return (
     <>
@@ -411,14 +429,14 @@ export default function LoginPage() {
           <p className="lm-auth__tagline">记录你的模型生活</p>
         </header>
 
-        {mode === "forgot" ? (
+        {sms === undefined && !failed ? <p className="lm-meta" role="status">加载中…</p> : mode === "forgot" ? (
           <section className="lm-auth__panel">
             <ForgotPanel key={`forgot-${nonce}`} onClose={() => setMode("login")} />
           </section>
         ) : (
           <>
             <div className="lm-auth__tabs" role="tablist" aria-label="登录或注册">
-              {(["login", "register"] as const).map((key) => (
+              {(sms ? ["register", "login"] as const : ["login", "register"] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -427,7 +445,7 @@ export default function LoginPage() {
                   className={mode === key ? "lm-auth__tab lm-auth__tab--active" : "lm-auth__tab"}
                   onClick={() => setMode(key)}
                 >
-                  {key === "login" ? "登录" : "注册"}
+                  {sms ? (key === "login" ? "密码登录" : "手机登录") : (key === "login" ? "登录" : "注册")}
                 </button>
               ))}
             </div>
@@ -440,6 +458,8 @@ export default function LoginPage() {
                   onSuccess={onSuccess}
                   onForgot={() => setMode("forgot")}
                 />
+              ) : sms ? <PhoneEntry /> : failed ? (
+                <Button variant="secondary" onClick={() => { fail(false); retry(n => n + 1); }}>重新加载注册方式</Button>
               ) : (
                 <RegisterForm key={`reg-${nonce}`} onSwitch={() => setMode("login")} onSuccess={onSuccess} />
               )}
@@ -447,9 +467,8 @@ export default function LoginPage() {
           </>
         )}
 
-        <p className="lm-auth__note">
-          {mode === "register" ? "注册时邮箱选填；填写邮箱有助于账号找回。" : <Policies inline />}
-        </p>
+        <Link className="lm-btn lm-btn--soft" href="/help#safety">投诉举报与账号申诉</Link>
+        {mode === "login" && <p className="lm-auth__note"><Policies inline /></p>}
         {local ? (
           <p className="lm-auth__note">
             演示账号：{apiConfig.demoEmail} / {apiConfig.demoPassword}

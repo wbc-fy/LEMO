@@ -8,6 +8,8 @@ interface Drag {
   time: number;
   height: number;
   moved: boolean;
+  pull: boolean;
+  recent: { y: number; time: number }[];
   frame: number;
   cancel: () => void;
 }
@@ -18,7 +20,7 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
 export function useDrawerMotion(
   level: DrawerLevel,
   change: (next: DrawerLevel) => void,
-  options: { onDrag?: (active: boolean) => void; dismiss?: () => void },
+  options: { onDrag?: (active: boolean) => void; dismiss?: () => void; dismissFromFull?: boolean },
 ) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -50,13 +52,24 @@ export function useDrawerMotion(
     const el = ref.current;
     if (!el) return;
     const start = el.getBoundingClientRect().height;
+    if (options.dismissFromFull && level === "full" && next === "open") next = "collapsed";
     if (level === next) return animate(start);
     if (next === "collapsed" && options.dismiss) {
       if (reduced()) return options.dismiss();
       const exit = el.animate([{ transform: "translateY(0)" }, { transform: "translateY(100%)" }],
         { duration: 135, easing: "ease-in", fill: "forwards" });
       animation.current = exit;
-      exit.onfinish = options.dismiss;
+      const dismiss = options.dismiss;
+      exit.onfinish = () => {
+        dismiss();
+        // 多步表单下拉可能只返回上一步，清理仍在复用的面板上的退场状态。
+        requestAnimationFrame(() => {
+          if (!el.isConnected || animation.current !== exit) return;
+          exit.cancel();
+          delete el.dataset.dragging;
+          el.style.removeProperty("--drawer-height");
+        });
+      };
       return;
     }
     from.current = start;
@@ -67,12 +80,14 @@ export function useDrawerMotion(
     const target = event.target as HTMLElement;
     if (!event.isPrimary || event.button !== 0 || drag.current) return;
     suppress.current = false;
-    if (!target.closest("[data-drawer-grip]") ||
+    const pull = !!target.closest("[data-drawer-pull]") && !target.closest("[data-scrolled]");
+    if ((!pull && !target.closest("[data-drawer-grip]")) ||
         (target.closest("button,a,input,select,textarea") && !target.closest("[data-drawer-action]"))) return;
     const el = ref.current!;
     drag.current = {
       id: event.pointerId, y: event.clientY, x: event.clientX, time: event.timeStamp,
-      height: el.getBoundingClientRect().height, moved: false, frame: 0, cancel,
+      height: el.getBoundingClientRect().height, moved: false, frame: 0, cancel, pull,
+      recent: [{ y: event.clientY, time: event.timeStamp }],
     };
     target.setPointerCapture(event.pointerId);
     window.addEventListener("blur", cancel);
@@ -81,7 +96,21 @@ export function useDrawerMotion(
   function move(event: PointerEvent<HTMLElement>) {
     const d = drag.current;
     if (!d || d.id !== event.pointerId) return;
-    const dy = event.clientY - d.y;
+    let dy = event.clientY - d.y;
+    if (d.pull) {
+      d.recent.push({ y: event.clientY, time: event.timeStamp });
+      while (d.recent[0].time < event.timeStamp - 70) d.recent.shift();
+      const dx = Math.abs(event.clientX - d.x);
+      if (!d.moved) {
+        if (Math.max(dx, Math.abs(dy)) < 10) return;
+        if (dy < dx * 1.4 || event.timeStamp - d.time > 450 || window.getSelection()?.isCollapsed === false) {
+          // 指针捕获后，上滑或横滑结束仍可能合成点击，避免误开原图。
+          suppress.current = true;
+          return cancel();
+        }
+      }
+      dy = Math.max(0, dy - 10);
+    }
     if (!d.moved) {
       if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(event.clientX - d.x)) return;
       d.moved = true;
@@ -119,6 +148,17 @@ export function useDrawerMotion(
     const d = clear();
     if (!d?.moved) return;
     suppress.current = true;
+    if (d.pull) {
+      const dy = event.clientY - d.y;
+      // 只看松手前的下甩速度，起步慢不影响收起，停住再松手也不会误关。
+      const flick = dy >= 20 && d.recent.some(point => {
+        const dt = event.timeStamp - point.time;
+        const travel = event.clientY - point.y;
+        return dt > 0 && dt <= 70 && travel >= 12 && travel / dt >= 0.55;
+      });
+      const commit = dy >= 64 || flick;
+      return settle(event.type === "pointerup" && commit ? (level === "full" ? "open" : "collapsed") : level);
+    }
     settle(event.type === "pointerup"
       ? resolveDrawerDrag(level, event.clientY - d.y, event.timeStamp - d.time)
       : level);

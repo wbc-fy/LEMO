@@ -24,6 +24,7 @@ export function serializeOwnedModel(m: OwnedModel): Row {
   const { url: _coverUrl, ...cover } = m.cover ?? { gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] };
   return {
     legacyId: m.id,
+    ...(m.isPublic !== undefined ? { isPublic: m.isPublic } : {}),
     ownerId: currentOwnerId(),
     modelName: m.modelName,
     ...(m.kitId !== undefined ? { kitId: m.kitId } : {}),
@@ -50,6 +51,7 @@ export function serializeVirtual(v: VirtualCollectible): Row {
   const { url: _coverUrl, ...cover } = v.cover ?? { gradient: ["#e6eaf0", "#f2f5f8"] as [string, string] };
   return {
     legacyId: v.id,
+    ...(v.isPublic !== undefined ? { isPublic: v.isPublic } : {}),
     ownerId: currentOwnerId(),
     modelName: v.modelName,
     modelId: v.modelId,
@@ -60,7 +62,7 @@ export function serializeVirtual(v: VirtualCollectible): Row {
   };
 }
 
-/** 收藏集 → PB 行：subtitle 空串、blocks 空数组、isPublic 默认 true（新建即公开语义） */
+/** 收藏集 → PB 行：subtitle 空串、blocks 空数组、isPublic 默认私密 */
 export function serializeSet(s: CollectionSet): Row {
   return {
     legacyId: s.id,
@@ -71,7 +73,7 @@ export function serializeSet(s: CollectionSet): Row {
     cover: s.cover,
     blocks: s.blocks ?? [],
     updatedAt: s.updatedAt,
-    isPublic: s.isPublic ?? true,
+    isPublic: s.isPublic === true,
   };
 }
 

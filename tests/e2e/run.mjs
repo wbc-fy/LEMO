@@ -20,8 +20,9 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -80,7 +81,7 @@ async function preflightDependencies() {
 
 async function runLogged(label, command, args, { logName }) {
   const log = createWriteStream(join(artifactsDir, logName), { flags: "a" });
-  const result = spawnSync(command, args, { cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
+  const result = spawnSync(command, args, { windowsHide: true, cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
   log.write(`$ ${label}\n${result.stdout || ""}${result.stderr || ""}\n`);
   await new Promise((done) => log.end(done));
   if (result.error) throw result.error;
@@ -104,6 +105,8 @@ async function waitForWeb(deadlineMs = 90_000) {
 }
 
 async function main() {
+  if (extraArgs.some(arg => /^(?:--(?:headed|debug|ui(?:-host|-port)?|config|reporter)(?:=|$)|-c)/.test(arg)))
+    throw Error("自动化测试仅允许后台运行，禁止开启界面或覆盖浏览器配置");
   const deps = await preflightDependencies();
   // 每轮挑一个空闲 PB 端口（避免固定 18090 与宿主服务/并行任务冲突）
   setPbPort(await getFreePort());
@@ -131,6 +134,15 @@ async function main() {
       runId,
       statePath,
     });
+    // 仅在编排器创建的临时库里植入一个虚构账号的粗粒度显示结果。
+    const regionDb = new DatabaseSync(join(pocketbase.root, "pb_data", "data.db"));
+    try {
+      const id = seeded.state.accounts.raceOld.id;
+      regionDb.prepare("UPDATE users SET youthBand='adult' WHERE id=?").run(id);
+      regionDb.prepare("INSERT INTO lemo_profile_regions(owner,code,at) VALUES(?,?,?)").run(id, "CN-BJ", Date.now());
+    } finally {
+      regionDb.close();
+    }
     console.log(`[e2e] 夹具就绪：${JSON.stringify(seeded.created)}`);
 
     // 每次都重建隔离目录：不允许复用上一轮（可能内联旧地址）的产物
@@ -148,9 +160,12 @@ async function main() {
 
     console.log("[e2e] next start（隔离目录）…");
     const nextLog = createWriteStream(join(artifactsDir, "next.log"), { flags: "a" });
+    // 名单只含一个存在于测试库的型号，其余占位编号不得生成卡片。
+    const hotKits = ["cnmodel00000001", ...Array.from({ length: 99 }, (_, i) => "testhot" + String(i).padStart(8, "0"))];
+    await writeFile(join(artifactsDir, "hot-kits.json"), JSON.stringify(hotKits));
     next = spawn(process.execPath, [nextBin, "start", "-p", String(webPort), "-H", host], {
-      cwd: repoRoot,
-      env,
+      windowsHide: true, cwd: repoRoot,
+      env: { ...env, LEMO_PRICE_DIR: artifactsDir },
       stdio: ["ignore", "pipe", "pipe"],
     });
     next.stdout.on("data", (chunk) => nextLog.write(chunk));
@@ -173,7 +188,7 @@ async function main() {
         playwrightCli, "test",
         "--config", join(e2eDir, "playwright.config.ts"),
         ...extraArgs,
-      ], { cwd: repoRoot, env: e2eEnv, stdio: "inherit" });
+      ], { windowsHide: true, cwd: repoRoot, env: e2eEnv, stdio: "inherit" });
       child.once("close", (exitCode) => resolve(exitCode ?? 1));
     });
     process.exitCode = code;

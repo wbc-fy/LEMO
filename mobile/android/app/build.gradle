@@ -21,6 +21,7 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     defaultConfig {
+        resValue "string", "lemo_public_operator", (System.getenv("NEXT_PUBLIC_LEMO_OPERATOR") ?: "").trim()
         applicationId "com.lemo67.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion

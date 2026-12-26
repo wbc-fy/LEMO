@@ -6,7 +6,9 @@ routerAdd("POST", "/api/lemo/push/device", e => {
     !/^fcm:[A-Za-z0-9_:-]{40,1800}$/.test(endpoint) && !/^https:\/\/(?:fcm\.googleapis\.com\/(?:fcm|wp)\/send|updates\.push\.services\.mozilla\.com\/wpush\/v[12]|web\.push\.apple\.com)\/[a-zA-Z0-9_.:=-]+$/.test(endpoint))
     throw new BadRequestError("暂不支持此推送服务");
   const owner = e.auth.id;
+  const youth = require(__hooks + "/_youth.js");
   if (body.status === true) {
+    if (youth.minor(e.auth)) return e.json(200, { inbox: false, activity: false });
     const device = e.app.findRecordsByFilter("push_devices",
       "owner={:owner} && endpoint={:endpoint} && expires>{:now}", "", 1, 0, { owner, endpoint, now: Date.now() })[0];
     return e.json(200, { inbox: !!device && device.getBool("inbox"), activity: !!device && device.getBool("activity") });
@@ -22,6 +24,7 @@ routerAdd("POST", "/api/lemo/push/device", e => {
     fallback: 30, message: "设置过于频繁，请稍后再试",
   }]);
   e.app.runInTransaction(tx => {
+    if (youth.minor(tx.findRecordById("users", owner))) throw new ForbiddenError("未成年人模式下不提供推送");
     // 令牌轮换与重新绑定在同一事务，五台已满时也能换新。
     if (typeof body.previous === "string" && body.previous !== endpoint &&
         /^fcm:[A-Za-z0-9_:-]{40,1800}$/.test(body.previous) && endpoint.startsWith("fcm:"))

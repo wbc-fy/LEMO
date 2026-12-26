@@ -9,13 +9,13 @@ const pool = ["自由高达", "女神装置", "机娘"].map((name, i) => {
   return { kit, text: kitSearchText(kit, i === 1 ? ["御姐", "白发"] : []) };
 });
 
-it("精确匹配优先，缺一项按已命中标签排序，错字用相邻字，完全陌生的词另标推荐", () => {
+it("精确匹配优先，缺一项按已命中标签排序，错字用相邻字，完全陌生的词不凑结果", () => {
   expect(selectKits(pool, "御姐机娘", true)).toEqual({ rows: [pool[1].kit], kind: "exact" });
   const near = selectKits(pool, "御姐机娘猫耳", true);
   expect(near.kind).toBe("similar");
   expect(near.rows[0].name).toBe("女神装置");
   expect(selectKits(pool, "自游高达", true).rows[0].name).toBe("自由高达");
-  expect(selectKits(pool, "毫无交集", true)).toMatchObject({ kind: "suggested", rows: pool.map(p=>p.kit) });
+  expect(selectKits(pool, "毫无交集", true)).toMatchObject({ kind: "exact", rows: [] });
   expect(selectKits(pool, "6976038440290", true).rows).toEqual([]);
   expect(selectKits(pool, "御姐机娘猫耳", false).rows).toEqual([]);
 });

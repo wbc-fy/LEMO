@@ -418,6 +418,12 @@ export default function ThreadSection({
         parentId: replyTarget?.parentId ?? "",
         replyToHandle: replyTarget?.replyToHandle ?? "",
       });
+      if (created.pendingReview) {
+        toast.show("评论已提交审核，通过后公开", "success");
+        setReplyTarget(null);
+        setComposerOpen(false);
+        return null;
+      }
       setComments((prev) => (prev.some((x) => x.id === created.id) ? prev : [...prev, created]));
       const parent = replyTarget?.parentId;
       if (parent) setExpanded(current => ({ ...current, [parent]: true }));

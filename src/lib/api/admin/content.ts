@@ -104,7 +104,7 @@ export interface AdminModPartRow {
   title: string;
   authorId: string;
   authorName?: string;
-  status: "draft" | "published" | "hidden";
+  status: "draft" | "published" | "hidden" | "pending";
   license: ModPartLicense;
   category?: string;
   intro?: string;

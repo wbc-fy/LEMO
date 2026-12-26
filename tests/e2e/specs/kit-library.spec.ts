@@ -23,6 +23,29 @@ async function scanKit(page: import("@playwright/test").Page) {
   await expect(page.locator(".lm-library-open")).toHaveAttribute("href", "/kits/cnmodel00000004");
 }
 
+test("热门趋势只展示每日名单中的在库型号，缺报不影响入选", async ({ page }) => {
+  const failed: string[] = [];
+  page.on("response", res => {
+    if (res.url().includes("/_next/static/") && res.status() >= 400) failed.push(res.url());
+  });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  await expect(cards).toHaveCount(30);
+  expect(await page.evaluate(() => "next" in window)).toBe(true);
+  expect(failed).toEqual([]);
+  const filter = page.getByRole("button", { name: "热门趋势", exact: true });
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await filter.click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveAttribute("href", "/kits/cnmodel00000001");
+    await expect(page.locator(".lm-trend-tag")).toHaveText("热门趋势");
+    await expect(page).toHaveURL(/trend=1/);
+    await filter.click();
+    await expect(cards).toHaveCount(30);
+  }
+});
+
 test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍可浏览、排序和搜索", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 840 });
   await page.addInitScript(() => {
@@ -61,6 +84,37 @@ test("模型库后退保留原推荐，重新进入优先换款", async ({page})
   await page.getByRole("button", { name: "切换到模型库", exact: true }).click();
   const next = await links();
   expect(next.filter(id => first.includes(id))).toEqual([]);
+});
+
+test("模型详情返回时保持两页顺序和原卡片位置，刷新只轮换首批", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  const links = () => cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
+  await expect(cards).toHaveCount(30);
+  await page.getByRole("button", { name: "加载更多", exact: true }).click();
+  await expect(cards).toHaveCount(60);
+  const before = await links();
+  const card = cards.nth(38);
+  await card.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const top = () => card.evaluate(node => node.getBoundingClientRect().top);
+  const originalTop = await top();
+  await card.click();
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await page.goBack();
+  await expect(cards).toHaveCount(60);
+  expect(await links()).toEqual(before);
+  await expect.poll(async () => Math.abs(await top() - originalTop)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await expect(cards).toHaveCount(30);
+  expect((await links()).filter(id => before.slice(0, 30).includes(id))).toEqual([]);
+});
+
+test("暂停搜索记录时不在当前标签页写入推荐型号", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lemo.search.paused.v1", "1"));
+  await page.goto("/kits");
+  await expect(page.locator(".lm-library-open")).toHaveCount(30);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("lemo.kits.firstPage.")))).toEqual([]);
 });
 
 test("模型库推荐翻页不重排，价格和发售日均可双向排序", async ({page}) => {
@@ -170,11 +224,8 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(buy.getByRole("link",{name:/拼多多/})).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
   await expect(buy.getByRole("link",{name:/淘宝/})).toHaveAttribute("href",/^https:\/\/s\.taobao\.com\/search\?q=.+/);
   await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
-  await expect(page.getByRole("heading",{name:"平台参考价"})).toBeVisible();
-  await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
-  await expect(page.getByRole("complementary", {name:"乐模消费倡议"})).toBeVisible();
-  await page.locator("#kit-prices summary").click();
-  await expect(page.getByText("暂无历史报价")).toBeVisible();
+  await expect(page.locator("#kit-prices")).toHaveText("暂无价格数据");
+  await expect(page.locator("#kit-prices *")).toHaveCount(0);
 });
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
@@ -245,7 +296,35 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
 });
 
-for (const width of [375, 1280]) {
+test("价格行情仅有单一来源或请求失败时按可用数据展示", async ({page}) => {
+  const hour = Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
+  const panel = page.locator("#kit-prices");
+  let mode = "market";
+  await page.route("**/api/lemo/kit-market?**", route => mode === "error" ? route.fulfill({status:503}) :
+    route.fulfill({json:{days:[{hour,cents:mode === "market" ? 10000 : 0,count:mode === "market" ? 3 : 1,comparable:false}]}}));
+  await page.route("**/api/collections/kit_prices/records**", route => {
+    const items = mode === "low" && route.request().url().includes("hour") &&
+      new URL(route.request().url()).searchParams.get("filter")?.includes("hour <")
+      ? [{kit:"gallerykit00001",hour:hour-120*24,jd:9000,taobao:0,pinduoduo:0}] : [];
+    return route.fulfill({json:{page:1,totalPages:1,perPage:100,totalItems:items.length,items}});
+  });
+  await page.goto("/kits/gallerykit00001");
+  await expect(panel.getByRole("slider")).toHaveAttribute("aria-valuetext",/¥100.00/);
+  await expect(panel.locator("dl")).toHaveCount(0);
+  mode = "low";
+  await page.reload();
+  await expect(panel.getByRole("slider")).toHaveAttribute("aria-valuetext",/¥90.00/);
+  await expect(panel.getByText("已过期",{exact:false}).first()).toBeVisible();
+  await expect(panel).not.toContainText("今日最低");
+  mode = "empty";
+  await page.reload();
+  await expect(panel).toHaveText("暂无价格数据");
+  mode = "error";
+  await page.reload();
+  await expect(panel).toHaveText("报价暂时无法加载");
+});
+
+for (const width of [360, 390, 960, 1280]) {
   test("各平台每日最低价与历史报价 " + width, async ({page}) => {
     await page.setViewportSize({ width, height: 850 });
     const cdp = await page.context().newCDPSession(page);
@@ -255,6 +334,9 @@ for (const width of [375, 1280]) {
       if (response.url.includes("/_next/static/") && response.url.endsWith(".js")) chunks.push(response.status);
     });
     const hour = Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
+    await page.route("**/api/lemo/kit-market?**", route => route.fulfill({json:{days:
+      [367, 2, 1, 0].map((n,i) => ({hour:hour-n*24, cents:10000+i*100, count:3, comparable:i>1}))
+    }}));
     let historyRequests = 0;
     await page.route("**/api/collections/kit_prices/records**", async route => {
       const past = new URL(route.request().url()).searchParams.get("filter")?.includes("hour <");
@@ -273,9 +355,37 @@ for (const width of [375, 1280]) {
     await scanKit(page);
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
-    await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
-    await expect(panel.getByRole("heading",{name:"参考价走势"})).toBeVisible();
+    const market = page.getByRole("region",{name:"价格行情"});
+    await expect(market.locator(".lm-price-value")).toContainText("¥103.00");
+    const all = market.getByRole("button",{name:"全部"});
+    const skin = () => all.evaluate(el => {
+      const css = getComputedStyle(el);
+      return [css.background,css.opacity,css.boxShadow,css.height,css.width];
+    });
+    const before = await skin();
+    await all.dispatchEvent("pointerdown",{pointerType:"touch",pointerId:9,isPrimary:true,clientX:0});
+    await page.waitForTimeout(650);
+    expect(await skin()).toEqual(before);
+    await all.dispatchEvent("pointermove",{pointerType:"touch",pointerId:9,isPrimary:true,clientX:80});
+    await expect(all).not.toHaveAttribute("data-lm-pressed","");
+    await expect(all).toHaveAttribute("aria-pressed","false");
+    expect(await skin()).toEqual(before);
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await all.click();
+    for (const name of ["周线","月线","年线","日线"]) {
+      const button = market.getByRole("button",{name});
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed","true");
+      await market.getByRole("slider").press("Home");
+      await expect(market.locator(".lm-price-value")).toContainText("¥100.00");
+      await market.getByRole("slider").press("End");
+      await expect(market.locator(".lm-price-value")).toContainText("¥103.00");
+      expect(await market.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await expect(panel.locator("dd")).toContainText(["¥119.00","¥129.99","¥135.00"]);
+    await expect(panel.getByRole("heading",{name:"价格行情"})).toBeVisible();
     await expect(panel.getByText("仅供参考", {exact:true})).toBeVisible();
+    await panel.getByText("价格说明").click();
     await expect(panel).toContainText("数据来自拼多多、淘宝、京东的部分商品报价");
     await expect(panel).toContainText("不代表全网最低价");
     const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
@@ -283,16 +393,27 @@ for (const width of [375, 1280]) {
     await expect(statement).toContainText("本站反对价格炒作，倡导理性消费。");
     await expect(statement).toContainText("价格短期内快速上涨时，不建议追高买入。");
     await expect(statement).toContainText("请结合实际需求和预算");
-    await expect(panel.locator(".lm-price-value")).toContainText("+48.75%");
+    await panel.getByText("价格说明").click();
+    await panel.getByRole("button",{name:"7日",exact:true}).click();
+    const low = panel.getByRole("button",{name:/今日最低/});
+    await low.evaluate(el => el.scrollIntoView({block:"center"}));
+    const top = await low.evaluate(el => el.getBoundingClientRect().top);
+    await low.click();
+    await expect(panel.getByRole("slider")).toHaveCount(1);
+    await expect(panel.locator(".lm-price-value")).toContainText("¥119.00");
+    await panel.getByRole("button",{name:/市场参考价/}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("¥103.00");
+    expect(Math.abs(await low.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThan(2);
+    await low.click();
     await panel.getByRole("button",{name:"淘宝"}).click();
-    await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");
+    await expect(panel.locator(".lm-price-value")).toContainText("¥129.99");
     await panel.getByRole("button",{name:"京东"}).click();
     await panel.getByRole("button",{name:"7日",exact:true}).click();
-    await expect(panel.locator(".lm-price-value")).toContainText("+51.69%");
+    await expect(panel.locator(".lm-price-value")).not.toContainText("%");
     await panel.getByRole("slider").press("ArrowLeft");
     await expect(panel.locator(".lm-price-value")).toContainText("¥89.00");
     expect(historyRequests).toBe(0);
-    await panel.locator("summary").click();
+    await panel.getByText("历史价格",{exact:true}).click();
     await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00","¥71.00","—","¥60.00"]);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await cdp.detach();

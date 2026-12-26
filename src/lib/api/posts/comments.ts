@@ -1,3 +1,4 @@
+import { requirePhone } from "@/lib/phoneGate";
 import type { CoverStyle, PostComment } from "../../types";
 import {
   currentOwnerId,
@@ -23,7 +24,7 @@ import { uid } from "../../utils";
 
 /** 目标类型（迁移 1797100000）：帖子评论是缺省 `post`；站内作品与模型分别为 `mod_part`、`kit`。
  *  存量行 targetType 为空串（迁移回填前写入的），帖子侧查询把空串一并算作 post。 */
-export type CommentTarget = "post" | "mod_part" | "kit";
+export type CommentTarget = "post" | "mod_part" | "kit" | "owned";
 
 function targetFilter(targetId: string, target: CommentTarget): string {
   const id = `postId=${q(targetId)}`;
@@ -166,7 +167,7 @@ export async function addComment(input: {
   replyToHandle?: string;
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
-}): Promise<PostComment> {
+}): Promise<PostComment & { pendingReview?: boolean }> {
   const comment = {
     id: uid("cmt"),
     postId: input.postId,
@@ -185,8 +186,9 @@ export async function addComment(input: {
   }
   // 批次9：create 返回的行 id 塞 rowId——否则本人行在本设备 realtime delete 广播
   // 按 rowId 匹配不到（本人删除/级联仍走本地 id 路径，不受影响）
-  const row = await pb().collection("comments").create<{ id: string }>(serializeComment(comment));
-  return { ...comment, authorId: currentOwnerId(), rowId: row?.id ?? "" };
+  await requirePhone();
+  const row = await pb().collection("comments").create<{ id: string; reviewKey?: string }>(serializeComment(comment));
+  return { ...comment, pendingReview: !!row?.reviewKey, authorId: currentOwnerId(), rowId: row?.id ?? "" };
 }
 
 /** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */

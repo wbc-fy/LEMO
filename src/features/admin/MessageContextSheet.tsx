@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * 私信举报上下文抽屉（批次12，Q3 可摘除模块——摘除举报链时整文件删除即可）。
- * ReportsPanel「查看上下文」消费：getMessageContext(messageId) →
+ * 私信举报核查抽屉（批次12，Q3 可摘除模块——摘除举报链时整文件删除即可）。
+ * ReportsPanel「核查举报消息」消费：getMessageContext(messageId) →
  *   - null（401/403/404/网络失败一律）→「无法查看」诚实空态。这是确定性语义：
  *     服务端审计闸门=必须存在关联举报行（防操作员凭权任意窥私），拒绝无重试
  *     意义，故不提供 onRetry；
- *   - 有值 → 举报元信息 + 目标消息高亮 + 前后 ±5 条会话流（最小字段暴露：
+ *   - 有值 → 举报元信息 + 仅被举报消息（最小字段暴露：
  *     消息只有 text/时间/角色，用户只有 handle/name——服务端窄化，本组件照渲）。
  * 会话流按 senderId 判定「发送方/接收方」角色标注（不猜真实身份，最小知识）。
  */
@@ -54,13 +54,13 @@ export default function MessageContextSheet({ open, onClose, messageId }: Messag
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="私信举报上下文">
+    <Sheet open={open} onClose={onClose} title="私信举报核查">
       {loading ? (
         <SkeletonRows count={4} />
       ) : !ctx ? (
         <EmptyState
           icon={<IconMail size={40} strokeWidth={1.5} />}
-          text="无法查看该私信上下文：消息不存在，或没有关联的举报记录（服务端审计闸门拒绝）"
+          text="无法核查这条私信，请确认消息存在且收件人的举报尚未结案"
         />
       ) : (
         <div className="lm-col" style={{ gap: 14 }}>
@@ -83,9 +83,9 @@ export default function MessageContextSheet({ open, onClose, messageId }: Messag
             </p>
           </section>
 
-          {/* 会话窗（±5 条，created 升序；目标行高亮） */}
+          {/* 兼容旧响应格式，仅展示目标消息 */}
           <section className="lm-col" style={{ gap: 8 }}>
-            <span className="lm-field__label">会话上下文（被举报消息高亮）</span>
+            <span className="lm-field__label">被举报的单条消息</span>
             <div className="lm-panel lm-col" style={{ gap: 0, padding: 6 }}>
               {ctx.context.map((m) => {
                 const isTarget = m.id === ctx.target.id;
@@ -113,7 +113,7 @@ export default function MessageContextSheet({ open, onClose, messageId }: Messag
               })}
             </div>
             <p className="lm-meta" style={{ textAlign: "center", margin: 0 }}>
-              上下文由服务端审计闸门放行（仅限存在关联举报的消息）；处置=「隐藏并处置」双端软删，留审计痕
+              仅核查收件人举报且尚未结案的消息，查阅会留痕；处置=「隐藏并处置」双端软删，留审计痕
             </p>
           </section>
         </div>

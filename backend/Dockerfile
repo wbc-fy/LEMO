@@ -37,7 +37,7 @@ RUN apk add --no-cache curl unzip \
 
 COPY pb_migrations ./pb_migrations
 COPY pb_hooks ./pb_hooks
-COPY setup.mjs ./
+COPY setup.mjs log-retention.mjs ./
 COPY entrypoint.sh ./
 RUN chmod +x ./entrypoint.sh
 
@@ -48,6 +48,6 @@ ENV SUPERUSER_EMAIL=admin@lemo.local \
 VOLUME /pb/pb_data
 EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 --start-period=10s \
-  CMD wget -q -O /dev/null http://127.0.0.1:8090/api/health || exit 1
+  CMD { [ "$LEMO_SECURITY_STRICT" != 1 ] || [ -f /tmp/lemo-setup-ready ]; } && wget -q -O /dev/null http://127.0.0.1:8090/api/health || exit 1
 
 ENTRYPOINT ["/pb/entrypoint.sh"]

@@ -216,7 +216,7 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
     process.exit(2);
   }
-  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|TURNSTILE_SITEKEY|ASSETS_BASE|ASSET_PREFIX)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
+  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|LEMO_OPERATOR|TURNSTILE_SITEKEY|ASSETS_BASE|ASSET_PREFIX|PHOTO_CDN|PHOTO_UPLOAD)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
   if (!envOut) {
     console.error(`✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 连发 3 发均不可达）；--server-build 可绕过`);
     process.exit(2);
@@ -239,8 +239,11 @@ if (!INIT && !SERVER_BUILD) {
       "--build-arg", `NEXT_PUBLIC_POCKETBASE_URL=${pub.NEXT_PUBLIC_POCKETBASE_URL}`,
       "--build-arg", `NEXT_PUBLIC_LEMO_BACKEND=${pub.NEXT_PUBLIC_LEMO_BACKEND || "auto"}`,
       "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
+      "--build-arg", `NEXT_PUBLIC_LEMO_OPERATOR=${pub.NEXT_PUBLIC_LEMO_OPERATOR || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSETS_BASE=${pub.NEXT_PUBLIC_ASSETS_BASE || ""}`,
       "--build-arg", `NEXT_PUBLIC_ASSET_PREFIX=${pub.NEXT_PUBLIC_ASSET_PREFIX || ""}`,
+      "--build-arg", `NEXT_PUBLIC_PHOTO_CDN=${pub.NEXT_PUBLIC_PHOTO_CDN || ""}`,
+      "--build-arg", `NEXT_PUBLIC_PHOTO_UPLOAD=${pub.NEXT_PUBLIC_PHOTO_UPLOAD || "0"}`,
       /* R-01：生产镜像绝不内联 demo 口令（服务器 .env 即使残留该键也强制清空）。 */
       "--build-arg", "NEXT_PUBLIC_LEMO_DEMO_PASSWORD=",
       "-t", "lemo-web:latest",
@@ -302,19 +305,28 @@ if docker compose config --services 2>/dev/null | grep -qx worker; then
 else
   echo "（COMPOSE_PROFILES 未含 worker，跳过构建与检查）"
 fi
+services=$(docker compose config --services) || { echo "DEPLOY_EXIT=95"; exit 95; }
+proxy=0
+if echo "$services" | grep -qx caddy; then
+  proxy=1
+  docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 ||
+    { echo "Caddy 配置校验失败 DEPLOY_EXIT=98"; exit 98; }
+fi
 echo "── up -d（不带 build，镜像已就绪）──"
 docker compose up -d || { echo "DEPLOY_EXIT=95"; exit 95; }
+if [ "$proxy" = 1 ]; then
+  # 目录挂载的内容变化不会触发 compose 重建。重启才能确保同路径日志 writer 更换轮转参数。
+  if ! docker compose exec -T caddy sha256sum -c /tmp/lemo-caddy.sha256 >/dev/null 2>&1; then
+    docker compose restart caddy || { echo "DEPLOY_EXIT=98"; exit 98; }
+  fi
+fi
 sleep 20
 echo "── compose ps ──"
 docker compose ps
-echo "── pocketbase 日志（找 Server started / [migrate / ✓ 14 个业务集合齐备 / ERR）──"
-docker compose logs --tail 40 pocketbase
-echo "── web 日志（找 Ready / Error）──"
-docker compose logs --tail 20 web
-if docker compose config --services 2>/dev/null | grep -qx worker; then
-  echo "── worker 日志（找 ev:start / ev:done / ev:fail / 启动失败）──"
-  docker compose logs --tail 15 worker
+if [ "$proxy" = 1 ]; then
+  docker compose exec -T caddy sh /etc/caddy/check.sh || { echo "DEPLOY_EXIT=98"; exit 98; }
 fi
+# 不把原始请求日志带回发版终端。
 echo "── 三查（§八.39 旧镜像假象闸门；✗ 自愈=force-recreate 复核——§八.42 两次实证 up -d 判 Running 不 recreate，BuildKit provenance 附件令全 CACHED 构建每次也换镜像 id）──"
 GATE_FAIL=0
 SVCS="pocketbase web"
@@ -337,8 +349,7 @@ for svc in $SVCS; do
     run_id2=$(docker inspect -f '{{.Image}}' $cid2 2>/dev/null)
     tag_id2=$(docker image inspect -f '{{.Id}}' "$img2" 2>/dev/null)
     if [ -n "$run_id2" ] && [ "$run_id2" = "$tag_id2" ]; then
-      echo "✓ 三查 $svc（force-recreate 后复核）: 容器镜像==最新 $img2；新容器日志（重新判读 Server started/Ready/ERR）："
-      docker compose logs --tail 12 $svc
+      echo "✓ 三查 $svc（force-recreate 后复核）: 容器镜像==最新 $img2"
     else
       echo "✗ 三查 $svc: force-recreate 后仍不一致 run=$run_id2 latest=$tag_id2 —— 部署失败，人工介入"
       GATE_FAIL=1
@@ -413,9 +424,7 @@ if (finalCode !== 0) {
 console.log(`
 ✓ 部署命令执行完毕。人工判读上面日志（LESSONS §八.14：exit 0 ≠ 成功）：
   - **三查两行必须全 ✓**（✗ = 容器在跑旧镜像的「部署成功」假象，§八.39）；
-  - pocketbase 段应有「Server started at」且无 ERR/panic；本批新迁移应有「[migrate …] 就绪」直出；
-    setup.mjs 段应有「✓ 14 个业务集合齐备」「✓ 设置注入」；
-  - web 段应有「Ready in」；git HEAD 应为本批 commit；
+  - git HEAD 应为本批 commit。受控环境核对后端引导完成、迁移结果、Web 就绪和异常告警，禁止粘贴原始日志。
   - 浏览器验证：前端 https://<你的域名> · 后台 https://api.<你的域名>/_/
     （8090/3000 已只绑 127.0.0.1，公网打不通属预期，见 DEPLOY §9.3；服务器上自检走 127.0.0.1）
   异常回滚：cd ${DIR} && git log --oneline -5 && git checkout <上个提交> && 重跑本脚本`);

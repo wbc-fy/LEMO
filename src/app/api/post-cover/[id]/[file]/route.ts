@@ -97,10 +97,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
   const matches = _request.headers.get("if-none-match")?.split(",")
     .some(tag => tag.trim().replace(/^W\//, "") === etag || tag.trim() === "*");
-  if (matches) return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=60" } });
+  if (matches) return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": collection === "posts" ? "private, max-age=60" : "private, no-store" } });
   return new Response(body, { headers: {
     ETag: etag,
-    "Content-Type": mime, "Cache-Control": "private, max-age=60",
+    "Content-Type": mime, "Cache-Control": collection === "posts" ? "private, max-age=60" : "private, no-store",
     "X-Content-Type-Options": "nosniff",
   } });
 }

@@ -36,6 +36,10 @@ onRecordUpdateRequest(
       } catch (err) { ownerHandle = ""; }
       e.record.set("ownerHandle", ownerHandle);
     }
+    if (e.record.getBool("isPublic")) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+    }
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "collection_sets", true);
     e.next();
   },
   "collection_sets"
@@ -57,6 +61,11 @@ onRecordUpdateRequest(
       if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
       }
+      // 已混合存储的相册只能经确认接口修改，禁止旧客户端覆盖后超过九张。
+      if (original.getString("cloudPhotos") &&
+          e.record.getString("photo") !== original.getString("photo")) {
+        throw new BadRequestError("请在新版展柜管理照片");
+      }
       /* R-04：藏品归属不可由更新体改走（创建侧由 cabinetprivacy 钉死）。 */
       e.record.set("ownerId", original.getString("ownerId"));
       // 只能由现有本人回填；省略字段时保留库中的值。
@@ -71,6 +80,7 @@ onRecordUpdateRequest(
       }
     }
     /* R-11：换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_models", true);
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "owned_models"
@@ -92,10 +102,16 @@ onRecordUpdateRequest(
       if (base && base !== original.getString("updated")) {
         throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
       }
+      // 已混合存储的相册只能经确认接口修改，禁止旧客户端覆盖后超过九张。
+      if (original.getString("cloudPhotos") &&
+          e.record.getString("photo") !== original.getString("photo")) {
+        throw new BadRequestError("请在新版展柜管理照片");
+      }
       /* R-04：虚拟藏品归属不可改。 */
       e.record.set("ownerId", original.getString("ownerId"));
     }
     /* R-11：虚拟藏品换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    require(__hooks + "/_patrol.js").review(e.app, e.record, "virtual_collectibles", true);
     require(__hooks + "/_mediaquota.js").commit(e, "update");
   },
   "virtual_collectibles"

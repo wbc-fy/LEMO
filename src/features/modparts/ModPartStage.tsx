@@ -36,6 +36,7 @@ export default function ModPartStage({
   className = "lm-modviewer",
   onStatus,
   onInteract,
+  showHint = true,
 }: {
   partId: string;
   placement?: ModPlacement;
@@ -45,6 +46,7 @@ export default function ModPartStage({
   poster?: string;
   onStatus?: (s: ModPartStageStatus) => void;
   onInteract?: () => void;
+  showHint?: boolean;
 }) {
   const [link, setLink] = useState<ModPlayLink | null>(null);
   const [obj, setObj] = useState<THREE.Object3D | null>(null);
@@ -154,7 +156,7 @@ export default function ModPartStage({
       {phase === "error" ? <span className="lm-modviewer__hint">{msg}</span> : null}
       {phase === "ready" && (
         <div className="lm-modviewer__tools">
-          {!interacted && <span className="lm-modviewer__caption">
+          {showHint && !interacted && <span className="lm-modviewer__caption">
             <span className="lm-modviewer__mouse">拖动旋转 · 滚轮缩放</span>
             <span className="lm-modviewer__touch">单指旋转 · 双指平移缩放</span>
           </span>}

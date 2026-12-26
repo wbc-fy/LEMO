@@ -1,0 +1,19 @@
+/** 只接受服务端返回的标准代码，拒绝原始 IP 和用户自填地区。 */
+const provinces: Record<string, string> = {
+  BJ: "北京", TJ: "天津", HE: "河北", SX: "山西", NM: "内蒙古", LN: "辽宁", JL: "吉林", HL: "黑龙江",
+  SH: "上海", JS: "江苏", ZJ: "浙江", AH: "安徽", FJ: "福建", JX: "江西", SD: "山东", HA: "河南",
+  HB: "湖北", HN: "湖南", GD: "广东", GX: "广西", HI: "海南", CQ: "重庆", SC: "四川", GZ: "贵州",
+  YN: "云南", XZ: "西藏", SN: "陕西", GS: "甘肃", QH: "青海", NX: "宁夏", XJ: "新疆",
+  HK: "中国香港", MO: "中国澳门", TW: "中国台湾",
+};
+
+export function profileRegionName(code: unknown): string {
+  if (typeof code !== "string") return "";
+  if (/^CN-[A-Z]{2}$/.test(code)) return provinces[code.slice(3)] || "";
+  if (!/^[A-Z]{2}$/.test(code) || ["ZZ", "XX", "HK", "MO", "TW", "EU", "AP"].includes(code)) return "";
+  try {
+    return new Intl.DisplayNames(["zh-CN"], { type: "region", fallback: "none" }).of(code) || "";
+  } catch {
+    return "";
+  }
+}

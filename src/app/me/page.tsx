@@ -22,7 +22,7 @@ import { navigateFromLayer } from "@/components/ui/useBackLayer";
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import GrowthCard from "@/features/profile/GrowthCard";
 import TopBar from "@/components/ui/TopBar";
 import Sheet from "@/components/ui/Sheet";
@@ -105,6 +105,40 @@ export default function MePage() {
   const toast = useToast();
   const [confirmExit,setConfirmExit] = useState(false);
   const exitButton = useRef<HTMLButtonElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  // 返回时以入口为准，异步成长记录与最近入柜加载不会逐次累加滚动误差。
+  useLayoutEffect(() => {
+    const root = page.current;
+    if (!ready || !user || !root) return;
+    const anchor = history.state?.lemoMeAnchor;
+    if (!anchor || anchor.owner !== user.id || anchor.width !== innerWidth) return;
+    const link = Array.from(root.querySelectorAll("a")).filter(a => a.href === anchor.href)[anchor.index];
+    if (!link) return;
+    let frame = 0;
+    const adjust = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!link.isConnected || location.pathname !== "/me") return;
+        const delta = link.getBoundingClientRect().top - anchor.top;
+        if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+      });
+    };
+    const observer = new ResizeObserver(adjust);
+    observer.observe(root);
+    adjust();
+    const controller = new AbortController();
+    const timer = window.setTimeout(stop, 3500);
+    function stop() {
+      controller.abort();
+      observer.disconnect();
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    }
+    for (const type of ["pointerdown", "touchstart", "keydown", "wheel"]) {
+      window.addEventListener(type, stop, { capture: true, passive: true, signal: controller.signal });
+    }
+    return stop;
+  }, [ready, user?.id]);
 
   /* 统计（笔记 / 粉丝 / 关注）与获赞都取服务端真值：null = 尚未取到 → 「—」。
      0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了。 */
@@ -187,7 +221,14 @@ export default function MePage() {
         {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
         <Link className="lm-settings-link" href="/me/settings" aria-label="设置"><IconGear size={22} /></Link>
       </TopBar>
-      <div className="lm-page lm-me">
+      <div className="lm-page lm-me" ref={page} onClickCapture={event => {
+        const link = (event.target as Element).closest("a");
+        if (!user || !link || link.target || event.metaKey || event.ctrlKey) return;
+        const index = Array.from(event.currentTarget.querySelectorAll("a")).filter(a => a.href === link.href).indexOf(link);
+        history.replaceState({ ...history.state, lemoMeAnchor: {
+          owner: user.id, width: innerWidth, index, href: link.href, top: link.getBoundingClientRect().top,
+        } }, "");
+      }}>
         {loggedOut ? (
           <>
             <LoginPrompt title="登录后查看「我的」" />

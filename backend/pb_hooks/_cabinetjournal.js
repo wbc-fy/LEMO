@@ -109,12 +109,12 @@ function publicFields(data) {
 }
 // 每次读都校验现存归属以及当前展台，删除藏品和撤下展台后旧图片不再出现在分享结果。
 function visible(app, owner, v) {
-  const rows = app.findRecordsByFilter("owned_models", "ownerId={:owner}", "-created,id", 0, 0, { owner });
+  const rows = app.findRecordsByFilter("owned_models", "isPublic=true && reviewKey='' && ownerId={:owner}", "-created,id", 0, 0, { owner });
   const id = (m) => m.getString("legacyId") || m.id;
   const models = new Set(rows.map(id));
-  const stage = app.findRecordsByFilter("cabinet_stages", "owner={:owner}", "", 1, 0, { owner })[0];
+  const stage = app.findRecordsByFilter("cabinet_stages", "owner={:owner} && reviewKey=''", "", 1, 0, { owner })[0];
   const selected = new Set(stage ? stage.getStringSlice("items") : []);
-  const photos = rows.filter((m) => m.getStringSlice("photo").length > 0);
+  const photos = rows.filter((m) => (m.getStringSlice("photo").length || m.getString("cloudPhotos").length) > 0);
   const pinned = photos.filter((m) => selected.has(m.id));
   const shown = new Set(pinned.map(id));
   for (const field of ["tags", "stories", "boxes", "art"]) {
@@ -125,7 +125,7 @@ function visible(app, owner, v) {
   v.whole = v.whole.filter((k) => models.has(k));
   const all = new Set(models);
   if (v.albums.length)
-    for (const m of app.findRecordsByFilter("virtual_collectibles", "ownerId={:owner}", "", 0, 0, { owner }))
+    for (const m of app.findRecordsByFilter("virtual_collectibles", "isPublic=true && reviewKey='' && ownerId={:owner}", "", 0, 0, { owner }))
       all.add(id(m));
   for (const a of v.albums) a.ids = a.ids.filter((k) => all.has(k));
   v.ownedKits = rows
@@ -134,4 +134,31 @@ function visible(app, owner, v) {
     .filter(Boolean);
   return v;
 }
-module.exports = { publicFields, visible };
+// 只比较公开副本中的文案。私人备注、图片数据、单纯排序和撤下内容均不送审。
+function changedText(before, after) {
+  const changed = [];
+  function add(oldValue, value) {
+    if (value && oldValue !== value) changed.push(value);
+  }
+  for (const key of ["name", "intro"]) add(before[key], after[key]);
+  for (const [id, story] of Object.entries(after.stories)) add(before.stories?.[id]?.text, story.text);
+  for (const [id, entry] of Object.entries(after.tributes)) {
+    for (const key of ["label", "caption"]) add(before.tributes?.[id]?.[key], entry[key]);
+  }
+  for (const [id, tags] of Object.entries(after.tags)) {
+    const old = new Set(before.tags?.[id] || []);
+    for (const tag of tags) if (!old.has(tag)) changed.push(tag);
+  }
+  const albums = new Map((before.albums || []).map(a => [a.id, a]));
+  for (const album of after.albums) {
+    for (const key of ["title", "intro"]) add(albums.get(album.id)?.[key], album[key]);
+  }
+  for (const [id, boxes] of Object.entries(after.boxes)) {
+    const old = new Map((before.boxes?.[id]?.[0]?.logs || []).map(l => [l.id, l]));
+    for (const log of boxes[0].logs) {
+      for (const key of ["type", "text", "date"]) add(old.get(log.id)?.[key], log[key]);
+    }
+  }
+  return changed;
+}
+module.exports = { publicFields, visible, changedText };

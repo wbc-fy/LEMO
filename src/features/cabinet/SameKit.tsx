@@ -141,7 +141,7 @@ export function CollectIntent() {
               )
             ) : (
               <>
-                <p>只带入资料库型号。请使用自己的照片。</p>
+                <p>从模型库带入型号和可用的图片，也可以换成自己的照片。</p>
                 <button className={s.line} onClick={() => add(true)}>
                   <IconPlus size={18} />
                   填写入柜资料

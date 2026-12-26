@@ -1,6 +1,7 @@
 "use client";
 
 /** 笔记发布与编辑。图片由现有多图状态机维护，草稿分别保存到本机和服务器。 */
+import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -147,6 +148,7 @@ function PublishForm() {
     handleSubmit,
     watch,
     setValue,
+    setFocus,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<PublishFormValues>({
@@ -157,6 +159,7 @@ function PublishForm() {
   });
   const busyRef = useRef(false);
   const newPostIdRef = useRef("");
+  const topicInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState("");
   const [topicError, setTopicError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -165,7 +168,9 @@ function PublishForm() {
     successHref: string;
     savedHref: string;
     published: boolean;
+    pending: boolean;
   } | null>(null);
+  const [uploadStage, setUploadStage] = useState("");
   const [retryingPhotos, setRetryingPhotos] = useState(false);
   /* 批次14 多图（旧批次5⑤ 单图 photoFile/clearPhoto 三态整体退役）：状态机与展柜
      藏品共用 usePhotoEditState——keep/remove/add 三集合 + 封面选中键的一致性规则
@@ -203,14 +208,14 @@ function PublishForm() {
   const title = watch("title");
   const content = watch("content");
 
+  const topics = extractTags(content);
   const [panel, setPanel] = useState<"preview" | "discard" | "tags" | null>(null);
   const closePanel = () => setPanel(null);
 
   function addTopic() {
     const name = topic.trim().replace(/^[#＃]+/, "");
-    const topics = extractTags(content);
     if (!/^[^#＃\s]{1,30}$/u.test(name)) {
-      setTopicError("输入 1–30 个字的话题名，话题内不能有空格或 #。");
+      setTopicError("话题限 1–30 字，不能含空格或 #");
       return;
     }
     if (topics.includes(name)) {
@@ -220,7 +225,7 @@ function PublishForm() {
     }
     const next = [content.trimEnd(), "#" + name].filter(Boolean).join("\n");
     if (topics.length >= 5 || next.length > 1000) {
-      setTopicError(topics.length >= 5 ? "最多可以添加 5 个话题。" : "正文已接近 1000 字，添加前请缩短正文。");
+      setTopicError(topics.length >= 5 ? "最多 5 个话题" : "添加后将超出 1000 字，请缩短正文");
       return;
     }
     setValue("content", next, { shouldDirty: true, shouldValidate: true });
@@ -237,6 +242,7 @@ function PublishForm() {
   const ownerId = postDraftOwnerId();
   const [draftNotice, setDraftNotice] = useState<{ text: string; pending: boolean } | null>(null);
   const [draftState, setDraftState] = useState("");
+  const [savingDraft, setSavingDraft] = useState(false);
   const draftRef = useRef<{ legacyId: string; serverDraft: boolean; pushedSig: string }>({
     legacyId: "",
     serverDraft: false,
@@ -309,8 +315,8 @@ function PublishForm() {
     const saved = writePostDraft(ownerId, snap);
     const serverCurrent = draftRef.current.serverDraft && draftRef.current.pushedSig === draftSig(snap);
     setDraftState(serverCurrent
-      ? "文字已保存到草稿箱，图片需重新选择。"
-      : saved ? "本机已暂存文字，图片需重新选择。" : "本机暂存失败，请保留当前页面。");
+      ? "文字已存草稿箱"
+      : saved ? "文字已暂存本机" : "暂存失败，请勿离开");
   }, [buildSnapshot, ownerId]);
 
   /** 服务器草稿层（尽力而为）：标题空的不建（草稿箱里会是一片空白，发布也必填标题）；
@@ -323,6 +329,7 @@ function PublishForm() {
     if (sig === draftRef.current.pushedSig) return;
     const snap = buildSnapshot();
     if (!snap) return;
+    setSavingDraft(true);
     const write = (async () => {
       const result = await saveDraftPost(buildDraftPost(snap)).catch(() => ({ ok: false }));
       if (draftRef.current.legacyId !== snap.legacyId) return;
@@ -336,8 +343,8 @@ function PublishForm() {
       const stored = local && writePostDraft(ownerId, local);
       setDraftState(
         result.ok && sig === draftSig(valuesRef.current)
-          ? "文字已保存到草稿箱，图片需重新选择。"
-          : stored ? "最新文字已暂存在本机，图片需重新选择。" : "最新修改尚未暂存，请保留当前页面。"
+          ? "文字已存草稿箱"
+          : stored ? "文字已暂存本机" : "暂存失败，请勿离开"
       );
     })();
     draftWriteRef.current = write;
@@ -345,6 +352,7 @@ function PublishForm() {
       await write;
     } finally {
       draftWriteRef.current = null;
+      setSavingDraft(false);
     }
   }, [buildDraftPost, buildSnapshot, ownerId]);
 
@@ -362,6 +370,7 @@ function PublishForm() {
   useEffect(() => {
     if (!featureFlags.postDraftAutosave) return;
     valuesRef.current = { title, content, dest, category, coverIdx, kitId, siteTags };
+    if (!draftBlockedRef.current) setDraftState(title.trim() || content.trim() ? "文字待暂存" : "");
     const t = timersRef.current;
     if (t.local) clearTimeout(t.local);
     if (t.server) clearTimeout(t.server);
@@ -382,7 +391,16 @@ function PublishForm() {
       void pushServerDraft();
     };
     window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    // WebView 后退是站内导航，可能不会触发 pagehide。先同步保住防抖窗口内的文字。
+    const hide = () => { if (document.hidden) flushLocalDraft(); };
+    const leaving = () => { if (location.pathname !== "/publish") flushLocalDraft(); };
+    window.addEventListener("popstate", leaving);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("popstate", leaving);
+      document.removeEventListener("visibilitychange", hide);
+    };
   }, [flushLocalDraft, pushServerDraft]);
 
   /* 作者身份预取：草稿行也要带 authorName/头像（与提交路径同款兜底） */
@@ -405,7 +423,7 @@ function PublishForm() {
     const snap = readPostDraft(postDraftOwnerId());
     if (!snap) return;
     draftRef.current = { legacyId: snap.legacyId, serverDraft: snap.serverDraft, pushedSig: "" };
-    const restoredText = `已恢复上次未提交的草稿${snap.savedAt ? `（${timeAgo(snap.savedAt)}）` : ""}——图片不在草稿里，需要重新选择。`;
+    const restoredText = `已恢复草稿${snap.savedAt ? `（${timeAgo(snap.savedAt)}）` : ""} · 仅恢复文字`;
     if (!snap.serverDraft) {
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
@@ -430,13 +448,13 @@ function PublishForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId]);
 
-  /** 「用本机那份继续」（编辑态发现本机快照比服务器新时不静默覆盖线上内容） */
+  /** 「使用本机版本继续」（编辑态发现本机快照比服务器新时不静默覆盖线上内容） */
   const onUseLocalDraft = () => {
     const snap = pendingSnapRef.current;
     if (!snap) return;
     applyDraftSnapshot(snap);
     pendingSnapRef.current = null;
-    setDraftNotice({ text: "已改用本机那份未提交的修改——图片不在草稿里，需要重新选择。", pending: false });
+    setDraftNotice({ text: "已恢复本机文字", pending: false });
   };
 
   /** 丢弃草稿：清本机快照 + 删服务器影子行，并换一个新 id（否则接着打字会把
@@ -466,6 +484,7 @@ function PublishForm() {
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
     if (!editId) return;
+    const pictures = new AbortController();
     setLoadError("");
     let cancelled = false;
     (async () => {
@@ -479,12 +498,15 @@ function PublishForm() {
         setLoadError("只能编辑自己发布的帖子");
         return;
       }
+      const previews = found.status && found.status !== "published" && found.photos
+        ? await editorPictures(found.photos, pictures.signal) : found.photos;
+      if (cancelled) return;
       setOriginal(found);
       reset(postToForm(found));
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
-      photos.init(found.photos, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      photos.init(previews, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
       const existingCover = found.covers[0];
       const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
@@ -513,13 +535,14 @@ function PublishForm() {
       ) {
         pendingSnapRef.current = snap;
         setDraftNotice({
-          text: `本机还有一份未提交的修改（${timeAgo(snap.savedAt)}），与账号中保存的内容不同。图片不在草稿里。`,
+          text: `本机有未同步的文字（${timeAgo(snap.savedAt)}）`,
           pending: true,
         });
       }
     })();
     return () => {
       cancelled = true;
+      pictures.abort();
     };
     // 仅在编辑目标变化时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -571,15 +594,15 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn) });
+        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn), progress: setUploadStage });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
         if (res.retryPhotos) {
-          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
+          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false, pending: Boolean(res.pending) });
           return;
         }
-        toast.show("笔记已保存", "success");
+        toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已保存", "success");
         finishTo(savedHref);
         return;
       }
@@ -608,7 +631,7 @@ function PublishForm() {
         featured: data.dest === "发现",
       };
       const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
-      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0);
+      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage);
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
@@ -627,11 +650,11 @@ function PublishForm() {
       }
       if (res.retryPhotos) {
         setPendingPhotos({
-          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
+          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: !res.pending, pending: Boolean(res.pending),
         });
         return;
       }
-      if (res.mode === "remote") toast.show("笔记已发布", "success");
+      if (res.mode === "remote") toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
       finishTo(postsReturn ?? "/");
     } catch (err) {
@@ -639,6 +662,7 @@ function PublishForm() {
       setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       // 没落地就恢复自动草稿：用户接着改的东西仍然需要那层兜底
       if (!draftDone) {
         draftBlockedRef.current = false;
@@ -672,10 +696,11 @@ function PublishForm() {
         setSubmitError("图片仍未保存，请检查网络后重试。");
         return;
       }
-      toast.show("图片已保存", "success");
+      toast.show(pendingPhotos.pending ? "提交成功，审核通过后自动公开" : "图片已保存", "success");
       finishTo(pendingPhotos.successHref);
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       setRetryingPhotos(false);
     }
   }
@@ -693,21 +718,16 @@ function PublishForm() {
         onBeforeBack={flushLocalDraft}
         backHref={postsReturn ?? (editId ? original?.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(editId) : "/")}
       >
-        {!editLoading && !pendingPhotos && (
-          <button type="button" className="lm-publish__peek"
-            disabled={isSubmitting || (!title.trim() && !content.trim() && !coverEntry && !art)}
-            onClick={() => setPanel("preview")}>预览</button>
-        )}
         {featureFlags.postDraftAutosave && !editLoading && !pendingPhotos ? (
           <Button
             type="button" variant="soft" className="lm-publish__save-draft"
-            disabled={isSubmitting || draftNotice?.pending || (!title.trim() && !content.trim())}
+            disabled={isSubmitting || savingDraft || draftNotice?.pending || (!title.trim() && !content.trim())}
             onClick={() => {
               flushLocalDraft();
               void pushServerDraft();
             }}
           >
-            存草稿
+            {savingDraft ? "保存中" : "存草稿"}
           </Button>
         ) : null}
       </TopBar>
@@ -751,14 +771,20 @@ function PublishForm() {
           <p className="lm-meta" role={loadError ? "alert" : "status"}>{loadError || "正在加载笔记…"}</p>
         </div>
       ) : (
-        <form className="lm-publish" noValidate onSubmit={onPublish} aria-label="笔记表单">
+        <form className="lm-publish" noValidate aria-label="笔记表单" onSubmit={event => {
+          // 在表单进入提交态之前处理话题，禁用的 fieldset 内无法恢复键盘焦点。
+          if (topic.trim()) {
+            event.preventDefault();
+            setTopicError("请添加或清空话题");
+            topicInput.current?.focus();
+            return;
+          }
+          void onPublish(event);
+        }}>
           <fieldset className="lm-page lm-publish__fields" disabled={Boolean(pendingPhotos) || isSubmitting}>
             <legend className="lm-publish__sr">笔记内容</legend>
             {isEdit && original?.status === "draft" && original.modNote ? (
-              <p className="lm-publish__notice">已退回（原因：{original.modNote}）。保存后仍是草稿，需在草稿箱重新发布。</p>
-            ) : null}
-            {autoDraftEditing ? (
-              <p className="lm-publish__notice">这份草稿仅你可见，未保存的图片需重新选择。</p>
+              <p className="lm-publish__notice">已退回 · {original.modNote}。请保存后到草稿箱重新发布。</p>
             ) : null}
             {draftNotice ? (
               <div className="lm-publish__notice">
@@ -766,7 +792,7 @@ function PublishForm() {
                 <div className="lm-publish__draft-actions">
                   {draftNotice.pending ? (
                     <>
-                      <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>用本机那份</Button>
+                      <Button type="button" size="sm" variant="soft" onClick={onUseLocalDraft}>使用本机版本</Button>
                       <Button type="button" size="sm" variant="soft" onClick={onDiscardPendingSnapshot}>丢弃本机修改</Button>
                     </>
                   ) : <Button type="button" size="sm" variant="soft" onClick={() => setPanel("discard")}>丢弃草稿</Button>}
@@ -774,147 +800,171 @@ function PublishForm() {
               </div>
             ) : null}
 
-            <div className="lm-publish__photos">
-              <MultiPhotoPicker
-                entries={photos.entries}
-                coverKey={selectedCoverKey}
-                presets={selectableCovers}
-                presetLabels={noteArtNames}
-                presetIndex={artIndex}
-                maxFiles={uploadConfig.maxPhotos}
-                label="图片（最多 9 张）"
-                compact
-                busy={isSubmitting || Boolean(pendingPhotos)}
-                onAddFiles={photos.addFiles}
-                onRemove={photos.removeEntry}
-                onPickCover={photos.pickCover}
-                onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : COVER_PRESETS.indexOf(selectableCovers[index]), { shouldDirty: true })}
-              />
-              {coverEntry ? (
-                <details className="lm-publish__detail">
-                  <summary>调整封面取景</summary>
-                  <CoverFocusPicker
-                    key={coverEntry.key}
-                    src={coverEntry.src}
-                    focus={focus}
-                    onChange={(next) => setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }))}
-                  />
-                </details>
-              ) : null}
-            </div>
-
-            <div className="lm-publish__field">
-              <div className="lm-publish__caption">
-                <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
-                <span aria-hidden="true">{title.length}/40</span>
+            <div className="lm-publish__editor">
+              <div className="lm-publish__photos">
+                <MultiPhotoPicker
+                  entries={photos.entries}
+                  coverKey={selectedCoverKey}
+                  presets={selectableCovers}
+                  presetLabels={noteArtNames}
+                  presetIndex={artIndex}
+                  maxFiles={uploadConfig.maxPhotos}
+                  label={photos.entries.length ? `已选 ${photos.entries.length}/${uploadConfig.maxPhotos} 张${photos.entries.length > 1 ? " · 点图设封面" : ""}` : "图片和封面"}
+                  compact
+                  busy={isSubmitting || Boolean(pendingPhotos)}
+                  onAddFiles={photos.addFiles}
+                  onRemove={photos.removeEntry}
+                  onPickCover={photos.pickCover}
+                  onSelectPreset={(index) => setValue("coverIdx", index === artIndex ? 0 : COVER_PRESETS.indexOf(selectableCovers[index]), { shouldDirty: true })}
+                />
+                {coverEntry ? (
+                  <details className="lm-publish__detail">
+                    <summary>调整封面取景</summary>
+                    <CoverFocusPicker
+                      key={coverEntry.key}
+                      src={coverEntry.src}
+                      focus={focus}
+                      onChange={(next) => setFocusByPhoto((prev) => ({ ...prev, [coverEntry.key]: next }))}
+                    />
+                  </details>
+                ) : null}
               </div>
-              <input
-                id="publish-title"
-                className={errors.title ? "lm-input lm-input--error" : "lm-input"}
-                maxLength={40}
-                required
-                placeholder="给笔记取个标题"
-                aria-invalid={Boolean(errors.title)}
-                aria-describedby={errors.title ? "publish-title-error" : undefined}
-                {...register("title")}
-              />
-              {errors.title ? <span id="publish-title-error" className="lm-field__error">{errors.title.message}</span> : null}
-            </div>
 
-            <div className="lm-publish__field">
-              <div className="lm-publish__caption">
-                <label className="lm-field__label" htmlFor="publish-content">正文</label>
-                <span aria-hidden="true">{content.length}/1000</span>
-              </div>
-              <textarea
-                id="publish-content"
-                className={errors.content ? "lm-textarea lm-input--error" : "lm-textarea"}
-                maxLength={1000}
-                rows={5}
-                placeholder="这次做了哪些改动？聊聊用到的工具、配色或制作心得…"
-                aria-invalid={Boolean(errors.content)}
-                aria-describedby={errors.content ? "publish-content-error" : undefined}
-                {...register("content")}
-              />
-              {errors.content ? <span id="publish-content-error" className="lm-field__error">{errors.content.message}</span> : null}
-            </div>
-
-            <div className="lm-publish__field">
-              <label className="lm-field__label" htmlFor="publish-topic">话题</label>
-              {extractTags(content).length ? (
-                <ul className="lm-publish__topics" aria-label="已添加的话题">
-                  {extractTags(content).map((tag) => <li key={tag}>#{tag}</li>)}
-                </ul>
-              ) : null}
-              <div className="lm-publish__topic-entry">
+              <div className="lm-publish__field">
+                <div className="lm-publish__caption">
+                  <label className="lm-field__label" htmlFor="publish-title">标题（必填）</label>
+                  <span aria-hidden="true">{title.length}/40</span>
+                </div>
                 <input
-                  id="publish-topic"
-                  className="lm-input"
-                  placeholder="输入话题名"
-                  value={topic}
-                  maxLength={32}
-                  aria-invalid={Boolean(topicError)}
-                  aria-describedby="publish-topic-help"
-                  onChange={(event) => {
-                    setTopic(event.target.value);
-                    setTopicError("");
-                  }}
-                  onKeyDown={(event) => {
+                  id="publish-title"
+                  className={errors.title ? "lm-input lm-input--error" : "lm-input"}
+                  maxLength={40}
+                  required
+                  placeholder="输入标题"
+                  enterKeyHint="next"
+                  onKeyDown={event => {
                     if (!shouldSubmitOnEnter(event)) return;
                     event.preventDefault();
-                    addTopic();
+                    setFocus("content");
                   }}
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={errors.title ? "publish-title-error" : undefined}
+                  {...register("title")}
                 />
-                <Button type="button" variant="secondary" disabled={!topic.trim()} onClick={addTopic}>添加话题</Button>
+                {errors.title ? <span id="publish-title-error" className="lm-field__error">{errors.title.message}</span> : null}
               </div>
-              <span id="publish-topic-help" className={topicError ? "lm-field__error" : "lm-meta"}>
-                {topicError || "话题随正文保存，也可在正文里编辑 #话题。"}
-              </span>
-            </div>
 
-            <div className="lm-kit-trigger">
-              <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setPanel("tags")}>
-                <strong>站内标签</strong>
-                <span className="lm-ellipsis-1">{tagLabels.length ? tagLabels.join(" · ") : "品牌、产品线、型号、改件"}</span>
-                <IconChevronRight size={16} />
-              </button>
-            </div>
-            <section className="lm-publish__field" aria-label="发布分类">
-              <span className="lm-field__label">发布分类</span>
-              {forumEnabled ? (
-                <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
-              ) : <span className="lm-meta">{dest === "发现" ? "发布到发现" : "保留原发布位置"}</span>}
-              <ChipRow
-                items={[
-                  { key: "", label: "不分类" },
-                  ...postCategories.filter((entry) => entry.tags.length > 0).map((entry) => ({ key: entry.key, label: entry.label })),
-                ]}
-                activeKey={category}
-                onChange={setCategory}
-                ariaLabel="笔记分类"
-              />
-            </section>
+              <div className="lm-publish__field">
+                <div className="lm-publish__caption">
+                  <label className="lm-field__label" htmlFor="publish-content">正文</label>
+                  <span aria-hidden="true">{content.length}/1000</span>
+                </div>
+                <textarea
+                  id="publish-content"
+                  className={errors.content ? "lm-textarea lm-input--error" : "lm-textarea"}
+                  maxLength={1000}
+                  rows={4}
+                  placeholder="写下制作心得…"
+                  aria-invalid={Boolean(errors.content)}
+                  aria-describedby={errors.content ? "publish-content-error" : undefined}
+                  {...register("content")}
+                />
+                {errors.content ? <span id="publish-content-error" className="lm-field__error">{errors.content.message}</span> : null}
+              </div>
 
+              <div className="lm-publish__field">
+                <div className="lm-publish__caption">
+                  <label className="lm-field__label" htmlFor="publish-topic">话题</label>
+                  <span>{topics.length}/5</span>
+                </div>
+                {topics.length ? (
+                  <ul className="lm-publish__topics" aria-label="已添加的话题">
+                    {topics.map((tag) => <li key={tag}>#{tag}</li>)}
+                  </ul>
+                ) : null}
+                <div className="lm-publish__topic-entry">
+                  <input
+                    ref={topicInput}
+                    enterKeyHint="done"
+                    id="publish-topic"
+                    className="lm-input"
+                    placeholder="# 话题名"
+                    value={topic}
+                    maxLength={32}
+                    aria-invalid={Boolean(topicError)}
+                    aria-describedby={topicError ? "publish-topic-help" : undefined}
+                    onChange={(event) => {
+                      setTopic(event.target.value);
+                      setTopicError("");
+                    }}
+                    onKeyDown={(event) => {
+                      if (!shouldSubmitOnEnter(event)) return;
+                      event.preventDefault();
+                      addTopic();
+                    }}
+                  />
+                  <Button type="button" variant="secondary" aria-label="添加话题" disabled={!topic.trim()} onClick={addTopic}>添加</Button>
+                </div>
+                {topicError && <span id="publish-topic-help" role="alert" className="lm-field__error">{topicError}</span>}
+              </div>
+
+            </div>
+            <div className="lm-publish__settings">
+              <div className="lm-kit-trigger">
+                <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setPanel("tags")}>
+                  <strong>站内标签</strong>
+                  <span className="lm-ellipsis-1">{tagLabels.length ? tagLabels.join(" · ") : "品牌、产品线、型号、改件"}</span>
+                  <IconChevronRight size={16} />
+                </button>
+              </div>
+              <section className="lm-publish__field" aria-label="发布分类">
+                <span className="lm-field__label">发布分类</span>
+                {forumEnabled ? (
+                  <ChipRow items={DEST_ITEMS} activeKey={dest} onChange={(key) => setValue("dest", key)} ariaLabel="发布到" />
+                ) : <span className="lm-meta">{dest === "发现" ? "发布到发现" : "保留原发布位置"}</span>}
+                <ChipRow
+                  items={[
+                    { key: "", label: "不分类" },
+                    ...postCategories.filter((entry) => entry.tags.length > 0).map((entry) => ({ key: entry.key, label: entry.label })),
+                  ]}
+                  activeKey={category}
+                  onChange={setCategory}
+                  ariaLabel="笔记分类"
+                />
+              </section>
+
+            </div>
+            <p className="lm-publish__policy">请隐去个人信息。公开图文可能经阿里云 AI 和人工审核。<Link href="/about">隐私政策</Link></p>
             {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
           </fieldset>
 
           <div className="lm-publish__bar">
             <div className="lm-publish__bar-inner">
-              {pendingPhotos ? (
+              {uploadStage ? (
+                <p className="lm-meta" role="status">{uploadStage}</p>
+              ) : pendingPhotos ? (
                 <p className="lm-meta" role="status">
                   {pendingPhotos.published ? "文字已发布" : "文字已保存"}，图片尚未完整保存。
                   <Link href={pendingPhotos.savedHref}>查看已保存内容</Link>
                 </p>
-              ) : <p className="lm-meta" role="status">{draftState}</p>}
+              ) : <p className="lm-meta" role="status">
+                {draftNotice?.pending ? "请选择草稿版本" : savingDraft ? "正在保存文字…" :
+                  [draftState, photos.entries.some(item => item.kind === "new") && "新图片不存入草稿"].filter(Boolean).join(" · ")}
+              </p>}
               {submitError ? <p className="lm-field__error" role="alert">{submitError}</p> : null}
               {pendingPhotos ? (
                 <Button type="button" block loading={retryingPhotos} onClick={() => void retryPhotos()}>
                   重试保存图片
                 </Button>
               ) : (
-                <Button type="submit" block loading={isSubmitting} disabled={draftNotice?.pending}>
-                  {isEdit && !autoDraftEditing ? "保存笔记" : "发布笔记"}
-                </Button>
+                <div className="lm-publish__actions">
+                  <Button type="button" variant="secondary"
+                    disabled={isSubmitting || draftNotice?.pending || (!title.trim() && !content.trim() && !coverEntry && !art)}
+                    onClick={() => setPanel("preview")}>预览</Button>
+                  <Button type="submit" block loading={isSubmitting} disabled={draftNotice?.pending}>
+                    {isEdit && !autoDraftEditing ? "保存笔记" : "发布笔记"}
+                  </Button>
+                </div>
               )}
             </div>
           </div>

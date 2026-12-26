@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useAuth } from "@/features/auth/useAuth";
 import { isDemoSession } from "@/lib/pocketbase";
+import { SmsVerification } from "@/features/auth/SmsVerification";
 import { closeAccount } from "@/lib/api/account";
 
 function CloseForm({ id, handle }: { id: string; handle: string }) {
@@ -46,6 +47,7 @@ function CloseForm({ id, handle }: { id: string; handle: string }) {
       <Link href="/me/parts">管理我的改件 ›</Link>
       <Link href="/me/drafts">查看草稿箱 ›</Link>
     </section>
+    <SmsVerification account={{ id, handle }} resetOnly />
     <form className="lm-panel lm-settings__detail" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <label htmlFor="close-password">当前密码</label>
       <input ref={input} id="close-password" type="password" autoComplete="current-password" className="lm-input" required disabled={busy} />

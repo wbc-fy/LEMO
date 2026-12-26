@@ -24,14 +24,19 @@ RUN npm ci --no-audit --no-fund
 FROM node:22-alpine AS build
 WORKDIR /app
 ARG NEXT_PUBLIC_POCKETBASE_URL=http://127.0.0.1:8090
+ARG NEXT_PUBLIC_PHOTO_CDN=
+ARG NEXT_PUBLIC_PHOTO_UPLOAD=0
 ARG NEXT_PUBLIC_LEMO_BACKEND=auto
 ARG NEXT_PUBLIC_TURNSTILE_SITEKEY=
+ARG NEXT_PUBLIC_LEMO_OPERATOR=
 ARG NEXT_PUBLIC_ASSETS_BASE=
 ARG NEXT_PUBLIC_ASSET_PREFIX=
 ARG NEXT_PUBLIC_LEMO_DEMO_PASSWORD=
+ENV NEXT_PUBLIC_PHOTO_CDN=$NEXT_PUBLIC_PHOTO_CDN NEXT_PUBLIC_PHOTO_UPLOAD=$NEXT_PUBLIC_PHOTO_UPLOAD
 ENV NEXT_PUBLIC_POCKETBASE_URL=$NEXT_PUBLIC_POCKETBASE_URL \
     NEXT_PUBLIC_LEMO_BACKEND=$NEXT_PUBLIC_LEMO_BACKEND \
     NEXT_PUBLIC_TURNSTILE_SITEKEY=$NEXT_PUBLIC_TURNSTILE_SITEKEY \
+    NEXT_PUBLIC_LEMO_OPERATOR=$NEXT_PUBLIC_LEMO_OPERATOR \
     NEXT_PUBLIC_ASSETS_BASE=$NEXT_PUBLIC_ASSETS_BASE \
     NEXT_PUBLIC_ASSET_PREFIX=$NEXT_PUBLIC_ASSET_PREFIX \
     NEXT_PUBLIC_LEMO_DEMO_PASSWORD=$NEXT_PUBLIC_LEMO_DEMO_PASSWORD \
@@ -52,7 +57,10 @@ RUN addgroup -S nodejs -g 1001 && adduser -S nextjs -u 1001 -G nodejs
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
+# 采集器只在运行时挂载源码，Next standalone 无法追踪它通过 modelSync 使用的校验库。
+COPY --from=deps --chown=nextjs:nodejs /app/node_modules/zod ./node_modules/zod
 USER nextjs
+RUN node --input-type=module -e "import { z } from 'zod'; import sharp from 'sharp'; z.iso.date(); sharp.cache(false)"
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

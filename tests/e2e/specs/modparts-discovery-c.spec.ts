@@ -148,6 +148,8 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
 
+    // 排序请求返回时 React 可能仍在展示旧列表，等目标卡挂载后再量布局。
+    await expect(cardByTitle(page, state.parts.previewable3d.title)).toBeVisible({ timeout: 20_000 });
     const overflow = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,

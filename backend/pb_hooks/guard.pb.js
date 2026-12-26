@@ -75,6 +75,12 @@ onRecordCreateRequest((e) => {
   if (strict && (!secret || secret.startsWith("<"))) {
     throw new ApiError(503, "人机验证未配置，暂时无法注册");
   }
+  const policy = require(__hooks + "/_youth.js");
+  const input = e.requestInfo().body || {};
+  const ageBand = policy.registration(input, strict);
+  // 仅记录本次注册明确提交的版本。存量账号不补填，旧页面不能确认新版。
+  if ((strict || input.acceptedRevision !== undefined) && input.acceptedRevision !== policy.version)
+    throw new BadRequestError("请刷新页面，重新阅读并同意最新隐私政策与用户协议");
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
     if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
@@ -111,6 +117,9 @@ onRecordCreateRequest((e) => {
   ];
   const handleRaw = rec.getString("handle");
   const handleTrimmed = handleRaw.trim();
+  // 公开乐模号会出现在个人主页链接中。只约束新注册，避免改变旧账号的登录身份。
+  if (/(?:^|[^0-9])1[3-9][0-9]{9}(?![0-9])/.test(handleTrimmed))
+    throw new BadRequestError("乐模号会公开显示，请勿使用手机号");
   if (!/^[a-z0-9_]{3,20}$/.test(handleTrimmed) || RESERVED_HANDLES.indexOf(handleTrimmed) !== -1) {
     throw new BadRequestError("用户名须为 3-20 位小写字母、数字或下划线，且不能是保留名");
   }
@@ -152,6 +161,13 @@ onRecordCreateRequest((e) => {
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
+    rec.set("accountClass", "");
+    rec.set("servicePaused", false);
+    rec.set("classRevision", 0);
+    rec.set("platformSample", false);
+    rec.set("youthBand",ageBand);
+    rec.set("signupPolicy", input.acceptedRevision || "");
+    rec.set("smsReceipt", "");
     rec.set("isAdmin", false);
     rec.set("official", false);
     rec.set("verified", false);   // verified 只经邮件确认流/超管手勾，不由注册请求自带
@@ -181,7 +197,7 @@ onRecordCreateRequest((e) => {
     console.log("[guard] 处罚记录读取失败，拒绝注册: " + err);
     throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
   }
-  // 敏感词：独立 try，词表读不到=全站已瘫，按可用性优先放行（与 moderation 同口径）
+  // 词表异常时阻止写入。
   let hitWord = "";
   try {
     // 批次10③：注册资料敏感词（name 主要来自注册表单；bio 注册不写、防御性同检）。
@@ -189,26 +205,25 @@ onRecordCreateRequest((e) => {
     if (!admin) {
       const text = (rec.getString("name") || "") + "\n" + (rec.getString("bio") || "");
       if (text.trim()) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            hitWord = w.getString("word") || word;
-            break;
-          }
-        }
+        hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
       }
     }
   } catch (err) {
-    console.log("[guard] users create 敏感词检查异常，放行（可用性优先）: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（moderation 例外条款同款，§八.20），throw → 源请求 400
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
+  // 此处只校验普通新注册，旧账号登录和资料更新不受影响，发布与互动由写入入口校验。
+  if ($os.getenv("LEMO_SMS_ENABLED") === "1") rec.set("smsReceipt", require(__hooks + "/_sms.js").check(e, "register"));
+  // 短信通道维护期间保留注册和私人能力，但不直接公开未绑定账号填写的资料。
+  if(require(__hooks+"/_youth.js").minor(rec) || (strict && !rec.getString("smsReceipt"))){
+    if(["avatar","cover"].some(k=>rec.getUnsavedFiles(k).length))throw new BadRequestError("当前账号暂不接受公开图片");
+    for(const k of ["bio","region","gender","reviewKey","profileProposal","aiTicket"])rec.set(k,"");
+    rec.set("avatarStyle",null);
+    rec.set("name","乐模用户");
+  }else require(__hooks + "/_patrol.js").profile(e, false);
   /* R-11：头像/封面计入用户媒体总容量（注册期 record.id 尚未生成 → 账号落库后按真实
      文件结算入账；带图注册的并发上界见 _mediaquota.js 头部「最坏超额上限」）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -237,6 +252,11 @@ onRecordUpdateRequest((e) => {
   try {
     // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
     rec.set("handle", orig.get("handle"));
+    rec.set("youthBand",orig.get("youthBand"));
+    rec.set("signupPolicy", orig.get("signupPolicy"));
+    for (const key of ["accountClass","servicePaused","classRevision","platformSample"])
+      rec.set(key, orig.get(key));
+    rec.set("smsReceipt", orig.get("smsReceipt"));
     if (!admin) {
       // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）
       rec.set("isAdmin", orig.get("isAdmin"));
@@ -281,7 +301,7 @@ onRecordUpdateRequest((e) => {
     console.log("[guard] users update avatarStyle 清洗失败，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验账号资料，请稍后重试");
   }
-  // 敏感词：独立 try，读不到词表按可用性优先放行（内容审核，不是权限边界）
+  // 词表异常时阻止写入。
   let hitWord = "";
   try {
     if (!admin) {
@@ -292,26 +312,17 @@ onRecordUpdateRequest((e) => {
       if (nameNow !== (orig.getString("name") || "")) text += nameNow + "\n";
       if (bioNow !== (orig.getString("bio") || "")) text += bioNow;
       if (text.trim()) {
-        const lower = text.toLowerCase();
-        const words = e.app.findAllRecords("sensitive_words");
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!w) continue;
-          const word = (w.getString("word") || "").trim().toLowerCase();
-          if (word && lower.indexOf(word) !== -1) {
-            hitWord = w.getString("word") || word;
-            break;
-          }
-        }
+        hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
       }
     }
   } catch (err) {
-    console.log("[guard] users update 敏感词检查异常，放行（可用性优先）: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     // 拒绝分支：不调 e.next()（同上），throw → 源请求 400 + 中文提示（前端 toast 原样展示）
     throw new BadRequestError("资料包含违规词「" + hitWord + "」，请修改后重试", null);
   }
+  require(__hooks + "/_patrol.js").profile(e, true);
   /* R-11：换头像/封面计入用户媒体总容量（原子预留 → 放行 → 按真实文件大小结算）。 */
   require(__hooks + "/_mediaquota.js").commit(e, "update");
 }, "users");

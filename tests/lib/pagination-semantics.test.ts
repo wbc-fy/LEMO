@@ -31,7 +31,7 @@ vi.mock("@/lib/pocketbase", () => ({
   persistedToken: () => null,
   currentUserRecord: () => null,
   pb: () => ({ collection: () => backend, files: { getURL: () => "" } }),
-  pbPublic: () => ({ files: { getURL: () => "" } }),
+  pbPublic: () => ({ collection: () => backend, files: { getURL: () => "" } }),
 }));
 
 vi.mock("@/lib/api/core", async (original) => {

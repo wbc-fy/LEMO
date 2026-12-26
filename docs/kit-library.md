@@ -1,5 +1,18 @@
 # 模型资料库
 
+## 模型搜索与验收
+
+- 模型库与全站模型分区共用 `/api/search/kits`。查询解析见 `kitQuery.ts` 和 `kitMatching.ts`，排序、纠错、相关词和筛选项见 `kitDiscovery.ts`。全站改件与笔记复用文字分组和常用别名，设计师仍按昵称及账号查找。
+- 公开索引由服务端在本地生成标题、厂商和别名的拼音，支持全拼和至少三字的首字母，部分双字简称另列。原词无结果后才做纠错，`literal` 可关闭纠错和相近召回。型号、等级、比例和排除条件仍须满足。普通版通过排除已识别的特殊版本词判断，无法代替逐款版本审核。
+- 联想和快捷筛选复用搜索响应，不发外部请求。无索引的纯模拟环境支持本地文字查询，完整拼音查询使用服务端索引。不要用公开搜索接口返回未审核资料、用户记录或内部索引正文。
+- `npm test -- tests/lib/kit-query.test.ts tests/lib/kit-chinese-search.test.ts` 用档案抽取的 500 个编号检查首位和前五，并独立覆盖玩家叫法、错版、纠错、无关词和两种视图。编号样本不代表线上用户分布。浏览器回归见 `tests/e2e/specs/search.spec.ts`。
+
+## 中文检索资料
+
+补录前按厂商、完整型号和版本联网核对商品页，再查中文玩家用语。把角色、武器、风格分开记录。只有系列名译成中文时，继续核对角色和版本。未经确认的昵称或输入误写只用于检索，不能替换原名。搜索时读已发布的索引，不把玩家输入发到外站。
+
+寿屋世界树以[加姆](https://www.kotobukiya.co.jp/en/product/detail/p4934054068401/)、[雪崩版](https://www.kotobukiya.co.jp/en/product/detail/p4934054086375/)、[斯库尔](https://www.kotobukiya.co.jp/en/product/detail/p4934054068418/)和[暴风版](https://www.kotobukiya.co.jp/blog2/megami/article/detail/330/)核对。加姆的[中文玩家用例](https://www.bilibili.com/video/BV17f5i6zEVj/)使用「加姆·撕裂者」。按玩家输入将「臭柚」「臭鼬」限用于加姆两款。「战术」「科幻」是风格检索词，中文版本名为站内译名。武器按各款资料分别收录，不能把狙击步枪套给全系列。
+
 ## 初期扩库范围
 
 和模线「梅德塔残响 玖莲」以[厂商介绍](https://www.bilibili.com/video/BV1UJoQYgEKQ/)核对产品线与高度，比例和商品图来自 [Gunpla Style](https://www.gunplastyle.com/products/hemoxian-1-10-reverberation-of-medta-jiangshi-jiulian-model-kit)。未把季度预告当作实际发售日。上线前核验 6 张原图、缩略图与 3,977 款厂商图库。另增冰感「虫系列 粉碎者 狂蟒突击队型」，按 [Hobby Genki](https://hobby-genki.com/en/sexyice/77409-pureice-x-vermin-unkval-assault-type-i-smasher-anaconda-strike-ver-112-action-figure-0683203715041.html) 核对 1/12 与版本，商品图来自 Toy Dojo。先执行产品线增量迁移，再更新图库和网页，最后依次执行 1800009800_jiulian.js 与 1800009900_vermin.js。自此批次起，逐条检查新型号有明确的产品线。

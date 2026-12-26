@@ -9,7 +9,8 @@
  *     LEMO_VERIFY_URL 指向本次 Next 端口，避免残留默认 :3000。
  */
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnTestPocketBase } from "../../../scripts/lib/test-pocketbase.mjs";
+import { spawnSync } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -56,7 +57,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   const binary = resolvePocketBaseBinary();
   assert.ok(existsSync(binary), `缺少 PocketBase 可执行文件：${binary}（CI 用 PB_BINARY 指向下载的二进制）`);
 
-  const detected = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 30_000 });
+  const detected = spawnSync(binary, ["--version"], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
   assert.equal(detected.status, 0, detected.stderr);
   assert.equal(detected.stdout.trim().split(" ").at(-1), version, "PocketBase 版本与 backend/Dockerfile 不一致");
 
@@ -71,6 +72,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     TURNSTILE_SECRET: "",
     NO_COLOR: "1",
     LEMO_INTERNAL_ALLOW_OPEN: "1",
+    LEMO_IP_REGION_DIR: join(root, "fixture-regions"),
     LEMO_VERIFY_URL: `${webUrl}/api/turnstile/verify`,
   };
   const paths = [
@@ -80,7 +82,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     "--hooksWatch=false",
   ];
   const run = (...args) => {
-    const result = spawnSync(binary, args, { cwd: root, env, encoding: "utf8", timeout: 120_000 });
+    const result = spawnSync(binary, args, { windowsHide: true, cwd: root, env, encoding: "utf8", timeout: 120_000 });
     if (result.error) throw result.error;
     return result;
   };
@@ -93,7 +95,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
   const bootstrap = run("superuser", "upsert", identity, password, ...paths);
   assert.equal(bootstrap.status, 0, `临时超管初始化失败：\n${bootstrap.stdout}${bootstrap.stderr}`);
 
-  const child = spawn(binary, ["serve", `--http=${host}:${pbPort()}`, ...paths], {
+  const child = spawnTestPocketBase(binary, identity, [`--http=${host}:${pbPort()}`, ...paths], {
     cwd: root,
     env,
     stdio: ["ignore", "pipe", "pipe"],

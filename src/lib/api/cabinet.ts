@@ -8,6 +8,7 @@
  * getFeaturedSets 虽被广场页消费，但查 collection_sets 表返回 CollectionSet，
  * 归本域（调用方经 barrel 零感知）。
  */
+import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig, storageKeys } from "../config";
 import { CURRENT_USER_ID } from "../mock/users";
 import {
@@ -120,6 +121,23 @@ export async function cabinetKitReferences(ownerId: string): Promise<{ id: strin
   return Array.from(references, ([id, kitId]) => ({ id, kitId }));
 }
 
+// 普通编辑、换图和封面回写均可能重新送审。用同一份回执刷新权限和全部图片地址。
+function savedModel(item: OwnedModel, row: Row): OwnedModel {
+  const photos = derivePhotoList(row);
+  const { url, ...cover } = item.cover;
+  const chosen = cover.photo ? photos.find(p => p.filename === cover.photo) : url ? photos[0] : undefined;
+  // 没有自传照片时，保留模型库带入的封面。
+  const fallback = !cover.photo && !item.photos?.length ? item.cover : cover;
+  return {
+    ...item,
+    isPublic: row.isPublic === true,
+    reviewKey: String(row.reviewKey || ""),
+    baseUpdated: String(row.updated || ""),
+    photos,
+    cover: chosen ? { ...cover, url: chosen.url } : fallback,
+  };
+}
+
 /** 单独修改关联，避免用旧副本覆盖另一台设备的照片和备注。 */
 export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pick<OwnedModel, "brand" | "productLine">): Promise<OwnedModel> {
   if (currentOwnerId() !== item.ownerId) throw new Error("请重新登录后再试");
@@ -130,7 +148,7 @@ export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pic
         query: { expectedUpdatedAt: item.baseUpdated || String(row.updated ?? "") }, requestKey: rk(),
       });
       if (String(updated.kitId || "") !== kitId) throw new Error("关联保存失败");
-      return patchLocalModel({ ...item, ...tags, kitId, baseUpdated: String(updated.updated) });
+      return patchLocalModel(savedModel({ ...item, ...tags, kitId }, updated));
     }
     if (!demoLocal()) throw new Error("请先同步藏品");
   } else if (item.baseUpdated) throw new Error("请联网后关联");
@@ -146,8 +164,9 @@ export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pic
  * 获取某用户的实体藏品：远程入库记录（权威）+ 本地副本（离线兜底）
  * + mock 内容，按 id 去重合并、用户新增置顶。
  */
-export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
+export async function getOwnedModels(ownerId: string, requireServer = false): Promise<OwnedModel[]> {
   const remote = await remoteBoot();
+  if (requireServer && !remote) throw Error("无法连接展柜");
   let added: OwnedModel[] = [];
   const legacyRows = new Set<string>();
   if (remote) {
@@ -163,11 +182,11 @@ export async function getOwnedModels(ownerId: string): Promise<OwnedModel[]> {
           return { ...withPhotos(r, parsed), baseUpdated: String(r.updated ?? "") };
         })
         .filter((m): m is OwnedModel => m !== null);
-    } catch { added = []; }
+    } catch (error) { if (requireServer) throw error; added = []; }
   }
   /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
   const localAdded = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
-    .filter((m) => m.ownerId === ownerId)
+    .filter((m) => m.ownerId === ownerId && (apiConfig.backend === "mock" || ownerId === sessionUserId()))
     .map((m) => ({ ...m, status: normalizeCabinetStatus(m.status) }));
   // mock 种子内容（om1-om11 示例藏品）只对演示身份显示：mock 模式（ownerId=u1）
   // 或远程演示会话（isDemoSession）；真实注册用户只看自己的服务器数据，不混入 demo 示例。
@@ -359,7 +378,7 @@ export async function getOwnedModelsPage(
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const list = (legacy: boolean) => (typeof window==="undefined"?pb():pbPublic()).collection("owned_models").getList<Row>(page, perPage, {
+    const list = (legacy: boolean) => (typeof window==="undefined" || sessionUserId()===ownerId?pb():pbPublic()).collection("owned_models").getList<Row>(page, perPage, {
       filter: ownedModelFilter(ownerId, query, legacy),
       sort: cabinetSort(CABINET_SORTS, DEFAULT_CABINET_SORT, query.sortKey, query.sortDir),
       requestKey: rk(),
@@ -469,7 +488,7 @@ export async function getShowcaseReferences(owner: string, keys: string[]) {
 /** R-10：收藏集详情只按引用 id 取藏品，不再拉用户全量展柜。 */
 export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promise<OwnedModel[]> {
   if (!ids.length) return [];
-  if (!(await remoteBoot())) return getOwnedModels(ownerId);
+  if (!(await remoteBoot())) return (await getOwnedModels(ownerId)).filter(m => m.isPublic && !m.reviewKey);
   const unique = [...new Set(ids.filter((id) => /^[a-zA-Z0-9]{15}$/.test(id)))];
   if (!unique.length) return [];
   const out: OwnedModel[] = [];
@@ -477,7 +496,7 @@ export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promi
     const chunk = unique.slice(i, i + 50);
     const filter = `ownerId=${q(ownerId)} && (${chunk.map((id) => `id=${q(id)}`).join(" || ")})`;
     try {
-      const rows = await pb().collection("owned_models").getFullList<Row>({ filter, requestKey: rk() });
+      const rows = await pbPublic().collection("owned_models").getFullList<Row>({ filter, requestKey: rk(), cache: "no-store" });
       for (const row of rows) {
         const parsed = parseRow(ownedModelSchema, withId(row));
         if (parsed) out.push({ ...withPhotos(row, parsed), baseUpdated: String(row.updated ?? "") });
@@ -498,7 +517,7 @@ export async function getOwnedModelsByIds(ownerId: string, ids: string[]): Promi
  * 「探测说没同步、页面却渲染得出来」的自相矛盾。查无 → undefined → 页面 notFound，
  * 就是诚实语义（同 getCollectionSet 生产远程无此集返回 undefined 的先例）。
  *
- * filter 双条件 `ownerId && legacyId`：legacyId 全局唯一但不是归属凭证，
+ * 按柜主和公开状态筛选。与 withId 一致，仅 legacyId 为空的旧记录按真实 id 匹配，
  * 绑上 handle 解析出的 ownerId 才能杜绝「拿别人的 handle 拼别人的展品 id 也能开」。
  */
 async function fetchServerOwnedModel(
@@ -507,11 +526,11 @@ async function fetchServerOwnedModel(
 ): Promise<OwnedModel | undefined> {
   if (!(await remoteBoot())) return undefined;
   try {
-    const row = await pb()
+    const row = await (typeof window === "undefined" ? pb() : pbPublic())
       .collection("owned_models")
       .getFirstListItem<Row & { id: string }>(
-        `ownerId=${q(ownerId)} && legacyId=${q(legacyId)}`,
-        { requestKey: rk() }
+        `ownerId=${q(ownerId)} && (legacyId=${q(legacyId)} || (legacyId="" && id=${q(legacyId)})) && isPublic=true && reviewKey=""`,
+        { requestKey: rk(), cache: "no-store" }
       )
       .catch(() => null);
     if (!row) return undefined;
@@ -522,7 +541,7 @@ async function fetchServerOwnedModel(
   }
 }
 
-/** 分享页读取端（RSC 可直接调：不读 localStorage，匿名访客按 listRule="" 公开读） */
+/** 分享页读取端（RSC 可直接调：不读 localStorage，匿名访客按公开规则读） */
 export async function getPublicOwnedModel(
   ownerId: string,
   legacyId: string
@@ -564,7 +583,7 @@ export async function getVirtualCollectibles(ownerId: string): Promise<VirtualCo
   const base =
     !remote || demoLocal() ? mockVirtualCollectibles.filter((v) => v.ownerId === ownerId) : [];
   const local = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []).filter(
-    (v) => v.ownerId === ownerId
+    (v) => v.ownerId === ownerId && (apiConfig.backend === "mock" || ownerId === sessionUserId())
   );
   return result(mergeById(mine, [...local, ...base]), remote);
 }
@@ -642,49 +661,77 @@ function patchLocalModel(item: OwnedModel): OwnedModel {
 export async function addOwnedModel(
   item: OwnedModel,
   photos?: File[] | null,
-  coverIndex = 0
+  coverIndex = 0,
+  requireServer = false
 ): Promise<OwnedModel> {
+  if (item.isPublic) await requirePhone();
+  if(photos?.length) await (await import("../cabinetPhotos")).waitForDisplay(photos);
   const existing = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [item, ...existing]);
+  const localOk = !requireServer && storageSet(storageKeys.addedModels, [item, ...existing.filter(m=>m.id!==item.id || m.ownerId!==item.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   let rowId = "";
+  let uploadedBefore: ModelPhoto[] = [];
+  let receipt: Row | undefined;
+  const verifyOwner = () => {
+    if (requireServer && (!remote || sessionUserId() !== item.ownerId)) throw Error("等待原账号联网");
+  };
+  verifyOwner();
   if (remote) {
     try {
       const dup = await rowByLegacyId("owned_models", item.id);
+      verifyOwner();
+      if (requireServer && dup) {
+        if (dup.ownerId !== item.ownerId) throw Error("藏品归属不符");
+        uploadedBefore = derivePhotoList(dup);
+      }
       if (dup) {
+        receipt = dup;
         rowId = dup.id; // 幂等：同 legacyId 已存在（重复提交/迁移残留）直接复用
       } else {
         const created = await pb()
           .collection("owned_models")
           .create<Row & { id: string }>(serializeOwnedModel(item));
+        receipt = created;
         rowId = created.id;
       }
       remoteOk = true;
-    } catch { remoteOk = false; }
+    } catch (error) { if (requireServer) throw error; remoteOk = false; }
   }
+  verifyOwner();
   let saved = item;
   const files = (photos ?? []).filter((f): f is File => Boolean(f));
+  if ((!remoteOk || !rowId) && files.length && (await import("../cabinetPhotos")).hasDirect(files)) throw Error("照片尚未同步，请检查网络后重试");
   if (files.length && remoteOk && rowId) {
-    const uploaded = await uploadPhotoMulti("owned_models", rowId, files);
+    // 断线重试时已写入的照片不能重复提交或覆盖。
+    const uploaded = uploadedBefore.length ? { photos: uploadedBefore, row: receipt } : await uploadPhotoMulti("owned_models", rowId, files);
+    verifyOwner();
+    if (requireServer && uploaded?.photos.length !== files.length) throw Error("照片尚未同步");
     if (uploaded && uploaded.photos.length) {
       const list = uploaded.photos;
+      receipt = uploaded.row;
       // coverIndex<0 = 用户选了预设渐变封面（图只进相册不当封面）——不回写 photo 选中键
       const chosen = coverIndex >= 0 ? list[Math.min(coverIndex, list.length - 1)] : null;
       if (chosen) {
         const cover: CoverStyle = { ...item.cover, photo: chosen.filename, url: chosen.url };
         try {
-          await pb().collection("owned_models").update(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
-        } catch { /* 选中键回写失败：读取端 photos[0] 兜底，不阻断入库 */ }
-        saved = patchLocalModel({ ...item, cover, photos: list });
+          receipt = await pb().collection("owned_models").update<Row>(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
+        } catch (error) { if (requireServer) throw error; /* 选中键回写失败：读取端 photos[0] 兜底，不阻断入库 */ }
+        saved = { ...item, cover, photos: list };
       } else {
-        saved = patchLocalModel({ ...item, photos: list });
+        saved = { ...item, photos: list };
       }
     }
   }
+  if (receipt) saved = patchLocalModel(savedModel(saved, receipt));
   if (!remote) await delay(150); // 纯本地路径模拟提交延迟，让加载态可见
   if (!remoteOk && !localOk) {
     throw new Error("藏品未保存：服务器与本地存储均写入失败，请检查网络或浏览器存储设置后重试");
+  }
+  if (requireServer) {
+    verifyOwner();
+    const current = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
+    storageSet(storageKeys.addedModels, [saved, ...current.filter(m => m.id !== item.id || m.ownerId !== item.ownerId)]);
   }
   return saved;
 }
@@ -704,13 +751,16 @@ export async function addOwnedModel(
 export async function saveOwnedModel(
   item: OwnedModel,
   edit?: PhotoEdit | null,
-  coverIndex?: number | null
+  coverIndex?: number | null,
+  syncVisibility = false
 ): Promise<OwnedModel> {
+  if (syncVisibility && item.isPublic) await requirePhone();
   // 本地副本也盖当前会话 ownerId（与远程序列化器一致）：编辑 mock 种子项（ownerId=u1）
   // 时若不盖，刷新后 getOwnedModels 按 owner.id 过滤本地行会漏掉它（远程行已盖故不受影响）
-  const stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
+  if(edit?.add.length) await (await import("../cabinetPhotos")).waitForDisplay(edit.add);
+  let stamped: OwnedModel = { ...item, ownerId: currentOwnerId() };
   const all = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-  const localOk = storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
+  const localOk = !syncVisibility && storageSet(storageKeys.addedModels, [stamped, ...all.filter((m) => m.id !== stamped.id)]);
   const deleted = storageGet<string[]>(storageKeys.deletedModels, []);
   if (deleted.includes(stamped.id)) {
     storageSet(storageKeys.deletedModels, deleted.filter((x) => x !== stamped.id));
@@ -730,10 +780,13 @@ export async function saveOwnedModel(
         });
         rowId = existing.id;
         baseUpdated = String(updRow.updated ?? "");
+        if (syncVisibility && updRow.isPublic !== stamped.isPublic) throw Error("请刷新后重试");
+        stamped = savedModel(stamped, updRow);
       } else {
         const created = await pb()
           .collection("owned_models")
-          .create<{ id: string }>(serializeOwnedModel(stamped));
+          .create<Row & { id: string }>(serializeOwnedModel(stamped));
+        stamped = savedModel(stamped, created);
         rowId = created.id;
       }
       remoteOk = true;
@@ -742,7 +795,9 @@ export async function saveOwnedModel(
       remoteOk = false;
     }
   }
-  let saved = stamped;
+  if (edit && (!remoteOk || !rowId) && (await import("../cabinetPhotos")).hasDirect(edit.add)) throw Error("照片尚未同步，请检查网络后重试");
+  if (syncVisibility && !remoteOk) throw new Error("可见范围未确认，请联网刷新后重试");
+  let saved = remoteOk ? patchLocalModel(stamped) : stamped;
   if (edit && (edit.add.length || edit.remove.length) && remoteOk && rowId) {
     const updated = await applyPhotoEdit("owned_models", rowId, edit, "photo", baseUpdated || undefined);
     if (updated) {
@@ -763,15 +818,16 @@ export async function saveOwnedModel(
             const { url: _u, photo: _p, ...rest } = stamped.cover;
             return rest;
           })();
+      let receipt = updated;
       if (chosen && chosen.filename !== stamped.cover?.photo) {
         // 重传会重命名 kept 文件（P-I3e）——选中键按响应刷新回 cover json 列
         try {
-          await pb()
+          receipt = await pb()
             .collection("owned_models")
-            .update(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
+            .update<Row>(rowId, { cover: coverJson(cover) }, { requestKey: rk() });
         } catch { /* 回写失败：读取端 photos[0] 兜底，不阻断 */ }
       }
-      saved = patchLocalModel({ ...stamped, cover, photos });
+      saved = patchLocalModel(savedModel({ ...stamped, cover }, receipt));
     }
     // applyPhotoEdit 失败（kept 拉取失败/弱网）：文本字段已保存、图片编辑未生效——
     // UI 重读列表即见真实状态（不静默假成功，也不抛错连累正文保存）
@@ -846,7 +902,7 @@ export async function getCollectionSets(ownerHandle: string): Promise<Collection
   const base =
     !remote || demoLocal() ? mockCollectionSets.filter((s) => s.ownerHandle === ownerHandle) : [];
   const local = storageGet<CollectionSet[]>(storageKeys.userSets, []).filter(
-    (s) => s.ownerHandle === ownerHandle
+    (s) => s.ownerHandle === ownerHandle && (apiConfig.backend === "mock" || s.ownerId === sessionUserId())
   );
   return result(mergeById(mine, [...local, ...base]), remote);
 }
@@ -858,7 +914,7 @@ export async function getCollectionSet(
   const remote = await remoteBoot();
   if (remote) {
     try {
-      const row = await pb()
+      const row = await pbPublic()
         .collection("collection_sets")
         .getFirstListItem<Row & { id: string }>(`legacyId=${q(setId)} && ownerHandle=${q(ownerHandle)}`, {
           requestKey: rk(),
@@ -876,7 +932,7 @@ export async function getCollectionSet(
   );
   // result 而非 mockReturn：本机副本命中时若远程可达，那 250ms 模拟延迟是纯白等
   //（posts.getPostById 同款修正）；离线时仍保留延迟以维持演示手感
-  if (local) return result(local, remote);
+  if (local?.isPublic && !local.reviewKey && !remote) return result(local, remote);
   // 批次8：生产远程无此集 → undefined（collections/[id] 页 notFound 404）；
   // 离线/本地演示回落 mock（本域无 DB 种子，本地演示靠它渲染）
   if (remote && !demoLocal()) return undefined;
@@ -885,28 +941,34 @@ export async function getCollectionSet(
 }
 
 /** 保存/更新收藏集：本地 upsert + 远程 upsert（按 legacyId 定位） */
-export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean }> {
+export async function saveCollectionSet(set: CollectionSet): Promise<{ ok: boolean; saved: CollectionSet }> {
+  if (set.isPublic) await requirePhone();
   const all = storageGet<CollectionSet[]>(storageKeys.userSets, []);
-  const localOk = storageSet(storageKeys.userSets, [set, ...all.filter((s) => s.id !== set.id)]);
+  let saved = set;
+  const saveLocal = () => storageSet(storageKeys.userSets, [saved, ...all.filter((s) => s.id !== set.id || s.ownerId !== set.ownerId)]);
   const remote = await remoteBoot();
   let remoteOk = false;
   if (remote) {
     try {
       const existing = await rowByLegacyId("collection_sets", set.id);
-      if (existing) {
-        await pb().collection("collection_sets").update(existing.id, serializeSet(set), {
+      const collection = pb().collection("collection_sets");
+      const receipt = existing
+        ? await collection.update<Row>(existing.id, serializeSet(set), {
           query: { expectedUpdatedAt: set.baseUpdated ?? "" },
           requestKey: rk(),
-        });
-      } else await pb().collection("collection_sets").create(serializeSet(set));
+        })
+        : await collection.create<Row>(serializeSet(set));
+      if (receipt.isPublic !== set.isPublic) throw Error("请刷新后重试");
+      saved = { ...set, baseUpdated: String(receipt.updated), reviewKey: String(receipt.reviewKey || "") };
       remoteOk = true;
     } catch (err) {
       if (isVersionConflict(err)) throw new Error("这个收藏集已在别的设备保存过，请刷新获取最新内容再编辑");
       remoteOk = false;
     }
   }
-  if (!remoteOk && !localOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
-  return { ok: true };
+  if (!remoteOk && apiConfig.backend !== "mock") throw new Error("收藏集可见范围未确认，请联网刷新后重试");
+  if (!saveLocal() && !remoteOk) throw new Error("收藏集未保存：服务器与本地存储均写入失败");
+  return { ok: true, saved };
 }
 
 /* ---------- M2-b 改件标签（owned_model_parts，迁移 1794700000） ----------
@@ -1039,7 +1101,20 @@ export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
 
 export async function saveCabinetStage(owner: string, previous: string[], ids: string[]) {
   if (!(await remoteBoot()) || currentOwnerId() !== owner) throw new Error("登录后才能同步展台");
+  if (ids.some(id => !previous.includes(id))) await requirePhone();
   await pb().send("/api/lemo/cabinet/stage", {
     method: "PUT", body: { previous, ids }, requestKey: rk(),
   });
+}
+
+export async function setVirtualVisibility(item: VirtualCollectible, isPublic: boolean) {
+  if (isPublic) await requirePhone();
+  if (!(await remoteBoot()) || sessionUserId() !== item.ownerId) throw Error("请登录后联网修改");
+  const row = await rowByLegacyId("virtual_collectibles", item.id);
+  if (!row || row.ownerId !== item.ownerId) throw Error("请刷新藏品后重试");
+  const updated = await pb().collection("virtual_collectibles").update<Row>(row.id, { isPublic }, {
+    query: { expectedUpdatedAt: item.baseUpdated ?? "" }, requestKey: rk(),
+  });
+  if (updated.isPublic !== isPublic) throw Error("请刷新后重试");
+  return { ...withPhotos(updated, { ...item, isPublic, reviewKey: String(updated.reviewKey || "") }), baseUpdated: String(updated.updated) };
 }

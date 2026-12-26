@@ -17,6 +17,15 @@ class DailyTest(unittest.TestCase):
                           require=["冰感工作室|SexyIce", "蚂蚁", "B006"], low=180, high=1500)
         self.offer = dict(platform="pinduoduo", title="冰感工作室 B006 蚂蚁 现货", price="414.01")
 
+    def test_hot_kits(self):
+        plan = [dict(self.model, kit=f"{i:015}") for i in range(100)]
+        dq.write(self.root / "plan.json", plan)
+        dq.publish_hot_kits(self.root, dq.load_plan(self.root))
+        path = self.root / "hot-kits.json"
+        self.assertEqual(dq.read(path), [m["kit"] for m in plan])
+        dq.publish_hot_kits(self.root, plan[:10])
+        self.assertEqual(len(dq.read(path)), 100)
+
     def test_judge(self):
         for extra in ["预定", "订金", "尾款", "配件", "祖国版", "拆封", "任选", "补件", "代拼", "水贴"]:
             self.assertIsInstance(dq.judge(self.model, dict(self.offer, title=self.offer["title"]+extra)), str)
@@ -24,6 +33,23 @@ class DailyTest(unittest.TestCase):
             self.assertIsInstance(dq.judge(self.model, dict(self.offer, price=price)), str)
         self.assertEqual(dq.judge(self.model, self.offer), 41401)
         self.assertIsInstance(dq.judge(self.model, dict(self.offer, title="冰感蚂蚁T恤")), str)
+
+    def test_fixed_titles(self):
+        hg = dict(self.model, grade="HG", scale="1/144", require=["万代", "阿斯塔隆"])
+        title = "迅合行 万代拼装模型 HG 1/144 可变形新世纪高达X 阿斯塔隆"
+        self.assertEqual(dq.judge(hg, dict(self.offer, title=title)), 41401)
+        for extra in ["代拼", "代拼装服务", "代工", "代组", "非万代拼装"]:
+            self.assertIsInstance(dq.judge(hg, dict(self.offer, title=title+extra)), str)
+        mgex = dict(self.model, grade="MGEX", scale="1/100", require=["万代","强袭自由"], exclude=["2.0"])
+        title = "万代MGEX 1/100 SEED STRIKE FREEDOM X20A强袭自由高达 拼装模型"
+        self.assertEqual(dq.judge(mgex, dict(self.offer, title=title)), 41401)
+        self.assertEqual(dq.judge(mgex, dict(self.offer, title=title+" Ver.２．０")), "冲突型号")
+        self.assertFalse(dq.matches("X20A", ["2.0"]))
+        model = dict(self.model, require=["摩动核","MNP-XH04","哪吒"])
+        title = "摩动核拼装哪吒手办 MNP-XH04 六臂合金骨架 莲花地台多武器模型"
+        self.assertEqual(dq.judge(model, dict(self.offer, title=title)), 41401)
+        for bad in [title+"补件",title+"地台单卖",title+"仅售",title+"定金", "摩动核哪吒 MNP-XH04 莲花地台"]:
+            self.assertIsInstance(dq.judge(model, dict(self.offer, title=bad)), str)
 
     def test_versions(self):
         fig = dict(self.model, name="figma 626-DX", require=["FIGMA", "林克"], figma="626")

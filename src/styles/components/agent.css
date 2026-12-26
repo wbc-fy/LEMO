@@ -1012,7 +1012,7 @@
   inset: 0;
   padding: 0;
   border: 0;
-  background: var(--lemo-press-overlay);
+  background: var(--lemo-drawer-overlay);
   cursor: pointer;
 }
 .lm-agentdrawer__panel {
@@ -1106,4 +1106,68 @@
   .lm-agentmsg__caret {
     animation: none;
   }
+}
+
+/* 用户主动附加的资料，三个入口在所有状态保留同一行。 */
+.lm-agenttools,
+.lm-agentpersonal__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.lm-agenttools button,
+.lm-agentpersonal__photo {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-2);
+  border: 0;
+  border-radius: var(--lemo-radius-sm);
+  background: transparent;
+  color: var(--lemo-text);
+  font: inherit;
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
+.lm-agenttools button[aria-pressed="true"] {
+  font-weight: 700;
+  background: var(--lemo-surface-soft);
+}
+.lm-agentpersonal {
+  display: grid;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-4);
+  color: var(--lemo-text);
+}
+.lm-agentpersonal p,
+.lm-agentpersonal span,
+.lm-agentpersonal [role="status"] {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-muted);
+  line-height: 1.5;
+  margin: 0;
+}
+.lm-agentpersonal label {
+  display: grid;
+  gap: var(--lemo-space-2);
+}
+.lm-agentpersonal__photo {
+  width: 100%;
+  height: min(28dvh, 16rem);
+  background: var(--lemo-surface-soft);
+  flex-direction: column;
+}
+.lm-agentpersonal__photo img {
+  width: 100%;
+  height: 75%;
+  object-fit: contain;
+}
+.lm-agentpersonal__actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.lm-agentpersonal [role="status"] {
+  min-height: 1.5em;
 }

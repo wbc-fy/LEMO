@@ -1,5 +1,6 @@
 "use client";
 
+import { canPublish } from "@/lib/phoneGate";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -190,6 +191,7 @@ function PlacementWorkspace({ part }: { part: ModPart }) {
     setError("");
     setNotice("");
     try {
+      if ((part.status === "published") && !(await canPublish())) return;
       const result = await saveModPartPlacement(part.id, { ...draft.placement, standV: STAND_VERSION }, draft.body, rev);
       if (!result.data) {
         setError(result.error || "保存失败，当前调整仍保留，可以重试。");

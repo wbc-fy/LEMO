@@ -20,23 +20,29 @@ routerAdd("PUT", "/api/lemo/cabinet/stage", (e) => {
     const current = [];
     for (const key of stage.getStringSlice("items")) {
       const item = tx.findRecordById("owned_models", key);
-      if (item.getString("ownerId") === owner && item.getStringSlice("photo").length) {
+      if (item.getBool("isPublic") && item.getString("ownerId") === owner && (item.getStringSlice("photo").length || item.getString("cloudPhotos").length)) {
         current.push(item.getString("legacyId") || item.id);
       }
     }
     if (JSON.stringify(current) !== JSON.stringify(previous)) {
       throw new ApiError(409, "展台已在其他设备更新，请刷新");
     }
+    if (ids.some(id => !current.includes(id))) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+
+    }
     const records = ids.map(key => {
       const rows = tx.findRecordsByFilter("owned_models",
         "ownerId={:owner} && (legacyId={:key} || (legacyId='' && id={:key}))", "", 2, 0, { owner, key });
-      if (rows.length !== 1 || !rows[0].getStringSlice("photo").length) {
-        throw new BadRequestError("请选择本人已同步照片的藏品");
+      if (rows.length !== 1 || !rows[0].getBool("isPublic") || !(rows[0].getStringSlice("photo").length || rows[0].getString("cloudPhotos").length)) {
+        throw new BadRequestError("请选择本人已设为公开并已同步照片的藏品");
       }
       return rows[0].id;
     });
     stage.set("owner", owner);
     stage.set("items", records);
+    if (ids.some(id => !current.includes(id))) require(__hooks + "/_patrol.js").review(tx,stage,"cabinet_stages",!!stage.id,true);
+    else if (!ids.length) stage.set("reviewKey","");
     tx.save(stage);
   });
   return e.json(200, { ids });

@@ -61,7 +61,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  /* 私信上下文抽屉目标（批次12：message 行「查看上下文」，null=关闭） */
+  /* 私信上下文抽屉目标（批次12：message 行「核查举报消息」，null=关闭） */
   const [ctxMsgId, setCtxMsgId] = useState<string | null>(null);
   /* 竞态闸：快切筛选时两个 load 在途，晚到的旧响应会覆盖新筛选结果
      （隔离 UI 腿实锤：pending 空响应盖掉 all 的行列表）——seq 只认最后一次 */
@@ -133,7 +133,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
       await setReportStatus(id, status, { handleNote: noteInternal, resultNote: noteResult });
       reload();
       setResolving(null);
-      toast.show(`已标记为「${label}」，举报人可在「我的举报记录」查看结论`, "success");
+      toast.show(`已标记为「${label}」`, "success");
     } catch (err) {
       const msg = errText(err);
       // 冲突（另一管理员先处理）：提示最新结果并重拉，不重试旧动作
@@ -163,7 +163,9 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
     try {
       const outcome = await deleteReportTarget(r);
       acted = true;
-      await setReportStatus(r.id, "resolved");
+      const conclusion = outcome === "missing" ? "核查时目标已不存在" :
+        isMsg ? "已隐藏违规私信" : r.targetKind === "post" ? "违规帖子已移入回收站" : "已删除违规评论";
+      await setReportStatus(r.id, "resolved", { resultNote: conclusion, handleNote: conclusion });
       reload();
       if (outcome === "missing") toast.show("内容已不存在，已直接标记为「已处置」", "info");
       else toast.show(isMsg ? `已隐藏${label}并标记为「已处置」` : `已删除${label}并标记为「已处置」`, "success");
@@ -176,15 +178,15 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
   };
 
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
-      <p className="lm-meta" style={{ margin: 0 }}>
-        用户举报的内容队列。「查看现场」跳转被举报内容所在帖；处置结果对举报人可见（我的 → 举报记录）。
-      </p>
-      <fieldset className="lm-flow-tools" disabled={!!busyId}>
-        <ChipRow items={FILTERS} activeKey={filter} onChange={key => { setFilter(key); setToday(false); setOverdue(false); setPage(1); }} ariaLabel="按处置状态筛选" />
-        <div className="lm-flow-row">
-          {filter === "pending" && <button aria-pressed={overdue} onClick={() => { setOverdue(!overdue); setPage(1); }}>等待满 24 小时</button>}
-          {filter === "resolved" && <button aria-pressed={today} onClick={() => { setToday(!today); setPage(1); }}>仅今日处置（UTC）</button>}
+    <div className="lm-flow-tools">
+      <fieldset className="lm-flow-tools lm-admin-block lm-report-filters" disabled={!!busyId}>
+        <div className="lm-report-tools">
+          <ChipRow items={FILTERS} activeKey={filter} onChange={key => { setFilter(key); setToday(false); setOverdue(false); setPage(1); }} ariaLabel="按处置状态筛选" />
+          <Button type="button" variant="soft" disabled={loading} onClick={reload}>刷新</Button>
+        </div>
+        <div className="lm-flow-row lm-report-options">
+          {filter === "pending" && <button aria-pressed={overdue} onClick={() => { setOverdue(!overdue); setPage(1); }} aria-label="等待满 24 小时">满 24 小时</button>}
+          {filter === "resolved" && <button aria-pressed={today} onClick={() => { setToday(!today); setPage(1); }} aria-label="仅今日处置（UTC）">今日 UTC</button>}
           <ChoiceMenu label="举报对象" value={kind ?? ""} options={[{ value: "", label: "全部对象" }, { value: "post", label: "帖子" },
             { value: "comment", label: "评论" }, { value: "message", label: "私信" }]}
             onChange={value => { setKind(value as typeof kind || undefined); setPage(1); }} />
@@ -192,7 +194,6 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
             ...reportReasons.map(item => ({ value: item.key, label: item.label }))]}
             onChange={value => { setReason(value as typeof reason || undefined); setPage(1); }} />
           <button aria-pressed={oldest} onClick={() => { setOldest(!oldest); setPage(1); }}>{oldest ? "最早优先" : "最新优先"}</button>
-          <button disabled={loading} onClick={reload}>刷新</button>
         </div>
       </fieldset>
 
@@ -203,11 +204,11 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
       ) : !reports?.length ? (
         <EmptyState
           icon={<IconFlag size={40} strokeWidth={1.5} />}
-          text={!overdue && !kind && !reason && filter === "pending" ? "没有待处理的举报，队列清空" : "当前筛选下没有举报记录"}
+          text={!overdue && !kind && !reason && filter === "pending" ? "暂无待处理举报" : "暂无匹配的举报"}
         />
       ) : (
         <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
-          <li className="lm-meta" role="status">共 {counts.total} 条 · 第 {page} / {counts.pages} 页</li>
+          <li className="lm-meta" role="status">共 {counts.total} 条</li>
           {reports.map((r) => {
             const meta = reportStatusMeta[r.status];
             const busy = busyId === r.id;
@@ -224,7 +225,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
                   <span className={`lm-badge lm-badge--${meta.tone}`}>{meta.label}</span>
                 </div>
 
-                {r.status === "pending" && r.created && Date.now() - Date.parse(r.created) >= 86400000 && <strong className="lm-meta">已等待至少 24 小时</strong>}
+                {r.status === "pending" && r.created && Date.now() - Date.parse(r.created) >= 86400000 && <strong className="lm-meta">已满 24 小时</strong>}
                 {r.detail ? (
                   <p className="lm-meta lm-flow-wrap" style={{ margin: 0 }}>
                     补充说明：{r.detail}
@@ -239,9 +240,9 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
                 {auditFor === r.id ? (
                   <div className="lm-col" style={{ gap: 4 }}>
                     {auditError ? <p role="alert">审计记录读取失败，请收起后重试</p> : auditRows === null ? (
-                      <p className="lm-meta" style={{ margin: 0 }}>审计痕读取中…</p>
+                      <p className="lm-meta" style={{ margin: 0 }}>正在读取记录…</p>
                     ) : auditRows.length === 0 ? (
-                      <p className="lm-meta" style={{ margin: 0 }}>无审计痕（旧数据或落痕失败）。</p>
+                      <p className="lm-meta" style={{ margin: 0 }}>暂无审计记录</p>
                     ) : (
                       auditRows.map((ar) => (
                         <p key={ar.id} className="lm-meta" style={{ margin: 0 }}>
@@ -257,7 +258,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
                   <span className="lm-meta">{timeAgo(r.created)}</span>
                   <span className="lm-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <Button size="sm" variant="soft" disabled={busyId !== null} onClick={() => void toggleAudit(r.id)}>
-                      {auditFor === r.id ? "收起审计" : "审计痕"}
+                      {auditFor === r.id ? "收起记录" : "审计记录"}
                     </Button>
                     {r.contextHref ? (
                       <Link href={r.contextHref} className="lm-btn lm-btn--soft lm-btn--sm">
@@ -271,7 +272,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
                         disabled={busyId !== null}
                         onClick={() => setCtxMsgId(r.targetId)}
                       >
-                        查看上下文
+                        核查举报消息
                       </Button>
                     ) : null}
                     {r.status === "pending" ? (
@@ -331,27 +332,26 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
       {resolving ? (
         <Sheet open title={"举报编号 " + resolving.id} onClose={() => { if (!busyId) setResolving(null); }}>
         <div className="lm-card lm-card--pad lm-col" style={{ gap: 8 }}>
-          <p className="lm-card__title" style={{ margin: 0 }}>
-            {resolving.status === "rejected" ? "确认驳回举报" : "确认已处置"}（内部备注与公开结论分开）
-          </p>
-          <textarea
+          <label className="lm-field__label" htmlFor="report-internal">内部备注 · 仅管理员可见</label>
+          <textarea id="report-internal"
             className="lm-input"
             rows={2}
-            aria-label="内部处置备注"
-            placeholder="内部处置备注（仅管理员可见，进审计表）"
+            maxLength={500} required
+            placeholder="处置依据"
             value={noteInternal}
             onChange={(e) => setNoteInternal(e.target.value)}
           />
-          <textarea
+          <label className="lm-field__label" htmlFor="report-result">处理结论 · 举报人可见</label>
+          <textarea id="report-result"
             className="lm-input"
             rows={2}
-            aria-label="给举报者的结论"
-            placeholder="给举报者的结论（我的举报记录可见；留空则只显状态）"
+            maxLength={500} required
+            placeholder="请勿披露个人信息"
             value={noteResult}
             onChange={(e) => setNoteResult(e.target.value)}
           />
           <div className="lm-row" style={{ gap: 8 }}>
-            <Button size="sm" variant="primary" loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
+            <Button size="sm" variant="primary" disabled={!noteInternal.trim() || !noteResult.trim()} loading={busyId === resolving.id} onClick={() => void confirmResolve()}>
               {resolving.status === "rejected" ? "确认驳回" : "确认处置"}
             </Button>
             <Button size="sm" variant="soft" disabled={!!busyId} onClick={() => setResolving(null)}>取消</Button>

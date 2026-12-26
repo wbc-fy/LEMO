@@ -1,8 +1,12 @@
 import { sources, manufacturer, normalize } from "../../src/lib/catalogRegistry.mjs";
 
 export function normalizeProduct(p) {
+  return productFields(p,5200);
+}
+
+export function productFields(p,bodyLimit) {
   return {v:p.vendor,t:p.title,h:p.handle,type:p.product_type,variants:p.variants.map(v=>v.title),
-    imgs:p.images.map(im=>[im.src,im.width,im.height]),body:(p.body_html||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,5200)};
+    imgs:p.images.map(im=>[im.src,im.width,im.height]),body:(p.body_html||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,bodyLimit)};
 }
 
 export function validPhoto(k,url){

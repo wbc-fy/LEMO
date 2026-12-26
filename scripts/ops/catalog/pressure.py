@@ -69,7 +69,7 @@ def check(phase):
 
 def limits(stats, hour):
     # 北京时间，低峰期也必须先通过相同的负载检查。
-    quiet = 1 <= hour < 7
+    quiet = 3 <= hour < 6
     if stats["cpu"] >= 50 or stats["memoryMiB"] < 500 or (stats["ioFull"] or 0) >= 5:
         return ".15", 2
-    return (".35", 8) if quiet else (".20", 4)
+    return (".35", 8) if quiet else (".15", 2)

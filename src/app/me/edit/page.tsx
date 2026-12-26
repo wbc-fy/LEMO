@@ -247,7 +247,7 @@ function ProfileEditor({ user }: { user: User }) {
         setFeedback(savedText + failed.join("、") + "保存失败，已保留待保存的改动，可再次保存。");
         return;
       }
-      toast("资料已保存", "success");
+      toast("资料已保存，待审修改通过后公开", "success");
       allowLeave.current = true;
       if (backGuard.current && window.history.state?.[EXIT_STATE]) {
         backGuard.current = false;

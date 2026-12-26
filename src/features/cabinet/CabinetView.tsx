@@ -22,13 +22,15 @@ import { navigateFromLayer } from "@/components/ui/useBackLayer";
  * 本文件保留：双模式布局组合 + AddItemSheet/CollectionEditor 挂载。
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { saveSnapshot } from "./offline";
+import { rememberPhotos } from "./offlineAssets";
 import { CollectIntent } from "./SameKit";
 import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
 import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
 import CollectionEditor from "@/features/cabinet/CollectionEditor";
-import { CABINET_ADD_EVENT } from "@/lib/config";
+import { CABINET_ADD_EVENT, featureFlags } from "@/lib/config";
 import { consumeCabinetAddRequest } from "@/lib/cabinetAddIntent";
 import type { CollectionSet, OwnedModel, User, VirtualCollectible } from "@/lib/types";
 import { saveCabinetStage } from "@/lib/api";
@@ -45,6 +47,7 @@ import useCabinetData from "./useCabinetData";
 
 
 interface CabinetViewProps {
+  pendingIds?: string[];
   references?: (OwnedModel|VirtualCollectible)[];
   publicJournal?: Partial<Journal>;
   leavePreview?: () => void;
@@ -82,7 +85,7 @@ function useVisited(active: boolean) {
   return active || visited.current;
 }
 
-export default function CabinetView({ references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
+export default function CabinetView({ pendingIds, references, publicJournal, leavePreview, mode, owner, initialStage = [], initialModels, initialVirtual, initialSets, likes, initialPaging }: CabinetViewProps) {
   const journal=useJournal(owner.id,mode==="own",!!leavePreview,publicJournal);
   const [preview,setPreview]=useState(false);
   const backY=useRef(0);
@@ -143,7 +146,22 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
     // 仅文件副本模拟保存。线上不自动公开此前只存在浏览器里的选择。
     if (own && (location.protocol === "file:" || process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock")) setPins(storageGet<string[]>(preferenceKey, []));
   }, [own, preferenceKey]);
-  const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits);
+  const ids = featuredIds(own ? pins : initialStage.map(m => m.id), exhibits.filter(m => m.isPublic));
+
+  // 入柜、编辑或移除后同步更新断网首屏，不能持久化临时 blob 地址或待传行。
+  useEffect(() => {
+    if (!own || !navigator.onLine || pendingIds?.length || !initialModels) return;
+    if ([...data.models, ...data.virtual].some(m => m.cover.url?.startsWith("blob:"))) return;
+    const timer = window.setTimeout(() => {
+      const snapshot = {
+        models: data.models, virtual: data.virtual, sets: data.sets,
+        stage: pins.flatMap(id => data.models.find(m => m.id === id) ?? []),
+      };
+      void saveSnapshot(owner.id, snapshot)?.catch(() => {});
+      void rememberPhotos(owner.id, snapshot).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [own, owner.id, data.models, data.virtual, data.sets, pins, initialModels, pendingIds]);
 
   // 个人中心的藏品链接只在本人展柜中解析，直接使用该账号加载完成的数据。
   const {setDetailModel} = data;
@@ -195,16 +213,16 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
     setPins(next);
   }
   if(own && preview) return <CabinetView mode="public" owner={owner} likes={likes}
-    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id)??[])}
-    initialModels={data.models.map(({price,note,buildLog,...m})=>m)}
-    initialSets={data.sets.filter(s=>s.isPublic)} initialVirtual={data.virtual}/>;
+    leavePreview={()=>setPreview(false)} initialStage={ids.flatMap(id=>data.models.find(m=>m.id===id && m.isPublic && !m.reviewKey)??[])}
+    initialModels={data.models.filter(m=>m.isPublic && !m.reviewKey).map(({price,note,buildLog,...m})=>m)}
+    initialSets={data.sets.filter(s=>s.isPublic && !s.reviewKey)} initialVirtual={data.virtual.filter(m=>m.isPublic && !m.reviewKey)}/>;
   return (
     <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         preview={own?()=>{if(journal.status!=="local"){navigateFromLayer("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}
         leavePreview={leavePreview}
-        treasures={<Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
+        treasures={featureFlags.cabinetTreasures && <Treasures models={[...exhibits,...(references??[]).filter((m):m is OwnedModel=>"status" in m)]}/>}
         toolbar={data.totalBoxes > 0 ? (
           <BrowseTools beforeLayout={() => captureLayout.current?.()} data={data} own={mode === "own"} ownerId={owner.id} source={exhibits.map(m=>({...m,cabinetTags:journal.state.tags[m.id]}))} />
         ) : null}
@@ -216,7 +234,6 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         onDetail={data.setDetailModel}
         add={mode === "own" ? openAddNew : undefined}
         onStudio={model=>setStudio(model.id)}
-        onShare={data.onShare}
         onSection={changeSection}
       />
 
@@ -234,7 +251,7 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
         <PhysicalSection
           captureLayout={captureLayout}
           featured={own ? ids : []}
-          onAddPhoto={mode === "own" ? data.onEditModel : undefined}
+          onAddPhoto={mode === "own" ? model => pendingIds?.includes(model.id) ? data.setDetailModel(model) : data.onEditModel(model) : undefined}
           data={data}
           mode={mode}
           onOpenDetail={data.setDetailModel}
@@ -253,12 +270,9 @@ export default function CabinetView({ references, publicJournal, leavePreview, m
 
       {/* ---------- 藏品详情抽屉（点击卡片进入；批次3：own 模式解禁编辑/删除） ---------- */}
       {data.detailModel && <ModelDetailSheet
-        items={data.section === "physical" && data.filteredModels.some(item => item.id === data.detailModel?.id)
-          ? data.filteredModels : exhibits}
-        onSelect={data.setDetailModel}
         model={data.detailModel && mode === "public" ? { ...data.detailModel, price: undefined, note: undefined, buildLog: undefined } : data.detailModel}
         onClose={() => data.setDetailModel(null)}
-        canEdit={own}
+        canEdit={own && !pendingIds?.includes(data.detailModel.id)}
         featured={ids}
         onFeatured={next => {
           setPins(next);

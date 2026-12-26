@@ -1,6 +1,7 @@
 "use client";
+import { featureFlags } from "@/lib/config";
 import { useState } from "react";
-import { IconArchive, IconGallery } from "@/components/ui/Icons";
+import { IconGallery } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import type { OwnedModel } from "@/lib/types";
 import type { Ctx } from "./Journal";
@@ -25,6 +26,7 @@ export function Poster({
 }) {
   const { show } = useToast(),
     [busy, wait] = useState(false);
+  if (!featureFlags.cabinetPosters) return null;
   async function create() {
     wait(true);
     try {
@@ -74,7 +76,8 @@ export function Poster({
 }
 
 // 逐字段构建静态文件，禁止序列化整份展柜、表单或浏览器状态。
-async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
+/** 旧版 HTML 导出已封存，无用户入口。 */
+export async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
   const doc = document.implementation.createHTMLDocument(cabinetName(c));
   doc.documentElement.lang = "zh-CN";
   const meta = doc.createElement("meta");
@@ -117,7 +120,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
   node("h1", cabinetName(c));
   node("p", intro(c));
   const nav = node("nav");
-  const all = [...c.data.models, ...c.data.virtual];
+  const all = [...c.data.models, ...c.data.virtual].filter(m => m.isPublic && !m.reviewKey);
   async function section(name: string, ids: string[], hero = false) {
     const items = ids.flatMap((id) => all.find((m) => m.id === id) ?? []);
     if (!items.length) return;
@@ -176,7 +179,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
         await photo(entry, image(k));
       }
     }
-    const owned = new Set(c.data.models.filter((m) => m.status !== "reserved").map((m) => m.kitId));
+    const owned = new Set(c.data.models.filter((m) => m.isPublic && !m.reviewKey && m.status !== "reserved").map((m) => m.kitId));
     for (const name of c.state.following) {
       const guide = guides.get(name);
       if (!guide) continue;
@@ -193,7 +196,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
     await section(a.title, a.ids);
     node("p", a.intro);
   }
-  for (const set of c.data.sets.filter((x) => x.isPublic)) {
+  for (const set of c.data.sets.filter((x) => x.isPublic && !x.reviewKey)) {
     node("h2", set.title);
     node("p", set.subtitle);
     for (const b of set.blocks) {
@@ -215,36 +218,7 @@ async function exportCabinet(c: Ctx, stage: OwnedModel[]) {
     cabinetName(c) + ".html",
   );
 }
-export function ShareExtras({ c, current, photos }: { c: Ctx; current?: OwnedModel; photos: OwnedModel[] }) {
-  const [busy, wait] = useState(false);
-  const { show } = useToast();
-  return (
-    <>
-      {current && (
-        <Poster
-          title={current.modelName}
-          by={cabinetName(c)}
-          single
-          label="保存当前作品海报"
-          cards={[{ name: current.modelName, src: (c.stage.includes(current.id) && c.state.art[current.id]?.banner) || coverSource(current) }]}
-        />
-      )}
-      <button
-        disabled={busy || !c.ready}
-        onClick={async () => {
-          wait(true);
-          try {
-            await exportCabinet(c, photos);
-          } catch {
-            show("有图片无法读取，未导出，请检查图片后重试", "error");
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <IconArchive size={18} />
-        {busy ? "整理公开照片…" : "导出只读展柜"}
-      </button>
-    </>
-  );
+export function ShareExtras({ c, current }: { c: Ctx; current?: OwnedModel }) {
+  return current ? <Poster title={current.modelName} by={cabinetName(c)} single label="保存当前作品海报"
+    cards={[{ name: current.modelName, src: (c.stage.includes(current.id) && c.state.art[current.id]?.banner) || coverSource(current) }]} /> : null;
 }

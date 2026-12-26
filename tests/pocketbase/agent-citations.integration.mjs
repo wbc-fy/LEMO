@@ -80,6 +80,25 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
   }
   const [alice, bob] = await Promise.all([account("cite_alice"), account("cite_bob")]);
 
+  await t.test("小乐长期偏好只能由本人创建、修改和清除，不能转让", async () => {
+    const path = "/api/collections/agent_memories/records";
+    const data = { ownerId: alice.user.id, preference: "喜欢 MG" };
+    rejected(await raw(baseUrl, "POST", path, bob.token, data), 400, 403);
+    const created = ok(await raw(baseUrl, "POST", path, alice.token, data));
+    const row = path + "/" + created.id;
+    assert.equal(ok(await raw(baseUrl, "GET", row, alice.token)).preference, data.preference);
+    assert.equal(ok(await raw(baseUrl, "GET", path, bob.token)).totalItems, 0);
+    assert.equal(ok(await raw(baseUrl, "GET", path, "")).totalItems, 0);
+    rejected(await raw(baseUrl, "GET", row, bob.token), 404, 403);
+    rejected(await raw(baseUrl, "PATCH", row, bob.token, { preference: "改写" }), 404, 403);
+    rejected(await raw(baseUrl, "DELETE", row, bob.token), 404, 403);
+    rejected(await raw(baseUrl, "PATCH", row, alice.token, {ownerId: bob.user.id}), 404, 403, 400);
+    rejected(await raw(baseUrl, "POST", path, alice.token, data), 400);
+    assert.equal(ok(await raw(baseUrl, "PATCH", row, alice.token, {preference:"喜欢 RG"})).preference, "喜欢 RG");
+    ok(await raw(baseUrl, "DELETE", row, alice.token), 204);
+    assert.equal(ok(await raw(baseUrl, "GET", path, alice.token)).totalItems, 0);
+  });
+
   async function conversation(user) {
     return ok(await user.request("POST", "/api/collections/agent_conversations/records", {
       ownerId: user.user.id,
@@ -490,4 +509,40 @@ test("agent_messages.citations 真实 PB 防伪造与可见性", { timeout: 240_
     assert.ok(row.citations == null, "缺失凭证时未清空 citations");
     assert.equal(row.content, "答案 [S1]", "降级不应阻断消息本身");
   });
+});
+
+test("桌宠点击按账号限额，不能改分、越权、重置或覆盖对话", { timeout: 180000 }, async (t) => {
+  const { api, superuser, baseUrl } = await startPocketBase(t);
+  async function account(handle) {
+    const password = randomBytes(18).toString("hex");
+    ok(await superuser.request("POST", "/api/collections/users/records", {
+      handle, name: handle, password, passwordConfirm: password, verified: true,
+    }));
+    return api.signIn("users", handle, password);
+  }
+  const alice = await account("tap_alice");
+  const bob = await account("tap_bob");
+  const prefs = "/api/collections/agent_preferences/records";
+  const pref = ok(await alice.request("POST", prefs, { ownerId: alice.user.id, exp: 99, chatCount: 8 }));
+  const path = "/api/lemo/agent/pet-tap";
+  const rows = "/api/collections/agent_pet_rewards/records";
+  const tap = token => raw(baseUrl, "POST", path, token, { ownerId: bob.user.id, day: "2099-01-01", gain: 200 });
+  rejected(await tap(""), 401);
+  const results = await Promise.all(Array.from({ length: 12 }, () => tap(alice.token)));
+  assert.equal(results.reduce((sum, res) => sum + ok(res).gain, 0), 5);
+  const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  assert.deepEqual(ok(await tap(alice.token)), { day, today: 5, total: 5, gain: 0 });
+  assert.equal(ok(await tap(bob.token)).total, 1);
+  const after = ok(await alice.request("GET", prefs + "/" + pref.id));
+  assert.equal(after.exp, 99);
+  assert.equal(after.chatCount, 8);
+  const list = ok(await alice.request("GET", rows));
+  assert.equal(list.items.length, 1);
+  const row = rows + "/" + list.items[0].id;
+  rejected(await bob.request("GET", row), 404);
+  rejected(await alice.request("PATCH", row, { today: 0, total: 99 }), 403, 404);
+  rejected(await alice.request("DELETE", row), 403, 404);
+  rejected(await alice.request("POST", rows, { ownerId: bob.user.id, total: 99 }), 403);
+  ok(await superuser.request("PATCH", row, { day: "2020-01-01" }));
+  assert.deepEqual(ok(await tap(alice.token)), { day, today: 1, total: 6, gain: 1 });
 });

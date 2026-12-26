@@ -36,6 +36,8 @@ export default function ReportDetailSheet({
             </div>
           ))}
         </dl>
+        {visible && <p className="lm-meta lm-flow-wrap">举报编号 {visible.id}</p>}
+        <Link className="lm-btn lm-btn--soft" href="/help#safety">凭举报编号说明异议并申诉</Link>
         {visible?.contextHref ? (
           <Link href={visible.contextHref} className="lm-btn lm-btn--primary lm-reports__detail-link">
             查看举报现场
