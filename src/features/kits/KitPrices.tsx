@@ -94,16 +94,16 @@ export function useLatestPrices(rows: Kit[]) {
   return prices;
 }
 
-export default function KitPrices({ id }: { id: string }) {
+export default function KitPrices({ id, onInspect }: { id: string; onInspect?: () => void }) {
   const stamp = usePriceWindow();
   const today = dayStart(Math.floor(stamp / 3600000));
   return <>
-    <PricePanel key={id} id={id} stamp={stamp} today={today} />
+    <PricePanel key={id} id={id} stamp={stamp} today={today} onInspect={onInspect} />
     <DealerPrices id={id} today={today} stamp={stamp} />
   </>;
 }
 
-function PricePanel({ id, stamp, today }: { id: string; stamp: number; today: number }) {
+function PricePanel({ id, stamp, today, onInspect }: { id: string; stamp: number; today: number; onInspect?: () => void }) {
   const [snapshot, setSnapshot] = useState<{ id: string; data: Quote[]; failed: boolean }>();
   const [history, setHistory] = useState(false);
   const now = Math.floor(stamp / 3600000);
@@ -180,7 +180,14 @@ function PricePanel({ id, stamp, today }: { id: string; stamp: number; today: nu
     </p>;
   }
 
-  return <section className="lm-product-panel lm-prices" id="kit-prices" aria-label="价格行情">
+  return <section className="lm-product-panel lm-prices" id="kit-prices" aria-label="价格行情"
+    onClickCapture={event => {
+      if ((event.target as Element).closest('button, [role="slider"]')) onInspect?.();
+    }}
+    onKeyDownCapture={event => {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) &&
+          (event.target as Element).closest('[role="slider"]')) onInspect?.();
+    }}>
     <div className="lm-library-head"><h2>价格行情</h2><span>仅供参考</span></div>
     {failed && <p role="status">部分报价加载失败，已保留可用数据。</p>}
     <div className="lm-price-options" role="group" aria-label="价格走势">
@@ -217,7 +224,10 @@ function PricePanel({ id, stamp, today }: { id: string; stamp: number; today: nu
       <p>价格短期内快速上涨时，不建议追高买入。请结合实际需求和预算，在价格符合预期时购买。</p>
     </aside>
     </details>
-    {hasPrice && <details onToggle={event => setHistory(event.currentTarget.open)}>
+    {hasPrice && <details onToggle={event => {
+      setHistory(event.currentTarget.open);
+      if (event.currentTarget.open) onInspect?.();
+    }}>
         <summary>历史价格</summary>
         {past.length > 0 &&
           <div className="lm-prices-history"><table aria-label="历史价格">
