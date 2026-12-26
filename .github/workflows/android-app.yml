@@ -82,7 +82,7 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Show APK metadata
         run: |

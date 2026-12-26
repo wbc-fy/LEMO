@@ -5,5 +5,7 @@
     <!-- 仅 debug：允许 LEMO_APP_URL 指向本机 http 联调地址；release 保持禁止明文。 -->
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <activity android:name=".NativeActivity" android:exported="false" />
+    </application>
 </manifest>

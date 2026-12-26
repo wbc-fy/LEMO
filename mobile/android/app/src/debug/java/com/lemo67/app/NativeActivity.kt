@@ -1,0 +1,214 @@
+package com.lemo67.app
+
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+
+/** 工程验证版不预加载网站。点击明确的在线入口后才创建原有的受控容器。 */
+class NativeActivity : ComponentActivity() {
+    private var scan: Job? = null
+    private var report by mutableStateOf<String?>(null)
+    private var running by mutableStateOf(false)
+    private var offline by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setContent {
+            NativeHome(report, running, offline, ::inspect) { section ->
+                val network = getSystemService(ConnectivityManager::class.java)
+                offline = network?.activeNetwork?.let { network.getNetworkCapabilities(it) }
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
+                if (!offline) {
+                    startActivity(Intent(this, MainActivity::class.java).putExtra("nativeSection", section))
+                }
+            }
+        }
+    }
+
+    private fun inspect() {
+        if (running) return
+        running = true
+        scan = lifecycleScope.launch {
+            report = try {
+                val inventory = LegacyProbe.inspect(this@NativeActivity)
+                inventory?.summary() ?: "没有找到当前账号。请先在此安装包的在线版登录，其他账号的资料不会被读取。"
+            } catch (_: TimeoutCancellationException) {
+                "检查超时，原始数据仍保留。请重新检查。"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                "未能完成核对。请检查可用空间和 WebView 版本，原始资料仍保留。"
+            } finally {
+                running = false
+            }
+        }
+    }
+
+    override fun onStop() {
+        scan?.cancel()
+        report = null
+        super.onStop()
+    }
+}
+
+private fun Inventory.summary() = buildString {
+    append("缓存藏品 $saved 件　待同步确认 $pending 件\n")
+    append("待办照片 $photos 张　比对通过 $matched 件\n")
+    append("草稿 $drafts 份　制作记录" + if (hasJournal) "已读取" else "未找到")
+    if (needsReview > 0) append("\n其中 $needsReview 件需复核原生任务或云端回执。")
+    append("\n仅检查本机副本，未接管上传。")
+}
+
+private data class Page(val label: String, val icon: ImageVector, val title: String, val links: List<Pair<String, String>>)
+private val pages = listOf(
+    Page("首页", Icons.Default.Home, "乐模", listOf("浏览社区" to "", "搜索作品" to "search", "消息中心" to "messages")),
+    Page("探索", Icons.Default.Search, "探索模型", listOf("模型资料库" to "kits", "改件作品" to "mod-parts")),
+    Page("发布", Icons.Default.Add, "发布作品", listOf("投稿与草稿" to "publish", "管理藏品" to "cabinet")),
+    Page("展柜", Icons.AutoMirrored.Filled.List, "我的展柜", listOf("查看完整展柜" to "cabinet")),
+    Page("我", Icons.Default.Person, "个人中心", listOf("账号与设置" to "me", "消息中心" to "messages", "帮助与反馈" to "help"))
+)
+
+@Composable
+private fun NativeHome(report: String?, running: Boolean, offline: Boolean, inspect: () -> Unit,
+                       open: (String) -> Unit) {
+    var index by rememberSaveable { mutableIntStateOf(0) }
+    val scroll = pages.map { rememberScrollState() }
+    val page = pages[index]
+    BackHandler(enabled = index != 0) { index = 0 }
+    Column(Modifier.fillMaxSize().background(colorResource(R.color.lemo_bg_page)).safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll[index])
+            .padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.splash_logo), null, Modifier.size(40.dp))
+                Spacer(Modifier.width(12.dp))
+                Label(page.title, 23, bold = true)
+                Spacer(Modifier.weight(1f))
+                Label("原生预览", 13, muted)
+            }
+            if (index == 0 || index == 3) {
+                val home = index == 0
+                Column(Modifier.fillMaxWidth().background(soft, RoundedCornerShape(20.dp)).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Label(if (home) "把收藏带到新版" else "展柜迁移检查", 23, bold = true)
+                    Label(when {
+                        home -> "核对这台手机上的藏品、照片和制作记录。"
+                        running -> "正在读取本机记录并逐张核对照片…"
+                        else -> report ?: "只读检查当前账号的本机资料，不上传、不删除，原有展柜仍可使用。"
+                    }, 15)
+                    Action(Modifier.background(colorResource(R.color.lemo_primary), RoundedCornerShape(12.dp)),
+                        solid = true, enabled = home || !running,
+                        click = { if (home) index = 3 else inspect() }) { color ->
+                        Box(Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Label(when {
+                                home -> "查看迁移检查"
+                                running -> "检查中…"
+                                report != null -> "重新检查"
+                                else -> "开始检查"
+                            }, 15, color, true)
+                        }
+                    }
+                }
+            }
+            Label("在线版", 13, muted, true)
+            if (offline) Label("当前离线，联网后请重新点选。仍可检查本机展柜。", 13, muted)
+            Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
+                page.links.forEachIndexed { position, (label, path) ->
+                    if (position > 0) Spacer(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(divider))
+                    Action(Modifier.fillMaxWidth(), click = { open(path) }) { color ->
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label(label, 15, color)
+                            Spacer(Modifier.weight(1f))
+                            Label("›", 17, color)
+                        }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            pages.forEachIndexed { i, tab ->
+                val active = index == i
+                val central = i == 2
+                val base = Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = active }
+                Action(base, click = { index = i }, normal = if (active) ink else muted) { color ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val frame = if (central) Modifier.background(colorResource(R.color.lemo_primary),
+                            RoundedCornerShape(8.dp)).padding(horizontal = 12.dp) else Modifier
+                        Image(tab.icon, null, frame.size(24.dp), colorFilter = ColorFilter.tint(
+                            if (!central) color else if (color == colorResource(R.color.lemo_primary)) soft else Color.White))
+                        Label(tab.label, 12, color, active)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 与站点 tokens.css 对齐，系统减少动态效果时仅改变前景。
+private val muted = Color(0xff666666)
+private val ink = Color(0xff333333)
+private val soft = Color(0xfffff0f2)
+private val divider = Color(0xffeeeeee)
+
+@Composable
+private fun Label(value: String, size: Int, color: Color = ink, bold: Boolean = false) =
+    BasicText(value, style = TextStyle(color = color, fontSize = size.sp, lineHeight = (size + 8).sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
+
+@Composable
+private fun Action(modifier: Modifier, click: () -> Unit, normal: Color = ink, solid: Boolean = false,
+                   enabled: Boolean = true, content: @Composable (Color) -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val context = LocalContext.current
+    val shrink = pressed && android.provider.Settings.Global.getFloat(
+        context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    Box(Modifier.scale(if (shrink) .98f else 1f).then(modifier)
+        .clickable(interactionSource = interaction, indication = null, role = Role.Button,
+            enabled = enabled, onClick = click), contentAlignment = Alignment.Center) {
+        content(when {
+            pressed -> if (solid) soft else colorResource(R.color.lemo_primary)
+            solid -> Color.White
+            else -> normal
+        })
+    }
+}

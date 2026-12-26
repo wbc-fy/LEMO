@@ -1,6 +1,8 @@
-# LEMO Mobile（V0.1）
+# LEMO Mobile
 
-独立的 Capacitor Android/iOS 壳工程。App 不复制、不重写前端，只加载线上移动端：
+Android 调试包已加入 [Kotlin + Jetpack Compose 原生入口与本机迁移检查](../docs/mobile/NATIVE_PHASE1.md)。调试包与正式包分开安装，不能互读数据。
+
+正式包继续使用受控 Capacitor 容器加载线上移动端：
 
 ```
 WebView → https://lemo67.com  （现有 Next.js 站点）

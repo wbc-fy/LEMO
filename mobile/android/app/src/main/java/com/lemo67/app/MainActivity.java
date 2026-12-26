@@ -66,6 +66,9 @@ public class MainActivity extends BridgeActivity {
         configureSystemBars();
         applyWindowInsets();
         configureWebView();
+        if (BuildConfig.DEBUG && getIntent().hasExtra("nativeSection")) {
+            openNativeSection();
+        }
         addSplashOverlay();
         registerBackHandler();
     }
@@ -181,6 +184,19 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         openInbox();
+    }
+
+    // 原生试验页只传固定栏目，不接受外部 URL，沿用当前包的站点及网页登录状态。
+    private void openNativeSection() {
+        if (bridge == null || bridge.getWebView() == null) return;
+        String section = getIntent().getStringExtra("nativeSection");
+        if (!("kits".equals(section) || "mod-parts".equals(section) || "publish".equals(section)
+                || "cabinet".equals(section) || "me".equals(section) || "messages".equals(section)
+                || "help".equals(section) || "search".equals(section))) return;
+        WebView view = bridge.getWebView();
+        view.stopLoading();
+        view.loadUrl(Uri.parse(bridge.getServerUrl()).buildUpon().path("/" + section)
+                .clearQuery().fragment(null).build().toString());
     }
 
     private void openInbox() {
@@ -336,6 +352,10 @@ public class MainActivity extends BridgeActivity {
                 }
                 if (webView.canGoBack()) {
                     webView.goBack();
+                    return;
+                }
+                if (BuildConfig.DEBUG && getIntent().hasExtra("nativeSection")) {
+                    finish();
                     return;
                 }
                 long now = System.currentTimeMillis();
