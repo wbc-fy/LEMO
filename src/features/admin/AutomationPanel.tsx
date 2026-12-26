@@ -256,6 +256,19 @@ export default function AutomationPanel({ openJobs }: { openJobs: () => void }) 
                     </span>
                   </div>
                   <p>{tasks[key][1]}</p>
+                  {key === "catalog" && t.rounds && (
+                    <>
+                      <p>近 24 小时执行成功率（不含暂缓）</p>
+                      {([["深采", t.rounds.full], ["轻采", t.rounds.light]] as const).map(([label, r]) => {
+                        const total = r.completed + r.failed;
+                        return (
+                          <p key={label}>
+                            {label} · {total ? `${r.completed}/${total}（${Math.round(100 * r.completed / total)}%）` : "暂无记录"}
+                          </p>
+                        );
+                      })}
+                    </>
+                  )}
                   <p>
                     上次 {when(t.last)} · 下次 {when(t.next)}
                   </p>

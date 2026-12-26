@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,17 @@ class AutomationTest(unittest.TestCase):
         self.assertEqual(a.change("market", "pause"), "accepted")
         execute.assert_called_once_with("systemctl", "stop", "lemo-market.timer")
         self.assertEqual(a.change("market", "pause"), "busy")
+
+    @patch.object(a, "states", return_value={"ActiveState":"active"})
+    @patch.object(a, "command")
+    def test_catalog_rounds(self, execute, states):
+        messages = ['{"status":"completed"}', '{"status":"running","batchLimit":8}', '{"status":"failed"}',
+                    'Failed with result', '{"status":"running","batchLimit":2}', '{"status":"completed"}',
+                    '{"status":"running","batchLimit":2}', '{"status":"deferred"}', 'Finished service']
+        execute.return_value = "\n".join(json.dumps(dict(__REALTIME_TIMESTAMP="1000000", MESSAGE=m))
+                                         for m in reversed(messages))
+        self.assertEqual(a.scheduled("catalog")["rounds"], {
+            "full": dict(completed=0, failed=1), "light": dict(completed=1, failed=0)})
 
     @patch.object(a, "states", return_value={"ActiveState":"active"})
     @patch.object(a, "command")

@@ -185,19 +185,16 @@ def scan(root, cpu, batch_limit):
     inputs.chmod(0o755)
     image = run(["docker", "inspect", "lemo-web-1", "--format", "{{.Image}}"]).decode().strip()
     args = ["docker", "run", "--rm", "--pull=never", "--name=lemo-cycle", "--read-only",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777", "--env", "SQLITE_TMPDIR=/tmp",
             "--user=1001:1001", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--cpus="+cpu, "--cpu-shares=128", "--env", f"LEMO_BATCH_LIMIT={batch_limit}", "--memory=256m", "--pids-limit=64",
             "-v", f"{inputs}:/input:ro", "-v", f"{output}:/output", "-v", f"{state}:/state",
             "-v", f"{ROOT}/scripts:/app/scripts:ro", "-v", f"{ROOT}/src/lib:/app/src/lib:ro",
             image, "node", "--expose-gc", "--max-old-space-size=96", "--experimental-strip-types", "/app/scripts/catalog-cycle.mjs"]
-    try:
-        summary = json.loads(guarded_scan(args, inputs))
-    except Deferred:
-        raise
-    except Exception:
+    summary = json.loads(guarded_scan(args, inputs))
+    if summary.get("coverError"):
         cover_error()
-        raise
-    if tasks is not None:
+    elif tasks is not None:
         try:
             finish_covers(output, tasks, gaps, len(records))
         except Deferred:
