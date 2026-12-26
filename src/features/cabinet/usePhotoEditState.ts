@@ -88,6 +88,7 @@ export function usePhotoEditState(opts: {
   maxFiles?: number;
   preparePhotos?: boolean;
   localFirst?: boolean;
+  localOnly?: boolean;
   onError: (msg: string) => void;
 }): PhotoEditState {
   const maxFiles = opts.maxFiles ?? uploadConfig.maxPhotos;
@@ -183,7 +184,7 @@ export function usePhotoEditState(opts: {
       });
       const prepare = async () => {
         if (!opts.preparePhotos) return Promise.all(accepted.map(read));
-        if (directEnabled() && navigator.onLine && !(opts.localFirst && cabinetBridge())) {
+        if (!opts.localOnly && directEnabled() && navigator.onLine && !(opts.localFirst && cabinetBridge())) {
           if (accepted.some(f=>f.type==="image/gif")) throw Error("直传暂不支持动图，请选择静态照片");
           const files=await prepareDirect(accepted,batch.controller.signal,msg=>{
             if(pending.current===batch) setProgress(msg);
@@ -214,7 +215,7 @@ export function usePhotoEditState(opts: {
         if (pending.current !== batch) return;
         batch.count -= accepted.length;
         setReading(batch.count > 0);
-        if (!batch.count && (!opts.preparePhotos || !directEnabled() || !results.length)) setProgress("");
+        if (!batch.count && (opts.localOnly || !opts.preparePhotos || !directEnabled() || !results.length)) setProgress("");
         const added = results.filter((entry) => entry !== null);
         if (!added.length) return;
         setEntries((cur) => [...cur, ...added].slice(0, maxFiles));

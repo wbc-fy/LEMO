@@ -7,19 +7,23 @@
  */
 import { usePathname } from "next/navigation";
 import { createContext, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { forgetCabinetCheck, recordCabinetCheck } from "@/features/youth/cabinetPermit";
+import { loadYouth, useCabinetPermit } from "@/features/youth/useCabinetPermit";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
+import Button from "./Button";
 import MobileExperience from "./MobileExperience";
-import SiteFooter from "./SiteFooter";
 import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
-import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
+import { pb, persistedToken, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
-const FirstAge = dynamic(() => import("@/features/youth/Youth").then(m => m.FirstAge));
-const AgeReminder = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeReminder));
-const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
+// 页脚保留服务端渲染，全屏页和离线编辑入口无需加载备案链接组件。
+const SiteFooter = dynamic(() => import("./SiteFooter"));
+const FirstAge = dynamic(() => loadYouth().then(m => m.FirstAge));
+const AgeReminder = dynamic(() => loadYouth().then(m => m.AgeReminder));
+const Protection = dynamic(() => loadYouth().then(m => m.Protection));
 
 
 export default function MainShell({ children }: { children: ReactNode }) {
@@ -79,33 +83,51 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
   const [failed, fail] = useState(false);
   const [round, retry] = useState(0);
   const seq = useRef(0);
+  const localOwner = failed && path === "/cabinet" ? user : "";
+  const OfflineEditor = useCabinetPermit(localOwner);
   // 提交成功后丢弃此前发出的状态查询，避免旧响应重新显示年龄提示。
   const update = useCallback((next: YouthView) => {
     seq.current++;
     fail(false);
     setView(next);
-  }, []);
+    void recordCabinetCheck(user, pb().authStore.token, next);
+  }, [user]);
   useEffect(() => {
     let seen: string | undefined;
+    let previousToken = "";
     function sync(force = false) {
-      const id = isDemoSession() ? "" : sessionUserId() || "";
-      if (!force && seen === id) return;
-      if (seen !== id) {
+      const token = pb().authStore.token;
+      const id = isDemoSession() ? "" : sessionUserId() || (!navigator.onLine && persistedUserId()) || "";
+      if (!force && seen === id && token === previousToken) return;
+      if (seen !== id || token !== previousToken) {
+        if (previousToken && previousToken !== token) forgetCabinetCheck();
+        previousToken = token;
         setUser(id);
         setView(undefined);
       }
       seen = id;
       const n = ++seq.current;
-      fail(false);
-      if (id)
-        void new Promise((resolve) => setTimeout(resolve, 0))
-          .then(() => youthRequest(id, "status"))
-          .then((r) => {
-            if (n === seq.current) setView(r);
-          })
-          .catch(() => {
-            if (n === seq.current) fail(true);
-          });
+      if (!id) return fail(false);
+      // 断网不查询、不虚构分龄。冷启动仅允许打开本机编辑稿。
+      if (!navigator.onLine) {
+        fail(true);
+        return;
+      }
+      void new Promise((resolve) => setTimeout(resolve, 0))
+        .then(() => youthRequest(id, "status"))
+        .then((r) => {
+          if (n !== seq.current) return;
+          if (token !== persistedToken()) throw Error("登录会话已变化");
+          void recordCabinetCheck(id, token, r);
+          setView(r);
+          fail(false);
+        })
+        .catch(error => {
+          if (n !== seq.current) return;
+          if (navigator.onLine || error?.status) forgetCabinetCheck();
+          setView(undefined);
+          fail(true);
+        });
     }
     const off = pb().authStore.onChange(() => sync());
     sync();
@@ -116,23 +138,35 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     }
     document.addEventListener("visibilitychange", refresh);
     function switched(event: StorageEvent) {
-      if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
+      if ((event.key === "lemo.pb.auth" || event.key === null) &&
+          (sessionUserId() !== persistedUserId() || (pb().authStore.token || null) !== persistedToken())) window.location.reload();
     }
     window.addEventListener("storage", switched);
+    window.addEventListener("online", refresh);
     const tick = setInterval(refresh, 60000);
     return () => {
       seq.current++;
       off();
       window.removeEventListener("storage", switched);
+      window.removeEventListener("online", refresh);
       clearInterval(tick);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
+  if (OfflineEditor) return <OfflineEditor key={user} owner={user} />;
   if (!exempt && !failed && view?.onboarding) {
     return <FirstAge key={user} id={user} view={view} update={update} />;
   }
   const restricted = view?.band && view.band !== "adult";
+  // 离线冷启动无法拉取保护状态，也可能无法加载动态保护模块。保持原来拒绝访问的边界。
+  if (!exempt && failed && !navigator.onLine) {
+    return <main className="lm-page lm-col">
+      <h1 className="lm-section-title">需要联网确认账号保护状态</h1>
+      <p>本机保存的内容会保留，恢复网络后将自动重试。</p>
+      <Button onClick={() => retry(n => n + 1)}>重新检查</Button>
+    </main>;
+  }
   if (!exempt && (failed || restricted)) {
     return <Protection key={user} user={user} view={failed ? undefined : view} update={update} retry={() => retry(n => n + 1)} />;
   }

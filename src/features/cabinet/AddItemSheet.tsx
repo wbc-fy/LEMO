@@ -65,6 +65,8 @@ import { usePhotoEditState } from "./usePhotoEditState";
 const validateItem = zodResolver(addItemFormSchema);
 
 interface AddItemSheetProps {
+  /** 离线重启只编辑本机稿，恢复联网的瞬间也不得直接写云端。 */
+  localOnly?: boolean;
   open: boolean;
   onClose: () => void;
   ownerId: string;
@@ -114,10 +116,10 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
-  const photos = usePhotoEditState({ preparePhotos: true, localFirst: !isEdit, onError: (m) => toast.show(m, "error") });
+  const photos = usePhotoEditState({ preparePhotos: true, localOnly, localFirst: !isEdit, onError: (m) => toast.show(m, "error") });
   const canAutoName = !isEdit && photos.entries.length > 0;
   // 临时名称仅用于本次提交，不写进文字草稿，移除照片后仍要求填写名称。
   const suggestedName = useMemo(() => {
@@ -159,10 +161,10 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const creationId = useRef("");
   const createdAt = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
-  const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
+  const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
   const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
-    useEditDraft({ open, ownerId, editModel, photos, labels, tagsReady: tagStatus === "ready", isSubmitting, modelToForm, getValues, watch });
+    useEditDraft({ open, localOnly, ownerId, editModel, photos, labels, tagsReady: tagStatus === "ready", isSubmitting, modelToForm, getValues, watch });
   const [picking, setPicking] = useState(false);
   const tagTrigger = useRef<HTMLButtonElement>(null);
   const finishPicking = () => {
@@ -174,7 +176,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const productLine = watch("productLine") ?? "";
   const marketPartIds = watch("marketPartIds") ?? [];
   const modPartIds = watch("modPartIds") ?? [];
-  const [loadedKit] = useKitRecords(open && kitId && initialKit?.id !== kitId ? [kitId] : []);
+  const [loadedKit] = useKitRecords(!localOnly && open && kitId && initialKit?.id !== kitId ? [kitId] : []);
   const selectedKit = kitId && initialKit?.id === kitId ? initialKit : loadedKit?.id === kitId ? loadedKit : undefined;
   const [chosenKit, setChosenKit] = useState<Kit>();
   const catalogKit = chosenKit?.id === kitId ? chosenKit : selectedKit;
@@ -293,6 +295,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   /** 提交：busyRef 防连点重复入库；成功 = 清草稿 + 重置 + 通知父组件更新列表；
    *  失败 = 保留填写内容并以可重试 toast 反馈（规范 §04.2 错误态约束） */
   const onSubmit = handleSubmit(async (data) => {
+    if (localOnly && (!localEdit || !editModel || !editSession.current.source)) return;
     if (busyRef.current || loadingDraft || failedEdit || photos.reading) return;
     busyRef.current = true;
     const session = editSession.current;
@@ -315,7 +318,11 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         if (localEdit) {
           backup = await backupBeforeSubmit(editModel, data);
           if (editSession.current !== session) return;
-          if (!navigator.onLine) throw Error("网络已断开");
+          if (localOnly && backup) {
+            toast.show(backup.album ? "文字和照片已存本机，联网后可继续保存" : "文字草稿已存本机");
+            return;
+          }
+          if (localOnly || !navigator.onLine) throw Error("网络已断开");
         }
         // 编辑：保留 id/ownerId/addedAt/progress/buildLog 等，只改表单可编辑字段
         const updated: OwnedModel = {
@@ -467,6 +474,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           <Button variant="soft" disabled={photos.reading || tagStatus === "loading"} onClick={async () => {
             const session = editSession.current;
             try {
+              if (localOnly && failedEdit.album?.confirmed) throw Error("照片已上传，请联网核对云端相册后再恢复封面");
               if (failedEdit.album && !await photos.restoreAlbum(failedEdit.album)) return;
               if (session !== editSession.current) return;
               const restored = restoreValues(failedEdit, getValues(), editModel.baseUpdated, tagStatus === "ready");
@@ -478,7 +486,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
               if (session === editSession.current) toast.show(error instanceof Error ? error.message : "草稿读取失败", "error");
             }
           }}>{failedEdit.album ? "恢复图文草稿" : "恢复文字草稿"}</Button>
-          <Button variant="secondary" disabled={photos.reading} onClick={() => setFailedEdit(null)}>使用当前内容</Button>
+          {!localOnly && <Button variant="secondary" disabled={photos.reading} onClick={() => setFailedEdit(null)}>使用当前内容</Button>}
         </div>}
         <div className={styles.sources} data-empty={!entry && !libraryImage && !kitId}>
           <MultiPhotoPicker
@@ -495,7 +503,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             onPickCover={photos.pickCover}
             onSelectPreset={i => setValue("coverIndex", i)}
           />
-          <section>
+          {!localOnly && <section>
             <KitSelector library label="从模型库选择" owned={owned} triggerRef={tagTrigger}
               hint={kitId ? undefined : entry ? "保留照片，补全资料" : "带入图片、名称和标签"}
               onOpenLibrary={() => setPicking(true)}
@@ -519,7 +527,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
             {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
               <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
-          </section>
+          </section>}
         </div>
 
         {/* ---- 第二步：名称（新建有图时可留空） ---- */}
@@ -636,7 +644,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           </div>
           {!isEdit && !initialKit && <BatchEntry close={onClose} />}
         </section>
-        {featureFlags.cabinetPosters && open && entry && (
+        {!localOnly && featureFlags.cabinetPosters && open && entry && (
           <details className={styles.poster} onToggle={event => {
             if (event.currentTarget.open) setPreviewStarted(true);
           }}>
@@ -653,7 +661,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       {!picking && <footer className={styles.footer}>
         <span>{offlineSaved ? "草稿已存本机" : entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
         <Button disabled={photos.reading || isSubmitting || loadingDraft || !!failedEdit} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
-          {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
+          {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : localOnly ? "存到本机" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
       </footer>}
     </Sheet>

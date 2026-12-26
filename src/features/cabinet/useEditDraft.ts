@@ -12,6 +12,7 @@ import type { PhotoEditState } from "./usePhotoEditState";
 
 type Options = Pick<UseFormReturn<AddItemFormValues>, "getValues" | "watch"> & {
   open: boolean;
+  localOnly?: boolean;
   ownerId: string;
   editModel?: OwnedModel | null;
   photos: PhotoEditState;
@@ -21,17 +22,27 @@ type Options = Pick<UseFormReturn<AddItemFormValues>, "getValues" | "watch"> & {
   modelToForm: (item: OwnedModel) => AddItemFormValues;
 };
 
-export function useEditDraft({ open, ownerId, editModel, photos, labels, tagsReady, isSubmitting, modelToForm, getValues, watch }: Options) {
+export function useEditDraft({ open, localOnly, ownerId, editModel, photos, labels, tagsReady, isSubmitting, modelToForm, getValues, watch }: Options) {
   const { show } = useToast();
   const editKey = editKeyFor(ownerId, editModel?.id ?? "");
   const localEdit = !!editModel && ownerId === editModel.ownerId && apiConfig.backend !== "mock";
-  const editSession = useRef<{ base?: string; id?: string; loaded?: boolean }>({});
+  const editSession = useRef<{ base?: string; id?: string; loaded?: boolean; source?: EditDraft }>({});
   const [failedEdit, setFailedEdit] = useState<EditDraft | null>(null);
   const [loadingDraft, setLoadingDraft] = useState(false);
   const [offlineSaved, setOfflineSaved] = useState(false);
 
-  const snapshot = (item: OwnedModel, values: AddItemFormValues) =>
-    makeEditDraft(item, modelToForm(item), values, tagsReady, labels, captureAlbum(photos));
+  const snapshot = (item: OwnedModel, values: AddItemFormValues) => {
+    const source = localOnly && editSession.current.source;
+    const draft = makeEditDraft(item, modelToForm(item), values, tagsReady, labels, captureAlbum(photos));
+    if (source) {
+      // 离线窗口不加载标签关系，也不能把旧版本或已确认的照片当作新输入。
+      draft.tagsLoaded = source.tagsLoaded;
+      draft.labels = source.labels;
+      draft.base = source.base;
+      draft.values = { ...values, modPartIds: source.values.modPartIds, modNote: source.values.modNote };
+    }
+    return draft;
+  };
 
   useEffect(() => {
     const session: typeof editSession.current = { base: editModel?.baseUpdated };
@@ -43,6 +54,7 @@ export function useEditDraft({ open, ownerId, editModel, photos, labels, tagsRea
       void readEditDraft(editKey).then(saved => {
         if (editSession.current !== session) return;
         session.id = saved?.id;
+        if (localOnly) session.source = saved ?? undefined;
         setFailedEdit(saved);
       }).catch(() => {
         if (editSession.current === session) show("无法读取本机草稿，请检查浏览器存储", "error");
@@ -54,13 +66,13 @@ export function useEditDraft({ open, ownerId, editModel, photos, labels, tagsRea
       });
     }
     return () => { editSession.current = {}; };
-  }, [open, editModel, editKey, localEdit, show]);
+  }, [open, editModel, editKey, localEdit, localOnly, show]);
 
   // 断网可能早于点击保存。选图处理完再落盘，后续输入合并写入，不自动向云端重放。
   useEffect(() => {
     if (!open || !localEdit || !editModel || loadingDraft || failedEdit || photos.reading || isSubmitting) return;
     const session = editSession.current;
-    if (!session.loaded) return;
+    if (!session.loaded || (localOnly && !session.source)) return;
     let timer: ReturnType<typeof setTimeout>;
     let pending: EditDraft | undefined;
     const flush = () => {
@@ -103,7 +115,7 @@ export function useEditDraft({ open, ownerId, editModel, photos, labels, tagsRea
       window.removeEventListener("online", online);
       window.removeEventListener("offline", keep);
     };
-  }, [open, localEdit, editKey, editModel, loadingDraft, failedEdit, photos.entries, photos.coverKey,
+  }, [open, localOnly, localEdit, editKey, editModel, loadingDraft, failedEdit, photos.entries, photos.coverKey,
     photos.reading, photos.touched, photos.originalOrder, tagsReady, labels, isSubmitting, watch, getValues, show, modelToForm]);
 
   async function backupBeforeSubmit(item: OwnedModel, data: AddItemFormValues) {

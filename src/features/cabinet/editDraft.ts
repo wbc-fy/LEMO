@@ -31,6 +31,19 @@ export const editKeyFor = (owner: string, model: string) =>
 // 与新建上传队列、已确认的快照分开。这里只保存用户输入和文件，不保存签名链接或上传凭据。
 const keyFor = (key: string) => "edit:" + apiConfig.backend + ":" + key;
 
+// 只枚举当前后端、当前账号的键，点开时再加载该件草稿的文件。
+export async function localDraftModels(owner: string, models: OwnedModel[]) {
+  const start = keyFor(editKeyFor(owner, ""));
+  const keys = await transaction("readonly", store =>
+    store.getAllKeys(IDBKeyRange.bound(start, start + "\uffff")));
+  const drafts = new Set(keys);
+  return models.filter(item => {
+    if (item.ownerId !== owner || !item.id) return false;
+    const key = editKeyFor(owner, item.id);
+    return drafts.has(keyFor(key)) || !!storageGet(key, null);
+  });
+}
+
 export function captureAlbum(photos: PhotoEditState): AlbumDraft | undefined {
   if (!photos.touched) return;
   const original = photos.originalOrder;
