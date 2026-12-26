@@ -44,6 +44,13 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   const run = (a, action, body = {}) =>
     a.request("POST", "/api/lemo/youth", { action, password, accountId: a.user?.id, ...body });
   assert.equal((await run(api, "status")).status, 401);
+  const adult = { band: "adult", password: undefined };
+  assert.equal((await run(api, "declare", adult)).status, 401);
+  assert.equal((await run(admin, "declare", { ...adult, accountId: child.id })).status, 403);
+  assert.equal((await run(teen, "declare", adult)).status, 403);
+  assert.equal((await run(admin, "queue", { password: undefined })).status, 403);
+  assert.equal((await run(parent, "family", { password: undefined })).status, 403);
+  assert.equal((await run(parent, "declare", { band: "16-17", password: undefined })).status, 403);
   assert.equal((await run(teen, "invite", { password: "wrong" })).status, 403);
   assert.equal((await run(parent, "queue")).status, 403);
   assert.equal((await run(parent, "status", { accountId: child.id })).status, 403);
@@ -82,7 +89,10 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   const old = ok(await run(teen, "invite"));
   db.exec("UPDATE lemo_youth SET expires=0");
   assert.equal((await consent(old.code)).status, 400);
-  assert.equal((await run(admin, "declare", { band: "adult" })).status, 200);
+  assert.equal(ok(await run(admin, "status")).band, "");
+  assert.equal(ok(await run(admin, "declare", adult)).band, "adult");
+  assert.equal(ok(await run(admin, "status")).required, false);
+  assert.equal((await run(admin, "declare", adult)).status, 403);
   const self = ok(await run(teen, "invite"));
   ok(await run(admin, "consent", { code: self.code, consent: true, version }));
   assert.equal((await run(admin, "approve", { ref: self.ref, verified: true })).status, 403);

@@ -246,6 +246,8 @@ function handle(e) {
     throw new ForbiddenError();
   if (b.action === "status") return status(e.app, e.auth, Date.now(), false);
   const play = b.action === "minute";
+  // 仅首次自报成年免二次验密。change 在事务内按最新年龄段拒绝重复申报和自行升龄。
+  const firstAdult = b.action === "declare" && b.band === "adult" && !e.auth.getString("youthBand");
   require(__hooks + "/_ratecounters.js").enforce(e, [
     {
       bucket: (play ? "youth-minute:" : "youth-auth:") + id,
@@ -257,6 +259,7 @@ function handle(e) {
   ]);
   if (
     !play &&
+    !firstAdult &&
     (typeof b.password !== "string" ||
       !b.password ||
       b.password.length > 256 ||

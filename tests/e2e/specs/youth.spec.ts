@@ -1,5 +1,71 @@
 import { expect, test } from "../support/fixtures";
-import { state } from "../support/helpers";
+import { loginAs, state } from "../support/helpers";
+
+test("首次确认成年只需点一次，刷新后不再提示，监护操作单独验密", async ({ page }) => {
+  const user = state.accounts.bob;
+  await loginAs(page, user);
+  await page.goto("/me/privacy");
+  await page.getByRole("link", { name: "年龄与未成年人保护" }).click();
+  const adult = page.getByRole("button", { name: "我已满 18 周岁" });
+  const password = page.locator('input[type="password"]');
+  await expect(adult).toBeVisible();
+  await expect(password).toHaveCount(0);
+  for (const width of [1280, 960, 390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(adult).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "未满 18 周岁", exact: true }).click();
+  await expect(adult).toHaveCount(0);
+  await expect(password).toBeVisible();
+  await page.getByRole("button", { name: "收起" }).click();
+  await expect(password).toHaveCount(0);
+  const requests: unknown[] = [];
+  await page.route("**/api/lemo/youth", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.postDataJSON().action === "declare") {
+      requests.push(req.postDataJSON());
+    }
+    await route.continue();
+  });
+  await adult.click();
+  const status = page.getByRole("status").filter({ hasText: "已满 18 周岁" });
+  await expect(status).toBeVisible();
+  expect(requests).toEqual([{ accountId: user.id, action: "declare", band: "adult" }]);
+  await expect(password).toHaveCount(0);
+  await page.reload();
+  await expect(status).toBeVisible();
+  await expect(adult).toHaveCount(0);
+  await expect(password).toHaveCount(0);
+  await page.getByRole("button", { name: "监护人管理与年龄更正" }).click();
+  await expect(password).toBeVisible();
+});
+
+test("公开互动提示可直接确认成年，提交失败仍能重试", async ({ page }) => {
+  await loginAs(page, state.accounts.alice);
+  let attempts = 0;
+  await page.route("**/api/lemo/youth", async (route) => {
+    const req = route.request();
+    if (req.method() !== "POST") return route.continue();
+    const { action } = req.postDataJSON();
+    if (action === "status") {
+      const response = await route.fetch();
+      const view = await response.json();
+      return route.fulfill({ response, json: { ...view, required: !view.band } });
+    }
+    if (action === "declare" && ++attempts === 1) return route.fulfill({ status: 503, json: {} });
+    await route.continue();
+  });
+  await page.goto("/me");
+  const adult = page.getByRole("button", { name: "我已满 18 周岁" });
+  await expect(page.getByText("公开互动前，请确认年龄")).toBeVisible();
+  await adult.click();
+  await expect(page.getByText("确认失败，请重试")).toBeVisible();
+  await adult.click();
+  await expect(adult).toHaveCount(0);
+  await expect(page).toHaveURL(/\/me$/);
+  expect(attempts).toBe(2);
+});
 
 test("儿童注册拦截、未成年人模式与求助", async ({ page }) => {
   await page.goto("/login");
