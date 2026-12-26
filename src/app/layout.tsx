@@ -8,7 +8,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
-import MainShell, { YouthBoundary } from "@/components/ui/MainShell";
+import MainShell, { WebApp, YouthBoundary } from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
@@ -22,6 +22,8 @@ export const metadata: Metadata = {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  appleWebApp: { capable: true, title: "乐模", statusBarStyle: "default" },
+  other: { "lemo-build": process.env.NEXT_PUBLIC_LEMO_WEB_BUILD || "" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "32x32" },
@@ -55,14 +57,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <ToastProvider>
           <ActionDialogHost />
-          {/* 封禁实时踢出（批次13 问题2）：全局常驻监听本人 users 行封禁广播，
-              命中即 logout+toast+跳登录页；渲染 null 零视觉，离线/未登录 noop */}
-          <BanKickListener />
-          <YouthBoundary>
-          <MainShell>{children}</MainShell>
-          <BottomNav />
-          <MascotLoader />
-          </YouthBoundary>
+          <WebApp>
+            {/* 全局监听本人账号的封禁广播。 */}
+            <BanKickListener />
+            <YouthBoundary>
+              <MainShell>{children}</MainShell>
+              <BottomNav />
+              <MascotLoader />
+            </YouthBoundary>
+          </WebApp>
         </ToastProvider>
       </body>
     </html>
