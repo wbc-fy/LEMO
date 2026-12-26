@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 /**
  * 开发/正式配置分离：
@@ -51,6 +52,15 @@ android {
             applicationIdSuffix ".debug"
             versionNameSuffix "-dev"
             debuggable true
+            buildConfigField 'String', 'NATIVE_BASE', '"https://api.lemo67.com"'
+        }
+        // 只用于 USB 验收。没有启动页，进程被系统回收后也只能回到本机临时后端。
+        syncLab {
+            initWith debug
+            applicationIdSuffix ".synclab"
+            versionNameSuffix "-sync-lab"
+            matchingFallbacks = ['debug']
+            buildConfigField 'String', 'NATIVE_BASE', '"http://127.0.0.1:18725"'
         }
         release {
             if (hasReleaseSigning) {
@@ -62,9 +72,19 @@ android {
         }
     }
 
+    sourceSets {
+        syncLab {
+            java.srcDir 'src/debug/java'
+            res.srcDir 'src/debug/res'
+        }
+    }
+
     buildFeatures {
         buildConfig true
+        compose true
     }
+    composeOptions { kotlinCompilerExtensionVersion '1.5.15' }
+    kotlinOptions { jvmTarget = '21' }
 
     lint {
         // 每个 PR 跑 lintDebug；NewApi 是 minSdk 23 兼容性的硬门。
@@ -90,6 +110,11 @@ repositories {
 // AndroidX test 传递依赖同时带入 kotlin-stdlib 1.8 与旧 jdk7/jdk8 1.6.21，
 // instrumentation APK 会 duplicate class，UTP 又需要 1.9 的 EnumEntriesKt；
 // 统一钉到 Capacitor 7 使用的 Kotlin 1.9.25。
+configurations {
+    syncLabImplementation.extendsFrom debugImplementation
+    syncLabAnnotationProcessor.extendsFrom debugAnnotationProcessor
+}
+
 configurations.configureEach {
     resolutionStrategy {
         force "org.jetbrains.kotlin:kotlin-stdlib:1.9.25"
@@ -99,6 +124,19 @@ configurations.configureEach {
 }
 
 dependencies {
+    // 原生预览依赖仅打进调试包。Room 使用 Java 处理器，避免引入额外的 Kotlin 构建插件。
+    debugImplementation 'androidx.room:room-runtime:2.6.1'
+    debugImplementation 'androidx.work:work-runtime-ktx:2.9.1'
+    debugImplementation 'androidx.startup:startup-runtime:1.1.1'
+    debugImplementation 'androidx.exifinterface:exifinterface:1.3.7'
+    androidTestImplementation 'androidx.work:work-testing:2.9.1'
+    debugAnnotationProcessor 'androidx.room:room-compiler:2.6.1'
+    debugImplementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+    debugImplementation 'androidx.activity:activity-compose:1.9.2'
+    debugImplementation 'androidx.compose.foundation:foundation:1.7.6'
+    debugImplementation 'androidx.compose.material:material-icons-core:1.7.6'
+    debugImplementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.7.6'
     implementation "com.google.firebase:firebase-messaging:24.1.2"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

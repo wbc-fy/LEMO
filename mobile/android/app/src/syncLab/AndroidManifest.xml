@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="乐模同步验收" tools:replace="android:label">
+        <activity android:name=".ConsentActivity" tools:node="remove" />
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <provider android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
+            <meta-data android:name="com.lemo67.app.ShelfInitializer" android:value="androidx.startup" />
+        </provider>
+        <!-- 仅 shell 或同等系统权限能驱动，普通应用不能向此包提交内容。 -->
+        <provider android:name=".SyncLabProvider" android:authorities="${applicationId}.check"
+            android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>

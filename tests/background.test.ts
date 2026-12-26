@@ -6,6 +6,17 @@ import { DatabaseSync } from "node:sqlite";
 import { spawnTestPocketBase } from "../scripts/lib/test-pocketbase.mjs";
 import { sanitizeE2EEnv } from "./e2e/support/env.mjs";
 
+it("安卓离线验收限定独立模拟器、临时后端与本机短信替身", () => {
+  const source = readFileSync("mobile/scripts/check-native-shelf.mjs", "utf8");
+  for (const part of ["windowsHide: true", 'assert.notEqual(port, "5037")', '"phase2"',
+    "airplane_mode_on", "startPocketBase(t", "http://127.0.0.1:", '"--remove", "tcp:18724"',
+    "prepareLocalDraft", "editDisconnected", "reconnectAndRetry", "saveExistingOffline",
+    "switchAndReturn", "restoreAndSubmit", "finishCoverOnly", "readOnlyAfterRestart"]) {
+    expect(source).toContain(part);
+  }
+  expect(source).not.toMatch(/shell: true|https:\/\/|kill-server|pm clear/);
+});
+
 it("分层报价由无登录用户限额运行，不能读取生产数据库或付费密钥", () => {
   const service = readFileSync("scripts/ops/lemo-market.service","utf8");
   for (const line of ["User=lemo-quotes","CPUQuota=20%","MemoryMax=192M","ProtectSystem=strict",
