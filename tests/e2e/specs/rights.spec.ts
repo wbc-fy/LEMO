@@ -65,6 +65,7 @@ test("本人导出与申请、管理员受理和反馈隔离", async ({ page }) 
   await loginAs(page, admin);
   await page.goto("/admin");
   await page.getByRole("button", { name: /举报审核/ }).click();
+  await page.getByRole("navigation", { name: "审核队列" }).getByRole("button", { name: "个人信息" }).click();
   await button("待办个人信息申请").click();
   await verify(admin.password);
   await item.getByLabel("给申请人的反馈").fill("已受理账号核对");

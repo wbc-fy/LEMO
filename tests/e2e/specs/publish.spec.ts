@@ -16,9 +16,10 @@ test.describe("核心作品业务链路", () => {
     await page.goto("/publish");
     const form = page.locator("form");
     await form.locator(".lm-mpp-presets-toggle").click();
-    const preset = form.getByRole("button", { name: "冰川机甲" });
+    const preset = form.getByRole("button", { name: "冰川机甲", exact: true });
     await preset.click();
     await expect(preset).toHaveAttribute("aria-pressed", "true");
+    await expect(form.locator(".lm-mpp-presets-toggle")).toContainText("冰川机甲");
     await form.getByLabel("标题（必填）").fill(title);
     await form.getByLabel("正文").fill(body);
 
@@ -80,6 +81,8 @@ test("多图发布展示上传状态并一次写入封面", async ({ page }) => 
     buffer: await sharp({ create: { width: 320, height: 240, channels: 3, background } }).jpeg().toBuffer(),
   })));
   await form.locator(".lm-mpp-file-input").first().setInputFiles(images);
+  await expect(form.getByText(/新图片不存入草稿/)).toBeVisible();
+  await expect(form.getByText(/点图设封面/)).toHaveCount(1);
   let resume!: () => void;
   const gate = new Promise<void>((resolve) => { resume = resolve; });
   let patches = 0;

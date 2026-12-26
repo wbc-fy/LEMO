@@ -952,6 +952,12 @@ Edge 手机模拟中，在可横滚的筛选标签上派发 touchStart 后等待
 
 ## 三、TypeScript / zod / 表单契约
 
+### 发布表单校验和 WebView 键盘（2026-12-26）
+
+- 症状为未添加的话题拦住提交后输入框没有焦点，部分 Android 机型弹出键盘后桌宠仍挡住正文。
+- 提交回调运行时 fieldset 已禁用，无法聚焦。adjustResize 还可能直接缩短布局视口，使键盘 inset 保持为零。
+- 独立于表单模型的输入在触发提交前校验。编辑期间用焦点状态临时避让，保留用户拖动坐标。回归检查焦点、零写入和失焦后的原位置。
+
 ### 3.1 formSchemas.ts 禁用 `z.preprocess`（会炸 useForm 泛型）
 - **症状**：TS2322，resolver 类型与 `useForm<FormValues>` 泛型不兼容
 - **根因**：preprocess 使 resolver **输入类型**变 `unknown`

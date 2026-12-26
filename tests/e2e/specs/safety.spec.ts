@@ -37,6 +37,7 @@ test("未登录举报、管理员答复、原回执复核", async ({ page, netwo
   await loginAs(page, state.accounts.tagReviewer);
   await page.goto("/admin");
   await page.getByRole("button", { name: /举报审核/ }).click();
+  await page.getByRole("navigation", { name: "审核队列" }).getByRole("button", { name: "工单" }).click();
   await page.getByRole("button", { name: "查看待处理投诉与申诉" }).click();
   const item = page.locator("article").filter({ hasText: detail });
   await item.getByRole("button", { name: /处理方式/ }).click();

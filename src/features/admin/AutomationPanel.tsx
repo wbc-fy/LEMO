@@ -183,8 +183,8 @@ export default function AutomationPanel({ openJobs }: { openJobs: () => void }) 
               行情最近一轮 · 排队 {num(market?.queued)}，尝试 {num(market?.tried)}，待复核{" "}
               {num(market?.review)}
             </p>
-            <p>近 7 天有行情记录的不同型号共 {num(data.priced)} 款</p>
-            <p>扩库队列采样于 {when(data.scanned)}，包含待核版本、缺图和待补参数等。</p>
+            <p>近 7 天行情覆盖 {num(data.priced)} 款</p>
+            <p>扩库队列 · {when(data.scanned)} 采样</p>
           </section>
           <section className={css.card}>
             <div className={css.line}>
@@ -209,7 +209,7 @@ export default function AutomationPanel({ openJobs }: { openJobs: () => void }) 
             <p>消息推送 · 有效订阅设备 {num(data.devices)} 台</p>
             <details>
               <summary>应用内定时任务 · {num(data.hooks?.length)}</summary>
-              <p>根据运行容器内的调度定义列出，实际执行取决于配置和待处理数据。</p>
+              <p>实际执行取决于配置和待办数据。</p>
               <p>{data.hooks?.map((k) => (Object.hasOwn(hooks, k) ? hooks[k] : "其他任务")).join("、")}</p>
             </details>
           </section>
@@ -243,7 +243,7 @@ export default function AutomationPanel({ openJobs }: { openJobs: () => void }) 
           </section>
           <section className={css.card}>
             <h3>任务调度</h3>
-            <p>展开查看近 24 小时的最近 6 条记录。已调度表示定时器开启。</p>
+            <p>近 24 小时 · 每项最多 6 条记录</p>
             {data.tasks.map((t) => {
               const key = t.key;
               const selected = pending?.key === key ? pending : undefined;
