@@ -1,5 +1,7 @@
 "use client";
 
+import { AppEntry } from "@/features/pwa/WebApp";
+
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 
 /**
@@ -196,6 +198,7 @@ export default function MePage() {
     <section className="lm-me__group">
       <h2 className="lm-section-title">{title}</h2>
       <div className="lm-panel">
+        {rows.some(row => row.href === "/about") && <AppEntry />}
         {rows.map((row, index) => (
           <div key={row.label}>
             {index > 0 ? <div className="lm-panel__divider" /> : null}

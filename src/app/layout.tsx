@@ -5,10 +5,10 @@
  * - MainShell + BottomNav：四个一级入口，工作台路由自动全屏
  */
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
-import MainShell, { YouthBoundary } from "@/components/ui/MainShell";
+import MainShell, { WebApp, YouthBoundary } from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
@@ -22,6 +22,8 @@ export const metadata: Metadata = {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  appleWebApp: { capable: true, title: "乐模", statusBarStyle: "default" },
+  other: { "lemo-build": process.env.NEXT_PUBLIC_LEMO_WEB_BUILD || "" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "32x32" },
@@ -55,13 +57,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <ToastProvider>
           <ActionDialogHost />
-          {/* 封禁实时踢出（批次13 问题2）：全局常驻监听本人 users 行封禁广播，
-              命中即 logout+toast+跳登录页；渲染 null 零视觉，离线/未登录 noop */}
+          {/* 安装状态变化不应触发尚在等待页面脚本的路由重新渲染。 */}
+          <Suspense fallback={null}><WebApp /></Suspense>
           <BanKickListener />
           <YouthBoundary>
-          <MainShell>{children}</MainShell>
-          <BottomNav />
-          <MascotLoader />
+            <MainShell>{children}</MainShell>
+            <BottomNav />
+            <MascotLoader />
           </YouthBoundary>
         </ToastProvider>
       </body>

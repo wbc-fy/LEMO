@@ -11,12 +11,15 @@ import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
+import Button from "./Button";
 import MobileExperience from "./MobileExperience";
 import SiteFooter from "./SiteFooter";
 import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
 import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
+// 独立加载网页安装和更新逻辑，保持路由首屏的模块预算。
+export const WebApp = dynamic(() => import("@/features/pwa/WebApp"));
 const FirstAge = dynamic(() => import("@/features/youth/Youth").then(m => m.FirstAge));
 const AgeReminder = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeReminder));
 const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
@@ -119,11 +122,13 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
       if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
     }
     window.addEventListener("storage", switched);
+    window.addEventListener("online", refresh);
     const tick = setInterval(refresh, 60000);
     return () => {
       seq.current++;
       off();
       window.removeEventListener("storage", switched);
+      window.removeEventListener("online", refresh);
       clearInterval(tick);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -133,6 +138,14 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     return <FirstAge key={user} id={user} view={view} update={update} />;
   }
   const restricted = view?.band && view.band !== "adult";
+  // 离线冷启动无法拉取保护状态，也可能无法加载动态保护模块。保持原来拒绝访问的边界。
+  if (!exempt && failed && !navigator.onLine) {
+    return <main className="lm-page lm-col">
+      <h1 className="lm-section-title">需要联网确认账号保护状态</h1>
+      <p>本机保存的内容会保留，恢复网络后将自动重试。</p>
+      <Button onClick={() => retry(n => n + 1)}>重新检查</Button>
+    </main>;
+  }
   if (!exempt && (failed || restricted)) {
     return <Protection key={user} user={user} view={failed ? undefined : view} update={update} retry={() => retry(n => n + 1)} />;
   }
