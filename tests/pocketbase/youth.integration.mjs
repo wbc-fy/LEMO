@@ -22,7 +22,7 @@ test("每日上限、夜间与强制休息按北京时间", () => {
 test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   let db;
   t.after(() => db?.close());
-  const { api, superuser, dataDir } = await startPocketBase(t);
+  const { api, superuser, dataDir } = await startPocketBase(t, { LEMO_PUSH_SECRET: randomBytes(24).toString("hex") });
   db = new DatabaseSync(join(dataDir, "data.db"));
   const password = randomBytes(20).toString("hex");
   const ok = (r) => {
@@ -44,6 +44,13 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   const run = (a, action, body = {}) =>
     a.request("POST", "/api/lemo/youth", { action, password, accountId: a.user?.id, ...body });
   assert.equal((await run(api, "status")).status, 401);
+  const adult = { band: "adult", password: undefined };
+  assert.equal((await run(api, "declare", adult)).status, 401);
+  assert.equal((await run(admin, "declare", { ...adult, accountId: child.id })).status, 403);
+  assert.equal((await run(teen, "declare", adult)).status, 403);
+  assert.equal((await run(admin, "queue", { password: undefined })).status, 403);
+  assert.equal((await run(parent, "family", { password: undefined })).status, 403);
+  assert.equal((await run(parent, "declare", { band: "16-17", password: undefined })).status, 403);
   assert.equal((await run(teen, "invite", { password: "wrong" })).status, 403);
   assert.equal((await run(parent, "queue")).status, 403);
   assert.equal((await run(parent, "status", { accountId: child.id })).status, 403);
@@ -68,7 +75,21 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   ok(await review({ ...item, revision: 2, decision: "upheld" }));
   assert.equal(ok(await api.request("POST", safety, { ticket: receipt })).canAppeal, false);
 
-  const { band, version } = ok(await run(teen, "status"));
+  const { band, version, cap, state } = ok(await run(teen, "status"));
+  assert.equal(state, "none");
+  assert.equal(cap, 60);
+  const first = ok(await run(teen, "minute", { password: undefined }));
+  assert.ok(first.reason === "夜间休息中" || first.seconds >= 0);
+  const push = "/api/lemo/push/device";
+  const prefs = { endpoint: "fcm:" + randomBytes(36).toString("hex"), activity: true };
+  assert.equal((await teen.request("POST", push, prefs)).status, 403);
+  ok(await create("ychange", "adult"));
+  const changed = await api.signIn("users", "ychange", password);
+  ok(await changed.request("POST", push, prefs));
+  const younger = ok(await run(changed, "declare", { band: "16-17" }));
+  assert.equal(younger.cap, 120);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM push_devices WHERE owner=?").get(changed.user.id).n, 0);
+  assert.equal((await changed.request("POST", push, prefs)).status, 403);
   assert.equal(band, "14-15");
   assert.equal((await run(teen, "declare", { band: "adult" })).status, 403);
   for (const [a, b] of [
@@ -82,7 +103,10 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   const old = ok(await run(teen, "invite"));
   db.exec("UPDATE lemo_youth SET expires=0");
   assert.equal((await consent(old.code)).status, 400);
-  assert.equal((await run(admin, "declare", { band: "adult" })).status, 200);
+  assert.equal(ok(await run(admin, "status")).band, "");
+  assert.equal(ok(await run(admin, "declare", adult)).band, "adult");
+  assert.equal(ok(await run(admin, "status")).required, false);
+  assert.equal((await run(admin, "declare", adult)).status, 403);
   const self = ok(await run(teen, "invite"));
   ok(await run(admin, "consent", { code: self.code, consent: true, version }));
   assert.equal((await run(admin, "approve", { ref: self.ref, verified: true })).status, 403);
@@ -95,7 +119,9 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   assert.equal(ok(await consent(code)).ref, ref);
   assert.equal((await consent(code)).status, 400);
   assert.deepEqual(ok(await run(parent, "family")).items, [{ ref, state: "pending" }]);
-  assert.equal(ok(await run(teen, "minute")).seconds, undefined);
+  const pending = ok(await run(teen, "minute"));
+  assert.equal(pending.cap, 60);
+  assert.ok(pending.reason === "夜间休息中" || pending.seconds >= 0);
   assert.equal(ok(await run(admin, "queue")).items[0].ref, ref);
   assert.equal((await run(admin, "approve", { ref })).status, 403);
   ok(await run(admin, "approve", { ref, verified: true }));
@@ -109,5 +135,8 @@ test("分龄、监护授权与撤回", { timeout: 120000 }, async (t) => {
   assert.equal(ok(await run(teen, "minute")).seconds, undefined);
   ok(await run(parent, "withdraw", { ref }));
   assert.equal(ok(await run(teen, "status")).state, "none");
+  assert.equal(ok(await run(teen, "minute")).cap, 0);
+  db.exec("UPDATE lemo_youth_events SET at=0 WHERE action='hold'");
+  assert.equal(ok(await run(teen, "status")).cap, 60);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM lemo_youth_events WHERE ref=?").get(ref).n, 4);
 });

@@ -76,6 +76,13 @@
   flex-direction: column;
   gap: var(--lemo-space-3);
 }
+.lm-auth__code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--lemo-space-2);
+}
+.lm-auth__code .lm-input { min-width: 0; }
+.lm-auth__code .lm-btn { min-height: var(--lemo-touch-min); }
 .lm-auth__field {
   display: flex;
   flex-direction: column;
