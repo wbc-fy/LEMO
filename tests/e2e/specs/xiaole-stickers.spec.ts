@@ -11,7 +11,7 @@ const pick = async (page: Page, caption: string) => {
 async function openComment(page: Page, path: string) {
   await page.goto(path);
   await page.waitForFunction(() => !!Reflect.get(window, "next"));
-  // 帖子首屏在水合时会短暂保留旧节点，等评论区唯一且登录态已就绪再点击。
+  // 帖子首屏在水合时会短暂保留旧节点，等评论区唯一再点击。
   const thread = page.locator("#lm-comments");
   await expect(thread).toHaveCount(1);
   const prompt = thread.locator("button.lm-cmt__prompttext:visible");
@@ -92,6 +92,26 @@ test("小乐表情在短屏、触摸和键盘下可选，取消不丢草稿", as
   await expect(input).toHaveValue("配色[小乐·太帅了]");
   await input.press("Backspace");
   await expect(input).toHaveValue("配色");
+});
+
+test("改件详情在身份确认前点评论，确认后只打开一次并保留配字", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/lemo/self-flags", async route => {
+    await gate;
+    await route.continue();
+  });
+  const input = page.getByLabel("评论输入框");
+  try {
+    await openComment(page, "/mod-parts/" + state.parts.search.id);
+    await settleFrames(page);
+    await expect(input).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await input.fill("这套改件");
+  await pick(page, "太帅了");
+  await expect(input).toHaveValue("这套改件[小乐·太帅了]");
 });
 
 for (const [kind, path, phrase] of [
