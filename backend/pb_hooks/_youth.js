@@ -1,6 +1,6 @@
-// 年龄段由服务端写入隐藏字段。监护授权只开放适龄专区，永不解锁公开互动。
+// 年龄段由服务端写入隐藏字段。适龄阅读无需配对，家庭管理仅能收紧限制。
 const teens = ["14-15", "16-17"],
-  version = "2026-12-24.1";
+  version = "2026-12-26.1";
 function registration(b, strict) {
   const value = b.ageBand;
   if (value === undefined && !strict) return "";
@@ -15,7 +15,7 @@ function social(r) {
   if (!r || r.isSuperuser()) return;
   if (minor(r)) throw new ForbiddenError("未成年人模式下无法公开互动");
   if (r.getString("youthBand") !== "adult" && $os.getenv("LEMO_SECURITY_STRICT") === "1")
-    throw new ForbiddenError("请先在未成年人保护中心确认年龄段");
+    throw new ForbiddenError("请先在隐私与账号中确认年龄");
 }
 function blocked(app, id) {
   if (!id) return false;
@@ -95,8 +95,16 @@ function status(tx, me, now, play) {
   };
   if (!teens.includes(band)) return out;
   const row = links(tx, "owner={:id}", { id })[0];
-  const active = row && row.state === "active" && validGuardian(tx, row.guardian);
-  const cap = active ? Math.min(max(band), row.cap) : 0;
+  // 配对请求本身不阻止阅读。已生效的家庭限额仍优先，失效的监护身份不能放宽它。
+  let cap = max(band);
+  if (row?.state === "active") cap = validGuardian(tx, row.guardian) ? Math.min(cap, row.cap) : 0;
+  if (cap && (!row || row.state !== "active")) {
+    const hold = new DynamicModel({ paused: 0 });
+    tx.db().newQuery(
+      "SELECT EXISTS(SELECT 1 FROM lemo_youth_events WHERE actor={:id} AND action='hold' AND at>={:day}) paused",
+    ).bind({ id, day: Date.parse(clock(now).day + "T00:00:00+08:00") }).one(hold);
+    if (hold.paused) cap = 0;
+  }
   const time = allowance(now, usage(tx, id), cap);
   Object.assign(out, {
     state: row?.state || "none",
@@ -105,7 +113,7 @@ function status(tx, me, now, play) {
     used: time.used,
     reason: time.reason,
   });
-  if (!play || !active || time.reason) return out;
+  if (!play || time.reason) return out;
   if (now >= time.until) {
     time.until = Math.min(now + minute, Date.parse(time.day + "T22:00:00+08:00"));
     tx.db()
@@ -134,6 +142,9 @@ function change(tx, me, b, now) {
     if (links(tx, "guardian={:id}", { id }).length) throw new BadRequestError("请先撤回现有监护授权");
     me.set("youthBand", b.band);
     tx.save(me);
+    if (minor(me)) {
+      tx.db().newQuery("DELETE FROM push_devices WHERE owner={:id}").bind({ id }).execute();
+    }
     log(tx, "", id, action, now);
     return status(tx, me, now, false);
   }
@@ -207,6 +218,8 @@ function change(tx, me, b, now) {
   const row = links(tx, "ref={:ref}", { ref: b.ref })[0];
   if (!row) throw new ApiError(409, "记录已更新");
   if (action === "withdraw" && (row.owner === id || row.guardian === id)) {
+    // 撤回后不保留双方关联；当日不能靠解除关系绕开已生效的暂停或缩短时长。
+    if (row.state === "active") log(tx, "", row.owner, "hold", now);
     tx.db().newQuery("DELETE FROM lemo_youth WHERE ref={:ref}").bind({ ref: row.ref }).execute();
   } else if (action === "limit" && row.guardian === id && row.state === "active") {
     if (

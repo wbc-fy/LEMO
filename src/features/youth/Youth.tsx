@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { AgeProps } from "@/components/ui/MainShell";
 import Sheet from "@/components/ui/Sheet";
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
-import { IconClose, IconChevronRight } from "@/components/ui/Icons";
+import { IconClose, IconChevronRight, IconBook, IconTools, IconPalette, IconMechArm, IconCamera, IconLandscape } from "@/components/ui/Icons";
 import Button from "@/components/ui/Button";
 import dynamic from "next/dynamic";
 const Policies = dynamic(() => import("@/components/ui/Policies"));
@@ -20,10 +20,10 @@ function Help() {
   return (
     <>
       <Link className="lm-list-item" href="/help#safety">
-        网络欺凌举报、监护人投诉与申诉 →
+        帮助中心与举报申诉 →
       </Link>
       <p className="lm-meta">
-        遇到骚扰，请先停止交流，保留时间、内容链接和必要截图，告诉可信赖的成年人。不要在举报中填写密码、配对码、住址或证件。
+        遇到骚扰请保留证据，告诉可信赖的成年人。
       </p>
       <Link href="/me/blocks">管理黑名单</Link>
       <Link href="/me/privacy/rights">个人信息申请与年龄更正</Link>
@@ -83,7 +83,7 @@ export function AgeSheet({
   const router = useRouter();
   const adult = view.band === "adult";
   const bandTitle = adult ? "更正年龄段" : "未满 18 周岁";
-  const title = step === "guardian" ? "监护人管理" : step ? bandTitle : "年龄与未成年人保护";
+  const title = step === "guardian" ? "家庭管理" : step ? bandTitle : "年龄声明";
   const back = step && !initialStep ? () => show(undefined) : undefined;
   const done = (next: View) => {
     update(next);
@@ -102,9 +102,6 @@ export function AgeSheet({
               <div className="lm-row--between lm-age-status">
                 <span className="lm-meta">当前年龄段</span><strong role="status">已满 18 周岁</strong>
               </div>
-              <button type="button" className="lm-list-item" onClick={() => show("guardian")}>
-                <span className="lm-list-item__main">监护人管理</span><IconChevronRight size={16} />
-              </button>
               <button type="button" className="lm-list-item" onClick={() => show("band")}>
                 <span className="lm-list-item__main">更正年龄段</span><IconChevronRight size={16} />
               </button>
@@ -116,7 +113,7 @@ export function AgeSheet({
             </>
           )}
           <button type="button" className="lm-list-item" onClick={() => navigateFromLayer("/help#safety", router)}>
-            <span className="lm-list-item__main">举报、申诉与监护人求助</span><IconChevronRight size={16} />
+            <span className="lm-list-item__main">帮助与申诉</span><IconChevronRight size={16} />
           </button>
         </div>
       )}
@@ -155,9 +152,10 @@ export function Protection({
 }) {
   return (
     <main className="lm-col" style={page}>
-      <h1 className="lm-section-title">未成年人保护中心</h1>
+      <h1 className="lm-section-title">{view && ["14-15", "16-17"].includes(view.band) ? "模型小课堂" : "未成年人保护中心"}</h1>
       {view ? (
-        <Controls key={user + view.band} id={user} view={view} update={update} />
+        view.band === "child" ? <p>未满 14 周岁暂不提供社区服务，请监护人协助处理账号。</p> :
+          <Studio key={user + view.band} id={user} view={view} update={update} />
       ) : (
         <>
           无法确认保护状态<Button onClick={retry}>重新检查</Button>
@@ -167,27 +165,72 @@ export function Protection({
     </main>
   );
 }
-function Studio({ id, view, update }: { id: string; view: View; update: (v: View) => void }) {
-  const [playing, start] = useState(false),
-    [ready, setReady] = useState(false);
+// 专区只引用随版本审阅的教程，不从社区、改件库或个性化推荐取内容。
+const guides = [
+  {
+    icon: IconBook, title: "看懂说明书上的零件号", category: "拼装",
+    paragraphs: [
+      "看到 A12，先找边框上标着 A 的板件，再沿着框架找数字 12。数字一般在零件旁的小方牌上。",
+      "遇到左右对称的零件，把说明书上的卡口方向和实物对一遍。轮廓一样，定位孔也可能相反。",
+      "先在图上找齐这一步的所有零件，完成后再看下一格。标了 ×2 的步骤要做两份。",
+    ],
+  },
+  {
+    icon: IconTools, title: "让左右装甲对齐", category: "拼装",
+    paragraphs: [
+      "把两边的装甲并排放在桌面上，让朝前的一端都指向自己。先比较边缘的斜面，再看内侧的定位柱。",
+      "试着轻轻合上两片。只要一边翘起，就退回来检查零件方向和顺序，别用力压。",
+      "对着说明书的正视图，比较肩甲或裙甲两侧的高度。先调关节角度，再判断是不是装反了。",
+    ],
+  },
+  {
+    icon: IconPalette, title: "给机甲选三种颜色", category: "配色",
+    paragraphs: [
+      "在纸上画十个小格。六格画主色，三格画辅助色，最后一格留给点缀色。",
+      "试试浅灰外甲、深蓝关节和一小块橙色胸甲。把橙色移到头部，看看视线会不会跟着走。",
+      "把纸放远一点。如果细节混在一起，先拉开主色和辅助色的明暗，再考虑增加颜色。",
+    ],
+  },
+  {
+    icon: IconMechArm, title: "摆出自然的站姿", category: "造型",
+    paragraphs: [
+      "双脚打开到肩宽，脚底贴平桌面，再让脚尖稍微朝外。背包较重时，先用原配支架托住。",
+      "让一只脚向前半步，胸口稍向另一侧转。手肘微弯，手和腰部之间留一点空隙。",
+      "从侧面观察，头部、腰部和支撑脚大致在同一条线上时，站姿通常更稳。",
+    ],
+  },
+  {
+    icon: IconCamera, title: "一张白纸拍出干净背景", category: "摄影",
+    paragraphs: [
+      "将白纸一端靠墙，另一端平铺在桌面上。弯曲处不要压出折痕，让地面自然过渡到背景。",
+      "把模型移到纸的前半段，让窗边的光从一侧照过来。在另一侧竖一张白纸，暗部就会亮一些。",
+      "把镜头降到模型胸口的高度，对焦在脸部。拍前检查边缘和反光里有没有人脸或个人信息。",
+    ],
+  },
+  {
+    icon: IconLandscape, title: "用前后景表现比例", category: "场景",
+    paragraphs: [
+      "用纸盒搭一堵矮墙，放在模型的斜前方。先让墙高到脚踝，再试试到膝盖，比较两张画面。",
+      "把远处的纸盒换小一点，移近的纸盒换大一点。低机位拍摄时，前后的距离会更明显。",
+      "让墙角避开头部和手臂的轮廓。缩小画面后，仍能一眼看出模型的动作就够了。",
+    ],
+  },
+];
+
+function Studio({ id, view, update }: AgeProps) {
+  const [lesson, choose] = useState<number>();
+  const [ready, setReady] = useState(false);
   const [error, fail] = useState(false);
-  const [lesson, choose] = useState(0);
-  const lessons = [
-    ["观察轮廓", "选一个手边的模型，从正面与侧面各画一次外轮廓。哪些特征让你一眼认出它？"],
-    ["练习配色", "在纸上画三个色块，分别占六成、三成和一成。试试把最亮的颜色留给最小的色块。"],
-    ["场景构图", "用纸盒作背景，试着把模型放在画面三分之一处。不要拍入人物、校服、门牌或定位信息。"],
-  ];
+  const trigger = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (!playing) {
-      setReady(false);
-      return;
-    }
-    let live = true,
-      timer: number;
+    if (lesson === undefined) return;
+    let live = true;
+    let timer: number | undefined;
     const stop = () => {
       live = false;
       clearTimeout(timer);
-      start(false);
+      choose(undefined);
+      setReady(false);
     };
     async function tick() {
       if (document.hidden) return stop();
@@ -200,7 +243,8 @@ function Studio({ id, view, update }: { id: string; view: View; update: (v: View
         if (ms <= 0) return stop();
         setReady(true);
         timer = window.setTimeout(() => {
-          start(false);
+          setReady(false);
+          void tick();
         }, ms);
       } catch {
         if (live) {
@@ -216,38 +260,43 @@ function Studio({ id, view, update }: { id: string; view: View; update: (v: View
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", stop);
     };
-  }, [id, playing, update]);
+  }, [id, lesson, update]);
+
   return (
-    <section className="lm-panel lm-col" style={stack}>
-      <h2 className="lm-section-title">一分钟模型课</h2>
-      <p>
-        今日已用 {view.used} / {view.cap} 分钟 · 北京时间 22 点至次日 6 点休息。连续 30 分钟后需休息 10
-        分钟。按开始的分钟计时。
-      </p>
-      {error && <p role="alert">无法核对时间，已暂停</p>}
-      {view.reason ? (
-        <p role="status">{view.reason}</p>
-      ) : playing && ready ? (
-        <>
-          <strong>{lessons[lesson][0]}</strong>
-          <p>{lessons[lesson][1]}</p>
-          <Button variant="soft" onClick={() => start(false)}>
-            休息一下
-          </Button>
-        </>
-      ) : (
-        <Button
-          loading={playing}
-          onClick={() => {
-            fail(false);
-            choose((view.used || 0) % lessons.length);
-            start(true);
-          }}
-        >
-          开始一分钟练习
-        </Button>
+    <>
+      <div className="lm-row--between">
+        <span className="lm-meta">{view.band} 周岁 · 未成年人模式</span>
+        <span className="lm-meta">今日 {view.used} / {view.cap} 分钟</span>
+      </div>
+      {error && <p role="alert">暂时无法加载，请重试</p>}
+      {view.reason && <p role="status">{view.reason}</p>}
+      <div className="lm-panel">
+        {guides.map(({ icon: Icon, title, category }, i) => (
+          <button type="button" className="lm-list-item" key={title} aria-haspopup="dialog"
+            disabled={!!view.reason || lesson !== undefined} onClick={e => {
+              trigger.current = e.currentTarget;
+              fail(false);
+              setReady(false);
+              choose(i);
+            }}>
+            <span className="lm-list-item__icon"><Icon size={21} /></span>
+            <span className="lm-list-item__main lm-col">
+              <span className="lm-meta">{category}</span>
+              <strong>{title}</strong>
+            </span>
+            <IconChevronRight size={16} />
+          </button>
+        ))}
+      </div>
+      {lesson !== undefined && !view.reason && (
+        <Sheet open title={guides[lesson].title} className="lm-age-sheet"
+          onClose={() => choose(undefined)} returnFocus={() => trigger.current?.focus({ preventScroll: true })}>
+          <article className="lm-col lm-col--loose">
+            {ready ? guides[lesson].paragraphs.map(text => <p key={text}>{text}</p>) : <p role="status">加载中…</p>}
+          </article>
+        </Sheet>
       )}
-    </section>
+    </>
   );
 }
 function Controls({
@@ -329,25 +378,8 @@ function Controls({
   }
   return (
     <>
-      {teen && (
-        <>
-          <p>{view.band} 周岁 · 未成年人模式。关闭公开互动和私信，仅提供适龄练习。监护人可暂停或缩短时间。</p>
-          {view.state === "active" ? (
-            <Studio id={id} view={view} update={update} />
-          ) : (
-            <p role="status">
-              {view.state === "pending"
-                ? "监护人已同意，等待人工核验"
-                : "请和监护人当面配对，核验完成前暂停使用。"}
-            </p>
-          )}
-        </>
-      )}
-      {view.band === "child" ? (
-        <p>未满 14 周岁暂不提供社区服务，请监护人协助处理账号与个人信息。</p>
-      ) : (
         <section className={step ? "lm-col lm-col--loose" : "lm-col lm-panel"} style={step ? undefined : stack}>
-          {!step && <h2 className="lm-section-title">{admin ? "监护关系核验" : "监护授权"}</h2>}
+          {admin && <h2 className="lm-section-title">监护关系核验</h2>}
           <label>
             每次操作请重新输入本人密码
             <input
@@ -385,7 +417,7 @@ function Controls({
                   variant="secondary"
                   onClick={() => run("withdraw", { ref: view.ref })}
                 >
-                  撤回申请并暂停使用
+                  {view.state === "active" ? "解除关联并暂停今日阅读" : "撤回申请"}
                 </Button>
               )}
             </>
@@ -408,7 +440,7 @@ function Controls({
               <Policies embedded />
               <label>
                 <input type="checkbox" checked={agree} onChange={(e) => check(e.target.checked)} />{" "}
-                我是该用户的成年监护人，已阅读未成年人保护说明，同意为提供适龄练习、控制时长和处理安全问题使用年龄段、双方账号关联和用时记录。可随时撤回，撤回后停止练习。
+                我是该用户的成年监护人，同意为管理阅读时间使用年龄段、双方账号关联和用时记录。可随时解除，解除后当天暂停阅读。
               </label>
               <Button
                 disabled={busy || !agree || code.length !== 24}
@@ -466,7 +498,7 @@ function Controls({
                     <p>等待核验</p>
                   )}
                   <Button variant="secondary" disabled={busy} onClick={() => run("withdraw", { ref: r.ref })}>
-                    撤回监护同意
+                    {r.state === "active" ? "解除关联并暂停今日阅读" : "撤回申请"}
                   </Button>
                 </>
               )}
@@ -493,7 +525,6 @@ function Controls({
           )}
           <span role="status">{msg}</span>
         </section>
-      )}
     </>
   );
 }

@@ -209,6 +209,7 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
   const [tsRound, setTsRound] = useState(0);
   const busyRef = useRef(false);
   const {
+    reset,
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
@@ -217,6 +218,16 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
     defaultValues: REGISTER_DEFAULT,
     reValidateMode: "onChange",
   });
+
+  function declareAge(value: string) {
+    if (isSubmitting || value === ageBand) return;
+    reset(REGISTER_DEFAULT);
+    setAgeBand(value);
+    if (ageBand || value === "child") setAccepted(false);
+    setTsToken("");
+    setSms(undefined);
+    setServerError("");
+  }
 
   const onSubmit = handleSubmit(async (data) => {
     if (busyRef.current) return;
@@ -258,16 +269,34 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
 
   return (
     <form className="lm-auth__form" onSubmit={onSubmit} noValidate>
-      <ChoiceMenu label="年龄段" value={ageBand} options={[
-        {value:"",label:"请选择年龄段"},{value:"child",label:"未满 14 周岁"},
-        {value:"14-15",label:"14–15 周岁"},{value:"16-17",label:"16–17 周岁"},
-        {value:"adult",label:"已满 18 周岁"}
-      ]} onChange={value=>{
-        if(isSubmitting)return;
-        setAgeBand(value);setAccepted(false);setTsToken("");setSms(undefined);setServerError("");
-      }}/>
-      {ageBand === "child" ? <p>暂不支持未满 14 周岁自行注册。请监护人通过<a href="/help#safety">帮助中心</a>咨询或举报。</p> : ageBand && <>
-      {ageBand!=="adult" && <p>请使用不含真实姓名的乐模号。仅开放未成年人专区，需监护人同意和人工核验。</p>}
+      <div className="lm-auth__declaration">
+        <div className="lm-auth__age">
+          <label className="lm-settings__agree">
+            <input type="checkbox" checked={ageBand === "adult"} disabled={isSubmitting}
+              onChange={e => declareAge(e.target.checked ? "adult" : "")} />
+            我已满 18 周岁
+          </label>
+          <ChoiceMenu compact label="未满 18 周岁" value={ageBand === "adult" ? "" : ageBand}
+            onChange={declareAge} options={[
+              { value: "", label: "未满 18 周岁" },
+              { value: "child", label: "未满 14 周岁" },
+              { value: "14-15", label: "14–15 周岁" },
+              { value: "16-17", label: "16–17 周岁" },
+            ]} />
+        </div>
+        <div className="lm-consent">
+          <label><input type="checkbox" checked={accepted} onChange={event => {
+            setAccepted(event.target.checked);
+            if (!event.target.checked) { setTsToken(""); setSms(undefined); }
+            setServerError("");
+          }} />我已阅读并同意</label>
+          <Policies inline />
+        </div>
+      </div>
+      {ageBand === "child" ? (
+        <p>未满 14 周岁暂不开放注册。<Link href="/help#safety">帮助中心</Link></p>
+      ) : ageBand && <>
+      {ageBand !== "adult" && <p className="lm-meta">可浏览适龄内容，请勿用真实姓名注册。</p>}
       <Field
         id="reg-handle"
         label="用户名（LEMO号）"
@@ -322,14 +351,6 @@ function RegisterForm({ onSwitch, onSuccess }: { onSwitch: () => void; onSuccess
         inputProps={register("passwordConfirm")}
       />
       {serverError ? <span className="lm-field__error" role="alert">{serverError}</span> : null}
-      <div className="lm-consent">
-        <label><input type="checkbox" checked={accepted} onChange={event => {
-          setAccepted(event.target.checked);
-          if (!event.target.checked) { setTsToken(""); setSms(undefined); }
-          setServerError("");
-        }} />我已阅读并同意</label>
-        <Policies inline />
-      </div>
       {accepted && <>
         <Turnstile onToken={setTsToken} resetKey={tsRound} />
         <SmsVerification register={{ ageBand, token: tsToken, change: setSms, reset: () => { setTsToken(""); setTsRound(n => n + 1); } }} />

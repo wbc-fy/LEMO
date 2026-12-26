@@ -29,7 +29,7 @@ function AgeSettings({ initiallyOpen }: { initiallyOpen: boolean }) {
     <>
       <button type="button" className="lm-list-item" aria-haspopup="dialog"
         ref={trigger} onClick={() => show(true)}>
-        <span className="lm-list-item__main">年龄与未成年人保护</span>
+        <span className="lm-list-item__main">年龄声明</span>
         <span className="lm-meta" role="status">{props.view.band === "adult" ? "已满 18 周岁" : "待确认"}</span>
         <IconChevronRight size={16} />
       </button>

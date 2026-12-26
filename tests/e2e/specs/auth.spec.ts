@@ -11,8 +11,10 @@ test.describe("认证与会话", () => {
 
     await page.goto("/login");
     await page.getByRole("tab", { name: "注册" }).click();
-    await page.getByRole("button",{name:/^年龄段/}).click();
-    await page.getByRole("menuitemradio",{name:"已满 18 周岁"}).click();
+    const adult = page.getByRole("checkbox", { name: "我已满 18 周岁" });
+    await expect(adult).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "我已阅读并同意" })).not.toBeChecked();
+    await adult.check();
     const form = page.locator("form.lm-auth__form");
     await form.getByLabel("用户名（LEMO号）").fill(user.handle);
     await form.getByLabel("昵称（选填）").fill(user.name);

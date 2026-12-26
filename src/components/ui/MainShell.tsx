@@ -134,11 +134,13 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
   }
   // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
   const checking = !exempt && !view;
+  // 只在消费年龄信息的页面更新上下文，避免打断其他页面仍在等待脚本的服务端节点。
+  const needsAge = path === "/help" || path === "/me/privacy" || path === "/me/privacy/youth";
   return <div inert={checking} style={{display: checking ? "none" : "contents"}}>
     {!exempt && view?.required && !path.startsWith("/me/privacy") && (
       <AgeReminder key={user} id={user} view={view} update={update} />
     )}
-    <AgeContext.Provider value={user && view ? { id: user, view, update } : null}>
+    <AgeContext.Provider value={needsAge && user && view ? { id: user, view, update } : null}>
       {children}
     </AgeContext.Provider>
   </div>;
