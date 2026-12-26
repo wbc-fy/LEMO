@@ -104,7 +104,7 @@ export function FirstAge({ id, update }: AgeProps) {
     : [["adult", "我已满 18 周岁"], ["teen", "我未成年"]];
   return (
     <main className="lm-col lm-age-welcome">
-      <div><BrandMark size={64} /></div>
+      <div className="lm-auth__brand"><BrandMark size={64} /></div>
       <h1 className="lm-section-title">欢迎来到乐模</h1>
       {!open && <>
         <Button onClick={() => show(true)}>确认年龄</Button>

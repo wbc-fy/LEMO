@@ -39,6 +39,13 @@ test.describe("认证与会话", () => {
     await expect(age).toBeVisible({ timeout: 20000 });
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByText("确认年龄", { exact: true })).toHaveCount(0);
+    const welcome = page.locator(".lm-age-welcome");
+    const centers = await welcome.locator("img, h1").evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    }));
+    expect(centers).toHaveLength(2);
+    expect(Math.abs(centers[0] - centers[1])).toBeLessThan(1);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "确认年龄", exact: true }).click();
     await expect(age).toBeVisible();
