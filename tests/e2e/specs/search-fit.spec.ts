@@ -62,7 +62,8 @@ for (const width of [360, 390, 960, 1280]) {
     await page.goto("/search?q=" + encodeURIComponent("样机 31 手型"));
     const target = page.getByRole("group", { name: "按型号找改件" });
     const part = page.getByRole("link", { name: /查看改件：新星改件/ });
-    await expect(part).toContainText("指定型号");
+    await expect(part.locator(".lm-kit-spec")).toHaveText("指定型号");
+    await expect(part.locator(".lm-note__type")).toHaveText("图文展示");
     const original = target.getByRole("button", { name: "按原词搜索" });
     if (width === 390) {
       const cdp = await page.context().newCDPSession(page);

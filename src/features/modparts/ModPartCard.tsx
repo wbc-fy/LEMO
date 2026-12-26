@@ -93,6 +93,7 @@ function ModPartCard({
           {discovery && <span className="lm-part-label">{part.category || "改件"}</span>}
           {part.title}
         </div>
+        {!discovery && part.searchFit && <div className="lm-kit-spec">{part.searchFit}</div>}
         {discovery && ((fit && photoCount > 0) || pieces > 0) && (
           <div className="lm-kit-spec" data-owned={matched || undefined}>
             {pieces > 0 && <span className="lm-part-pieces">{pieces} 个分件</span>}
@@ -108,7 +109,7 @@ function ModPartCard({
           ) : null}
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          {!discovery && (part.searchFit || typeLabel) ? <span className="lm-note__type">{part.searchFit || typeLabel}</span> : null}
+          {!discovery && typeLabel ? <span className="lm-note__type">{typeLabel}</span> : null}
           {showLikeCount ? (
             <span className="lm-note__like" aria-label={`${part.likeCount ?? 0} 个赞`}>
               <IconHeart size={13} /> {formatCount(part.likeCount ?? 0)}
