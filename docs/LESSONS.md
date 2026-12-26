@@ -580,6 +580,11 @@ PocketBase SDK 会在服务端确认前登记本地监听器。提交失败后�
 - **根因**：旧 profile 磁盘缓存里有好的 chunk，绕过了 404
 - **对策**：验证一律用一次性干净 `--user-data-dir`（放 %TEMP%，用完删）；症状诡异先抓 Network
 
+### 小乐站内引用打开系统浏览器
+
+- Android WebView 会把新窗口交给系统浏览器，站内路径也可能跳出应用。引用入口复用站内路由并关闭预取，外部原文单独处理。
+- 验收时检查原窗口的地址、弹窗数量，以及返回后能否继续原对话。
+
 ### 2.3 `position: fixed` 元素 `offsetParent` 恒为 null
 - **症状**：可见性过滤 `offsetParent !== null` 把 `.lm-fab`（fixed 定位）误判为不可见
 - **对策**：判可见用 `el.checkVisibility({ checkVisibilityCSS: true })` 或 `getBoundingClientRect()` 非零；fixed 容器**内部**的普通元素不受影响（offsetParent = 容器），仍可过滤
