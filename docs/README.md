@@ -2,6 +2,7 @@
 
 | 要做的事 | 从哪里开始 | 接着看什么 |
 | --- | --- | --- |
+| 立项、排期和跟踪交付 | [项目看板](https://github.com/wbc-fy/LEMO/issues/371) | [迭代指南](planning/WORKFLOW.md)、[首轮稳定性计划](planning/S1.md) |
 | 接手仓库或跨会话继续任务 | [工作守则](../CLAUDE.md) | [交接模板](HANDOFF.md)、[并行协作协议](PARALLEL.md) |
 | **提交任何改动（强制走 PR）** | [Fork 与 PR 流程](CONTRIBUTING.md) | [模块地图](MODULES.md)、[并行协作协议](PARALLEL.md) |
 | 启动主站或跑基础验证 | [根 README](../README.md#本地开发) | [脚本索引](../scripts/README.md)、[环境与构建经验](LESSONS.md#environment) |
