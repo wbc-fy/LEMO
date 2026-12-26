@@ -175,11 +175,8 @@ test("选择国产模型，条码照片定位拼装版本并清空旧筛选", as
   await expect(buy.getByRole("link",{name:/拼多多/})).toHaveAttribute("href",/yangkeduo\.com\/search_result/);
   await expect(buy.getByRole("link",{name:/淘宝/})).toHaveAttribute("href",/^https:\/\/s\.taobao\.com\/search\?q=.+/);
   await expect(buy.getByRole("link",{name:/京东/})).toHaveAttribute("href",/^https:\/\/search\.jd\.com\/Search\?keyword=.+/);
-  await expect(page.getByRole("heading",{name:"平台低价参考"})).toBeVisible();
-  await expect(page.getByText("暂无报价", {exact:true})).toHaveCount(3);
-  await expect(page.getByRole("complementary", {name:"乐模消费倡议"})).toBeVisible();
-  await page.locator("#kit-prices summary").click();
-  await expect(page.getByText("暂无历史报价")).toBeVisible();
+  await expect(page.locator("#kit-prices")).toHaveText("暂无价格数据");
+  await expect(page.locator("#kit-prices *")).toHaveCount(0);
 });
 
 test("授权产品图可选副图、全屏看原图和返回，来源独立于交易", async ({page}) => {
@@ -250,7 +247,35 @@ test("搜索旁单按钮切换探索频道，切换后保留模型筛选与改�
   await expect(page.getByRole("button",{name:"比例，1/100"})).toBeVisible();
 });
 
-for (const width of [375, 1280]) {
+test("价格行情仅有单一来源或请求失败时按可用数据展示", async ({page}) => {
+  const hour = Math.floor((Date.now() / 3600000 + 8) / 24) * 24 - 8;
+  const panel = page.locator("#kit-prices");
+  let mode = "market";
+  await page.route("**/api/lemo/kit-market?**", route => mode === "error" ? route.fulfill({status:503}) :
+    route.fulfill({json:{days:[{hour,cents:mode === "market" ? 10000 : 0,count:mode === "market" ? 3 : 1,comparable:false}]}}));
+  await page.route("**/api/collections/kit_prices/records**", route => {
+    const items = mode === "low" && route.request().url().includes("hour") &&
+      new URL(route.request().url()).searchParams.get("filter")?.includes("hour <")
+      ? [{kit:"gallerykit00001",hour:hour-120*24,jd:9000,taobao:0,pinduoduo:0}] : [];
+    return route.fulfill({json:{page:1,totalPages:1,perPage:100,totalItems:items.length,items}});
+  });
+  await page.goto("/kits/gallerykit00001");
+  await expect(panel.getByRole("slider")).toHaveAttribute("aria-valuetext",/¥100.00/);
+  await expect(panel.locator("dl")).toHaveCount(0);
+  mode = "low";
+  await page.reload();
+  await expect(panel.getByRole("slider")).toHaveAttribute("aria-valuetext",/¥90.00/);
+  await expect(panel.getByText("已过期",{exact:false}).first()).toBeVisible();
+  await expect(panel).not.toContainText("今日最低");
+  mode = "empty";
+  await page.reload();
+  await expect(panel).toHaveText("暂无价格数据");
+  mode = "error";
+  await page.reload();
+  await expect(panel).toHaveText("报价暂时无法加载");
+});
+
+for (const width of [360, 390, 960, 1280]) {
   test("各平台每日最低价与历史报价 " + width, async ({page}) => {
     await page.setViewportSize({ width, height: 850 });
     const cdp = await page.context().newCDPSession(page);
@@ -281,7 +306,7 @@ for (const width of [375, 1280]) {
     await scanKit(page);
     await page.locator(".lm-library-open").click();
     const panel = page.locator("#kit-prices");
-    const market = page.getByRole("region",{name:"固定店铺行情"});
+    const market = page.getByRole("region",{name:"价格行情"});
     await expect(market.locator(".lm-price-value")).toContainText("¥103.00");
     const all = market.getByRole("button",{name:"全部"});
     const skin = () => all.evaluate(el => {
@@ -308,9 +333,10 @@ for (const width of [375, 1280]) {
       await expect(market.locator(".lm-price-value")).toContainText("¥103.00");
       expect(await market.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
-    await expect(panel.locator("dd")).toHaveText(["¥119.00","¥129.99","¥135.00"]);
-    await expect(panel.getByRole("heading",{name:"参考价走势"})).toBeVisible();
+    await expect(panel.locator("dd")).toContainText(["¥119.00","¥129.99","¥135.00"]);
+    await expect(panel.getByRole("heading",{name:"价格行情"})).toBeVisible();
     await expect(panel.getByText("仅供参考", {exact:true})).toBeVisible();
+    await panel.getByText("价格说明").click();
     await expect(panel).toContainText("数据来自拼多多、淘宝、京东的部分商品报价");
     await expect(panel).toContainText("不代表全网最低价");
     const statement = panel.getByRole("complementary", {name:"乐模消费倡议"});
@@ -318,16 +344,27 @@ for (const width of [375, 1280]) {
     await expect(statement).toContainText("本站反对价格炒作，倡导理性消费。");
     await expect(statement).toContainText("价格短期内快速上涨时，不建议追高买入。");
     await expect(statement).toContainText("请结合实际需求和预算");
-    await expect(panel.locator(".lm-price-value")).not.toContainText("%");
+    await panel.getByText("价格说明").click();
+    await panel.getByRole("button",{name:"7日",exact:true}).click();
+    const low = panel.getByRole("button",{name:/今日最低/});
+    await low.evaluate(el => el.scrollIntoView({block:"center"}));
+    const top = await low.evaluate(el => el.getBoundingClientRect().top);
+    await low.click();
+    await expect(panel.getByRole("slider")).toHaveCount(1);
+    await expect(panel.locator(".lm-price-value")).toContainText("¥119.00");
+    await panel.getByRole("button",{name:/市场参考价/}).click();
+    await expect(panel.locator(".lm-price-value")).toContainText("¥103.00");
+    expect(Math.abs(await low.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThan(2);
+    await low.click();
     await panel.getByRole("button",{name:"淘宝"}).click();
-    await expect(panel.locator(".lm-price-value")).toContainText("暂无前日报价");
+    await expect(panel.locator(".lm-price-value")).toContainText("¥129.99");
     await panel.getByRole("button",{name:"京东"}).click();
     await panel.getByRole("button",{name:"7日",exact:true}).click();
     await expect(panel.locator(".lm-price-value")).not.toContainText("%");
     await panel.getByRole("slider").press("ArrowLeft");
     await expect(panel.locator(".lm-price-value")).toContainText("¥89.00");
     expect(historyRequests).toBe(0);
-    await panel.locator("summary").click();
+    await panel.getByText("历史价格",{exact:true}).click();
     await expect(panel.locator("td")).toHaveText(["¥80.00","—","¥89.00","¥71.00","—","¥60.00"]);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await cdp.detach();
