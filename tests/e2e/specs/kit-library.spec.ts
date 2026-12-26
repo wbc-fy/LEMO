@@ -68,6 +68,55 @@ test("旧版安卓 WebView 缺少静态取消接口且走势请求失败时仍�
   await expect(cards).toHaveCount(30);
 });
 
+test("模型库后退保留原推荐，重新进入优先换款", async ({page}) => {
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  const links = async () => {
+    await expect(cards).toHaveCount(30);
+    return cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
+  };
+  const first = await links();
+  await page.getByRole("button", { name: "搜索模型", exact: true }).click();
+  await expect(page.locator(".lm-search-page input")).toBeVisible();
+  await page.goBack();
+  expect(await links()).toEqual(first);
+  await page.getByRole("button", { name: "切换到改件", exact: true }).click();
+  await page.getByRole("button", { name: "切换到模型库", exact: true }).click();
+  const next = await links();
+  expect(next.filter(id => first.includes(id))).toEqual([]);
+});
+
+test("模型详情返回时保持两页顺序和原卡片位置，刷新只轮换首批", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  const links = () => cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
+  await expect(cards).toHaveCount(30);
+  await page.getByRole("button", { name: "加载更多", exact: true }).click();
+  await expect(cards).toHaveCount(60);
+  const before = await links();
+  const card = cards.nth(38);
+  await card.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  const top = () => card.evaluate(node => node.getBoundingClientRect().top);
+  const originalTop = await top();
+  await card.click();
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await page.goBack();
+  await expect(cards).toHaveCount(60);
+  expect(await links()).toEqual(before);
+  await expect.poll(async () => Math.abs(await top() - originalTop)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await expect(cards).toHaveCount(30);
+  expect((await links()).filter(id => before.slice(0, 30).includes(id))).toEqual([]);
+});
+
+test("暂停搜索记录时不在当前标签页写入推荐型号", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lemo.search.paused.v1", "1"));
+  await page.goto("/kits");
+  await expect(page.locator(".lm-library-open")).toHaveCount(30);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith("lemo.kits.firstPage.")))).toEqual([]);
+});
+
 test("模型库推荐翻页不重排，价格和发售日均可双向排序", async ({page}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/api/collections/kit_prices/records**", route => {
