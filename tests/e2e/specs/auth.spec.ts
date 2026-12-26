@@ -38,6 +38,10 @@ test.describe("认证与会话", () => {
     const age = page.getByRole("dialog", { name: "请确认年龄" });
     await expect(age).toBeVisible({ timeout: 20000 });
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.getByText("确认年龄", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "确认年龄", exact: true }).click();
+    await expect(age).toBeVisible();
     await page.reload();
     await age.getByRole("button", { name: "我已满 18 周岁" }).click();
     await expect(age).toHaveCount(0);

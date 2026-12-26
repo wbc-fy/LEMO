@@ -5,6 +5,7 @@ import { sessionUserId, logout, youthRequest as send, type YouthItem as Item, ty
 import { useRouter } from "next/navigation";
 import type { AgeProps } from "@/components/ui/MainShell";
 import Sheet from "@/components/ui/Sheet";
+import BrandMark from "@/components/ui/BrandMark";
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 import { IconClose, IconChevronRight, IconBook, IconTools, IconPalette, IconMechArm, IconCamera, IconLandscape } from "@/components/ui/Icons";
 import Button from "@/components/ui/Button";
@@ -103,14 +104,17 @@ export function FirstAge({ id, update }: AgeProps) {
     : [["adult", "我已满 18 周岁"], ["teen", "我未成年"]];
   return (
     <main className="lm-col lm-age-welcome">
+      <div><BrandMark size={64} /></div>
       <h1 className="lm-section-title">欢迎来到乐模</h1>
-      <Button onClick={() => show(true)}>确认年龄</Button>
-      <Button variant="soft" onClick={exit}>退出登录</Button>
+      {!open && <>
+        <Button onClick={() => show(true)}>确认年龄</Button>
+        <Button variant="soft" onClick={exit}>退出登录</Button>
+      </>}
       <Sheet open={open} title={minor ? "选择年龄段" : "请确认年龄"} className="lm-age-sheet"
         onClose={close} onStepBack={minor ? back : undefined}
         headerExtra={minor && <Button variant="soft" disabled={!!busy} onClick={back}>返回</Button>}>
         <div className="lm-col lm-col--loose">
-          <p className="lm-meta">{minor ? "未满 14 周岁暂不开放社区服务" : "未成年人仅推荐适龄内容"}</p>
+          <p className="lm-meta">{minor ? "未满 14 周岁暂不开放社区服务" : "未成年用户只看适龄内容"}</p>
           {choices.map(([value, label]) => (
             <Button key={value} block variant={value === "adult" ? "primary" : "secondary"}
               loading={busy === value} disabled={!!busy}
