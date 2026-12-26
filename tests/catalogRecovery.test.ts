@@ -172,3 +172,23 @@ it("万代拼装优先按条码查登记站，已有同码来源页时不以异�
     expect(db.prepare("SELECT reason FROM queue").get()?.reason).toBe("同码来源已入库");
   }finally{db.close()}
 });
+
+it("轻采七小时后续翻，深采仍按小时回看首页",()=>{
+  const cursor={page:22,head:now};
+  expect(catalogPage(cursor,now+7*3600000,true)).toBe(22);
+  expect(catalogPage(cursor,now+14*3600000,true)).toBe(1);
+  expect(catalogPage(cursor,now+3600000)).toBe(1);
+});
+
+it("备用站以名称搜索也不得放过不同条码",async()=>{
+  const p=fixture("kit");
+  const lookup=()=>findPeer(row,code,"kit",async(url:string)=>{
+    if(!url.includes("/search/"))return JSON.stringify({product:p});
+    expect(url).toContain(encodeURIComponent(row.name));
+    expect(url).toContain("[fields]=title");
+    return JSON.stringify(hit);
+  },true);
+  expect((await lookup())?.k).toBe("kit");
+  p.variants[0].barcode="4006381333931";
+  expect(await lookup()).toBeUndefined();
+});

@@ -125,6 +125,7 @@ function describe(tx, kind, id) {
       meta.posts = counts.posts;
       meta.comments = counts.comments;
       meta.parts = counts.parts;
+      require(__hooks + "/_accountControls.js").summary(tx, r, meta);
     }
   }
   const version = $security.sha256(JSON.stringify([kind, id, r.getString("updated"), values, meta]));
@@ -183,7 +184,14 @@ function inventory(tx, b) {
   const [table, where] = scopes[b.kind];
   const from = " FROM " + table + " r WHERE (" + where + ")";
   const filter = b.filter || "all";
+  if (typeof filter !== "string") throw new BadRequestError();
   const userFilters = {
+    unclassified: " AND accountClass IN ('','unknown')",
+    disabled: " AND servicePaused=1",
+    sample: " AND accountClass='sample'",
+    test: " AND accountClass='test'",
+    official: " AND accountClass='official'",
+    member: " AND accountClass='member'",
     unbound:
       " AND (smsReceipt NOT GLOB 'v1.*' OR substr(smsReceipt,4) GLOB '*[^a-zA-Z0-9_-]*' OR length(smsReceipt) NOT BETWEEN 63 AND 243)",
     unknown: " AND youthBand=''",
@@ -193,6 +201,11 @@ function inventory(tx, b) {
   if (filter === "open")
     extra =
       " AND NOT EXISTS(SELECT 1 FROM lemo_patrol_log l WHERE l.action='attest' AND l.scope={:kind}||'/'||r.id)";
+  else if (filter === "examplePosts" && b.kind === "posts")
+    extra = " AND EXISTS(SELECT 1 FROM users u WHERE u.id=r.authorId AND u.platformSample=1)";
+  else if (filter === "unreviewedExamples" && b.kind === "posts")
+    extra =
+      " AND EXISTS(SELECT 1 FROM users u WHERE u.id=r.authorId AND u.platformSample=1) AND NOT EXISTS(SELECT 1 FROM lemo_patrol_log l WHERE l.action='attest' AND l.scope='posts/'||r.id)";
   else if (filter === "followup")
     extra =
       " AND (SELECT json_extract(l.detail,'$.decision') FROM lemo_patrol_log l WHERE l.action='attest' AND l.scope={:kind}||'/'||r.id ORDER BY id DESC LIMIT 1) IN ('missing','followup','unknown')";
@@ -229,6 +242,7 @@ function inventory(tx, b) {
       {},
       { total: 0, unknown: 0, bound: 0, admins: 0 },
     )[0];
+  if (b.kind === "users") out.groups = require(__hooks + "/_accountControls.js").stats(tx);
   return out;
 }
 function handle(e, b, actor) {
@@ -239,6 +253,17 @@ function handle(e, b, actor) {
   )
     throw new ForbiddenError();
   const kind = b.kind;
+  if (["inventory", "trail"].includes(b.action)) {
+    require(__hooks + "/_ratecounters.js").enforce(e, [
+      {
+        bucket: "inventory:" + actor,
+        windowSeconds: 60,
+        limitEnv: "LEMO_INVENTORY_LIMIT",
+        fallback: 120,
+        message: "请稍后查询",
+      },
+    ]);
+  }
   if (b.action === "inventory") {
     let out;
     e.app.runInTransaction((tx) => {
@@ -260,7 +285,7 @@ function handle(e, b, actor) {
   const note = typeof b.note === "string" ? b.note.trim() : "";
   const decisions =
     kind === "users"
-      ? ["member", "official", "sample", "test", "unknown"]
+      ? ["member", "official", "sample", "test", "unknown", "disable", "resume"]
       : ["reports", "user_sanctions", "removed_posts", "hidden_parts"].includes(kind)
         ? ["verified", "missing", "followup"]
         : ["checked", "followup", ...(["posts", "mod_parts", "comments"].includes(kind) ? ["hold"] : [])];
@@ -300,6 +325,14 @@ function handle(e, b, actor) {
     const item = describe(tx, kind, b.id);
     if (item.version !== b.version || item.revision !== b.revision)
       throw new ApiError(409, "请重新核对最新记录");
+    const audit = {};
+    if (kind === "users") {
+      require(__hooks + "/_accountControls.js").apply(tx, b, item, actor);
+      audit.before = item.category;
+      audit.wasPaused = item.paused;
+      audit.reviewedVersion = item.version;
+      item.version = describe(tx, kind, b.id).version;
+    }
     if (b.decision === "hold") {
       if (b.pause !== true) throw new BadRequestError("请另行确认暂停展示");
       const r = tx.findRecordById(kind, b.id);
@@ -315,6 +348,7 @@ function handle(e, b, actor) {
       decision: b.decision,
       gaps: item.gaps || [],
       previous: item.revision,
+      ...audit,
     });
   });
   return { saved: true };

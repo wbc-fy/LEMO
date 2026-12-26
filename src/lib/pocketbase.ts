@@ -200,6 +200,7 @@ export async function login(identity: string, password: string): Promise<string>
  * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"已被占用"）。
  */
 export async function register(input: {
+  acceptedRevision?: string;
   ageBand?: string;
   smsPhone?: string;
   smsCode?: string;
@@ -218,6 +219,7 @@ export async function register(input: {
     name: input.name ?? "",
     turnstileToken: input.turnstileToken ?? "",
     ...(input.ageBand ? { ageBand: input.ageBand } : {}),
+    ...(input.acceptedRevision ? { acceptedRevision: input.acceptedRevision } : {}),
     ...(input.smsPhone ? { smsPhone: input.smsPhone, smsCode: input.smsCode } : {}),
   });
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");

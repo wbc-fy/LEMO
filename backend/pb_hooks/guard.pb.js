@@ -75,7 +75,12 @@ onRecordCreateRequest((e) => {
   if (strict && (!secret || secret.startsWith("<"))) {
     throw new ApiError(503, "人机验证未配置，暂时无法注册");
   }
-  const ageBand=require(__hooks+"/_youth.js").registration(e.requestInfo().body||{},strict);
+  const policy = require(__hooks + "/_youth.js");
+  const input = e.requestInfo().body || {};
+  const ageBand = policy.registration(input, strict);
+  // 仅记录本次注册明确提交的版本。存量账号不补填，旧页面不能确认新版。
+  if ((strict || input.acceptedRevision !== undefined) && input.acceptedRevision !== policy.version)
+    throw new BadRequestError("请刷新页面，重新阅读并同意最新隐私政策与用户协议");
   if (secret && !secret.startsWith("<")) {
     const token = e.requestInfo().body.turnstileToken;
     if (typeof token !== "string" || !token || token.length > 2048) throw new BadRequestError("请先完成人机验证");
@@ -112,6 +117,9 @@ onRecordCreateRequest((e) => {
   ];
   const handleRaw = rec.getString("handle");
   const handleTrimmed = handleRaw.trim();
+  // 公开乐模号会出现在个人主页链接中。只约束新注册，避免改变旧账号的登录身份。
+  if (/(?:^|[^0-9])1[3-9][0-9]{9}(?![0-9])/.test(handleTrimmed))
+    throw new BadRequestError("乐模号会公开显示，请勿使用手机号");
   if (!/^[a-z0-9_]{3,20}$/.test(handleTrimmed) || RESERVED_HANDLES.indexOf(handleTrimmed) !== -1) {
     throw new BadRequestError("用户名须为 3-20 位小写字母、数字或下划线，且不能是保留名");
   }
@@ -153,7 +161,12 @@ onRecordCreateRequest((e) => {
   // 特权字段压默认值是防提权的底线，**失败即拒**（不能"设不上就算了"）：
   // 之前整段包在 try 里，set 抛错就带着请求自带的 isAdmin/verified 落库。
   try {
+    rec.set("accountClass", "");
+    rec.set("servicePaused", false);
+    rec.set("classRevision", 0);
+    rec.set("platformSample", false);
     rec.set("youthBand",ageBand);
+    rec.set("signupPolicy", input.acceptedRevision || "");
     rec.set("smsReceipt", "");
     rec.set("isAdmin", false);
     rec.set("official", false);
@@ -240,6 +253,9 @@ onRecordUpdateRequest((e) => {
     // 批次10 D4：handle 强制不可改——除超管外**含管理员**一律回滚
     rec.set("handle", orig.get("handle"));
     rec.set("youthBand",orig.get("youthBand"));
+    rec.set("signupPolicy", orig.get("signupPolicy"));
+    for (const key of ["accountClass","servicePaused","classRevision","platformSample"])
+      rec.set(key, orig.get(key));
     rec.set("smsReceipt", orig.get("smsReceipt"));
     if (!admin) {
       // 普通用户：特权字段全部回滚为 DB 原值（资料字段 name/bio/gender/region/avatar 不受影响）

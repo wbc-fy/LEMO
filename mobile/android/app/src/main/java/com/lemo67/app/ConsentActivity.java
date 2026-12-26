@@ -20,6 +20,13 @@ public final class ConsentActivity extends Activity {
             JSONObject policies = new JSONObject(scanner.next());
             String revision = policies.getString("revision");
             StringBuilder text = new StringBuilder("更新于 ").append(revision);
+            String operator = getString(R.string.lemo_public_operator);
+            if (!operator.isEmpty()) {
+                text.append("\n\n运营者及个人信息处理者为").append(operator)
+                    .append("。请通过帮助中心的投诉举报入口联系。");
+                revision += "|" + operator;
+            }
+            final String acceptedVersion = revision;
             for (String key : new String[]{"privacy", "terms"}) {
                 JSONObject policy = policies.getJSONObject(key);
                 text.append("\n\n【").append(policy.getString("title")).append("】");
@@ -38,7 +45,7 @@ public final class ConsentActivity extends Activity {
                     .setMessage(text.toString())
                     .setNegativeButton("不同意并退出", (dialog, which) -> finish())
                     .setPositiveButton("同意并进入", (dialog, which) -> {
-                        getPreferences(MODE_PRIVATE).edit().putString("accepted", revision).apply();
+                        getPreferences(MODE_PRIVATE).edit().putString("accepted", acceptedVersion).apply();
                         enter();
                     })
                     .setOnCancelListener(dialog -> finish()).show();

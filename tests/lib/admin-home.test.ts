@@ -78,7 +78,7 @@ describe("待办事项", () => {
     expect(tabs.sort()).toEqual(
       [
         "reports", "patrol", "users", "announcements", "words",
-        "overview", "jobs", "shops", "orgs", "ops", "recycle", "content",
+        "overview", "jobs", "shops", "orgs", "ops", "automation", "recycle", "content",
       ].sort()
     );
   });

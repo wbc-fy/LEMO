@@ -6,6 +6,9 @@ function bound(auth) {
 }
 
 function check(auth) {
+  // 登录停用只允许用于这两类，数据库约束保证；封禁仍由各入口返回原有的错误提示。
+  if (auth && ["sample", "test"].includes(auth.getString("accountClass")))
+    throw new ApiError(403, "示例和测试账号不开放互动");
   require(__hooks+"/_youth.js").social(auth);
   if (($os.getenv("LEMO_SMS_ENABLED") !== "1" && $os.getenv("LEMO_SECURITY_STRICT") !== "1") || (auth && auth.isSuperuser())) return;
   if (!bound(auth)) throw new ApiError(403, "请先绑定手机号再进行此操作");

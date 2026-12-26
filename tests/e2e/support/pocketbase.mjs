@@ -72,6 +72,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     TURNSTILE_SECRET: "",
     NO_COLOR: "1",
     LEMO_INTERNAL_ALLOW_OPEN: "1",
+    LEMO_IP_REGION_DIR: join(root, "fixture-regions"),
     LEMO_VERIFY_URL: `${webUrl}/api/turnstile/verify`,
   };
   const paths = [

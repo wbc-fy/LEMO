@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import ReviewImage from "@/components/ui/ReviewImage";
 import { IconClose } from "@/components/ui/Icons";
 import s from "./album.module.css";
 
@@ -117,7 +118,7 @@ export default function AlbumTiles({ names, title, thumbnail, editable, busy, ra
             move(i, i+(e.key==="ArrowLeft"?-1:1));
           }}
           onClick={e=>{if (!suppress.current || !e.detail) open(i);}}>
-          <img src={thumbnail(name)} alt="" loading="lazy" decoding="async" draggable={false} />
+          <ReviewImage src={thumbnail(name)} alt="" loading="lazy" decoding="async" draggable={false} />
           {ranks && <span>{rank>=0 ? rank+1 : ""}</span>}
         </button>
         {editable && !drag && <button type="button" className={s.removePhoto} aria-label={"删除"+title+"第"+(i+1)+"张照片"}

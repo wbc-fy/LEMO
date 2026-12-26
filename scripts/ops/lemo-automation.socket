@@ -1,0 +1,12 @@
+[Unit]
+Description=LEMO automation local socket
+
+[Socket]
+ListenStream=/run/lemo-automation/control.sock
+SocketMode=0660
+SocketGroup=1001
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -111,7 +111,7 @@ function recoveryInput(e) {
 
 function eligible(user) {
   return user && user.getString("smsReceipt") && !user.getBool("isAdmin") &&
-    !user.getBool("isBanned") && !user.getBool("official") &&
+    !user.getBool("servicePaused") && !user.getBool("isBanned") && !user.getBool("official") &&
     user.getString("email").toLowerCase() !== "demo@lemo.local";
 }
 
