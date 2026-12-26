@@ -5,7 +5,7 @@
  * - MainShell + BottomNav：四个一级入口，工作台路由自动全屏
  */
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
 import MainShell, { WebApp, YouthBoundary } from "@/components/ui/MainShell";
@@ -57,15 +57,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <ToastProvider>
           <ActionDialogHost />
-          <WebApp>
-            {/* 全局监听本人账号的封禁广播。 */}
-            <BanKickListener />
-            <YouthBoundary>
-              <MainShell>{children}</MainShell>
-              <BottomNav />
-              <MascotLoader />
-            </YouthBoundary>
-          </WebApp>
+          {/* 安装状态变化不应触发尚在等待页面脚本的路由重新渲染。 */}
+          <Suspense fallback={null}><WebApp /></Suspense>
+          <BanKickListener />
+          <YouthBoundary>
+            <MainShell>{children}</MainShell>
+            <BottomNav />
+            <MascotLoader />
+          </YouthBoundary>
         </ToastProvider>
       </body>
     </html>

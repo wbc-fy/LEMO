@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 import { usePathname } from "next/navigation";
 import BrandMark from "@/components/ui/BrandMark";
 import Button from "@/components/ui/Button";
@@ -17,10 +18,15 @@ const InstallPanel = dynamic(() => import("./InstallPanel").catch(() => ({
   default: () => <p role="status">暂时无法加载安装选项，请联网后重新打开乐模。</p>,
 })), { loading: () => <p role="status">正在加载…</p> });
 
-const Access = createContext({ visible: false, installed: false, show: () => {} });
+// 只让入口和安装面板订阅设备状态，不把整个路由放进动态组件或变化的上下文。
+const useApp = create(() => ({
+  visible: false, installed: false, open: false,
+  show: () => useApp.setState({ open: true }),
+}));
+const setInstalled = (installed: boolean) => useApp.setState({ installed });
 
 export function AppEntry({ footer = false }: { footer?: boolean }) {
-  const app = useContext(Access);
+  const app = useApp();
   if (!app.visible) return null;
   const label = app.installed ? "应用与缓存" : "安装乐模";
   if (footer) return <button className={styles.footer} onClick={app.show}>{label}</button>;
@@ -38,12 +44,10 @@ function Launch() {
   return ready ? null : <div className={styles.launch} aria-hidden><BrandMark size={76} /></div>;
 }
 
-export default function WebApp({ children }: { children: ReactNode }) {
+export default function WebApp() {
   const path = usePathname();
   const { show } = useToast();
-  const [visible, setVisible] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [installed, setInstalled] = useState(false);
+  const { visible, installed, open } = useApp();
   const [prompt, setPrompt] = useState<InstallRequest>();
   const [update, setUpdate] = useState(false);
   const [later, setLater] = useState(false);
@@ -52,7 +56,7 @@ export default function WebApp({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (installedApp(navigator.userAgent)) return;
-    setVisible(true);
+    useApp.setState({ visible: true });
     const standalone = matchMedia("(display-mode: standalone)");
     const detect = () => setInstalled(standalone.matches || !!(navigator as Navigator & { standalone?: boolean }).standalone);
     detect();
@@ -173,18 +177,17 @@ export default function WebApp({ children }: { children: ReactNode }) {
   }
 
   const canApply = safeRoute(path);
-  return <Access.Provider value={{ visible, installed, show: () => setOpen(true) }}>
+  return <>
     <Launch />
-    {children}
     {visible && update && !later && !open && canApply &&
       <aside className={styles.notice} aria-label="应用更新">
         <strong>乐模有新版本</strong>
         <Button size="sm" variant="secondary" onClick={() => setLater(true)}>稍后</Button>
         <Button size="sm" loading={busy} onClick={apply}>立即更新</Button>
       </aside>}
-    <Sheet className={styles.sheet} open={open} onClose={() => setOpen(false)} title={installed ? "应用与缓存" : "安装乐模"}>
+    <Sheet className={styles.sheet} open={open} onClose={() => useApp.setState({ open: false })} title={installed ? "应用与缓存" : "安装乐模"}>
       {open && <InstallPanel installed={installed} install={prompt ? install : undefined}
         busy={busy} update={update} apply={apply} check={check} />}
     </Sheet>
-  </Access.Provider>;
+  </>;
 }
