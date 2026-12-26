@@ -429,6 +429,7 @@ export function loadHook(
     $http: { send: opts.httpSend },
     UnauthorizedError: class MockUnauthorizedError extends Error {},
     ForbiddenError: class MockForbiddenError extends Error {},
+    ValidationError: class MockValidationError extends Error {},
     BadRequestError: class MockBadRequestError extends Error {},
     ApiError: class MockApiError extends Error {
       status: number;

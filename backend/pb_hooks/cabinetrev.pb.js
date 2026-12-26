@@ -11,20 +11,9 @@
  */
 onRecordUpdateRequest(
   (e) => {
+    const write = require(__hooks + "/_cabinetVersion.js").cabinetWrite(e, "collection_sets");
     if (e.auth && !e.auth.isSuperuser()) {
-      let base = "";
-      try {
-        const info = e.requestInfo();
-        const body = info.body || {};
-        const query = info.query || {};
-        base = String(body.expectedUpdatedAt || query.expectedUpdatedAt || "");
-      } catch (err) {
-        base = ""; // 读不到 = 不带基线，放行
-      }
       const original = e.record.original();
-      if (base && base !== original.getString("updated")) {
-        throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
-      }
       /* R-04：ownerId 不可改；ownerHandle 由 ownerId 对应用户实时派生，客户端传值一律覆盖。
          这样既挡住“把自己的收藏集过户到他人主页”，也挡住 ownerHandle 伪造。 */
       const ownerId = original.getString("ownerId");
@@ -40,27 +29,16 @@ onRecordUpdateRequest(
       require(__hooks + "/_phoneGate.js").check(e.auth);
     }
     require(__hooks + "/_patrol.js").review(e.app, e.record, "collection_sets", true);
-    e.next();
+    write();
   },
   "collection_sets"
 );
 
 onRecordUpdateRequest(
   (e) => {
+    const write = require(__hooks + "/_cabinetVersion.js").cabinetWrite(e, "owned_models");
     if (e.auth && !e.auth.isSuperuser()) {
-      let base = "";
-      try {
-        const info = e.requestInfo();
-        const body = info.body || {};
-        const query = info.query || {};
-        base = String(body.expectedUpdatedAt || query.expectedUpdatedAt || "");
-      } catch (err) {
-        base = "";
-      }
       const original = e.record.original();
-      if (base && base !== original.getString("updated")) {
-        throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
-      }
       // 已混合存储的相册只能经确认接口修改，禁止旧客户端覆盖后超过九张。
       if (original.getString("cloudPhotos") &&
           e.record.getString("photo") !== original.getString("photo")) {
@@ -81,27 +59,16 @@ onRecordUpdateRequest(
     }
     /* R-11：换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
     require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_models", true);
-    require(__hooks + "/_mediaquota.js").commit(e, "update");
+    require(__hooks + "/_mediaquota.js").commit(e, "update", write);
   },
   "owned_models"
 );
 
 onRecordUpdateRequest(
   (e) => {
+    const write = require(__hooks + "/_cabinetVersion.js").cabinetWrite(e, "virtual_collectibles");
     if (e.auth && !e.auth.isSuperuser()) {
-      let base = "";
-      try {
-        const info = e.requestInfo();
-        const body = info.body || {};
-        const query = info.query || {};
-        base = String(body.expectedUpdatedAt || query.expectedUpdatedAt || "");
-      } catch (err) {
-        base = "";
-      }
       const original = e.record.original();
-      if (base && base !== original.getString("updated")) {
-        throw new BadRequestError("这条内容已在别的设备保存过，请刷新获取最新内容再编辑");
-      }
       // 已混合存储的相册只能经确认接口修改，禁止旧客户端覆盖后超过九张。
       if (original.getString("cloudPhotos") &&
           e.record.getString("photo") !== original.getString("photo")) {
@@ -112,7 +79,7 @@ onRecordUpdateRequest(
     }
     /* R-11：虚拟藏品换图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
     require(__hooks + "/_patrol.js").review(e.app, e.record, "virtual_collectibles", true);
-    require(__hooks + "/_mediaquota.js").commit(e, "update");
+    require(__hooks + "/_mediaquota.js").commit(e, "update", write);
   },
   "virtual_collectibles"
 );

@@ -62,12 +62,9 @@ export default function CabinetLoader() {
       if (active) setPending(rows.map(job => job.item.id));
     };
     const sync = (event: Event) => {
-      const { owner, saved, failed } = (event as CustomEvent).detail;
+      const { owner, failed } = (event as CustomEvent).detail;
       if (owner !== uid) return;
       if (failed) setFailed(true);
-      if (saved) setData(prev => prev && prev.uid === uid ? {
-        ...prev, models: [saved, ...prev.models.filter(m => m.id !== saved.id)],
-      } : prev);
       void refresh();
     };
     const connect = () => {
@@ -124,8 +121,8 @@ export default function CabinetLoader() {
           if (!navigator.onLine) throw Error();
           await flushCabinet().catch(() => {});
           const [models, virtual, sets, stage] = await Promise.all([
-            getOwnedModels(uid, !mock), getVirtualCollectibles(uid),
-            getCollectionSets(uhandle), getCabinetStage(uid),
+            getOwnedModels(uid, !mock), getVirtualCollectibles(uid, !mock),
+            getCollectionSets(uhandle, !mock), getCabinetStage(uid),
           ]);
           snapshot = { models, virtual, sets, stage };
           if (active) void saveSnapshot(uid, snapshot)?.catch(() => {});

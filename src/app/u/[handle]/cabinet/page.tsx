@@ -12,6 +12,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
+import RetryShelf from "./RetryShelf";
 import CabinetView from "@/features/cabinet/CabinetView";
 import { apiConfig } from "@/lib/config";
 import { pb } from "@/lib/pocketbase";
@@ -36,20 +37,24 @@ const publicShelf = cache(async (handle: string) => {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [modelsPage, virtualPage, setsPage, notes, stage, journal] = await Promise.all([
+  const result = await Promise.all([
     getOwnedModelsPage(user.id, 1, 24),
     getVirtualCollectiblesPage(user.id, 1, 12),
     getCollectionSetsPage(user.handle, 1, 12),
     getPostsByAuthor(user.id),
     getCabinetStage(user.id),
     showcase(user.id),
-  ]);
+  ]).catch(() => null);
+  if (!result) return null;
+  const [modelsPage, virtualPage, setsPage, notes, stage, journal] = result;
   return { user, modelsPage, virtualPage, setsPage, notes, stage, journal };
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle } = await params;
-  const { user, modelsPage, virtualPage, stage, journal } = await publicShelf(handle);
+  const shelf = await publicShelf(handle);
+  if (!shelf) return { title: "公开展柜" };
+  const { user, modelsPage, virtualPage, stage, journal } = shelf;
   const title = journal?.name || user.name + "的展柜";
   const count = modelsPage.totalItems + virtualPage.totalItems;
   const description = [count + " 件收藏", journal?.intro || "来乐模看看我的模型和制作心得"].join(" · ").slice(0, 100);
@@ -65,7 +70,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PublicCabinetPage({ params }: Props) {
   const { handle } = await params;
-  const { user, modelsPage, virtualPage, setsPage, notes, stage, journal } = await publicShelf(handle);
+  const shelf = await publicShelf(handle);
+  if (!shelf) return <>
+    <TopBar title="公开展柜" showBack backHref={`/u/${handle}`} />
+    <div className="lm-page"><RetryShelf /></div>
+  </>;
+  const { user, modelsPage, virtualPage, setsPage, notes, stage, journal } = shelf;
   const loaded = new Set([...modelsPage.items,...virtualPage.items].map(m=>m.id));
   const ids = [...(journal?.favorites??[]),...(journal?.albums??[]).flatMap(a=>a.ids)];
   const references = await getShowcaseReferences(user.id, ids.filter(id=>!loaded.has(id)));
@@ -76,7 +86,7 @@ export default async function PublicCabinetPage({ params }: Props) {
     <>
       <TopBar title="公开展柜" showBack backHref={`/u/${user.handle}`}><div id="cabinet-actions" /></TopBar>
       <div className="lm-page">
-        <CabinetView
+        <CabinetView key={user.id}
           mode="public"
           publicJournal={journal}
           references={references}

@@ -199,6 +199,7 @@ export function useJournal(id: string, own: boolean, preview = false, publicJour
   return { ...cloud, state: ready ? snap.state : blank(), save, ready, status: "local" as const };
 }
 export type Ctx = ReturnType<typeof useJournal> & {
+  pendingIds?: string[];
   references?: (OwnedModel | import("@/lib/types").VirtualCollectible)[];
   updateStage: (ids: string[]) => Promise<void>;
   stage: string[];

@@ -1,3 +1,4 @@
+import { loadOfflineEditor, loadYouth } from "@/features/youth/useCabinetPermit";
 import type { Snapshot } from "./offline";
 
 const ui = "lemo-cabinet-ui-v1";
@@ -14,7 +15,8 @@ export async function prepareCabinet() {
   const html = new DOMParser().parseFromString(await page.clone().text(), "text/html");
   const paths = new Set(Array.from(html.querySelectorAll("script[src],link[href]"), el =>
     el.getAttribute("src") || el.getAttribute("href") || ""));
-  await Promise.allSettled([import("./Guestbook"), import("./CollectionTagPicker")]);
+  // 冷启动不能现场下载编辑器。依赖未准备好时保留原有可用外壳。
+  await Promise.all([import("./Guestbook"), import("./CollectionTagPicker"), loadOfflineEditor(), loadYouth()]);
   for (const entry of performance.getEntriesByType("resource")) {
     if (entry.name.startsWith(location.origin + "/_next/static/")) paths.add(entry.name);
   }

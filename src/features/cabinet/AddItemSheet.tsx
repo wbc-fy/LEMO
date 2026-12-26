@@ -40,9 +40,10 @@ import { productTags } from "@/lib/collectionTags";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
-import { cabinetBridge } from "@/lib/nativeCabinet";
-import { enqueue } from "./offline";
-import { addOwnedModel, listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { addOrQueue } from "./offline";
+import { finishEditDraft, restoreValues, type EditDraft } from "./editDraft";
+import { useEditDraft } from "./useEditDraft";
+import { listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
 import { welcomeLine } from "@/features/mascot/collectionLines";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
@@ -64,6 +65,8 @@ import { usePhotoEditState } from "./usePhotoEditState";
 const validateItem = zodResolver(addItemFormSchema);
 
 interface AddItemSheetProps {
+  /** 离线重启只编辑本机稿，恢复联网的瞬间也不得直接写云端。 */
+  localOnly?: boolean;
   open: boolean;
   onClose: () => void;
   ownerId: string;
@@ -113,10 +116,10 @@ function modelToForm(m: OwnedModel): AddItemFormValues {
   };
 }
 
-export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
+export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initialKit, open, onClose, ownerId, author, onAdded, editModel, onUpdated }: AddItemSheetProps) {
   const isEdit = Boolean(editModel);
   const toast = useToast();
-  const photos = usePhotoEditState({ preparePhotos: true, localFirst: !isEdit, onError: (m) => toast.show(m, "error") });
+  const photos = usePhotoEditState({ preparePhotos: true, localOnly, localFirst: !isEdit, onError: (m) => toast.show(m, "error") });
   const canAutoName = !isEdit && photos.entries.length > 0;
   // 临时名称仅用于本次提交，不写进文字草稿，移除照片后仍要求填写名称。
   const suggestedName = useMemo(() => {
@@ -156,9 +159,12 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     if(tags.length||journal.state.tags[id]) journal.save({tags:{...journal.state.tags,[id]:tags}});
   }
   const creationId = useRef("");
+  const createdAt = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
-  const modPartsOn = featureFlags.modPartsIndex && apiConfig.backend !== "mock";
+  const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
+  const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
+    useEditDraft({ open, localOnly, ownerId, editModel, photos, labels, tagsReady: tagStatus === "ready", isSubmitting, modelToForm, getValues, watch });
   const [picking, setPicking] = useState(false);
   const tagTrigger = useRef<HTMLButtonElement>(null);
   const finishPicking = () => {
@@ -170,7 +176,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   const productLine = watch("productLine") ?? "";
   const marketPartIds = watch("marketPartIds") ?? [];
   const modPartIds = watch("modPartIds") ?? [];
-  const [loadedKit] = useKitRecords(open && kitId && initialKit?.id !== kitId ? [kitId] : []);
+  const [loadedKit] = useKitRecords(!localOnly && open && kitId && initialKit?.id !== kitId ? [kitId] : []);
   const selectedKit = kitId && initialKit?.id === kitId ? initialKit : loadedKit?.id === kitId ? loadedKit : undefined;
   const [chosenKit, setChosenKit] = useState<Kit>();
   const catalogKit = chosenKit?.id === kitId ? chosenKit : selectedKit;
@@ -212,7 +218,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
      cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
-    if (!open) { creationId.current=""; photos.reset(); return; }
+    if (!open) { creationId.current=""; createdAt.current=""; photos.reset(); return; }
     setPicking(false);
     setTagStatus("ready");
     setBothTexts(Boolean(editModel?.craftNote && editModel.note));
@@ -227,7 +233,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       if (modPartsOn) {
         let active = true;
         setTagStatus("loading");
-        listModTagsByLegacy(editModel.id, true).then((tags) => {
+        listModTagsByLegacy(editModel.id, true, ownerId).then((tags) => {
           if (!active) return;
           setValue("modPartIds", tags.filter((t) => t.modPartId).map((t) => t.modPartId));
           setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
@@ -260,7 +266,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
     } else reset({ ...ADD_ITEM_DEFAULT, privateThought: saved?.privateThought ?? false });
     // 仅在打开（或编辑目标变化）时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editModel, reset]);
+  }, [open, editModel, editKey, ownerId, reset]);
 
   /* 提交用封面派生：
      - 编辑态且图片区/预设都未动 → 保留原封面（含 photo 选中键与 url，避免误改）
@@ -282,15 +288,19 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
   /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
   const syncTags = async (legacyId: string, data: AddItemFormValues) => {
     if (!modPartsOn || tagStatus !== "ready") return;
-    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "");
+    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "", ownerId);
     if (!ok) toast.show("已保存，但改件标签没写上，可稍后编辑补", "error");
   };
 
   /** 提交：busyRef 防连点重复入库；成功 = 清草稿 + 重置 + 通知父组件更新列表；
    *  失败 = 保留填写内容并以可重试 toast 反馈（规范 §04.2 错误态约束） */
   const onSubmit = handleSubmit(async (data) => {
-    if (busyRef.current) return;
+    if (localOnly && (!localEdit || !editModel || !editSession.current.source)) return;
+    if (busyRef.current || loadingDraft || failedEdit || photos.reading) return;
     busyRef.current = true;
+    const session = editSession.current;
+    let backup: EditDraft | null = null;
+    let confirmedPhotos: OwnedModel["photos"];
     // 共有字段归一（新建/编辑同一取值规则）
     const boxes = clamp(Math.round(data.boxes), 1, 99); // 99 = 展柜统计行显示位数上限
     // 入手价格（选填）：兼容旧表单的 NaN，归一为未填
@@ -304,9 +314,20 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
       const previews=apiConfig.backend==="mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW==="1" && photos.touched?
         {photos:photos.entries.map(e=>({filename:e.key,url:e.src,urlLg:e.src,urlFull:e.src})),cover:{...cover,url:entry?.src,photo:entry?.key}}:{};
       if (isEdit && editModel) {
+        const edit = photos.buildEdit();
+        if (localEdit) {
+          backup = await backupBeforeSubmit(editModel, data);
+          if (editSession.current !== session) return;
+          if (localOnly && backup) {
+            toast.show(backup.album ? "文字和照片已存本机，联网后可继续保存" : "文字草稿已存本机");
+            return;
+          }
+          if (localOnly || !navigator.onLine) throw Error("网络已断开");
+        }
         // 编辑：保留 id/ownerId/addedAt/progress/buildLog 等，只改表单可编辑字段
         const updated: OwnedModel = {
           ...editModel,
+          baseUpdated: session.base,
           kitId: data.kitId ?? "",
           productLine: data.productLine ?? "",
           marketPartIds: data.marketPartIds ?? [],
@@ -314,7 +335,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           isPublic: data.isPublic === true,
           brand: data.brand || undefined, // zod 契约已 trim
           status: data.status,
-          cover,
+          cover: photos.touched && !edit && entry?.filename ? { ...cover, photo: entry.filename, url: entry.src } : cover,
           boxes,
           price,
           note: data.note || undefined, // zod 契约已 trim
@@ -323,8 +344,16 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         };
         // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
-        const edit = photos.buildEdit();
-        const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null, apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic);
+        const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null,
+          apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic, (version, list) => {
+            session.base = version;
+            confirmedPhotos = list;
+          });
+        if (localEdit) await finishEditDraft(editKey, session.id).catch(() => {
+          toast.show("云端已保存，本机草稿清理失败", "info");
+        });
+        if (editSession.current !== session) return;
+        setFailedEdit(null);
         saveLabels(saved.id);
         await syncTags(saved.id, data);
         reset(ADD_ITEM_DEFAULT);
@@ -346,7 +375,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           brand: data.brand || undefined,
           status: data.status,
           cover,
-          addedAt: new Date().toISOString(),
+          addedAt: createdAt.current ||= new Date().toISOString(),
           boxes,
           price,
           note: data.note || undefined,
@@ -357,29 +386,19 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           .filter((e) => e.kind === "new" && e.file)
           .map((e) => e.file as File);
         const coverIndex = photos.coverIndexOf() ?? 0;
-        const storeForLater = async () => {
-          const local = await enqueue({
-            item: newItem, files, coverIndex, parts: data.modPartIds ?? [], modNote: data.modNote ?? "",
-          });
-          saveLabels(local.id);
+        const { saved, queued } = await addOrQueue({
+          item: newItem, files, coverIndex, parts: data.modPartIds ?? [], modNote: data.modNote ?? "",
+        });
+        saveLabels(saved.id);
+        if (queued) {
           if (!initialKit) draft.clearDraft();
           reset(ADD_ITEM_DEFAULT);
           photos.reset();
-          onAdded(local);
+          onAdded(saved);
           onClose();
-          toast.show(navigator.onLine ? "已入柜，照片正在后台上传" : "已存本机，联网后自动上传", "info");
-        };
-        if (!navigator.onLine || (files.length && cabinetBridge())) return await storeForLater();
-        let saved: OwnedModel;
-        try {
-          saved = await addOwnedModel(newItem, files.length ? files : null, coverIndex, apiConfig.backend !== "mock");
-        } catch (error) {
-          const status = (error as { status?: number })?.status;
-          if (status && status >= 400 && status < 500 && status !== 408) throw error;
-          if (apiConfig.backend === "mock") throw error;
-          return await storeForLater();
+          toast.show("已存本机，等待上传", "info");
+          return;
         }
-        saveLabels(saved.id);
         await syncTags(saved.id, data);
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
@@ -410,10 +429,19 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
         onClose();
       }
     } catch (err) {
-      // 失败：保留表单内容，提供重试（规范 §04.2）
-      toast.show(err instanceof Error ? err.message : "保存失败，请重试", "error", () => {
-        void onSubmit();
-      });
+      if (confirmedPhotos && backup?.album)
+        await finishEditDraft(editKey, backup.id, confirmedPhotos.map(p => p.filename)).catch(() => {});
+      if (editModel && editSession.current !== session) return;
+      let message = err instanceof Error ? err.message : "保存失败，请重试";
+      if (confirmedPhotos) {
+        const chosen = confirmedPhotos[photos.coverIndexOf() ?? 0];
+        photos.init(confirmedPhotos, undefined, chosen?.filename);
+        if (chosen) photos.pickCover(chosen.filename);
+        message = "照片已上传，封面未确认，请重试保存";
+      }
+      const hint = !localEdit ? "" : !backup ? "。本机存储不足或不可用，请保留当前页面"
+        : backup.album ? "。文字和照片已存本机，联网后可继续保存" : "。文字草稿已存本机";
+      toast.show(message + hint, "error");
     } finally {
       busyRef.current = false;
     }
@@ -439,6 +467,27 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           finishPicking();
         }} />}
       <div className={styles.fields} hidden={picking}>
+        {editModel && failedEdit && <div>
+          <p>{failedEdit.base !== editModel.baseUpdated ? "云端版本已变化，请核对照片和文字后再保存。" : "上次修改尚未确认。"}
+            {failedEdit.album?.confirmed ? "照片已上传，可恢复封面选择。" :
+              failedEdit.album?.files.length ? `本机保留了 ${failedEdit.album.files.length} 张照片。` : null}</p>
+          <Button variant="soft" disabled={photos.reading || tagStatus === "loading"} onClick={async () => {
+            const session = editSession.current;
+            try {
+              if (localOnly && failedEdit.album?.confirmed) throw Error("照片已上传，请联网核对云端相册后再恢复封面");
+              if (failedEdit.album && !await photos.restoreAlbum(failedEdit.album)) return;
+              if (session !== editSession.current) return;
+              const restored = restoreValues(failedEdit, getValues(), editModel.baseUpdated, tagStatus === "ready");
+              reset(restored);
+              if (failedEdit.base === editModel.baseUpdated && failedEdit.labels != null) setLabels(failedEdit.labels);
+              setBothTexts(Boolean(restored.craftNote && restored.note));
+              setFailedEdit(null);
+            } catch (error) {
+              if (session === editSession.current) toast.show(error instanceof Error ? error.message : "草稿读取失败", "error");
+            }
+          }}>{failedEdit.album ? "恢复图文草稿" : "恢复文字草稿"}</Button>
+          {!localOnly && <Button variant="secondary" disabled={photos.reading} onClick={() => setFailedEdit(null)}>使用当前内容</Button>}
+        </div>}
         <div className={styles.sources} data-empty={!entry && !libraryImage && !kitId}>
           <MultiPhotoPicker
             cabinet
@@ -454,7 +503,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             onPickCover={photos.pickCover}
             onSelectPreset={i => setValue("coverIndex", i)}
           />
-          <section>
+          {!localOnly && <section>
             <KitSelector library label="从模型库选择" owned={owned} triggerRef={tagTrigger}
               hint={kitId ? undefined : entry ? "保留照片，补全资料" : "带入图片、名称和标签"}
               onOpenLibrary={() => setPicking(true)}
@@ -478,7 +527,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
             {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
             {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
               <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
-          </section>
+          </section>}
         </div>
 
         {/* ---- 第二步：名称（新建有图时可留空） ---- */}
@@ -595,7 +644,7 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
           </div>
           {!isEdit && !initialKit && <BatchEntry close={onClose} />}
         </section>
-        {featureFlags.cabinetPosters && open && entry && (
+        {!localOnly && featureFlags.cabinetPosters && open && entry && (
           <details className={styles.poster} onToggle={event => {
             if (event.currentTarget.open) setPreviewStarted(true);
           }}>
@@ -610,9 +659,9 @@ export default function AddItemSheet({ protectedBoxes=0,initialKit, open, onClos
 
       </div>
       {!picking && <footer className={styles.footer}>
-        <span>{entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
-        <Button disabled={photos.reading || isSubmitting} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
-          {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
+        <span>{offlineSaved ? "草稿已存本机" : entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
+        <Button disabled={photos.reading || isSubmitting || loadingDraft || !!failedEdit} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
+          {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : localOnly ? "存到本机" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
       </footer>}
     </Sheet>

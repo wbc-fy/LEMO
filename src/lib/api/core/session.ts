@@ -1,23 +1,17 @@
 import { ensureSession, isServer, pb, remoteAvailable, sessionUserId } from "../../pocketbase";
 import { interactionSession, observeInteractionSession, syncInteraction } from "./interaction-sync";
-import type { BuildSessionState, CollectionSet, OwnedModel, Post, VirtualCollectible } from "../../types";
-import { listRows, q, rk, rowByLegacyId } from "./records";
+import type { BuildSessionState } from "../../types";
+import { listRows, q, rk } from "./records";
 import { currentOwnerId } from "./identity";
-import {
-  serializeNewPost,
-  serializeOwnedModel,
-  serializeSession,
-  serializeSet,
-  serializeVirtual,
-} from "./serializers";
+import { serializeSession } from "./serializers";
 import type { Row } from "./records";
 import type { InteractionKind } from "../interaction-storage";
 import { storageGet, storageSet } from "../../utils";
-import { buildConfig, storageKeys } from "../../config";
+import { buildConfig } from "../../config";
 import { buildSessionSchema, parseRows } from "../../schemas";
 
 /* ---------- 远程启动：探测 → 登录 → 迁移/拉取 ---------- */
-const MIGRATION_KEY = "lemo.migrated.v1";
+let bootOwner: string | null = null;
 
 let bootPromise: Promise<boolean> | null = null;
 
@@ -28,8 +22,10 @@ let bootPromise: Promise<boolean> | null = null;
  * 返回是否进入远程模式；失败不缓存（下次调用重新探测，后端晚启动也能自动接入）。
  */
 export function remoteBoot(force = false): Promise<boolean> {
-  if (!bootPromise || force) {
-    bootPromise = (async () => {
+  const account = isServer() ? null : sessionUserId();
+  if (!bootPromise || force || account !== bootOwner) {
+    bootOwner = account;
+    const current: Promise<boolean> = (async () => {
       try {
         if (!(await remoteAvailable(force))) return false;
         if (!isServer()) {
@@ -39,7 +35,11 @@ export function remoteBoot(force = false): Promise<boolean> {
           await observeInteractionSession();
           const owner = sessionUserId();
           if (owner) {
-            await migrateLocalData();
+            if (bootOwner === account) bootOwner = owner;
+            // 已完成的账号不加载旧版序列化和查重逻辑。分包加载失败留到下次启动。
+            if (!storageGet("lemo.migrated.v1", false) && storageGet<string[] | null>("lemo.migrated.v2:" + owner, null)?.length !== 0) {
+              await import("./legacy-migration").then(m => m.migrateLocalData(owner)).catch(() => {});
+            }
             // 首次迁移仍需完成。预拼装存档不参与身份、帖子或展柜读取。
             if (sessionUserId() === owner) void pullBuildSessions(owner);
           }
@@ -48,10 +48,9 @@ export function remoteBoot(force = false): Promise<boolean> {
       } catch {
         return false;
       }
-    })().then((ok) => {
-      if (!ok) bootPromise = null; // 失败允许重试；成功才缓存
-      return ok;
-    });
+    })();
+    bootPromise = current;
+    void current.then(ok => { if (!ok && bootPromise === current) bootPromise = null; });
   }
   return bootPromise;
 }
@@ -91,49 +90,6 @@ export async function syncSessionInteraction(kind: InteractionKind, postId: stri
   if (!(await remoteBoot()) || interactionSession?.ownerId !== ownerId) return false;
   await interactionSession.ready;
   return syncInteraction(kind, postId, active, ownerId);
-}
-
-/** 一次性迁移（仅客户端执行） */
-async function migrateLocalData(): Promise<void> {
-  /* ① 一次性迁移：localStorage 存量用户数据 → 服务器（按 legacyId 幂等跳过） */
-  if (!storageGet<boolean>(MIGRATION_KEY, false)) {
-    const owned = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
-    for (const m of owned) {
-      try {
-        if (!(await rowByLegacyId("owned_models", m.id))) {
-          await pb().collection("owned_models").create(serializeOwnedModel(m));
-        }
-      } catch { /* 单行失败不阻塞其余 */ }
-    }
-    const virtuals = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []);
-    for (const v of virtuals) {
-      try {
-        if (!(await rowByLegacyId("virtual_collectibles", v.id))) {
-          await pb().collection("virtual_collectibles").create(serializeVirtual(v));
-        }
-      } catch { /* 同上 */ }
-    }
-    const sets = storageGet<CollectionSet[]>(storageKeys.userSets, []);
-    for (const s of sets) {
-      try {
-        if (!(await rowByLegacyId("collection_sets", s.id))) {
-          await pb().collection("collection_sets").create(serializeSet(s));
-        }
-      } catch { /* 同上 */ }
-    }
-    const posts = storageGet<Post[]>(storageKeys.localPosts, []);
-    for (const p of posts) {
-      try {
-        if (p?.id && !(await rowByLegacyId("posts", p.id))) {
-          // serializeNewPost：缺 status 的行在新读规则下对所有人不可见（迁移 1793132800）
-          await pb().collection("posts").create(serializeNewPost(p));
-        }
-      } catch { /* 同上 */ }
-    }
-    const sessions = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
-    for (const s of sessions) await upsertSession(s);
-    storageSet(MIGRATION_KEY, true);
-  }
 }
 
 /** 只合并当前账号缺少的进度。网络返回前切号或本地保存均以当前状态为准。 */

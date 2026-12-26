@@ -199,12 +199,13 @@ export async function uploadPhotoMulti(
   files: File[],
   fieldKey = "photo",
   batch?: PostBatch,
+  baseUpdated?: string,
 ): Promise<{ photos: ModelPhoto[]; cover?: string; row?: Row } | null> {
   if (!files.length) return { photos: [] };
   const direct = collection==="owned_models" ? await import("../../cabinetPhotos") : null;
   try {
     if (direct?.hasDirect(files)) {
-      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files});
+      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files},baseUpdated);
       return {photos:derivePhotoList(row), row};
     }
     const fd = new FormData();
@@ -215,7 +216,7 @@ export async function uploadPhotoMulti(
     batch?.progress?.("图片上传中，请保留当前页面");
     const row = await pb()
       .collection(collection)
-      .update<Row>(recordId, fd, { requestKey: rk(), query: batchQuery(batch) });
+      .update<Row>(recordId, fd, { requestKey: rk(), query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : batchQuery(batch) });
     const photos = derivePhotoList(row, fieldKey);
     if (batch) return { photos, cover: Array.isArray(row.covers) ? row.covers[0]?.photo : undefined };
     return collection === "owned_models" ? { photos, row } : { photos };
