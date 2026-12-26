@@ -3,6 +3,8 @@
 /** /agent 吸底输入栏：自动长高、Enter 发送 / Shift+Enter 换行、2000 字上限、回答中可停止。 */
 import { useEffect, useRef, useState } from "react";
 import { IconArrowUp } from "@/components/ui/Icons";
+import { useStickerPicker } from "@/components/ui/useStickerPicker";
+import { useBackLayer } from "@/components/ui/useBackLayer";
 import PersonalTools, { type Attachments } from "./PersonalTools";
 import { memoryProposal } from "@/lib/agent/memory";
 import { useAgentStore } from "./agentStore";
@@ -24,6 +26,8 @@ export default function AgentInput() {
         ? "帮我盘点一下我的展柜。"
         : "");
   const ref = useRef<HTMLTextAreaElement>(null);
+  const picker = useStickerPicker(ref, setText, streaming);
+  useBackLayer(picker.open, picker.close);
 
   /* 自动长高：空态 44，最高 120，超过内部滚动 */
   useEffect(() => {
@@ -35,6 +39,7 @@ export default function AgentInput() {
 
   const submit = () => {
     if (!prompt || streaming) return;
+    picker.close();
     const preference = memoryProposal(prompt);
     if (preference && !attachments.image && !attachments.cabinet) {
       setProposal(preference);
@@ -48,6 +53,7 @@ export default function AgentInput() {
   return (
     <div className="lm-agentcomposer">
       <div className="lm-agentcomposer__inner">
+        {picker.panel}
         <PersonalTools
           value={attachments}
           change={setAttachments}
@@ -82,6 +88,7 @@ export default function AgentInput() {
               }
             }}
           />
+          {picker.button}
           {streaming ? (
             <button
               type="button"
