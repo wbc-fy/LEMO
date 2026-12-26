@@ -3,7 +3,7 @@
  * 注册闭环（含自动登录）→ localStorage 持久化 → 刷新恢复 → 退出清场 → 再登录。
  */
 import { expect, test } from "../support/fixtures";
-import { state } from "../support/helpers";
+import { loginAs, logout, state } from "../support/helpers";
 
 test.describe("认证与会话", () => {
   test("注册 → 自动登录 → 刷新保持会话 → 退出 → 重新登录", async ({ page }) => {
@@ -98,5 +98,62 @@ test.describe("认证与会话", () => {
     await page.getByRole("dialog").getByRole("button", { name: "永久注销", exact: true }).click();
     await expect(page.getByRole("heading", { name: "账号已注销" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("lemo.pb.auth"))).toBeNull();
+  });
+
+  test("退出后登录页脚本晚到，原页面保持，重登与切号都使用当前账号", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { raceOld: a, raceNew: b } = state.accounts;
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await loginAs(page, a);
+    await logout(page);
+
+    // 暂缓登录脚本。外层应能先应用「减少动效」偏好，服务端首屏仍留在原处。
+    await page.evaluate(() => localStorage.setItem("lemo.experience.v1", JSON.stringify({ quiet: true })));
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let waiting = false;
+    await page.route(/\/_next\/static\/chunks\/app\/login\/page-[^/]+\.js$/, async route => {
+      waiting = true;
+      await pending;
+      await route.fallback();
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    let original;
+    try {
+      await page.goto("/login", { waitUntil: "commit" });
+      original = await page.locator("main .lm-auth__brand").elementHandle();
+      await expect.poll(() => waiting).toBe(true);
+      await expect(page.locator("html")).toHaveAttribute("data-lemo-quiet", "", { timeout: 20_000 });
+      await expect(page.locator(".lm-auth [role=status]")).toBeVisible();
+      await expect(page.getByText("LEMO号：" + a.handle)).toHaveCount(0);
+    } finally {
+      release();
+      await page.waitForLoadState("load");
+    }
+
+    const form = page.locator("form.lm-auth__form");
+    await expect(form).toBeVisible();
+    expect(await original.evaluate(node => node.isConnected)).toBe(true);
+    await form.getByLabel("用户名 / 邮箱").fill(a.handle);
+    await form.getByLabel("密码", { exact: true }).fill(a.password);
+    await form.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page).toHaveURL(/\/me$/, { timeout: 20_000 });
+    await expect(page.getByText("LEMO号：" + a.handle)).toBeVisible();
+    const sessionId = () => page.evaluate(() => {
+      const auth = JSON.parse(localStorage.getItem("lemo.pb.auth") || "{}");
+      return auth.record?.id ?? auth.model?.id;
+    });
+    expect(await sessionId()).toBe(a.id);
+
+    await logout(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loginAs(page, b);
+    await page.reload();
+    await expect(page.getByText("LEMO号：" + b.handle)).toBeVisible();
+    await expect(page.getByText("LEMO号：" + a.handle)).toHaveCount(0);
+    expect(await sessionId()).toBe(b.id);
+    expect(errors).toEqual([]);
   });
 });

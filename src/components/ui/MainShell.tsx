@@ -61,12 +61,14 @@ export default function MainShell({ children }: { children: ReactNode }) {
 
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
+  // 登录等路由的脚本晚到时，只重试路由本身，避免从 main 内部重新水合外层骨架。
+  const isolateRoute = pathname === "/login" || pathname === "/agent" ||
+    pathname.startsWith("/kits/") || pathname === "/admin/kit-tags";
   return (
     <>
       <MobileExperience pathname={pathname} />
       <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-        {/* 详情和标签复核脚本也可能晚于分龄状态返回。让路由独立水合，保留外层骨架。 */}
-        {pathname === "/agent" || pathname.startsWith("/kits/") || pathname === "/admin/kit-tags" ? <Suspense fallback={null}>{children}</Suspense> : children}
+        {isolateRoute ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>
     </>
