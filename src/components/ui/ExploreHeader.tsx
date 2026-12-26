@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { conserveData } from "@/lib/experience";
 import { useRouter } from "next/navigation";
 import { lastPartsHref, rememberExplore } from "@/lib/explore";
 import { IconSearch, IconSwap } from "./Icons";
@@ -8,13 +9,31 @@ import TopBar from "./TopBar";
 
 interface Props {
   kits?: boolean;
+  searchReady?: boolean;
   partsHref?: string;
   open?: boolean;
   toggle?: () => void;
 }
 
-export default function ExploreHeader({ kits = false, partsHref = "/mod-parts", open, toggle }: Props) {
+export default function ExploreHeader({ kits = false, searchReady, partsHref = "/mod-parts", open, toggle }: Props) {
   const router = useRouter();
+  const searchHref = kits ? "/search?tab=models" : "/search?tab=parts";
+  const prefetched = useRef(false);
+  // 首批卡片显示后再预取固定的搜索入口，不带搜索词，不预取每个商品的详情。
+  useEffect(() => {
+    if (!searchReady || prefetched.current || conserveData()) return;
+    function warm() {
+      if (document.hidden || conserveData()) return;
+      prefetched.current = true;
+      router.prefetch(searchHref);
+    }
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(warm);
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(warm, 600);
+    return () => window.clearTimeout(timer);
+  }, [searchReady, searchHref, router]);
   const target = kits ? "改件" : "模型库";
   useEffect(() => {
     rememberExplore(kits, partsHref);
@@ -31,7 +50,7 @@ export default function ExploreHeader({ kits = false, partsHref = "/mod-parts", 
       {target}
     </button>
     <button type="button" className="lm-icon-btn" aria-label={kits ? "搜索模型" : "搜索改件"}
-      onClick={() => router.push(kits ? "/search?tab=models" : "/search?tab=parts")}>
+      onClick={() => router.push(searchHref)}>
       <IconSearch size={21} />
     </button>
   </TopBar>;

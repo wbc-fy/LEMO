@@ -33,7 +33,7 @@ it("增量资料可直接更新，按厂商、原名、出处核对，列表不�
     const path = join(folder, "public-covers/kit-notes.json");
     await writeFile(path, JSON.stringify({ [kit.id]: note, auto12345678902: { ...note, url: "javascript:1" } }));
     const data = await liveNotes();
-    const titles = await (await GET()).json();
+    const titles = await (await GET(new Request("http://localhost/api/kit-titles"))).json();
     expect(Object.keys(titles)).toEqual([kit.id]);
     expect(titles[kit.id]).not.toHaveProperty("text");
     const row = withKitTitle(kit, titles);

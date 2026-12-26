@@ -31,14 +31,13 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
     filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
     fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,photo,photoCredit,collectionId,collectionName",
   });
-  const response = await fetch(publicBase() + "/api/collections/kits/records?" + params, {
+  const [response, covers] = await Promise.all([fetch(publicBase() + "/api/collections/kits/records?" + params, {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
-  });
+  }), allCovers()]);
   if (!response.ok) throw Error();
   const items = kitSchema.extend({
     photo: z.unknown().optional(), collectionId: z.string().optional(), collectionName: z.string().optional(),
   }).array().parse((await response.json()).items);
-  const covers = await allCovers();
   const rows = new Map(items.map(item => [item.id, item]));
   return ids.flatMap(id => {
     const row = rows.get(id);

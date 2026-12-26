@@ -42,7 +42,7 @@ export function batchReader(read:(ids:string[])=>Promise<KitPreviews>, ttl = 0) 
     }
     queue.clear();
   }
-  return (id:string)=>{
+  const reader = (id:string)=>{
     const saved = recent.get(id);
     if (saved && saved.until > Date.now()) return Promise.resolve(saved.row);
     recent.delete(id);
@@ -53,4 +53,10 @@ export function batchReader(read:(ids:string[])=>Promise<KitPreviews>, ttl = 0) 
     pending.set(id,task);
     return task;
   };
+  // 已经预热的卡片可在第一次绘制时拿到封面。未命中仍走原有的批量读取。
+  reader.peek = (id: string) => {
+    const saved = recent.get(id);
+    return saved && saved.until > Date.now() ? saved.row : undefined;
+  };
+  return reader;
 }
