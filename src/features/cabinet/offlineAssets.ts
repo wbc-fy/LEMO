@@ -1,4 +1,5 @@
 import type { Snapshot } from "./offline";
+import { loadOfflineEditor, loadYouth } from "@/features/youth/useCabinetPermit";
 import { installedApp } from "@/lib/appVersion";
 import { openPhotos, shellCache, staticResource, webBuild } from "@/features/pwa/storage";
 
@@ -31,7 +32,8 @@ async function prepare() {
     include(node.getAttribute("src") || node.getAttribute("href") || "");
   }
   if (![...paths].some(p => p.endsWith(".js")) || ![...paths].some(p => p.endsWith(".css"))) return;
-  await Promise.all([import("./Guestbook"), import("./CollectionTagPicker")]);
+  // 冷启动使用同一组加载入口，依赖未就绪时保留上次可用的外壳。
+  await Promise.all([import("./Guestbook"), import("./CollectionTagPicker"), loadOfflineEditor(), loadYouth()]);
   for (const entry of performance.getEntriesByType("resource")) {
     const href = staticResource(entry.name, location.origin, process.env.NEXT_PUBLIC_ASSET_PREFIX);
     if (href) paths.add(href);

@@ -61,6 +61,21 @@ export async function enqueue(job: Pending) {
   return localItem(job);
 }
 
+/** 新增统一入口。只有事务落盘后才可以向用户承诺联网补传。 */
+export async function addOrQueue(job: Pending) {
+  const { item, files, coverIndex } = job;
+  if (navigator.onLine && !(files.length && cabinetBridge())) {
+    try {
+      const saved = await addOwnedModel(item, files, coverIndex, !mock);
+      return { saved, queued: false };
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      if (mock || (status && status >= 400 && status < 500 && status !== 408)) throw error;
+    }
+  }
+  return { saved: await enqueue(job), queued: true };
+}
+
 export function saveSnapshot(owner: string, snap: Snapshot) {
   if (account() !== owner) return;
   return transaction("readwrite", store => store.put(snap, savedKey(owner)));
@@ -91,7 +106,7 @@ async function upload(job: Pending) {
   if (!await remoteBoot() || sessionUserId() !== item.ownerId) throw Error();
   const saved = await addOwnedModel(item, files, coverIndex, true);
   if (sessionUserId() !== item.ownerId) throw Error();
-  if ((parts.length || modNote) && !await syncOwnedModTags(item.id, parts, modNote)) throw Error();
+  if ((parts.length || modNote) && !await syncOwnedModTags(item.id, parts, modNote, item.ownerId)) throw Error();
   return saved;
 }
 

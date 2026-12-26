@@ -57,7 +57,7 @@ export function useTagNames(kitId: string, partIds: string[], marketIds: string[
   return useTagData(kitId, partIds, marketIds).names;
 }
 
-type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[] };
+type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[]; ownerId?: string };
 
 export default function CollectionTagLinks({ model, loadParts = false }: { model: TaggedItem; loadParts?: boolean }) {
   const [ids, setIds] = useState<string[]>([]);
@@ -67,11 +67,11 @@ export default function CollectionTagLinks({ model, loadParts = false }: { model
   const labels = useKitLabels("modelName" in model ? kit : undefined);
   useEffect(() => {
     let active = true;
-    if (loadParts) listModTagsByLegacy(model.id).then(rows => {
+    if (loadParts) listModTagsByLegacy(model.id, false, model.ownerId).then(rows => {
       if (active) setIds(rows.map(t => t.modPartId).filter(Boolean));
     }).catch(() => {});
     return () => { active = false; };
-  }, [model.id, loadParts]);
+  }, [model.id, model.ownerId, loadParts]);
   const line = model.productLine && isFitScope(model.productLine) ? model.productLine : "";
   if (!model.brand && !line && !model.kitId && !parts.length && !market.length) return null;
   return <div className={s.links} aria-label="站内标签">

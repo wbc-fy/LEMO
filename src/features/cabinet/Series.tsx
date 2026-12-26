@@ -1,7 +1,7 @@
 "use client";
 import { useContext, useLayoutEffect, useState, useRef } from "react";
 import type { OwnedModel } from "@/lib/types";
-import { addOwnedModel } from "@/lib/api";
+import { addOrQueue } from "./offline";
 
 import { productTags } from "@/lib/collectionTags";
 import { uid } from "@/lib/utils";
@@ -69,9 +69,12 @@ export function LibrarySection({
     [item, inspect] = useState<Product>(),
     [plan, edit] = useState<Plan>({ rank: "很想要", pre: false, budget: "" }),
     [progress, busy] = useState("");
+  const attempts = useRef(new Map<string, OwnedModel>());
   const lock = useRef(false),
     { show } = useToast();
-  const owned = new Set(state.ownedKits ?? data.models.filter((m) => m.status !== "reserved").map((m) => m.kitId));
+  const pendingIds = new Set(c.pendingIds);
+  const pending = new Set(data.models.filter(m => pendingIds.has(m.id)).map(m => m.kitId));
+  const owned = new Set(state.ownedKits ?? data.models.filter(m => m.status !== "reserved" && !pendingIds.has(m.id)).map(m => m.kitId));
   const reserved = new Set(state.ownedKits ?? data.models.filter((m) => m.status === "reserved").map((m) => m.kitId));
   const selectedSet = new Set(selected);
   function scope(g: Guide) {
@@ -180,7 +183,7 @@ export function LibrarySection({
   const picking =
     mode === "goal" || mode === "fill" || mode === "catalog" || mode === "review" || mode === "gaps";
   const disabled = (k: Product) =>
-    mode !== "goal" && (owned.has(k.id) || reserved.has(k.id) || (mode === "gaps" && !!state.plans[k.id]));
+    mode !== "goal" && (pending.has(k.id) || owned.has(k.id) || reserved.has(k.id) || (mode === "gaps" && !!state.plans[k.id]));
   const shown = rows.slice(0, limit);
   const candidates = shown.filter((k) => !disabled(k)).map((k) => k.id);
   const all = candidates.length > 0 && candidates.every((id) => selectedSet.has(id));
@@ -188,13 +191,16 @@ export function LibrarySection({
     if (lock.current) return;
     lock.current = true;
     const done: string[] = [];
+    let queued = 0;
+    const resultText = () => queued ? `已入柜 ${done.length - queued} 款，${queued} 款已存本机待上传` : "已加入实体收藏 " + done.length + " 款";
     const wishes = { ...state.plans },
       following = [...state.following];
     try {
-      for (const k of kits.filter((k) => ids.includes(k.id) && !owned.has(k.id) && !reserved.has(k.id))) {
+      for (const k of kits.filter((k) => ids.includes(k.id) && !pending.has(k.id) && !owned.has(k.id) && !reserved.has(k.id))) {
         busy("入柜 " + (done.length + 1) + " / " + ids.length);
         const tag = productTags(k);
-        const record: OwnedModel = {
+        const key = c.owner.id + ":" + k.id;
+        const record: OwnedModel = attempts.current.get(key) ?? {
           id: uid("om"),
           ownerId: c.owner.id,
           modelName: tag.name,
@@ -206,27 +212,33 @@ export function LibrarySection({
           addedAt: new Date().toISOString(),
           cover: { gradient: ["#e7eaf1", "#fafafa"], url: image(k) },
         };
-        const result = await addOwnedModel(record, null);
-        data.onAdded(result);
+        attempts.current.set(key, record);
+        const result = await addOrQueue({ item: record, files: [], coverIndex: 0, parts: [], modNote: "" });
+        attempts.current.delete(key);
+        data.onAdded(result.saved);
         done.push(k.id);
+        if (result.queued) {
+          queued++;
+          continue;
+        }
         delete wishes[k.id];
         if (!following.some((name) => guides.get(name)?.items.some((x) => x.id === k.id))) {
           const match = [...guides.values()].find((g) => g.items.includes(k));
           if (match) following.push(match.name);
         }
       }
-      show("已加入实体收藏 " + done.length + " 款");
+      show(resultText());
       inspect(undefined);
       move(null);
       if (batch) {
         data.setSection("physical");
         close?.();
       }
-    } catch (e) {
+    } catch {
       choose(ids.filter((id) => !done.includes(id)));
-      show("已入柜 " + done.length + " 款，其余请核对后重试", "error");
+      show(resultText() + "，其余请核对后重试", "error");
     } finally {
-      save({ plans: wishes, following });
+      if (done.length > queued) save({ plans: wishes, following });
       busy("");
       lock.current = false;
     }
@@ -576,7 +588,7 @@ export function LibrarySection({
                           {k.name}
                         </button>
                         <small>
-                          {owned.has(k.id)
+                          {pending.has(k.id) ? "待上传" : owned.has(k.id)
                             ? "已拥有"
                             : reserved.has(k.id) || plan?.pre
                               ? "已预订"
@@ -660,7 +672,7 @@ export function LibrarySection({
                 {state.virtual.includes(item.id) ? "移出虚拟收藏" : "加入虚拟收藏"}
               </button>
             )}
-            {!c.own ? null : owned.has(item.id) || reserved.has(item.id) ? (
+            {!c.own ? null : pending.has(item.id) ? <span>已存本机，待上传</span> : owned.has(item.id) || reserved.has(item.id) ? (
               <button
                 onClick={() => {
                   const m = data.models.find((m) => m.kitId === item.id);

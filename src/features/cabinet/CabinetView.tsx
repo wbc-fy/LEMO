@@ -217,7 +217,7 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
     initialModels={data.models.filter(m=>m.isPublic && !m.reviewKey).map(({price,note,buildLog,...m})=>m)}
     initialSets={data.sets.filter(s=>s.isPublic && !s.reviewKey)} initialVirtual={data.virtual.filter(m=>m.isPublic && !m.reviewKey)}/>;
   return (
-    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids,pendingIds}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         preview={own?()=>{if(journal.status!=="local"){navigateFromLayer("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}

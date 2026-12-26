@@ -7,22 +7,25 @@
  */
 import { usePathname } from "next/navigation";
 import { createContext, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { forgetCabinetCheck, recordCabinetCheck } from "@/features/youth/cabinetPermit";
+import { loadYouth, useCabinetPermit } from "@/features/youth/useCabinetPermit";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
 import Button from "./Button";
 import MobileExperience from "./MobileExperience";
-import SiteFooter from "./SiteFooter";
 import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
-import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
+import { pb, persistedToken, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
-// 独立加载网页安装和更新逻辑，保持路由首屏的模块预算。
+// 安装、更新和离线兜底独立于账号保护边界加载。
 export const WebApp = dynamic(() => import("@/features/pwa/WebApp"));
-const FirstAge = dynamic(() => import("@/features/youth/Youth").then(m => m.FirstAge));
-const AgeReminder = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeReminder));
-const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
+// 页脚保留服务端渲染，全屏页和离线编辑入口无需加载备案链接组件。
+const SiteFooter = dynamic(() => import("./SiteFooter"));
+const FirstAge = dynamic(() => loadYouth().then(m => m.FirstAge));
+const AgeReminder = dynamic(() => loadYouth().then(m => m.AgeReminder));
+const Protection = dynamic(() => loadYouth().then(m => m.Protection));
 
 
 export default function MainShell({ children }: { children: ReactNode }) {
@@ -58,12 +61,14 @@ export default function MainShell({ children }: { children: ReactNode }) {
 
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
+  // 登录等路由的脚本晚到时，只重试路由本身，避免从 main 内部重新水合外层骨架。
+  const isolateRoute = pathname === "/login" || pathname === "/agent" ||
+    pathname.startsWith("/kits/") || pathname === "/admin/kit-tags";
   return (
     <>
       <MobileExperience pathname={pathname} />
       <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-        {/* 详情和标签复核脚本也可能晚于分龄状态返回。让路由独立水合，保留外层骨架。 */}
-        {pathname === "/agent" || pathname.startsWith("/kits/") || pathname === "/admin/kit-tags" ? <Suspense fallback={null}>{children}</Suspense> : children}
+        {isolateRoute ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>
     </>
@@ -82,33 +87,51 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
   const [failed, fail] = useState(false);
   const [round, retry] = useState(0);
   const seq = useRef(0);
+  const localOwner = failed && path === "/cabinet" ? user : "";
+  const OfflineEditor = useCabinetPermit(localOwner);
   // 提交成功后丢弃此前发出的状态查询，避免旧响应重新显示年龄提示。
   const update = useCallback((next: YouthView) => {
     seq.current++;
     fail(false);
     setView(next);
-  }, []);
+    void recordCabinetCheck(user, pb().authStore.token, next);
+  }, [user]);
   useEffect(() => {
     let seen: string | undefined;
+    let previousToken = "";
     function sync(force = false) {
-      const id = isDemoSession() ? "" : sessionUserId() || "";
-      if (!force && seen === id) return;
-      if (seen !== id) {
+      const token = pb().authStore.token;
+      const id = isDemoSession() ? "" : sessionUserId() || (!navigator.onLine && persistedUserId()) || "";
+      if (!force && seen === id && token === previousToken) return;
+      if (seen !== id || token !== previousToken) {
+        if (previousToken && previousToken !== token) forgetCabinetCheck();
+        previousToken = token;
         setUser(id);
         setView(undefined);
       }
       seen = id;
       const n = ++seq.current;
-      fail(false);
-      if (id)
-        void new Promise((resolve) => setTimeout(resolve, 0))
-          .then(() => youthRequest(id, "status"))
-          .then((r) => {
-            if (n === seq.current) setView(r);
-          })
-          .catch(() => {
-            if (n === seq.current) fail(true);
-          });
+      if (!id) return fail(false);
+      // 断网不查询、不虚构分龄。冷启动仅允许打开本机编辑稿。
+      if (!navigator.onLine) {
+        fail(true);
+        return;
+      }
+      void new Promise((resolve) => setTimeout(resolve, 0))
+        .then(() => youthRequest(id, "status"))
+        .then((r) => {
+          if (n !== seq.current) return;
+          if (token !== persistedToken()) throw Error("登录会话已变化");
+          void recordCabinetCheck(id, token, r);
+          setView(r);
+          fail(false);
+        })
+        .catch(error => {
+          if (n !== seq.current) return;
+          if (navigator.onLine || error?.status) forgetCabinetCheck();
+          setView(undefined);
+          fail(true);
+        });
     }
     const off = pb().authStore.onChange(() => sync());
     sync();
@@ -119,7 +142,8 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     }
     document.addEventListener("visibilitychange", refresh);
     function switched(event: StorageEvent) {
-      if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
+      if ((event.key === "lemo.pb.auth" || event.key === null) &&
+          (sessionUserId() !== persistedUserId() || (pb().authStore.token || null) !== persistedToken())) window.location.reload();
     }
     window.addEventListener("storage", switched);
     window.addEventListener("online", refresh);
@@ -134,6 +158,7 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
+  if (OfflineEditor) return <OfflineEditor key={user} owner={user} />;
   if (!exempt && !failed && view?.onboarding) {
     return <FirstAge key={user} id={user} view={view} update={update} />;
   }
