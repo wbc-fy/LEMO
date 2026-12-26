@@ -16,7 +16,8 @@ import CabinetView from "@/features/cabinet/CabinetView";
 import { apiConfig } from "@/lib/config";
 import { pb } from "@/lib/pocketbase";
 import type { Journal } from "@/features/cabinet/Journal";
-import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+import { getAuthorSummary } from "@/lib/api/posts/authorStats";
+import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ const publicShelf = cache(async (handle: string) => {
     getOwnedModelsPage(user.id, 1, 24),
     getVirtualCollectiblesPage(user.id, 1, 12),
     getCollectionSetsPage(user.handle, 1, 12),
-    getPostsByAuthor(user.id),
+    getAuthorSummary(user.id).catch(() => null),
     getCabinetStage(user.id),
     showcase(user.id),
   ]);
@@ -70,7 +71,7 @@ export default async function PublicCabinetPage({ params }: Props) {
   const ids = [...(journal?.favorites??[]),...(journal?.albums??[]).flatMap(a=>a.ids)];
   const references = await getShowcaseReferences(user.id, ids.filter(id=>!loaded.has(id)));
   /* 获赞合计：概念图头部有这一项，用帖子获赞聚合（与公开主页同一口径） */
-  const likes = notes.reduce((sum, note) => sum + (note.likes ?? 0), 0);
+  const likes = notes?.likes;
 
   return (
     <>

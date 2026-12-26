@@ -15,6 +15,7 @@
  *   node scripts/migration-drill.mjs --keep    # 保留临时目录便于排查
  */
 import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
+import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -72,7 +73,7 @@ function spawnSyncPb(args, input) {
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
-async function waitHealth(base, tries = 80) {
+async function waitHealth(base, tries = process.platform === "win32" ? 240 : 80) {
   for (let i = 0; i < tries; i += 1) {
     try {
       const r = await fetch(base + "/api/health", { signal: AbortSignal.timeout(1000) });
@@ -114,6 +115,31 @@ async function withServer(dataDir, port, migrationDir, fn, extraArgs = []) {
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lemo-migr-"));
 
+// 新建和升级都要验证索引与触发器实际存在。历史回滚后则核对本批对象均已撤销。
+function verifyAuthorAndMessageSchema(directory, installed) {
+  const db = new DatabaseSync(path.join(directory, "data.db"), { readOnly: true });
+  try {
+    const migrations = db.prepare("SELECT file FROM _migrations");
+    const applied = new Set(migrations.all().map(row => row.file));
+    // 并行开发可能产生相同时间前缀。按完整文件名核对本轮迁移，防止漏登其中一份。
+    for (const file of allMigrations.filter(f => f.slice(0, 10) >= "1800014300")) {
+      if (applied.has(file) !== installed) throw new Error("迁移登记不匹配 " + file);
+    }
+    const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE name = ? AND type = ?");
+    for (const [type, names] of [
+      ["trigger", ["lemo_agent_parent_insert", "lemo_agent_parent_move", "lemo_agent_conversation_delete"]],
+      ["index", ["idx_mod_days_author_day", "idx_author_public_notes", "idx_owner_public_likes"]],
+    ]) {
+      for (const name of names) {
+        if (Boolean(exists.get(name, type)) !== installed) throw new Error("数据库对象不匹配 " + name);
+      }
+    }
+    log(installed ? "✓ 作者查询索引和会话约束已安装" : "✓ 作者查询索引和会话约束已回滚");
+  } finally {
+    db.close();
+  }
+}
+
 /* ---------------- ① 全新库 ---------------- */
 const freshDir = path.join(tmpRoot, "fresh");
 fs.mkdirSync(freshDir, { recursive: true });
@@ -139,6 +165,7 @@ const expected = [
   { collection: "agent_messages", fields: ["citations", "content", "role"] },
 ];
 
+verifyAuthorAndMessageSchema(freshDir, true);
 const freshCollections = await withServer(freshDir, 18111, migrationsDir, async (base, token) => {
   const res = await fetch(base + "/api/collections?perPage=200", { headers: { Authorization: token } });
   return res.json();
@@ -256,6 +283,7 @@ log(`✓ 存量库播种 part/agent/usage 行（agent=${seeded.messageId}）`);
 
 runPb(["migrate", "up", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "存量库：升级到全量迁移");
 
+verifyAuthorAndMessageSchema(upgradeDir, true);
 const upgraded = await withServer(upgradeDir, 18113, migrationsDir, async (base, token) => {
   const get = async (path) => (await fetch(base + path, { headers: { Authorization: token } })).json();
   const rec = await get(`/api/collections/mod_parts/records/${seeded.partId}`);
@@ -331,6 +359,7 @@ for (const file of allMigrations.filter(f => f.slice(0, 10) > "1799000000").reve
   const down = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
   if (down.status !== 0) throw new Error(file + " 回滚失败：" + down.stdout + down.stderr);
 }
+verifyAuthorAndMessageSchema(upgradeDir, false);
 const downOne = spawnSyncPb(["migrate", "down", "1", `--dir=${upgradeDir}`, `--migrationsDir=${migrationsDir}`], "y\n");
 if (downOne.status === 0) log("✓ #138 单批回滚：down 1 成功（仅撤销 knowledgeMetrics）");
 else {

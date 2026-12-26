@@ -1,5 +1,7 @@
 "use client";
 
+import { AppEntry } from "@/features/pwa/WebApp";
+
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 
 /**
@@ -54,7 +56,8 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
-import { getUserStats, getPostsByAuthor } from "@/lib/api";
+import { getAuthorSummary } from "@/lib/api/posts/authorStats";
+import { getUserStats } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
 import { apiConfig, featureFlags } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
@@ -143,7 +146,7 @@ export default function MePage() {
   /* 统计（笔记 / 粉丝 / 关注）与获赞都取服务端真值：null = 尚未取到 → 「—」。
      0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了。 */
   const [stats, setStats] = useState<User["stats"] | null>(null);
-  const [localCount,setLocalCount] = useState<number | null>(null);
+  const [noteCount, setNoteCount] = useState<number | null>(null);
   const [likes, setLikes] = useState<number | null>(null);
   const [parts, setParts] = useState<ModPart[] | null>(null);
 
@@ -153,16 +156,16 @@ export default function MePage() {
     let live = true;
     setStats(null);
     setLikes(null);
-    setLocalCount(null);
+    setNoteCount(null);
     void getUserStats(id).then((s) => {
       if (live) setStats(s);
     });
-    void getPostsByAuthor(id).then((notes) => {
+    void getAuthorSummary(id).then((summary) => {
       if (live) {
-        setLikes(notes.reduce((sum, note) => sum + (note.likes ?? 0), 0));
-        setLocalCount(notes.length);
+        setLikes(summary.likes);
+        setNoteCount(summary.total);
       }
-    });
+    }).catch(() => { /* 统计不可用时保留占位 */ });
     return () => {
       live = false;
     };
@@ -180,7 +183,6 @@ export default function MePage() {
     };
   }, [user?.id]);
 
-  const noteCount = apiConfig.backend==="mock" ? localCount : stats?.posts;
   const publishedCount = parts ? parts.filter((part) => part.status === "published").length : null;
   const draftCount = parts ? parts.filter((part) => (part.status ?? "draft") === "draft").length : null;
 
@@ -196,6 +198,7 @@ export default function MePage() {
     <section className="lm-me__group">
       <h2 className="lm-section-title">{title}</h2>
       <div className="lm-panel">
+        {rows.some(row => row.href === "/about") && <AppEntry />}
         {rows.map((row, index) => (
           <div key={row.label}>
             {index > 0 ? <div className="lm-panel__divider" /> : null}

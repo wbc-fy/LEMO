@@ -2,7 +2,11 @@
 
 import { kitLine } from "@/features/mascot/collectionLines";
 import ExploreHeader from "@/components/ui/ExploreHeader";
-import { KIT_FIRST_PAGE_KEY, savesSearches, searchGeneration } from "@/lib/searchPrivacy";
+import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
+import { exposurePenalty, readExposure, startRound, type Exposure } from "@/lib/kitExposure";
+import { recommendKits } from "@/lib/kitRecommendations";
+import { getFavoritedPostIds } from "@/lib/api/interactions";
+import { useKitExposure } from "./useKitExposure";
 import QuoteReview from "./QuoteReview";
 import KitPrices, { usePriceOrder, useLatestPrices, usePriceWindow } from "./KitPrices";
 import TopBar from "@/components/ui/TopBar";
@@ -49,14 +53,6 @@ import type { Kit } from "@/lib/types";
 
 const noRows: Kit[] = [];
 const blank = { literal: false, trend: false, sort: "" as LibrarySort, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
-
-function previousPage(owner: string): Set<string> {
-  if (!savesSearches()) return new Set();
-  try {
-    const ids = JSON.parse(sessionStorage.getItem(KIT_FIRST_PAGE_KEY + owner) || "[]");
-    return new Set(Array.isArray(ids) ? ids.slice(0, KIT_PAGE_SIZE).filter(id => typeof id === "string") : []);
-  } catch { return new Set(); }
-}
 
 function defaultBrowse(q: typeof blank) {
   return !q.trend && !q.keyword && !q.brand && !q.grade && !q.line && !q.scale && !q.productType && !q.sort;
@@ -136,7 +132,7 @@ export function Library({ request }: { request?: string }) {
   const { watch, key: owner } = useKitWatch();
   const { ids: owned, ready: cabinetReady } = useCabinetKitState();
   const seed = useRef(0);
-  const previousIds = useRef(new Set<string>());
+  const historySnapshot = useRef<Exposure>({ first: [], rounds: [] });
   const order = useRef<string[] | undefined>(undefined);
   const [kind, setKind] = useState<MatchKind>("exact");
   const [grid,setGrid] = useState(true);
@@ -160,6 +156,7 @@ export function Library({ request }: { request?: string }) {
   const prices = pricing ? orderedPrices : latest;
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
+  useKitExposure(list, rows, owner, seed, request === undefined && defaultBrowse(query) && state === "ready");
   // 同一浏览顺序先排全量轻量索引，后续只回读新增页的档案。
   const cache = useRef<{
     query: typeof blank;
@@ -178,7 +175,7 @@ export function Library({ request }: { request?: string }) {
     // 主动进入只轮换默认推荐。切换频道保留手动筛选，后退保留整份顺序。
     const saved = lastLibrary;
     const returning = saved && saved.seed === history.state?.lemoLibrary;
-    previousIds.current = previousPage(owner);
+    historySnapshot.current = readExposure(owner);
     order.current = undefined;
     if (!saved || saved.owner !== owner || !!saved.query.trend !== trend ||
         (!returning && defaultBrowse(saved.query)) ||
@@ -198,7 +195,7 @@ export function Library({ request }: { request?: string }) {
     setGrid(saved.grid);
     setPage(saved.page);
   }, [request, owner]);
-  // 完整顺序只留在内存中。历史项仅记种子，当前标签页仅记上次首批型号。
+  // 完整顺序只留在内存中。当前标签页按账号记上次首批及有限的真实曝光。
   useLayoutEffect(() => {
     if (request !== undefined || !owner) return;
     const save = () => {
@@ -235,17 +232,22 @@ export function Library({ request }: { request?: string }) {
   const [retry, setRetry] = useState(0);
   const stamp = usePriceWindow();
   const [trends,setTrends] = useState<string[] | null>();
+  const availableTrends = useRef<string[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     // 旧 WebView 缺少 AbortSignal.any。走势超时只影响走势筛选，离开页面则忽略结果。
     let active = true;
+    availableTrends.current = [];
     const timer = window.setTimeout(() => controller.abort(), 15000);
     fetch("/api/kits/trends", { signal: controller.signal })
       .then(async res => {
         if (!res.ok) throw Error();
         const ids: string[] = await res.json();
         if (!Array.isArray(ids) || !ids.every(id=>typeof id==="string" && /^[a-z0-9]{15}$/.test(id))) throw Error();
-        if (!controller.signal.aborted) setTrends(old=>old && old.join()===ids.join() ? old : ids);
+        if (active && !controller.signal.aborted) {
+          availableTrends.current = ids;
+          setTrends(old=>old && old.join()===ids.join() ? old : ids);
+        }
       }).catch(() => { if (active) setTrends(null); })
       .finally(() => window.clearTimeout(timer));
     return () => {
@@ -278,6 +280,7 @@ export function Library({ request }: { request?: string }) {
     setState("loading");
     if (page === 1) setRows([]);
     async function prepare() {
+      const generation = searchGeneration;
       const early = firstIndex.current;
       firstIndex.current = null;
       const initial = defaultBrowse(query);
@@ -285,13 +288,26 @@ export function Library({ request }: { request?: string }) {
       const [result, prices] = await Promise.all([
         (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
-      const visits = savesSearches() ? visitsFor(sessionUserId()) : [];
+      if (pinned && pinned.length === result.facets.length) {
+        const current = new Set(result.facets.map(row => row.id));
+        if (pinned.every(id => current.delete(id))) {
+          return { hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
+        }
+      }
+      const saving = generation === searchGeneration && savesSearches();
+      const visits = saving ? visitsFor(sessionUserId()) : [];
       const now = Date.now();
-      const interests = profile(visits, now);
       const looks = !query.keyword && !query.sort && !query.trend
         ? lookBoosts(result.facets, visits, result.bank, now) : undefined;
-      const facets = query.keyword && !query.sort ? result.facets
-        : orderLibrary(result.facets, query.sort, { seed: seed.current, previous: initial ? previousIds.current : undefined, watch, owned, interests, looks, interestWeight: tuning().interest }, prices?.amounts);
+      const taste = { seed: seed.current, watch, owned, looks, interestWeight: tuning().interest };
+      // 热门名单晚到时只更新角标和筛选，不阻塞首屏、不重排已看的卡片。
+      const facets = initial ? recommendKits(result.facets, {
+        ...taste, now, visits, favorites: new Set(saving ? getFavoritedPostIds() : []),
+        trends: new Set(availableTrends.current),
+        previous: saving ? new Set(historySnapshot.current.first) : undefined,
+        exposure: saving ? exposurePenalty(historySnapshot.current) : undefined,
+      }) : query.keyword && !query.sort ? result.facets
+        : orderLibrary(result.facets, query.sort, { ...taste, interests: profile(visits, now) }, prices?.amounts);
       // 详情浏览会改变兴趣分，返回时保留原顺序，同时剔除下架款、补上新增款。
       let ids = facets.map(item => item.id);
       if (pinned) {
@@ -301,6 +317,7 @@ export function Library({ request }: { request?: string }) {
       return { hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
+      const generation = searchGeneration;
       if (query.trend && filteredIds === undefined) return;
       if (query.trend && !filteredIds) throw Error("热门趋势暂不可用");
       if (refresh || !cache.current) cache.current = { query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
@@ -314,10 +331,8 @@ export function Library({ request }: { request?: string }) {
       if (!active) return;
       order.current = !query.sort && !query.keyword ? ids : undefined;
       if (lastLibrary?.seed === seed.current) lastLibrary.order = order.current;
-      if (request === undefined && defaultBrowse(query) && replace && items.length && savesSearches()) {
-        try {
-          sessionStorage.setItem(KIT_FIRST_PAGE_KEY + owner, JSON.stringify(items.slice(0, KIT_PAGE_SIZE).map(k => k.id)));
-        } catch { /* 存储受限仍可按本次种子推荐 */ }
+      if (request === undefined && defaultBrowse(query) && replace && !restoring && items.length) {
+        startRound(owner, seed.current, items.slice(0, KIT_PAGE_SIZE).map(k => k.id), generation);
       }
       setRows(old => replace ? items : [...old.slice(0, (page - 1) * KIT_PAGE_SIZE), ...items]);
       if (labels) setOrderedPrices(labels);
@@ -414,7 +429,7 @@ export function Library({ request }: { request?: string }) {
 export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
   const [kit, setKit] = useState<Kit>();
   const similar = useSimilarKits(kit?.id === id ? id : undefined);
-  useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
+  const inspectPrice = useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
   const [open, setOpen] = useState(false);
@@ -499,7 +514,7 @@ export function KitDetail({ id, entry }: { id: string; entry?: CatalogNote }) {
       <KitCommunity id={id} />
       </div>
       <div className="lm-product-column">
-      <KitPrices id={id} key={id} />
+      <KitPrices id={id} key={id} onInspect={inspectPrice} />
       <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
         <div className="lm-library-head">
           <h2>购买渠道</h2>

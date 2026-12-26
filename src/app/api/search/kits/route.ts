@@ -6,6 +6,7 @@ import { visualTieBreak } from "@/lib/discoveryTags";
 import { kitIndex } from "@/lib/kitIndex.server";
 import { currentTrends } from "@/lib/kitTrends.server";
 import { kitLines, lineCounts } from "@/lib/kitLines";
+import { primaryLine } from "@/lib/kitRecommendations";
 import { KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMatching";
 import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
 import { kitHints, selectKits } from "@/lib/kitDiscovery";
@@ -86,8 +87,13 @@ export async function POST(request: Request) {
     if (view === "library") {
       // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
       const useLooks = !query.keyword && !trend;
-      const facets = rows.map(({ id, brand, grade, scale, productType, releaseDate }) =>
-        ({ id, brand, grade, scale, productType, releaseDate, lookKey: useLooks ? index.looks.get(id)?.key : undefined }));
+      const mix = useLooks && !query.brand && !query.line && !query.grade && !query.scale && !query.productType;
+      const facets = rows.map(kit => {
+        const { id, brand, grade, scale, productType, releaseDate } = kit;
+        return { id, brand, grade, scale, productType, releaseDate,
+          line: mix ? primaryLine(kit) : undefined, machineCode: mix ? kit.machineCode : undefined,
+          lookKey: useLooks ? index.looks.get(id)?.key : undefined };
+      });
       const bank = useLooks ? hash(await pictureStamp()).slice(0, 16) : undefined;
       return Response.json({ facets, bank, kind, hints, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
     }

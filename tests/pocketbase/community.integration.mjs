@@ -1113,6 +1113,26 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     rejected(await superuser.tryGet(comments, last.id), 404);
   });
 
+  await t.test("公开作者统计与喜欢仅含已发布笔记，且兼容旧编号", async () => {
+    const owner = await account("summary_author");
+    const fan = await account("summary_reader");
+    const note = { authorId: idOf(owner), title: "统计样本", kind: "text", status: "published" };
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ ...note, legacyId: "stat_public" })) form.set(key, value);
+    form.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample.png");
+    const post = await superuser.create("posts", form);
+    await superuser.create("posts", { ...note, legacyId: "stat_draft", status: "draft", likes: 100 });
+    await fan.create("user_interactions", { ownerId: idOf(fan), postId: post.legacyId, kind: "like" });
+    const endpoint = "/api/lemo/author-posts?author=";
+    const stats = await guest.request("GET", endpoint + idOf(owner));
+    assert.equal(stats.status, 200);
+    assert.deepEqual(stats.body, { total: 1, likes: 1, highlight: post.id });
+    const liked = await guest.request("GET", endpoint + idOf(fan) + "&kind=likes&page=1");
+    assert.deepEqual(liked.body, { ids: [post.id], total: 1 });
+    await superuser.update("posts", post.id, { status: "removed" });
+    assert.deepEqual((await guest.request("GET", endpoint + idOf(fan) + "&kind=likes")).body, { ids: [], total: 0 });
+  });
+
   await t.test("评论校验目标、楼层和不可变字段，帖子兼容空目标类型", async () => {
     const part = await newPart();
     const post = await newPost();

@@ -154,8 +154,7 @@ routerAdd("GET", "/api/lemo/mod-magnitude", (e) => {
  * 权限：本人恒只读自己；isAdmin/超管可代读他人（治理面）。规则层同口径双保险。
  * 诚实性：earliestDay = 该作者全局最早事件日（不受 range 限制），供看板标
  *   「统计自 X 起，更早未采集」——不把未采集的历史当零活跃。
- * 有界：单查询 limit 5000 行（作者× kinds × 日 量级远低于此；超了截断并在
- *   truncated 标出，看板提示口径受限）。
+ * 在同一条 SQL 的读快照中按日、按作品汇总。只返回分组结果，避免截断历史或逐件查标题。
  * ============================================================ */
 routerAdd("POST", "/api/lemo/mod-stats", (e) => {
   try {
@@ -184,9 +183,29 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
     if (from) { clauses.push("dayKey >= {:f}"); params.f = from; }
     if (to) { clauses.push("dayKey <= {:t}"); params.t = to; }
     if (partId) { clauses.push("partId = {:p}"); params.p = partId; }
-    const matching = e.app.findRecordsByFilter("mod_event_days", clauses.join(" && "), "dayKey,id", 5001, 0, params);
-    const truncated = matching.length > 5000;
-    const rows = matching.slice(0, 5000);
+    // 延续原先按 dayKey、id 首次出现的作品顺序。标题只匹配当前仍属于该作者的作品。
+    const rows = arrayOf(new DynamicModel({
+      scope: "", bucket: "", kind: "", persons: 0, total: 0, title: "", seq: "",
+    }));
+    e.app.db().newQuery(`
+      WITH matching AS (
+        SELECT id, dayKey, partId, kind, persons, total
+        FROM mod_event_days WHERE ${clauses.join(" AND ")}
+      ), by_part AS (
+        SELECT partId, kind, SUM(persons) AS persons, SUM(total) AS total, MIN(dayKey || id) AS seq
+        FROM matching GROUP BY partId, kind
+      )
+      SELECT 'day' AS scope, dayKey AS bucket, kind, SUM(persons) AS persons, SUM(total) AS total,
+             '' AS title, dayKey AS seq
+      FROM matching GROUP BY dayKey, kind
+      UNION ALL
+      SELECT 'part', b.partId, b.kind, b.persons, b.total, COALESCE(p.title, ''), b.seq
+      FROM by_part b LEFT JOIN mod_parts p ON p.id = b.partId AND p.authorId = {:a}
+      UNION ALL
+      SELECT 'start', COALESCE(MIN(dayKey), ''), '', 0, 0, '', ''
+      FROM mod_event_days WHERE authorId = {:a}
+      ORDER BY scope, seq, kind
+    `).bind(params).all(rows);
     const kinds = {
       jump: { persons: 0, total: 0 },
       download: { persons: 0, total: 0 },
@@ -195,47 +214,40 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
     };
     const byPart = new Map();
     const daily = new Map();
+    let earliestDay = "";
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      if (!r) continue;
-      const k = r.getString("kind");
-      if (!kinds[k]) continue;
-      const persons = r.getInt("persons");
-      const total = r.getInt("total");
-      kinds[k].persons += persons;
-      kinds[k].total += total;
-      const day = r.getString("dayKey");
-      if (!daily.has(day)) daily.set(day, { dayKey: day, kinds: {} });
-      const bucket = daily.get(day).kinds;
-      if (!bucket[k]) bucket[k] = { persons: 0, total: 0 };
-      bucket[k].persons += persons;
-      bucket[k].total += total;
-      const pid = r.getString("partId");
+      if (r.scope === "start") {
+        earliestDay = r.bucket;
+        continue;
+      }
+      const k = r.kind;
+      if (!Object.prototype.hasOwnProperty.call(kinds, k)) continue;
+      const persons = r.persons;
+      const total = r.total;
+      if (r.scope === "day") {
+        kinds[k].persons += persons;
+        kinds[k].total += total;
+        const day = r.bucket;
+        if (!daily.has(day)) daily.set(day, { dayKey: day, kinds: {} });
+        daily.get(day).kinds[k] = { persons: persons, total: total };
+        continue;
+      }
+      const pid = r.bucket;
       let v = byPart.get(pid);
       if (!v) {
-        v = { jumpPersons: 0, jumpTotal: 0, dlPersons: 0, dlTotal: 0, expOpenPersons: 0, expDonePersons: 0 };
+        v = { partId: pid, title: r.title || "（历史作品）", jumpPersons: 0, jumpTotal: 0, dlPersons: 0, dlTotal: 0, expOpenPersons: 0, expDonePersons: 0 };
         byPart.set(pid, v);
       }
-      if (k === "jump") { v.jumpPersons += persons; v.jumpTotal += total; }
-      else if (k === "download") { v.dlPersons += persons; v.dlTotal += total; }
-      else if (k === "experience_open") { v.expOpenPersons += persons; }
-      else if (k === "experience") { v.expDonePersons += persons; }
+      if (k === "jump") { v.jumpPersons = persons; v.jumpTotal = total; }
+      else if (k === "download") { v.dlPersons = persons; v.dlTotal = total; }
+      else if (k === "experience_open") { v.expOpenPersons = persons; }
+      else if (k === "experience") { v.expDonePersons = persons; }
     }
-    let earliestDay = "";
-    try {
-      const first = e.app.findRecordsByFilter("mod_event_days", "authorId = {:a}", "dayKey", 1, 0, { a: authorId });
-      earliestDay = first.length && first[0] ? first[0].getString("dayKey") : "";
-    } catch (err) { /* 查败 = 空串，看板不标起始日 */ }
-    const parts = [];
-    byPart.forEach((v, pid) => {
-      let title = "（历史作品）";
-      try {
-        const part = e.app.findRecordById("mod_parts", pid);
-        if (part.getString("authorId") === authorId) title = part.getString("title") || title;
-      } catch (err) { /* 已删除作品保留统计 */ }
-      parts.push({ partId: pid, title: title, jumpPersons: v.jumpPersons, jumpTotal: v.jumpTotal, dlPersons: v.dlPersons, dlTotal: v.dlTotal, expOpenPersons: v.expOpenPersons, expDonePersons: v.expDonePersons });
+    return e.json(200, {
+      ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: false,
+      kinds: kinds, parts: Array.from(byPart.values()), daily: Array.from(daily.values()),
     });
-    return e.json(200, { ok: true, authorId: authorId, from: from, to: to, earliestDay: earliestDay, truncated: truncated, kinds: kinds, parts: parts, daily: Array.from(daily.values()) });
   } catch (err) {
     console.log("[events] mod-stats 路由异常: " + err);
     return e.json(500, { ok: false, error: "汇总失败，请稍后重试" });
