@@ -69,7 +69,7 @@ export function rk(): string {
   return `lemo_${Math.random().toString(36).slice(2)}`;
 }
 
-/** 远程列表查询（单页 200 条足够演示规模） */
+/** 限量读取首批，最多 200 条。完整目录请用 listAllRows，信息流按业务分页。 */
 export async function listRows(collection: string, filter?: string, sort?: string, fields?: string): Promise<Row[]> {
   const res = await pb()
     .collection(collection)
@@ -81,6 +81,46 @@ export async function listRows(collection: string, filter?: string, sort?: strin
       ...(fields ? { fields } : {}),
     });
   return res.items;
+}
+
+/** 完整目录按真实行 id 决胜并去重。任何一页失败都向上传递，避免把残缺目录当作全量。 */
+export async function listAllRows(collection: string, filter = "", sort = "id"): Promise<Row[]> {
+  const source = pb().collection(collection);
+  const stableSort = sort.split(",").some((key) => /^[+-]?id$/.test(key.trim()))
+    ? sort : [sort, "id"].filter(Boolean).join(",");
+  const rows = new Map<string, Row>();
+  const pageSize = 200;
+  for (let page = 1; ; page++) {
+    const result = await source.getList<Row>(page, pageSize, {
+      filter, sort: stableSort, skipTotal: true, requestKey: rk(),
+    });
+    const before = rows.size;
+    for (const row of result.items) {
+      if (typeof row.id !== "string" || !row.id) throw new Error("目录记录缺少标识");
+      if (!rows.has(row.id)) rows.set(row.id, row);
+    }
+    if (result.items.length < (result.perPage || pageSize)) return [...rows.values()];
+    if (rows.size === before) throw new Error("目录分页重复，请刷新后重试");
+  }
+}
+
+/** 仅按 PB 主键分批查关联行，避免超长过滤器。按输入首次出现的顺序返回，跳过已删除的记录。 */
+export async function listRowsByIds(collection: string, ids: readonly string[], fields?: string): Promise<Row[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const projection = fields && !fields.split(",").includes("id") ? `id,${fields}` : fields;
+  const rows: Row[] = [];
+  const batchSize = 25;
+  for (let offset = 0; offset < unique.length; offset += batchSize) {
+    const batch = unique.slice(offset, offset + batchSize);
+    const filter = `(${batch.map((id) => `id=${q(id)}`).join(" || ")})`;
+    const found = await listRows(collection, filter, "", projection);
+    const byId = new Map(found.map((row) => [row.id, row]));
+    for (const id of batch) {
+      const row = byId.get(id);
+      if (row) rows.push(row);
+    }
+  }
+  return rows;
 }
 
 /** 按 legacyId 查一行；仅记录不存在时返回 null。

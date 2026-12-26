@@ -4,12 +4,12 @@
 
 ## 业务数据和读写入口
 
-基线为迁移至 `1800014200_phone_login.js` 的全新隔离库。已对照迁移结果核对 60 个应用集合和 17 张直接创建的业务表。PB 内部账号、系统表和实验后端另计。带有 Id 后缀的字段可能只是文本，关联箭头表示业务引用，不承诺数据库级联。
+基线为迁移至 `1800014400_author_read_indexes.js` 的全新隔离库。已对照迁移结果核对 60 个应用集合和 17 张直接创建的业务表。PB 内部账号、系统表和实验后端另计。带有 Id 后缀的字段可能只是文本，关联箭头表示业务引用，不承诺数据库级联。
 
 | 业务 | PB 集合 | 查询入口 | 主写入方与边界 |
 | --- | --- | --- | --- |
 | 账号与偏好 | `users`、`user_prefs`、`user_sanctions` | users.ts、account.ts | [身份客户端](../src/lib/pocketbase.ts)、guard.pb.js、account.pb.js 和后台。特权字段、处罚和本人可见字段按服务端规则处理 |
-| 社区 | `posts`、`comments`、`comment_reactions`、`user_interactions`、`post_views` | posts/queries.ts、posts/comments.ts、interactions.ts | posts/publishing.ts、moderation.pb.js、interactions.pb.js、counters.pb.js。区分公开发布、本人草稿、待审、移除 |
+| 社区 | `posts`、`comments`、`comment_reactions`、`user_interactions`、`post_views` | posts/queries.ts、posts/comments.ts、interactions.ts、[作者列表与统计](../src/lib/api/posts/authorStats.ts) | posts/publishing.ts、moderation.pb.js、interactions.pb.js、counters.pb.js。区分公开发布、本人草稿、待审、移除。authorstats.pb.js 仅汇总已发布笔记，按公开的点赞关系分页 |
 | 关注与通信 | `follows`、`user_blocks`、`private_messages`、`notifications`、`push_devices` | follows.ts、messages.ts、notifications.ts | 消息与关注接口、messages.pb.js、notifier.pb.js、push.pb.js。单侧隐藏与双端处置分开核对，推送订阅按账号与设备隔离 |
 | 展柜 | `owned_models`、`virtual_collectibles`、`collection_sets`、`owned_model_parts`、`cabinet_stages`、`cabinet_journals`、`owned_albums` | cabinet.ts、[展柜模块](../src/features/cabinet/) | cabinet.ts、cabinetrev.pb.js、cabinetprivacy.pb.js、ownedalbums.pb.js。核对归属、修改基线、公开范围与照片绑定 |
 | 预拼装 | `build_models`、`build_sessions` | build.ts | admin/content.ts 维护配置，个人进度由 build.ts 和 core/session.ts 处理。模型标识与个人会话分开 |
@@ -19,7 +19,7 @@
 | 行情 | `kit_price_sources`、`kit_prices`、`kit_quote_reviews` | [行情界面](../src/features/kits/KitPrices.tsx) | kit-prices.pb.js、quote-reviews.pb.js 与[私有采价任务](KIT_PRICES.md)。平台低价、固定店铺和分层参考价各自保留口径 |
 | 改件及店铺 | `mod_parts`、`mod_part_kits`、`shops`、`designer_grants`、`mod_part_favorites`、`mod_part_likes` | modparts/catalog.ts、modparts/shops.ts | modparts/authoring.ts、modparts.pb.js、shopsguard.pb.js、honors.pb.js。授权、发布状态与作者信息由服务端核验 |
 | 加工与上传 | `upload_jobs`、`upload_reservations`、`processing_workers` | modparts/jobs.ts、[签发接口](../src/app/api/mod-parts/) | [加工进程](../worker/)、workerjobs.pb.js。租约约束任务结算，作品仍属于作者且源文件匹配才同步产物 |
-| 设计师统计 | `mod_event_seen`、`mod_event_days` | modparts/statistics.ts | events.pb.js 维护去重记录与每日计数。短期去重记录清理后无法据此还原长期统计 |
+| 设计师统计 | `mod_event_seen`、`mod_event_days` | modparts/statistics.ts | events.pb.js 维护去重记录与每日计数，按 UTC 日期、作品和事件汇总，保留已删除作品的历史。短期去重记录清理后无法据此还原长期统计 |
 | 小乐 | `agent_conversations`、`agent_messages`、`agent_memories`、`agent_preferences`、`agent_pet_rewards` | [会话与状态接口](../src/app/api/agent/) | 用户身份下的对话、偏好、记忆与桌宠操作，agent-citations.pb.js 校验引用。历史引用还须按当前授权重新解析 |
 | 额度 | `agent_quotas`、`agent_usage_requests`、`agent_usage_daily` | admin/users.ts、[用量核对](../scripts/ai-reserved-sweep.mjs) | agent.pb.js 以请求为单位预留和结算。会话内容删除与额度结算分别处理 |
 
@@ -31,7 +31,7 @@
 | 笔记与评论 | posts.authorId → 用户或机构。comments 按目标查看 postRecord、partRecord、kitRecord 或 ownedRecord，楼中楼另看 parentId | 旧链接与互动可用 legacyId，更新和删除先核对真实行、归属与歧义。喜欢公开，收藏按本人隔离 |
 | 作者和看板 | mod_parts.authorId → users.id，mod_event_days 按 authorId、partId、dayKey、kind 汇总 | 跨日相加为 UTC 累计日人次，同一人跨日可重复。作品已删除也保留历史数值，不能用当前作品做内连接过滤 |
 | 加工链 | upload_jobs.partId → mod_parts.id，输入对象键 → 任务 → processedKey | 任务成功、对应版本的作品已更新、外部对象可读是三项独立证据 |
-| 聊天与额度 | agent_messages.conversationId → agent_conversations.id，两侧还需核对 ownerId。agent_usage_requests 按 requestId 追踪，日账按账号和日期核对 | 消息、记忆、偏好、额度生命周期独立。运营排查优先对账标识与状态，避免导出正文 |
+| 聊天与额度 | agent_messages.conversationId → agent_conversations.id，两侧还需核对 ownerId。[删除接口](../backend/pb_hooks/agent-history.pb.js)在事务内删除本人会话和关联消息，[触发器](../backend/pb_migrations/1800014300_agent_message_parent.js)阻止迟到写入。agent_usage_requests 按 requestId 追踪，日账按账号和日期核对 | 删除会话不会清理长期记忆、偏好或额度账本。运营排查优先对账标识与状态，避免导出正文 |
 
 ## PB 内部业务表
 
