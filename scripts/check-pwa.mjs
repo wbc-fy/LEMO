@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import next from "next";
 
@@ -54,7 +55,14 @@ try {
     await ctx.setOffline(false);
     await page.goto(base + "/cabinet");
     await page.getByText("入柜", { exact: true }).first().waitFor();
-    await page.waitForFunction(async () => !!await caches.match("/cabinet"));
+    // 入口在所有依赖之后写入。逐次等待查询结果，避免把尚未完成的 Promise 当作缓存命中。
+    const deadline = Date.now() + 15_000;
+    while (!await page.evaluate(async () =>
+      !!await caches.match("/cabinet", { cacheName: "lemo-cabinet-ui-v2" })
+    )) {
+      assert.ok(Date.now() < deadline, "展柜离线入口未在 15 秒内准备好");
+      await delay(100);
+    }
     const stats = await page.evaluate(async () => {
       const urls = (await (await caches.open("lemo-cabinet-ui-v2")).keys()).map(req => req.url);
       return { js: urls.filter(u => u.endsWith(".js")).length, css: urls.filter(u => u.endsWith(".css")).length,
