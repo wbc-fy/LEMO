@@ -61,12 +61,14 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const created = { users: 0, posts: 0, parts: 0 };
 
   // 超过一页，覆盖机体查询翻页和联合筛选；不改变作品计数。
+  let fitKitId;
   for (let i = 1; i <= 31; i++) {
-    await api.create("kits", {
+    const kit = await api.create("kits", {
       name: "样机 " + String(i).padStart(2, "0"), brand: "测试工坊",
       grade: i === 31 ? "RG" : "MG", scale: i === 31 ? "1/144" : "1/100",
       intro: "Alias-" + i,
     });
+    if (i === 31) fitKitId = kit.id;
   }
 
   const gallery = new FormData();
@@ -159,7 +161,9 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     intro: "星尘 适配说明 greatsword",
   });
   const raceOldPart = await part(raceOld, { title: "旧世代改件" });
-  const raceNewPart = await part(raceNew, { title: "新星改件" });
+  const raceNewPart = await part(raceNew, { title: "新星改件", intro: "替换手型" });
+  // 标题和正文都没有机型，只能通过关联命中。
+  await api.create("mod_part_kits", { partId: raceNewPart.id, kitId: fitKitId });
 
   /** 排序夹具（Batch 02A）：按创建顺序逐件登记，稍后统一打上确定性的点赞/收藏数 */
   const seededParts = [searchPart, raceOldPart, raceNewPart];
@@ -171,7 +175,9 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
     const suffix = String(i).padStart(2, "0");
     const designer = await user(`e2e_page_${suffix}`, `分页设计师 ${suffix}`);
     pageDesigners.push(designer);
-    seededParts.push(await part(designer, { title: `分页作品 ${suffix}` }));
+    seededParts.push(await part(designer, {
+      title: `分页作品 ${suffix}`, intro: i === 1 ? "" : "与分页作品 01 的差异",
+    }));
   }
 
   /* Batch 02B 多品类夹具：追加 13 件作品，分属两个真实品类

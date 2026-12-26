@@ -1,4 +1,6 @@
 import { contentGroups } from "../../kitQuery";
+import { rankMatches } from "../../searchRank";
+import { searchPage } from "../searchPage";
 import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
 import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
@@ -235,7 +237,7 @@ export interface SearchPostsPage {
 }
 
 /**
- * 全局搜索的笔记结果（服务端分页）：只出已发布帖子，排序按发布时间。
+ * 全局搜索的笔记结果只出已发布帖子，相关度优先，同级按发布时间和 ID。
  * 离线/本地演示回落 `getPosts()`（含本机副本与 mock）再客户端分页。
  */
 export async function searchPostsPaged({
@@ -256,7 +258,10 @@ export async function searchPostsPaged({
   if (!remote || demoLocal()) {
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
     const groups = contentGroups(kw);
-    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw, groups));
+    const hits = (await getPosts()).filter((post) => matchSearchPost(post, kw, groups));
+    const all = rankMatches(hits, kw, p => ({
+      primary: [p.title], secondary: [...(p.tags ?? []), p.authorName], description: p.excerpt,
+    }));
     return {
       posts: all.slice((page - 1) * perPage, page * perPage),
       totalItems: all.length,
@@ -264,14 +269,19 @@ export async function searchPostsPaged({
       totalPages: Math.max(1, Math.ceil(all.length / perPage)),
     };
   }
-  const res = await pb()
-    .collection("posts")
-    .getList<Row>(page, perPage, {
-      filter: `${PUBLISHED} && isAd=false && ${buildSearchPostFilter(kw)}`,
+  const res = await searchPage(
+    `${PUBLISHED} && isAd=false && ${buildSearchPostFilter(kw)}`, kw, page, perPage,
+    (filter, current, size) => pb().collection("posts").getList<Row>(current, size, {
+      filter,
       sort: "-time,id",
       ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
       requestKey: rk(),
-    });
+    }),
+    rows => rankMatches(rows, kw, row => ({
+      primary: [String(row.title)], secondary: [...(Array.isArray(row.tags) ? row.tags : []), String(row.authorName ?? "")],
+      description: String(row.excerpt ?? ""),
+    })),
+  );
   const posts = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { posts, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages };
 }

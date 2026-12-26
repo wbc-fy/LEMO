@@ -37,7 +37,7 @@ function ModPartCard({
   typeLabel,
   variant = "default",
 }: {
-  part: ModPart;
+  part: ModPart & { searchFit?: string };
   fit?: string;
   showLiked?: boolean;
   /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
@@ -65,7 +65,7 @@ function ModPartCard({
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
       aria-label={a11yLabel}
-      aria-description={fit ? [part.category, fit].filter(Boolean).join("，") : undefined}
+      aria-description={part.searchFit ?? (fit ? [part.category, fit].filter(Boolean).join("，") : undefined)}
     >
       <div className="lm-part-visual" style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
@@ -108,7 +108,7 @@ function ModPartCard({
           ) : null}
           <span className="lm-note__name lm-ellipsis-1">{part.authorName || "设计师"}</span>
           {part.authorOfficial ? <VerifyBadge /> : null}
-          {!discovery && typeLabel ? <span className="lm-note__type">{typeLabel}</span> : null}
+          {!discovery && (part.searchFit || typeLabel) ? <span className="lm-note__type">{part.searchFit || typeLabel}</span> : null}
           {showLikeCount ? (
             <span className="lm-note__like" aria-label={`${part.likeCount ?? 0} 个赞`}>
               <IconHeart size={13} /> {formatCount(part.likeCount ?? 0)}
