@@ -38,11 +38,22 @@ export function parsePublicCovers(raw: string, digest: string): KitPreviews {
   return covers;
 }
 
+// 版本文件缺失时兼容固定文件名。两者必须属于同一已批准批次，禁止静默换批。
+async function loadCovers() {
+  const root = ".model-sync/public-covers/";
+  try {
+    const raw = await readFile(root + "catalog-" + coverDigest + ".json", "utf8");
+    return parsePublicCovers(raw, coverDigest);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return parsePublicCovers(await readFile(root + "catalog-gallery.json", "utf8"), coverDigest);
+  }
+}
+
 // 按发布摘要固定版本。每个 Web 进程只解析一次，读取失败允许后续重试。
 let current: Promise<KitPreviews> | undefined;
 export function publicCovers() {
-  return current ??= readFile(".model-sync/public-covers/catalog-gallery.json", "utf8")
-    .then(raw => parsePublicCovers(raw, coverDigest))
+  return current ??= loadCovers()
     .catch(error => {
       current = undefined;
       if (error.code !== "ENOENT") console.error("模型封面清单校验失败");

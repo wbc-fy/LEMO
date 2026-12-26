@@ -7,8 +7,11 @@ const [input, batch] = process.argv.slice(2);
 if (!input || !/^[a-z0-9-]+$/.test(batch ?? "")) throw Error("用法：node scripts/prepare-kit-oss.mjs 原图目录 批次名");
 const dest = path.join(".model-sync", batch);
 const out = path.join(dest, "objects");
-fs.mkdirSync(out, { recursive:true });
-if (fs.readdirSync(out).length) throw Error("请使用新的空批次目录");
+fs.mkdirSync(".model-sync", { recursive:true });
+// 拒绝复用旧批次，含正在挂载的 public-covers，避免覆盖固定清单。
+if (batch === "public-covers" || fs.existsSync(dest)) throw Error("请使用新的批次目录");
+fs.mkdirSync(dest);
+fs.mkdirSync(out);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const catalog = {};
 const checks = [];
@@ -38,6 +41,8 @@ for (const row of JSON.parse(fs.readFileSync(path.join(input,"index.json"), "utf
   catalog[id] = { name, brand, productNo, site, page, file, ...(extra.length ? {gallery:extra} : {}), info };
 }
 const raw = JSON.stringify(catalog);
-fs.writeFileSync(path.join(dest,"catalog-gallery.json"),raw);
+for (const name of ["catalog-gallery.json", "catalog-" + hash(raw) + ".json"]) {
+  fs.writeFileSync(path.join(dest,name),raw,{ flag:"wx" });
+}
 fs.writeFileSync(path.join(dest,"checks.txt"),checks.join("\n")+"\n");
 console.log("型号",Object.keys(catalog).length,"文件",checks.length,"清单 SHA256",hash(raw));
