@@ -473,9 +473,6 @@
   text-align: left;
   font-size: 13px;
 }
-.rowItem:active {
-  background: var(--lemo-surface-soft);
-}
 /* 行内弹性子项允许收缩，省略号才能生效（否则长文本撑出横向滚动条） */
 .rowItem > * {
   min-width: 0;
@@ -555,4 +552,14 @@
     flex-wrap: wrap;
     overflow-x: visible;
   }
+}
+
+.locate {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: var(--lemo-touch-min);
+  background: var(--lemo-surface);
+  color: var(--lemo-primary);
+  border: 0;
 }

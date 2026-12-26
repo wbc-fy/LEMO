@@ -1,0 +1,27 @@
+[Unit]
+Description=LEMO tiered market checks
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lemo-quotes
+Group=lemo-quotes
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/lemo/market_chain.py /opt/lemo/.model-sync/quote-pilot /opt/lemo/.model-sync/prices /opt/lemo/.model-sync/public-covers/quote-index.json
+TimeoutStartSec=18min
+CPUQuota=20%
+MemoryMax=192M
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+InaccessiblePaths=-/opt/lemo/.env -/var/lib/docker
+ReadWritePaths=/opt/lemo/.model-sync/quote-pilot /opt/lemo/.model-sync/prices

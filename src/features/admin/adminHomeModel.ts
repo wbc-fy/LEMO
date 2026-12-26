@@ -72,6 +72,7 @@ export function todoSubtitle(entry: TodoEntry, metrics: AdminMetrics): string {
 
 /** 「全部功能」区：除五个待办外的既有面板（能力不减，只是不在首屏抢注意力） */
 export const MORE_ENTRIES: { tab: string; label: string; desc: string }[] = [
+  { tab: "automation", label: "自动化管理中心", desc: "任务调度、异常与备份" },
   { tab: "overview", label: "全站概览", desc: "统计数字与 14 天趋势" },
   { tab: "jobs", label: "加工队列", desc: "模型加工重试与进度" },
   { tab: "shops", label: "店铺外链", desc: "设计师店铺状态" },

@@ -1,3 +1,6 @@
+import { imageLimit, PHOTO_MARK, CABINET_MARK, readMemory } from "@/lib/agent/memory";
+import { normalizeAgentPhoto, readCabinet, personalContext, withMemory, type PersonalData } from "@/lib/agent/personal";
+import { addKitThumbnail } from "@/lib/knowledge/kit-thumbnails";
 import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -15,7 +18,21 @@ import { expGain } from "@/lib/agent/level";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { ANSWER_CAPABILITY_PROMPT } from "@/lib/agent/prompts";
 import { consumeQuota, reportUsage } from "@/lib/agent/quota";
-import { zhipuProvider } from "@/lib/agent/providers/zhipu";
+import { resolveAgentProvider, resolveProvider } from "@/lib/agent/providers";
+import { discussionEnabled, localOnly } from "@/lib/knowledge/web-discussion";
+import { webPickEnabled } from "@/lib/knowledge/web-pick";
+import { interpretKitQuestion } from "@/lib/agent/interpret";
+import { plannedProvider } from "@/lib/knowledge/catalog-planner";
+import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
+import {
+  cachedIntent,
+  extractIntent,
+  rememberIntent,
+  searchWeb,
+  shouldExtractIntent,
+  tagFirstEnabled,
+} from "@/lib/knowledge/tag-first";
+import { liveEnabled, retrievePublic } from "@/lib/knowledge/live";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
 import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
 import type { ChatMessage } from "@/lib/agent/providers/types";
@@ -32,7 +49,9 @@ import { rateLimitResponse } from "@/lib/server/rateLimit";
 const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
   requestId: z.string().min(8).max(64),
-  message: z.string().min(1).max(2000),
+  message: z.string().trim().min(1).max(2000),
+  image: z.string().min(1).max(imageLimit).optional(),
+  cabinet: z.object({ keyword: z.string().trim().max(40) }).strict().optional(),
   /** 重新生成：不重复写 user 消息；成功后替换上一条 assistant */
   regenerate: z.boolean().optional(),
   context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
@@ -101,7 +120,7 @@ async function resolvePageContext(
   return ctx;
 }
 
-type StoredMessage = { id: string; role: string; content: string };
+type StoredMessage = { id: string; role: string; content: string; citations?: unknown };
 
 /**
  * S1：从**服务端历史**解析 regenerate 的目标。
@@ -173,9 +192,34 @@ export async function POST(req: Request) {
   const limited = rateLimitResponse(req, "agent-chat", 12, 60_000, uid);
   if (limited) return limited;
 
-  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
+  // 包括分块传输，限制整个请求体，先验身份再分配图片缓冲区。
+  const reader = req.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > imageLimit + 32000) {
+        await reader.cancel();
+        return NextResponse.json({ ok:false, error:"图片过大，请缩小后再发" }, { status:413 });
+      }
+      chunks.push(value);
+    }
+  }
+  let body: unknown;
+  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { body = null; }
+  const parsed = bodySchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ ok: false, error: "请求参数不对" }, { status: 400 });
-  const { conversationId, requestId, message, regenerate } = parsed.data;
+  const { conversationId, requestId, message, regenerate, image, cabinet } = parsed.data;
+  const privateTurn = !!(image || cabinet);
+  const label = (image ? PHOTO_MARK : "") + (cabinet ? CABINET_MARK : "");
+  if (privateTurn && regenerate) return NextResponse.json({ ok:false, error:"请重新附上资料后发送" }, {status:400});
+  if (image && (process.env.LEMO_AI_PROVIDER?.trim().toLowerCase() !== "deepseek" ||
+      (process.env.LEMO_AI_MODEL?.trim() || "deepseek-flash") !== "deepseek-flash")) {
+    return NextResponse.json({ ok:false, error:"当前通道不支持识图，请切换到 DeepSeek Flash" }, {status:422});
+  }
   /* 重新生成只在已有会话上成立：没有会话 id 时按普通发送补 user 行 */
   const isRegen = Boolean(regenerate && conversationId);
 
@@ -219,6 +263,15 @@ export async function POST(req: Request) {
       }
     }
 
+    const personal: PersonalData = {};
+    if (image) {
+      try { personal.image = await normalizeAgentPhoto(image); }
+      catch { return NextResponse.json({ ok:false, error:"图片无法读取，请换一张清晰照片" }, {status:400}); }
+    }
+    if (cabinet) {
+      try { personal.cabinet = await readCabinet(pb, uid, cabinet.keyword); }
+      catch { return NextResponse.json({ ok:false, error:"本次未能读取你的展柜，请稍后再试" }, {status:503}); }
+    }
     /* 幂等键 = 客户端 requestId：重试/双击只扣一次额度（PB 侧 UNIQUE(ownerId,requestId)） */
     const quota = await consumeQuota(token, requestId);
     if (quota.kind === "unreachable") {
@@ -288,6 +341,7 @@ export async function POST(req: Request) {
       });
       rows = stored.map((r) => ({
         id: String(r.id),
+        citations: r.citations,
         role: String(r.role),
         content: String(r.content ?? ""),
       }));
@@ -298,6 +352,7 @@ export async function POST(req: Request) {
 
     let question = message;
     let supersededIds: string[] = [];
+    let prior = rows.at(-1);
     let history: { role: string; content: string }[] = [];
 
     if (isRegen) {
@@ -309,6 +364,11 @@ export async function POST(req: Request) {
           { ok: false, code: "regenerate_no_question", error: "这条会话里找不到可重新生成的问题" },
           { status: 400 },
         );
+      }
+      prior = target.before.at(-1);
+      if (target.question.startsWith(PHOTO_MARK) || target.question.startsWith(CABINET_MARK)) {
+        await settleEarly("regenerate_no_question");
+        return NextResponse.json({ok:false,error:"图片和展柜仅授权一次，请重新附上资料后发送"},{status:400});
       }
       question = target.question;
       supersededIds = target.answerIds;
@@ -326,13 +386,15 @@ export async function POST(req: Request) {
       }));
       try {
         await pb.collection("agent_messages").create({
-          conversationId: cid, ownerId: uid, role: "user", content: message, status: "done",
+          conversationId: cid, ownerId: uid, role: "user", content: label + message, status: "done",
         });
       } catch {
         await settleEarly("user_message_persist_failed");
         return NextResponse.json({ ok: false, error: "消息落库失败，请稍后重试" }, { status: 503 });
       }
     }
+
+    question = interpretKitQuestion(question, !!image);
 
     /* 会话置顶：历史列表按 lastMessageAt 排序；失败不挡对话（回落 updated） */
     try {
@@ -354,7 +416,7 @@ export async function POST(req: Request) {
           }
         };
         let text = "";
-        const styler = createReplyStyler();
+        const styler = createReplyStyler(history);
         const sendText = (delta: string) => {
           if (delta) {
             text += delta;
@@ -364,6 +426,9 @@ export async function POST(req: Request) {
         const toolResults: { name: string; result: unknown }[] = [];
         let input = 0;
         let output = 0;
+        /* tag-first 的标签调用发生在 runAgent 之前，单独累计，最终一并结算。 */
+        let intentInput = 0;
+        let intentOutput = 0;
         /* 是否真的收到过 provider 的 usage 事件：区分"未知用量"与"真实零消耗"。
            异常/中断退出时若没收到过 usage，就不能把它当成 0 消耗记账口径。 */
         let usageState: UsageState = "unknown";
@@ -399,6 +464,7 @@ export async function POST(req: Request) {
         // 引用过滤器/来源元数据/知识指标在 try 之外声明：finally 要 flush、发送 SSE、落库与结算
         let citationFilter: ReturnType<typeof createCitationFilter> | null = null;
         let citationSources: AuditCitation[] = [];
+        let catalog: ReturnType<typeof catalogTools> | undefined;
         const activeAtStart = active;
         let knowledgeMetrics: KnowledgeMetrics = emptyKnowledgeMetrics({
           mode: "off",
@@ -416,6 +482,8 @@ export async function POST(req: Request) {
 
           // P2-C：start 之后、runAgent 之前完成健康核验 + 检索（共享 1500ms 预算，每轮最多一次）
           const knowledgeConfig = resolveKnowledgeConfig();
+          // 展柜和图片不交给联网规划器。普通追问仍可参考同会话文字。
+          const useKnowledge = knowledgeConfig.enabled && !privateTurn;
           const isAnswer = knowledgeConfig.mode === "answer";
           knowledgeMetrics = emptyKnowledgeMetrics({
             mode: knowledgeConfig.mode,
@@ -440,8 +508,91 @@ export async function POST(req: Request) {
           let capabilityHint = isAnswer ? ANSWER_CAPABILITY_PROMPT : "";
 
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
-          const skipForCalculation = knowledgeConfig.enabled && looksLikePureCalculation(question);
-          if (knowledgeConfig.enabled && !skipForCalculation) {
+          const skipForCalculation = useKnowledge && looksLikePureCalculation(question);
+          if (useKnowledge && !skipForCalculation && liveEnabled() && isAnswer) {
+            catalog = catalogTools(signal, prior?.role === "assistant" ? prior : undefined);
+            /* 规划器路径会在每轮开头重新 setQuestion；原生工具调用路径（非 DeepSeek）
+               也必须带同一份用户问题，否则产地、发色、排除项等确定性条件不会生效。 */
+            catalog.setQuestion(
+              question,
+              history.filter((m) => m.role === "user").map((m) => m.content).join("\n"),
+            );
+            /* tag-first 实验（默认关闭）：先让模型结合可选联网资料整理标签和候选名，
+               再交给规划器回库核对。失败时 intent 为空，行为与原来完全一致。 */
+            if (!localOnly(question) && !discussionEnabled() && !webPickEnabled() && tagFirstEnabled() && shouldExtractIntent(question)) {
+              const intentChannel = resolveProvider();
+              if (intentChannel.ok && intentChannel.name === "deepseek") {
+                const cached = cachedIntent(question);
+                if (cached) {
+                  catalog.setIntent(cached);
+                  send("knowledge_status", {
+                    mode: "answer",
+                    tagFirst: true,
+                    cached: true,
+                    web: cached.web,
+                    names: cached.candidateNames.length,
+                    styleMust: cached.styleMust.length,
+                  });
+                } else {
+                  /* 词表与联网搜索互不依赖，并行取；两个失败都回落到空。 */
+                  const [vocabulary, snippets] = await Promise.all([
+                    catalog.tagVocabulary().catch(() => [] as string[]),
+                    searchWeb(question, signal).catch(() => []),
+                  ]);
+                  providerStarted = true;
+                  const intent = await extractIntent(
+                    intentChannel.provider,
+                    question,
+                    signal,
+                    {
+                      env: process.env,
+                      vocabulary,
+                      snippets,
+                      onUsage: (usage) => {
+                        intentInput += usage.input;
+                        intentOutput += usage.output;
+                      },
+                    },
+                  ).catch(() => null);
+                  if (intent) {
+                    rememberIntent(question, intent);
+                    catalog.setIntent(intent);
+                    send("knowledge_status", {
+                      mode: "answer",
+                      tagFirst: true,
+                      web: intent.web,
+                      names: intent.candidateNames.length,
+                      styleMust: intent.styleMust.length,
+                    });
+                  }
+                }
+              }
+            }
+            capabilityHint += CATALOG_PROMPT;
+          } else if (useKnowledge && !skipForCalculation && liveEnabled()) {
+            const started = Date.now();
+            const result = await retrievePublic(question).catch(() => null);
+            const elapsed = Date.now() - started;
+            evidenceItems = result?.items ?? [];
+            evidenceIndexVersion = result?.version ?? "";
+            const count = evidenceItems.length;
+            knowledgeMetrics.retrievalState = "started";
+            knowledgeMetrics.skipped = false;
+            knowledgeMetrics.skipReason = null;
+            knowledgeMetrics.retrieved = true;
+            knowledgeMetrics.health.outcome = result ? "ok" : "unavailable";
+            knowledgeMetrics.retrieval = {
+              outcome: result ? "ok" : "failed", reason: result ? null : "unavailable", status: null,
+              evidenceStatus: count ? "sufficient" : "none", hits: count, elapsedMs: elapsed,
+            };
+            knowledgeMetrics.evidence.candidates = {
+              items: count, chars: evidenceItems.reduce((n, item) => n + item.excerpt.length, 0),
+              tokens: count ? estimateTokens(renderEvidenceBlock(evidenceItems)) : 0,
+            };
+            knowledgeMetrics.timings.knowledgeTurnMs = elapsed;
+            send("knowledge_status", { mode: knowledgeConfig.mode, hits: count, evidence: count,
+              outcome: result ? "ok" : "failed", elapsedMs: elapsed });
+          } else if (useKnowledge && !skipForCalculation) {
             const turn = await runKnowledgeTurn({
               config: knowledgeConfig,
               query: question,
@@ -549,7 +700,7 @@ export async function POST(req: Request) {
           // R2：answer 用统一预算；off/shadow 与合并前完全一致
           let context: ChatMessage[];
           let evidenceMarkers: string[] = [];
-          if (isAnswer) {
+          if (isAnswer && !privateTurn) {
             const buildAnswer = (hint: string) =>
               buildAnswerContext(history, question, {
                 appendUser: true,
@@ -561,7 +712,7 @@ export async function POST(req: Request) {
             let built = buildAnswer(capabilityHint);
             /* 有证据/无证据提示以**最终真正注入**的证据为准：
                命中可能全部被授权白名单或预算裁掉，不能提前按原始命中判定。 */
-            if (built.evidenceMarkers.length === 0) {
+            if (!catalog && built.evidenceMarkers.length === 0) {
               capabilityHint += NO_EVIDENCE_PROMPT;
               built = buildAnswer(capabilityHint);
             }
@@ -600,9 +751,48 @@ export async function POST(req: Request) {
             );
           }
 
-          // 从这里开始 provider 可能被调用；之后的取消/异常不能再按"真实零消耗"结算。
           providerStarted = true;
-          for await (const ev of runAgent({ messages: context, provider: zhipuProvider, signal })) {
+          const channel = resolveAgentProvider();
+          const memory = await readMemory(pb, uid).catch(() => null);
+          signal.throwIfAborted();
+          if (privateTurn) context = personalContext(context, personal);
+          const base = withMemory(channel.provider, memory?.text ?? "", privateTurn);
+          const provider = catalog && channel.name === "deepseek" ? plannedProvider(base, catalog) : base;
+          const events = runAgent({ messages: context, provider, signal, publicTools: catalog?.tools });
+          let searchStart = 0;
+          for await (const ev of events) {
+            // 模型的参数、未引用候选和厂商原文只留在本轮服务端上下文。
+            if ((ev.type === "tool_start" || ev.type === "tool_result") && catalog?.tools.some(t => t.name === ev.name)) {
+              if (ev.type === "tool_start") {
+                searchStart = Date.now();
+                continue;
+              }
+              const failed = !!ev.result && typeof ev.result === "object" && "error" in ev.result;
+              citationSources = catalog.citations;
+              for (const item of citationSources) citationFilter?.allow(Number(item.marker.slice(1)));
+              injectedEvidenceCount = citationSources.length;
+              const elapsed = Date.now() - searchStart;
+              const metric = {
+                items: injectedEvidenceCount,
+                chars: citationSources.reduce((n,item)=>n+item.excerpt.length,0),
+                tokens: citationSources.reduce((n,item)=>n+estimateTokens(item.excerpt),0),
+              };
+              knowledgeMetrics.health.outcome = "ok";
+              knowledgeMetrics.evidence = { candidates: metric, injected: metric };
+              knowledgeMetrics.skipped = false;
+              knowledgeMetrics.skipReason = null;
+              knowledgeMetrics.retrievalState = "started";
+              knowledgeMetrics.retrieved = true;
+              knowledgeMetrics.timings.knowledgeTurnMs += elapsed;
+              knowledgeMetrics.retrieval = {
+                outcome: failed && !injectedEvidenceCount ? "failed" : "ok", reason: failed && !injectedEvidenceCount ? "unavailable" : null, status:null,
+                evidenceStatus: injectedEvidenceCount ? "sufficient" : "none", hits: injectedEvidenceCount,
+                elapsedMs: knowledgeMetrics.timings.knowledgeTurnMs,
+              };
+              send("knowledge_status", { mode:"answer", tool:ev.name, hits:injectedEvidenceCount, elapsedMs:elapsed,
+                outcome:failed?"failed":"ok", online: Array.isArray(ev.result) ? ev.result.filter(r=>r?.online===true).length : 0 });
+              continue;
+            }
             if (ev.type === "text_delta") {
               rawProviderText += ev.text;
               markFirstOutput();
@@ -631,7 +821,7 @@ export async function POST(req: Request) {
             }
           }
           /* T3/B：先看正文缓冲区（styler 里尚未输出的字素/括号），再判断有效正文。
-             自动追加的颜文字只在 finish 时补，不计入有效正文；纯工具调用仍放行。 */
+             模型选用的颜文字不计入有效正文；纯工具调用仍放行。 */
           const meaningful = (text + styler.pending()).trim();
           if (status === "done" && meaningful === "" && toolResults.length === 0) {
             status = "error";
@@ -656,7 +846,7 @@ export async function POST(req: Request) {
         } finally {
           /* 先让 styler 收尾，再经过引用过滤并 flush。顺序与推流一致：
              风格清洗新拼出的引用形态也必须在最终推送/落库文本里被处理。
-             正常完成才加句尾颜文字。 */
+             正常完成才保留模型选用的句尾颜文字。 */
           const styledTail = styler.finish(status === "done");
           styledProviderText += styledTail;
           let tail = styledTail;
@@ -672,6 +862,13 @@ export async function POST(req: Request) {
             const number = citationMarkerNumber(citation.marker);
             return number !== null && usedMarkers.has(number);
           });
+          if (catalog) {
+            const picks = finalCitations.filter(c => c.sourceId.startsWith("kits/"));
+            const chosen = picks.find(c => c.marker === catalog?.pick);
+            if (chosen) {
+              for (const kit of picks) kit.section = kit === chosen ? "小乐推荐" : "对比款";
+            }
+          }
           const validCitationNumbers = citationSources
             .map((citation) => citationMarkerNumber(citation.marker))
             .filter((number): number is number => number !== null);
@@ -686,7 +883,7 @@ export async function POST(req: Request) {
           });
           if (finalCitations.length > 0) {
             /* R4：客户端不需要 indexVersion；审计字段只随落库保留在服务端。 */
-            send("citations", { citations: toClientCitations(finalCitations) });
+            send("citations", { citations: await addKitThumbnail(toClientCitations(finalCitations)) });
           }
           if (errorMessage !== undefined) {
             send("error", {
@@ -741,7 +938,11 @@ export async function POST(req: Request) {
               },
             });
             const settled = await reportUsage(token, requestId, {
-              input, output, status, firstTokenMs, usageState,
+              input: input + intentInput,
+              output: output + intentOutput,
+              status,
+              firstTokenMs,
+              usageState,
               ...(safeMetrics ? { knowledgeMetrics: safeMetrics as unknown as Record<string, unknown> } : {}),
             });
             if (!settled) console.log("[agent] usage 结算未成功（可能已提交也可能未提交，留待对账）: " + requestId);

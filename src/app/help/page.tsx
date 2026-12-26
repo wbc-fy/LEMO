@@ -7,23 +7,25 @@
  *   举报记录 / 小乐助手），不给"即将上线"的承诺，不做客服邮箱占位
  * - 页面为纯静态服务端组件：无登录要求、无请求，离线也照常渲染
  */
+import { SafetyTickets } from "@/features/reports/SafetyTickets";
 import Link from "next/link";
 import FilingLinks from "@/components/ui/FilingLinks";
 import TopBar from "@/components/ui/TopBar";
-import { IconChevronRight, IconFlag, IconSpark } from "@/components/ui/Icons";
+import { IconInfo, IconChevronRight, IconFlag, IconSpark } from "@/components/ui/Icons";
 
 export const metadata = { title: "帮助与反馈" };
 
 /** 常见问题：每条一句话，问答都可对照站内真实入口核实 */
 const FAQ = [
   { q: "怎么发布笔记？", a: "底部导航中间的「+」→ 发布笔记，最多 9 张图。" },
-  { q: "预拼装是什么？", a: "在浏览器里直接拼装模型，记录每一步进度，随时接着拼。" },
+  { q: "预拼装是什么？", a: "在乐模中预拼装模型，记录每一步进度，随时接着拼。" },
   { q: "展柜放什么？", a: "收进你的模型与改件，按「堆积 / 制作中 / 完成」管理。" },
-  { q: "怎么改头像和资料？", a: "「我」→ 账号与隐私设置。" },
+  { q: "怎么改头像和资料？", a: <>「我」→ 右上角<Link className="lm-product-link" href="/me/edit">编辑资料</Link>。</> },
 ] as const;
 
 /** 反馈渠道：只列站内真实可用的两个入口 */
 const FEEDBACK = [
+  { icon: IconInfo, label: "关于乐模", desc: "检查更新、隐私政策与用户协议", href: "/about" },
   { icon: IconFlag, label: "举报违规内容", desc: "帖子、评论、私信右上角举报", href: "/me/reports" },
   { icon: IconSpark, label: "功能建议与问题", desc: "找小乐聊聊，或在任意帖子下留言", href: "/agent" },
 ] as const;
@@ -36,6 +38,7 @@ export default function HelpPage() {
       <TopBar title="帮助中心" showBack backHref="/me" />
 
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
+        <SafetyTickets />
         <section className="lm-col" style={{ gap: 8 }}>
           <h2 className="lm-section-title">常见问题</h2>
           <div className="lm-panel">

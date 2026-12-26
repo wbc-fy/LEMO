@@ -31,7 +31,7 @@ vi.mock("@/lib/pocketbase", () => ({
   persistedToken: () => null,
   currentUserRecord: () => null,
   pb: () => ({ collection: () => backend, files: { getURL: () => "" } }),
-  pbPublic: () => ({ files: { getURL: () => "" } }),
+  pbPublic: () => ({ collection: () => backend, files: { getURL: () => "" } }),
 }));
 
 vi.mock("@/lib/api/core", async (original) => {
@@ -86,7 +86,7 @@ describe("R-10 后续：搜索词翻译成服务端 filter", () => {
     const [, , opts] = lastCall();
     const like = q("海牛");
     expect(opts.filter).toBe(
-      `ownerId=${q("owner1")} && (modelName~${like} || brand~${like} || craftNote~${like})`
+      `ownerId=${q("owner1")} && (modelName~${like} || brand~${like} || craftNote~${like} || productLine~${like})`
     );
     expect(opts.filter).not.toContain("note~"); // 私密 note/buildLog 不参与公开搜索（隐藏字段）
   });
@@ -98,7 +98,7 @@ describe("R-10 后续：搜索词翻译成服务端 filter", () => {
     const like = q(evil);
     // 精确相等 = 用户输入整体落在一个带引号的字符串里，没有裸 && / || 逃逸
     expect(opts.filter).toBe(
-      `ownerId=${q("owner1")} && (modelName~${like} || brand~${like} || craftNote~${like})`
+      `ownerId=${q("owner1")} && (modelName~${like} || brand~${like} || craftNote~${like} || productLine~${like})`
     );
     expect(like.startsWith('"')).toBe(true);
     expect(like.endsWith('"')).toBe(true);
@@ -138,7 +138,7 @@ describe("R-10 后续：状态筛选翻译成服务端 filter", () => {
     });
     const filter = lastCall()[2].filter;
     expect(filter).toContain('(status="done" || status="stash") && (brand=' + q('A"B') + ' || brand="C")');
-    expect(filter).toContain('modelName~"手办" || craftNote~"手办" || modelName~"#涂装" || craftNote~"#涂装"');
+    expect(filter).toContain('modelName~"手办" || craftNote~"手办" || productLine~"手办" || modelName~"#涂装" || craftNote~"#涂装" || productLine~"#涂装"');
     expect(filter).not.toMatch(/invalid|buildLog|price|\bnote\b/);
   });
 

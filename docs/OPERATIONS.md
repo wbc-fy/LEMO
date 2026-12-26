@@ -74,14 +74,20 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 短连接轮询 tail。PB 二进制下载已走 `ARG PB_MIRROR`（默认 gh-proxy.com）+3 次
 重试（§八.22）；若镜像站也失效，可换 `--build-arg PB_MIRROR=<其他前缀>`。
 
+### 设计师认证和荣誉
+
+将 PocketBase 服务的 `ADMIN_USER_ID` 绑定到主管理员的 users.id，部署 `1799970000_designer_honors.js` 与 `honors.pb.js` 后重建 PocketBase 服务。该账号须有运营管理员权限且未封禁。只配置邮箱时不会开放颁发权限。
+
+在后台用户管理中点「荣誉与认证」，颁发「认证设计师」后，打开作品核对详情，逐件点「收录」。撤销认证会同时移出该作者的所有认证作品，仍保留独立荣誉。修改作品内容、关联机体或下架后需重新收录。颁发、撤销及系统自动移出的记录保存在私有集合 `designer_grants` 中。
+
 ## 四、数据与备份（唯一不可再生的东西）
 
 - 一切都在卷 `pb_data`：SQLite（账号/帖子/评论/举报）+ `storage/`（上传照片原件）
   + `backups/`（自动备份落点）。**`docker compose down -v` 的 `-v` 会删卷 = 删全部数据**，
   日常起停用 `docker:down`（不带 -v），永远别顺手加 -v。
-- 自动备份已开（setup.mjs 注入 cron `17 3 * * *`，滚动保留 7 份），
+- 自动备份已开（setup.mjs 注入 cron `6 19 * * *`，PB 容器 UTC = 北京次日 03:06，滚动保留 7 份），
   `/_/` → Settings → Backups 可手动触发/下载。
-- **异地备份已启用（rclone sidecar，2026-10-22 P0-1）**：`backup` 容器每日把
+- **异地备份已启用（rclone sidecar，2026-10-22 P0-1）**：`backup` 容器每日在 **03:00–05:59（北京）** 把
   `backups/*.zip` 增量推到阿里云 OSS（bucket `lemo-backup-hb2`，华北2 内网 endpoint
   零流量费）+ `storage/` 图片同步。生命周期规则：`db/` 30 天滚动删除、`storage/`
   图片本体永久保留（历史版本 30 天清理）。RAM 子账号 `lemo1` 绑最小权限策略
@@ -236,3 +242,68 @@ LEMO_PB_ADMIN_EMAIL=... LEMO_PB_ADMIN_PASSWORD=... \
 - `duplicate-legacy-id` 与 `legacy-id-missing` 表示标识异常。修正前须核查回复、互动等引用的实际归属。
 
 报告供人工核查。工具不写评论、关系或计数，旧写入开关会作为非法参数返回退出码 2。
+
+
+---
+
+## 十一、夜间资源窗口（03:00–06:00）
+
+2026-12-19 起，重负载定时任务统一收敛到北京时间 03:00–06:00，避开白天访问高峰。
+
+| 任务 | 时间（北京） | 说明 |
+| --- | --- | --- |
+| rclone 异地备份（lemo-backup） | 04:00 | 仅 03:00–05:59 内同步；窗口外启动先睡到下一个 04:00；单次 30 分钟超时，失败不在同窗口重试 |
+| PB 原生自动备份 | 03:06 | BACKUP_CRON 按 UTC 写：6 19 * * *（错开 03:17 日清理） |
+| 模型目录持续发布（lemo-catalog） | 03:19–03:59、04:49–05:59 每 5 分钟，其余时段见右栏 | 00–02、06–23 时每小时第 37 分钟轻量轮查。备份期间不启动新一轮，运行中仍检查压力。详见[扩库手册](../scripts/ops/catalog/README.md) |
+| 每日报价采集（lemo-quotes） | 03:10 | 原 02:15 |
+| 镜像保留 / 回滚镜像清理（lemo-images） | 04:35（+≤5 分钟随机） | 原有 |
+| PB 日清理：浏览 / 事件 / 回收站 / 限流 / 改件计数 | 03:17 / 03:23 / 03:41 / 03:43 / 04:11 | 原 11:17–12:11；cron 按 UTC 写 |
+| 报价日合并（kit_prices_daily） | 03:05 | 原 00:05 |
+
+**保持不变（轻量或影响功能时效）**：推送派发每分钟、封禁到期每 5 分钟、报价公开聚合每 5 分钟（保证当天审核的报价当天可见）、媒体配额重算每 10 分钟（负责清理崩溃残留预留，移走会阻塞用户上传）。
+
+系统级任务（apt / logrotate / fstrim / motd / update-notifier / tmpfiles 等）用 systemd drop-in 移入同一窗口，示例：
+
+`ash
+sudo systemctl edit logrotate.timer   # 写入：
+# [Timer]
+# OnCalendar=
+# OnCalendar=*-*-* 03:00:00
+sudo systemctl daemon-reload
+`
+
+**核对命令**
+
+`ash
+systemctl list-timers 'lemo-*' --no-pager
+systemctl cat lemo-catalog.timer lemo-quotes.timer lemo-images.timer
+docker logs lemo-backup --tail 30
+grep -E '^BACKUP_CRON=' /opt/lemo/.env
+`
+
+> PB 容器时区是 UTC：北京 03:00–05:59 = UTC 19:00–21:59（前一天）。改 PB cron 时不要直接写北京时间。
+
+## 自动化管理中心
+
+入口在运营后台的全部功能。数据在打开面板和手动刷新时读取。宿主机不开放网络监听，Web 只挂载专用 Unix 套接字目录，不挂载 Docker 套接字、数据库、密钥或宿主机日志。每次请求由 Web 和宿主机分别向 PocketBase 核对账号权限。凭据只随本次请求传递，不进入日志。
+
+### 部署与回退
+
+适用于 Linux 生产宿主机。确认 PB 只在本机 8090 提供内部接口，Web 进程组为 1001，系统时区为北京时间。脚本和上级目录仅受信任的运维用户可写。先部署评审通过的脚本和单元，再更新 Web 镜像与挂载。独立机审容器需打包新版 green-review.mjs 后才会输出环节信息。
+
+```sh
+cd /opt/lemo
+python3 -B scripts/ops/test_automation.py
+install -m 0644 scripts/ops/lemo-automation.socket scripts/ops/lemo-automation.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now lemo-automation.socket
+systemctl is-active lemo-automation.socket
+```
+
+首次访问按需激活服务。更新已有脚本后重启 lemo-automation.service。无组件时管理页显示连接失败，不影响已有任务。先用普通账号验证拒绝访问，再用管理员刷新，核对 systemctl list-timers 和最近备份时间。上线核验不点击执行。回退时先确认有无手动暂停的定时器，按原计划恢复，再停用 lemo-automation.socket 和 lemo-automation.service，回退 Web 与挂载。
+
+### 操作范围
+
+- 只允许扩库、分级行情和每日采价。暂停只停止定时器，已运行的任务继续，重启主机后按原启用状态启动。执行一次只提交给 systemd，须刷新核对任务结果。凌晨 3 至 6 点不接收手动执行，单次执行后五分钟限制重复操作。只在已批准的免费采集范围使用，不能用于付费接口、重试审核、删数据或发布版本。
+- 近一天的运行记录取每个单元最近 500 行中的状态事件，最多列出六条，结束不代表产生新数据。审核错误数按作业表统计，连接异常按近一天最多 100 行容器日志统计。没有当天扩库回执时显示横线。
+- 外部告警沿用磁盘监控容器已有的 LEMO_OPS_WEBHOOK。未配置时后台提示并保留本地日志。第二云备份和独立商品接口需要单独配置和验收，本面板不会创建账号或代为开通。

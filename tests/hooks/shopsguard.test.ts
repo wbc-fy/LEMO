@@ -18,12 +18,13 @@ const appWith = (isAdmin: boolean) =>
 const row = (data: Record<string, unknown>, original: Record<string, unknown>) =>
   new MockRecord({ id: "shop000000001", collection: "shops", data, original });
 
-describe("注册面：shops 两系", () => {
+describe("注册面：shops 三系", () => {
   it("tag 归属正确", () => {
     const h = loadHook(f);
     expect(h.hooks.map((x) => [x.event, x.tags])).toEqual([
       ["onRecordUpdateRequest", ["shops"]],
       ["onRecordCreateRequest", ["shops"]],
+      ["onRecordDeleteRequest", ["shops"]],
     ]);
   });
 });
@@ -69,6 +70,51 @@ describe("create：非管理员强制 active", () => {
     const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
     handlerOf(loadHook(f), "onRecordCreateRequest", "shops")(e);
     expect(rec.getString("status")).toBe("active");
+    expect(nextCount()).toBe(1);
+  });
+});
+
+/* /me/shops 店主自删（迁移 1800011900 只放行本人）：钩子补与 create/update 同口径的封禁拦截。 */
+describe("delete：封禁账号不可删", () => {
+  const fn = () => handlerOf(loadHook(f), "onRecordDeleteRequest", "shops");
+
+  it("正常店主删除 → 续链", () => {
+    const { e, nextCount } = makeRecordEvent({
+      app: appWith(false),
+      record: new MockRecord({ collection: "shops", data: { ownerId: ME } }),
+      auth: authOf({}, { id: ME }),
+    });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("封禁未到期 → 400 不续链", () => {
+    const { e, nextCount } = makeRecordEvent({
+      app: appWith(false),
+      record: new MockRecord({ collection: "shops", data: { ownerId: ME } }),
+      auth: authOf({ isBanned: true, bannedUntil: "2099-01-01 00:00:00.000Z" }, { id: ME }),
+    });
+    expect(() => fn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+
+  it("封禁已到期 → 放行", () => {
+    const { e, nextCount } = makeRecordEvent({
+      app: appWith(false),
+      record: new MockRecord({ collection: "shops", data: { ownerId: ME } }),
+      auth: authOf({ isBanned: true, bannedUntil: "2000-01-01 00:00:00.000Z" }, { id: ME }),
+    });
+    fn()(e);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("超管豁免", () => {
+    const { e, nextCount } = makeRecordEvent({
+      app: appWith(false),
+      record: new MockRecord({ collection: "shops", data: { ownerId: ME } }),
+      auth: authOf({ isBanned: true }, { id: ADMIN, superuser: true }),
+    });
+    fn()(e);
     expect(nextCount()).toBe(1);
   });
 });

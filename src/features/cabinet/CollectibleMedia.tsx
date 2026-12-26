@@ -6,6 +6,7 @@
  * - 列表只加载缩略图（url）；原图（urlFull）只在点开灯箱时才请求
  * - 无图时退回 Cover 渐变占位（中性占位，不破图）
  */
+import { useAlbumLead } from "./AlbumLead";
 import { useRef, useState } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
@@ -13,13 +14,15 @@ import type { CoverStyle, ModelPhoto } from "@/lib/types";
 
 export default function CollectibleMedia({
   cover,
-  photos,
+  photos: original,
   title,
 }: {
   cover: CoverStyle;
   photos: ModelPhoto[];
   title: string;
 }) {
+  const lead = useAlbumLead();
+  const photos = lead?.photos.length ? lead.photos : original;
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [active, setActive] = useState(0);

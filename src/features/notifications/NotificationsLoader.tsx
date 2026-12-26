@@ -20,7 +20,7 @@ import { timeAgo } from "@/lib/utils";
 import { notificationGroups } from "./notification-groups";
 
 const filters = [
-  { key: "feedback", label: "赞与收藏", Icon: IconHeart },
+  { key: "feedback", label: "收到的赞", Icon: IconHeart },
   { key: "follow", label: "新增关注", Icon: IconUser },
   { key: "comment", label: "评论回复", Icon: IconComment },
 ] as const;
@@ -63,6 +63,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   const [page, setPage] = useState<NotificationPage | null>(null);
   const [readAt, setReadAt] = useState("");
   const [filter, setFilter] = useState<NotificationFilter>("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [updates, setUpdates] = useState(false);
   const [busy, setBusy] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -173,7 +174,9 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
     }
   }
 
-  const groups = notificationGroups(page?.items ?? []);
+  const rows = page?.items ?? [];
+  const unreadRows = rows.filter(item => item.created > readAt);
+  const groups = notificationGroups(unreadOnly ? unreadRows : rows);
   const action = page?.latest ? (
     <button className="lm-notify__read" type="button" disabled={marking || page.latest <= readAt} onClick={() => void readAll()}>
       {marking ? "标记中…" : "全部已读"}
@@ -194,6 +197,10 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
           </button>
         ))}
       </div>
+      {page && <div className="lm-flow-row">
+        <button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>只看未读</button>
+        {unreadRows.length > 0 && <span className="lm-meta" role="status">{unreadRows.length} 条未读</span>}
+      </div>}
       {page && (updates || initialError) ? (
         <div className="lm-notify__updates">
           <button type="button" className="lm-btn lm-btn--soft" disabled={busy} onClick={() => void load()}>
@@ -205,7 +212,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
         <>
           {groups.length === 0 ? (
             <EmptyState icon={<IconBell size={32} aria-hidden />}
-              text={filter === "all" ? "暂时没有通知" : "暂时没有这一类通知"} />
+              text={unreadOnly ? (page.next ? "暂无未读，可加载更早通知" : "没有未读通知") : filter === "all" ? "暂时没有通知" : "暂时没有这一类通知"} />
           ) : groups.map(({ label, key, items }) => (
             <section className="lm-notify__group" key={key} aria-label={label}>
               <h2>{label}</h2>

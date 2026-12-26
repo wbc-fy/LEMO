@@ -48,19 +48,16 @@ export function readInteractions(): InteractionState {
 
 /* 模块级快照：只有一个真相源，所有 useInteractions 消费同一份 */
 let snapshot: InteractionState = EMPTY;
-let initialized = false;
+let likedIds = new Set<string>();
 const listeners = new Set<() => void>();
 
-/** 首次订阅时读一次本地存储；之后由事件触发刷新 */
-function ensureSnapshot() {
-  if (initialized) return;
-  initialized = true;
+function readSnapshot() {
   snapshot = readInteractions();
+  likedIds = new Set(snapshot.liked);
 }
 
 function refreshSnapshot() {
-  snapshot = readInteractions();
-  initialized = true;
+  readSnapshot();
   for (const listener of listeners) listener();
 }
 
@@ -90,16 +87,20 @@ function subscribe(listener: () => void) {
   if (first) {
     /* 从「无订阅者」恢复时重读一次：期间别的标签页可能改过存储，
        而监听器是随订阅者挂/摘的（此时没有任何事件能通知到我们）。 */
-    snapshot = readInteractions();
-    initialized = true;
-  } else {
-    ensureSnapshot();
+    readSnapshot();
   }
   bindWindowListeners();
   return () => {
     listeners.delete(listener);
     unbindWindowListenersIfIdle();
   };
+}
+
+/** 卡片只订阅本帖的两个原始值。计数可能单独回拉，不能只看是否点赞。 */
+export function usePostLike(id: string, fallback: number) {
+  const liked = useSyncExternalStore(subscribe, () => likedIds.has(id), () => false);
+  const count = useSyncExternalStore(subscribe, () => getLikeCount(id, fallback), () => fallback);
+  return { liked, count };
 }
 
 /** 每次切换只广播一次：模块快照立即刷新，其它消费方由事件驱动重读 */

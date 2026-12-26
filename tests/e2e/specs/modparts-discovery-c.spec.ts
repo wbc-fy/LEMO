@@ -13,6 +13,7 @@
  *  6) 筛选 + 排序 + 搜索组合仍走服务端；快速切换后迟到响应不污染；弱网错误可重试；
  *     全程零 GLB 请求。
  */
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -96,6 +97,12 @@ async function pbRows(
   return ((await res.json()) as { items?: { id: string }[] }).items ?? [];
 }
 
+// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问外部图床。
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
+
 test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
   test("3D 角标只给可预览作品；图文不显示类型角标；加工中不误标", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -123,12 +130,12 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await expect(processing.locator(".lm-corner-badge")).toHaveCount(0);
 
     // 服务端同一判据：3D 档 2 件（可预览 + 加工完成但键仍是 ticket）；图文档不含加工中作品
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(".lm-note")).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator(".lm-note .lm-note__kind")).toHaveCount(2);
     // 加工完成但保留 ticket 路径的作品，靠列表投影的 processedKey 才判得对
     await expect(cardByTitle(page, state.parts.processed3d.title).locator(".lm-note__kind")).toHaveText("3D 体验");
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
     await expect(cardByTitle(page, state.parts.processing3d.title)).toHaveCount(0);
     await expect(cardByTitle(page, state.parts.previewable3d.title)).toHaveCount(0);
@@ -141,6 +148,8 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
 
+    // 排序请求返回时 React 可能仍在展示旧列表，等目标卡挂载后再量布局。
+    await expect(cardByTitle(page, state.parts.previewable3d.title)).toBeVisible({ timeout: 20_000 });
     const overflow = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
@@ -191,7 +200,7 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
     const background = await cover.evaluate((el) => getComputedStyle(el).backgroundImage);
     expect(background, "失败后应保留淡染渐变占位").toContain("gradient");
     const box = (await cover.boundingBox())!;
-    expect(box.width / box.height, "占位不改变 1:1 封面比例").toBeCloseTo(1, 2);
+    expect(box.width / box.height, "占位不改变 4:5 封面比例").toBeCloseTo(4 / 5, 2);
     // 版式不塌：标题与作者行仍在
     await expect(page.locator(".lm-note .lm-note__title").first()).toBeVisible();
     await expect(page.locator(".lm-note .lm-note__author").first()).toBeVisible();
@@ -201,6 +210,7 @@ test.describe("改件发现页 · 角标降噪（Batch 02C）", () => {
 test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
   test("只记录明确提交：去重置顶、点击复用、单条删除、全部清除", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     // 首次打开（未聚焦）不得弹历史面板
@@ -254,6 +264,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
       window.localStorage.setItem(key, "{{{ 不是 JSON");
     }, HISTORY_KEY);
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -273,6 +284,7 @@ test.describe("改件发现页 · 本地搜索历史（Batch 02C）", () => {
 
   test("弱网：搜索失败给错误态与重试，恢复后结果正确", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -346,6 +358,9 @@ test.describe("改件发现页 · 排序偏好（Batch 02C）", () => {
     await waitFirstPaint(page);
     await selectSort(page, "最新", SORT.latest);
 
+    // 排序按钮和列表请求先于作者、适配数据就绪。等新列表完成渲染再测试已完成的快照。
+    await expect(page.locator(".lm-discovery__stale, .lm-discovery__loading, .lm-discovery__stale--error")).toHaveCount(0);
+
     // 触发一次快照保存（pagehide 是生产里的真实保存时机），拿到"离开时"的快照
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
     const snapshot = await page.evaluate((key) => {
@@ -411,11 +426,12 @@ test.describe("改件发现页 · 组合与收尾（Batch 02C）", () => {
       if (/\.glb(\?|$)/i.test(url) || url.includes("/mods/")) glb.push(url);
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
+    await applyPartFilters(page, "机娘");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
     await page.locator(".lm-search__input").fill("多品类");
     const expected = await pbRows(page.request, {
       filter: `status="published" && category="机娘" && title~"多品类"`,
@@ -547,19 +563,20 @@ test.describe("改件发现页 · 02C 视觉证据", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.locator(".lm-discovery__cat", { hasText: "机娘" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(1);
-    await page.locator(".lm-discovery__cat", { hasText: "手办/雕像" }).first().click();
-    await expect(page.locator(".lm-discovery__applied-chip")).toHaveCount(2);
+    await applyPartFilters(page, "机娘");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+$/);
+    await applyPartFilters(page, "手办/雕像");
+    await expect(page.locator(".lm-discovery__filter-open")).toHaveAccessibleName(/筛选，[^、]+、[^、]+$/);
     await expect(page.locator(".lm-note")).toHaveCount(13, { timeout: 20_000 });
     await page.screenshot({ path: join(EVIDENCE_DIR, "c-390-filtered.png") });
     await expect(page.locator(".lm-discovery__filter-count")).toHaveText("2");
 
     // 搜索历史态：两条历史，输入框为空并聚焦
     await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify(["E2E 3D", "多品类"])), HISTORY_KEY);
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
-    await page.locator(".lm-search__input").click();
+    await page.locator(".lm-search__input").fill("");
     await expect(page.locator(".lm-discovery__history")).toBeVisible();
     const historyMetrics = await page.evaluate(() => ({
       terms: [...document.querySelectorAll(".lm-discovery__history-term")].map((el) => ({

@@ -13,9 +13,15 @@
  * 独立基准：匿名直读 PB（listRule 允许游客读已发布行），用同一个 sort 表达式取全量顺序，
  * 与被测 UI 的分页拼接结果对比 —— 这能同时证明「服务端在排」与「分页不重不漏」。
  */
+import { restorePartKeyword, applyPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
 import { state } from "../support/helpers";
 
 const LIST = "/api/collections/mod_parts/records";
@@ -96,6 +102,33 @@ async function selectSort(
 }
 
 test.describe("改件发现页 · 排序（Batch 02A）", () => {
+  test("筛选紧跟热门，右侧进入认证专区，机体入口在最右", async ({ page }) => {
+    await page.goto(PAGE);
+    await waitFirstPaint(page);
+    const bar = page.locator(".lm-discovery__sortrow");
+    const link = bar.getByRole("link", { name: "认证设计师", exact: true });
+    const filter = bar.getByRole("button", { name: "筛选", exact: true });
+    await expect(filter.locator("svg")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "改件分区" })).toHaveCount(0);
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const controls = [bar.getByRole("button", { name: "热门" }), filter, link, bar.locator(".lm-kit-open")];
+      let right = 0;
+      for (const control of controls) {
+        await expect(control).toBeInViewport();
+        const rect = (await control.boundingBox())!;
+        expect(rect.x).toBeGreaterThanOrEqual(right);
+        right = rect.x + rect.width;
+        expect(right).toBeLessThanOrEqual(width);
+      }
+      await expect(bar).toHaveCSS("height", "44px");
+    }
+    await link.click();
+    await expect(page.getByRole("heading", {name: "认证设计师", exact: true})).toBeVisible();
+    await page.getByRole("link", {name: "返回改件"}).click();
+    await expect(link).toBeVisible();
+  });
+
   test("三个排序只发白名单表达式，DOM 顺序 = 响应顺序，选中态语义正确", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     // 全程记录列表请求实际带的 sort 参数：任何白名单之外的值都会让本用例红
@@ -107,15 +140,15 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    // 位置：类型 tab 与品类筛选之间（任务书要求）
+    await expect(page.locator(".lm-discovery > .lm-discovery__tabs, .lm-discovery__cats")).toHaveCount(0);
     const geometry = await page.evaluate(() => {
-      const tabs = document.querySelector(".lm-discovery__tabs")!.getBoundingClientRect();
       const sort = document.querySelector(".lm-discovery__sort")!.getBoundingClientRect();
-      const cats = document.querySelector(".lm-discovery__cats")!.getBoundingClientRect();
-      return { tabsBottom: Math.round(tabs.bottom), sortTop: Math.round(sort.top), catsTop: Math.round(cats.top), sortH: Math.round(sort.height) };
+      const filter = document.querySelector(".lm-discovery__filter-open")!.getBoundingClientRect();
+      const grid = document.querySelector(".lm-discovery__grid")!.getBoundingClientRect();
+      return { sortH: sort.height, offset: filter.top - sort.top, gap: grid.top - sort.bottom };
     });
-    expect(geometry.sortTop).toBeGreaterThanOrEqual(geometry.tabsBottom);
-    expect(geometry.catsTop).toBeGreaterThanOrEqual(geometry.sortTop);
+    expect(geometry.offset).toBe(0);
+    expect(geometry.gap).toBeLessThanOrEqual(8);
     // 触控：排序栏的实体高度不压缩 44px 口径
     expect(geometry.sortH).toBeGreaterThanOrEqual(44);
     // 默认排序 = 综合（首屏第一次列表请求就该带综合表达式）
@@ -253,6 +286,7 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
 
   test("排序与关键词、类型组合：仍由服务端排序", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -276,12 +310,12 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     expect(ids).toEqual(expectIds);
 
     // 3D 体验：当前关键词下没有 3D 作品 → 诚实空态（排序控件仍在，但列表为空）
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
     await expect(page.locator(".lm-discovery__sort")).toBeVisible();
 
     // 图文展示 + 最新：仍是同一组 13 件（关键词还在）
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     const photoIds = await selectSort(page, "最新", EXPR.latest);
     expect(photoIds).toHaveLength(13);
   });
@@ -331,12 +365,12 @@ test.describe("改件发现页 · 排序（Batch 02A）", () => {
     await expect(page.locator(".lm-discovery__sort")).toBeVisible();
     await expect(page.locator(".lm-discovery__sort").getByRole("button")).toHaveCount(3);
 
-    await page.getByRole("tab", { name: "设计师" }).click();
+    await applyPartFilters(page, "设计师");
     await expect(page.locator(".lm-discovery__designer").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".lm-discovery__sort")).toHaveCount(0);
     await expect(page.locator(".lm-discovery__cats")).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await page.getByRole("button", { name: "返回作品" }).click();
     await expect(page.locator(".lm-discovery__sort")).toBeVisible();
     await expect(page.locator(".lm-note").first()).toBeVisible({ timeout: 20_000 });
 

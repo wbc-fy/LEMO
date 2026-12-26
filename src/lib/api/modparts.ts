@@ -85,6 +85,15 @@ export type {
   ModJobSummary,
 } from "./modparts/jobs";
 export {
+  listMyShops,
+  createShop,
+  updateShop,
+  deleteShop,
+} from "./modparts/shops";
+export type {
+  ShopResult,
+} from "./modparts/shops";
+export {
   isModPartFavorite,
   setModPartFavorite,
 } from "./modparts/favorites";

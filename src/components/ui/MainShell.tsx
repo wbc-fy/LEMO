@@ -6,22 +6,127 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { cn } from "@/lib/utils";
+import MobileExperience from "./MobileExperience";
 import SiteFooter from "./SiteFooter";
+import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
+import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
+
+const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
+
 
 export default function MainShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
-  useTouchPress();
+  useEffect(() => {
+    // 只用于选择渲染效果，不参与权限或桥接判定。
+    if (!installedApp(navigator.userAgent)) return;
+    const root = document.documentElement;
+    root.setAttribute("data-lemo-android", "");
+    return () => root.removeAttribute("data-lemo-android");
+  }, []);
+  useEffect(() => {
+    const resume = () => {
+      if (!navigator.onLine || document.hidden) return;
+      try {
+        if (localStorage.getItem("lemo.album.outbox")) {
+          void import("@/features/cabinet/albumQueue").then(m => m.flushAlbums()).catch(() => {});
+        }
+        if (!localStorage.getItem("lemo.cabinet.outbox")) return;
+      } catch { return; }
+      void import("@/features/cabinet/offline").then(m => m.flushCabinet()).catch(() => {});
+    };
+    resume();
+    const timer = window.setInterval(resume, 30000);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, []);
+
   useKeyboardInset();
   const fullscreen = isFullscreenRoute(pathname);
   return (
-    <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-      {children}
-      {fullscreen ? null : <SiteFooter />}
-    </main>
+    <>
+      <MobileExperience pathname={pathname} />
+      <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
+        {/* 详情和标签复核脚本也可能晚于分龄状态返回。让路由独立水合，保留外层骨架。 */}
+        {pathname === "/agent" || pathname.startsWith("/kits/") || pathname === "/admin/kit-tags" ? <Suspense fallback={null}>{children}</Suspense> : children}
+        {fullscreen ? null : <SiteFooter />}
+      </main>
+    </>
   );
+}
+
+export function YouthBoundary({ children }: { children: ReactNode }) {
+  useTouchPress();
+  const path = usePathname();
+  const [user, setUser] = useState("");
+  const [view, setView] = useState<YouthView>();
+  const [failed, fail] = useState(false);
+  const [round, retry] = useState(0);
+  useEffect(() => {
+    let seen: string | undefined,
+      seq = 0;
+    function sync(force = false) {
+      const id = isDemoSession() ? "" : sessionUserId() || "";
+      if (!force && seen === id) return;
+      if (seen !== id) {
+        setUser(id);
+        setView(undefined);
+      }
+      seen = id;
+      const n = ++seq;
+      fail(false);
+      if (id)
+        void new Promise((resolve) => setTimeout(resolve, 0))
+          .then(() => youthRequest(id, "status"))
+          .then((r) => {
+            if (n === seq) setView(r);
+          })
+          .catch(() => {
+            if (n === seq) fail(true);
+          });
+    }
+    const off = pb().authStore.onChange(() => sync());
+    sync();
+    function refresh() {
+      if (!document.hidden) {
+        sync(true);
+      }
+    }
+    document.addEventListener("visibilitychange", refresh);
+    function switched(event: StorageEvent) {
+      if (event.key === "lemo.pb.auth" && sessionUserId() !== persistedUserId()) window.location.reload();
+    }
+    window.addEventListener("storage", switched);
+    const tick = setInterval(refresh, 60000);
+    return () => {
+      seq++;
+      off();
+      window.removeEventListener("storage", switched);
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [round]);
+  const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
+  const restricted = view && (path === "/me/privacy/youth" || (view.band && view.band !== "adult"));
+  if (!exempt && (failed || restricted)) {
+    return <Protection key={user} user={user} view={failed ? undefined : view} update={setView} retry={() => retry(n => n + 1)} />;
+  }
+  // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
+  const checking = !exempt && !view;
+  return <div inert={checking} style={{display: checking ? "none" : "contents"}}>
+    {children}
+    {!exempt && view?.required && <aside className="lm-panel lm-flow-row" style={{padding:12}}>
+      <a className="lm-list-item" href="/me/privacy/youth">公开互动前请确认年龄段，私人操作仍可用 →</a>
+    </aside>}
+  </div>;
 }

@@ -1,6 +1,7 @@
 /** 本地真实 PB 验收。使用临时数据库和回环验证服务，不读取生产凭据。 */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
@@ -32,11 +33,11 @@ async function freePort() {
 try {
   verifier.listen(0, "127.0.0.1");
   await once(verifier, "listening");
-  const bootstrap = spawnSync(binary, ["superuser", "upsert", "admin@local.test", password, ...options]);
+  const bootstrap = spawnSync(binary, ["superuser", "upsert", "admin@local.test", password, ...options], { windowsHide: true });
   assert.equal(bootstrap.status, 0, "临时库初始化失败");
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  server = spawn(binary, ["serve", "--dev", "--http", `127.0.0.1:${port}`, ...options], {
+  server = spawnTestPocketBase(binary, "admin@local.test", ["--dev", "--http", `127.0.0.1:${port}`, ...options], {
     env: { ...process.env, TURNSTILE_SECRET: "fixture", LEMO_VERIFY_URL: `http://127.0.0.1:${verifier.address().port}/verify` },
     stdio: process.env.PB_CHECK_DEBUG ? "inherit" : "ignore",
   });
@@ -69,7 +70,7 @@ try {
     const webPort = await freePort();
     webBase = `http://127.0.0.1:${webPort}`;
     web = spawn(process.execPath, [resolve("node_modules/next/dist/bin/next"), "start", "-H", "127.0.0.1", "-p", String(webPort)], {
-      stdio: "ignore", env: { ...process.env, LEMO_PB_SERVER_URL: base, LEMO_MOD_DELIVERY: "presigned",
+      windowsHide: true, stdio: "ignore", env: { ...process.env, LEMO_PB_SERVER_URL: base, LEMO_MOD_DELIVERY: "presigned",
         OSS_MODS_AK: "fixture", OSS_MODS_SK: password, OSS_MODS_BUCKET: "fixture", OSS_MODS_ENDPOINT: "example.invalid" },
     });
     for (let n = 0; n < 100; n++) {
@@ -90,7 +91,7 @@ try {
   const part = await data(api("mod_parts/records", { token, body: { authorId: user.id, title: "Fixture", status: "draft", license: "online", glbKey } }));
   const credentials = join(dir, "worker-password");
   const setup = spawnSync(process.execPath, [resolve("backend/setup.mjs")], {
-    env: { ...process.env, PB_URL: base, SUPERUSER_EMAIL: "admin@local.test", SUPERUSER_PASSWORD: password,
+    windowsHide: true, env: { ...process.env, PB_URL: base, SUPERUSER_EMAIL: "admin@local.test", SUPERUSER_PASSWORD: password,
       WORKER_PASSWORD_FILE: credentials, SMTP_HOST: "", ADMIN_USER_EMAIL: "" },
   });
   assert.equal(setup.status, 0, "临时库 setup 引导工作身份");

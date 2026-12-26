@@ -5,7 +5,7 @@
  * 第一次点开该频道时才由客户端取数并挂载（2026-12-07 首屏性能批）。
  */
 import TopBar from "@/components/ui/TopBar";
-import AnnouncementBanner from "@/features/feed/AnnouncementBanner";
+import AnnouncementDialog from "@/features/feed/AnnouncementDialog";
 import HomeSearchEntry from "@/features/feed/HomeSearchEntry";
 import HomeTabs from "@/features/feed/HomeTabs";
 import MessagesBadge from "@/features/messages/MessagesBadge";
@@ -58,13 +58,7 @@ export default async function HomePage() {
         <HomeSearchEntry />
         <MessagesBadge />
       </TopBar>
-      {/* 站点公告横幅（批次7）：/admin 发布的最新置顶公告，可关闭+本机记忆。
-          外层限宽容器与内容区对齐；无公告时整块不渲染（RSC 判定，零客户端成本） */}
-      {announcement ? (
-        <div className="lm-page" style={{ paddingTop: 10, paddingBottom: 0 }}>
-          <AnnouncementBanner announcement={announcement} />
-        </div>
-      ) : null}
+      {announcement && <AnnouncementDialog key={announcement.id} announcement={announcement} />}
       {/* 渠道条全宽吸顶 + 内容区限宽，均由 HomeTabs 内部管理；
           资讯/官方面板由 HomeTabs 首次点开时动态挂载（代码与数据都不进首屏） */}
       <HomeTabs plazaInitial={plazaInitial} ads={ads} />

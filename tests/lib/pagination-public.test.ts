@@ -12,6 +12,7 @@ const backend = vi.hoisted(() => ({
 
 vi.mock("@/lib/pocketbase", () => ({
   isServer: () => false,
+  pbPublic: () => ({ collection: () => backend, files: { getURL: () => "" } }),
   pb: () => ({
     collection: () => backend,
     files: { getURL: () => "" },
@@ -61,6 +62,7 @@ describe("R-10 公开展柜分页", () => {
   it("收藏集详情只按引用 id 拉藏品，且过滤 ownerId", async () => {
     await getOwnedModelsByIds("owner1", ["aaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbb", "bad-id"]);
     const call = backend.getFullList.mock.calls[0][0];
+    expect(call.cache).toBe("no-store");
     expect(call.filter).toContain('ownerId="owner1"');
     expect(call.filter).toContain('id="aaaaaaaaaaaaaaa"');
     expect(call.filter).toContain('id="bbbbbbbbbbbbbbb"');
@@ -79,4 +81,14 @@ describe("R-10 改件评论分页", () => {
     expect(res.totalItems).toBe(87);
     expect(backend.getFullList).not.toHaveBeenCalled();
   });
+});
+
+it("帖子评论按创建顺序继续加载，保留旧帖并限制单页数量", async () => {
+  backend.getList.mockResolvedValueOnce({ items: [], page: 2, perPage: 200, totalItems: 214, totalPages: 2 });
+  const res = await getCommentsPage("post1", "post", 2, 500);
+  expect(backend.getList).toHaveBeenCalledWith(2, 200, expect.objectContaining({
+    filter: `postId="post1" && (targetType='' || targetType='post')`,
+    sort: "created,id",
+  }));
+  expect(res.totalItems).toBe(214);
 });

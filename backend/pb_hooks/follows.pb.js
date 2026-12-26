@@ -60,6 +60,9 @@ onRecordCreateRequest((e) => {
        计数落独立原子表 rate_counters——不再数 follows 业务记录：
        取消关注/管理员删行后计数不会归零，不存在「删了再关注」绕过。 */
     const target = e.record.getString("targetId");
+    const youth=require(__hooks+"/_youth.js");
+    require(__hooks+"/_phoneGate.js").check(e.auth);
+    if(youth.blocked(e.app,target))throw new ForbiddenError("对方不接受关注");
     try {
       const rates = require(__hooks + "/_ratecounters.js");
       rates.enforce(e, [
@@ -94,5 +97,6 @@ onRecordCreateRequest((e) => {
     );
     if (me === target || !rows.length || blocks.length) throw new BadRequestError("当前无法关注该用户");
   }
+  require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   e.next();
 }, "follows");

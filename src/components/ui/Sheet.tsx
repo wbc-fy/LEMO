@@ -8,6 +8,7 @@
  * - 全局约束不变：模态窗口禁止多层嵌套 —— 同一时刻只允许一个 Sheet，由页面层保证
  * - 视觉不变：沿用 lm-sheet* 全局类与进出场动画（挂到 Radix 的 Overlay/Content 上）
  */
+import { useBackLayer } from "./useBackLayer";
 import { ActionBody, useDialogStep } from "./ActionDialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState, useLayoutEffect, type ReactNode } from "react";
@@ -18,18 +19,33 @@ import { cn } from "@/lib/utils";
 interface SheetProps {
   open: boolean;
   onClose: () => void;
+  /** 多步表单的系统返回只退一步，显式关闭仍退出抽屉。 */
+  onStepBack?: () => void;
   title?: ReactNode;
   /** 标题右侧操作区（如"完成"按钮） */
   headerExtra?: ReactNode | ((toggle: () => void) => ReactNode);
+  toggleOnGrip?: boolean;
+  hideClose?: boolean;
   full?: boolean;
+  /** 全屏下拉直接退出，跳过半开。 */
+  dismissFromFull?: boolean;
   onFullChange?: (full: boolean) => void;
   children: ReactNode;
   className?: string;
   returnFocus?: () => void;
 }
 
-export default function Sheet({ open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
+export default function Sheet(props: SheetProps) {
+  // 未使用的抽屉无需挂载手势和对话框。首次打开后保留实例供退场和焦点归还。
+  const [visited, setVisited] = useState(props.open);
+  if (!visited && props.open) setVisited(true);
+  return visited || props.open ? <MountedSheet {...props} /> : null;
+}
+
+function MountedSheet({ dismissFromFull, hideClose, toggleOnGrip = true, onStepBack, open, onClose, title, headerExtra, children, className, returnFocus, full, onFullChange }: SheetProps) {
   const step = useDialogStep(open);
+  useBackLayer(open, onStepBack ?? onClose, !!onStepBack);
+  useBackLayer(!!step, () => step?.finish(null));
   if (step) {
     title = step.title;
     headerExtra = undefined;
@@ -43,7 +59,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
   }, [open]);
   const motion = useDrawerMotion(!open ? "collapsed" : isFull ? "full" : "open", next => {
     (onFullChange ?? setExpanded)(next === "full");
-  }, { dismiss: onClose });
+  }, { dismiss: onClose, dismissFromFull });
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
@@ -60,7 +76,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
           } : undefined}
           aria-label={typeof title === "string" ? undefined : "抽屉面板"}
         >
-          <div className="lm-sheet__handle" data-drawer-grip aria-hidden />
+          <div className="lm-sheet__handle" data-drawer-grip aria-hidden onClick={toggleOnGrip ? motion.toggle : undefined} />
           {(title || headerExtra) && (
             <div className="lm-sheet__header" data-drawer-grip>
               {/* Radix 要求 Title 存在（读屏播报抽屉名称）；无标题时视觉隐藏兜底 */}
@@ -72,7 +88,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
               </Dialog.Description>
               <div className="lm-row">
                 {typeof headerExtra === "function" ? headerExtra(motion.toggle) : headerExtra}
-                <Dialog.Close asChild>
+                {(!hideClose || step) && <Dialog.Close asChild>
                   <button
                     type="button"
                     className="lm-icon-btn"
@@ -81,7 +97,7 @@ export default function Sheet({ open, onClose, title, headerExtra, children, cla
                   >
                     <IconClose size={17} strokeWidth={2} />
                   </button>
-                </Dialog.Close>
+                </Dialog.Close>}
               </div>
             </div>
           )}

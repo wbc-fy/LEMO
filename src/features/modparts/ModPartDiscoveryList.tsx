@@ -8,9 +8,11 @@
  * （移动 2 列 / 8px 间距，封面上角标写类型、作者行写创作者与点赞），
  * 卡片走 `variant="discovery"`，其他页面的 ModPartCard 保持 default 不变。
  */
+import { useLayoutEffect, useMemo, useRef } from "react";
 import Button from "@/components/ui/Button";
 import ModPartCard from "@/features/modparts/ModPartCard";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
+import MarketParts, { type Product } from "./MarketParts";
 import { fitSummary } from "@/lib/kitMarket";
 import type { Kit, ModPart } from "@/lib/types";
 
@@ -23,9 +25,11 @@ export default function ModPartDiscoveryList({
   hasMore,
   onLoadMore,
   onNavigate,
-  children,
+  market,
+  limit,
 }: {
-  children?: React.ReactNode;
+  market: Product[] | null;
+  limit: number;
   catalog: Map<string, Kit>;
   owned: Set<string>;
   items: ModPart[];
@@ -36,14 +40,46 @@ export default function ModPartDiscoveryList({
   /** 点卡片前的滚动位冻结（返回保持用） */
   onNavigate: () => void;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const products = useMemo(() => market && <MarketParts listings={market.slice(0, limit)} />, [market, limit]);
+  useLayoutEffect(() => {
+    const node = grid.current;
+    if (!node || !market || typeof ResizeObserver === "undefined") return;
+    const cards = Array.from(node.children) as HTMLElement[];
+    // 浏览器在绘制前提供边框盒高度。首批卡片无需同步强制布局，也不必重复测量。
+    node.dataset.waterfall = "";
+    const observer = new ResizeObserver(entries => {
+      const style = getComputedStyle(node);
+      const unit = parseFloat(style.gridAutoRows);
+      const gap = parseFloat(style.getPropertyValue("--lemo-card-row-gap"));
+      if (!unit || !Number.isFinite(gap)) return;
+      const spans = entries.map(entry => {
+        const card = entry.target as HTMLElement;
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? card.offsetHeight;
+        return "span " + Math.ceil((Math.round(height) + gap) / unit);
+      });
+      entries.forEach(({ target }, i) => {
+        const card = target as HTMLElement;
+        if (card.style.gridRowEnd !== spans[i]) card.style.gridRowEnd = spans[i];
+      });
+    });
+    cards.forEach(card => observer.observe(card, { box: "border-box" }));
+    return () => {
+      observer.disconnect();
+      delete node.dataset.waterfall;
+      cards.forEach(card => card.style.removeProperty("grid-row-end"));
+    };
+  }, [market, limit, items]);
+
   const typeLabel = (part: ModPart) => (canPreviewModPart(part) ? "3D 体验" : "图文展示");
 
   return (
     <>
       <div
+        ref={grid}
         className="lm-discovery__grid"
         onClickCapture={(e) => {
-          if ((e.target as Element).closest("a")) onNavigate();
+          if ((e.target as Element).closest("a.lm-note")) onNavigate();
         }}
       >
         {items.map((part) => (
@@ -56,7 +92,7 @@ export default function ModPartDiscoveryList({
             variant="discovery"
           />
         ))}
-        {children}
+        {products}
       </div>
       {loading ? (
         <p className="lm-discovery__loading" role="status">

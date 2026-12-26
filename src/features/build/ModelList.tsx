@@ -1,5 +1,7 @@
 "use client";
 
+import { restoreListScroll } from "@/lib/restoreListScroll";
+
 /**
  * 预拼装列表（指南 29 /build 改造；旧 M0-c 改件并入语义仍由 ?lib=改件 兼容）
  * - 默认只看品牌型号：搜索 + 品类筛选（全部/各品类）+ 收藏，改件改由独立入口发现
@@ -212,6 +214,7 @@ export default function ModelList({ models, kits }: ModelListProps) {
   }, []);
   useEffect(() => {
     navPending.current = false;
+    let cancelRestore: (() => void) | undefined;
     const snap = readSnapshot();
     if (snap && Array.isArray(snap.items) && snap.f) {
       dispatch({ type: "restore", state: snap.f });
@@ -222,8 +225,7 @@ export default function ModelList({ models, kits }: ModelListProps) {
       setPPage(snap.page);
       restoredKey.current = `${snap.keyword.trim()}|${snap.f.view}|${snap.f.view === PARTS ? snap.f.partsCat : ""}`;
       // 恢复滚动须在恢复态 commit 之后：首帧 rAF 时 DOM 还是空的，scrollTo 会被短页夹住
-      requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
-      setTimeout(() => window.scrollTo(0, snap.scroll), 150);
+      cancelRestore = restoreListScroll(snap.scroll);
     }
     const save = () => {
       const cur = liveRef.current;
@@ -240,6 +242,7 @@ export default function ModelList({ models, kits }: ModelListProps) {
     };
     window.addEventListener("pagehide", save);
     return () => {
+      cancelRestore?.();
       window.removeEventListener("pagehide", save);
       save();
     };
@@ -249,7 +252,10 @@ export default function ModelList({ models, kits }: ModelListProps) {
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
-    setSessions(loadAllSessions());
+    const refresh = () => setSessions(loadAllSessions());
+    refresh();
+    window.addEventListener("lemo:build-sessions", refresh);
+    return () => window.removeEventListener("lemo:build-sessions", refresh);
   }, []);
 
   /* 深链 ?cat=<品类>&lib=改件 挂载时读 URL（2026-11-14 ISR 化后 HTML 是共享缓存，

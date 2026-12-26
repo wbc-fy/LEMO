@@ -95,7 +95,9 @@ describe("② hide：单方隐藏 / 管理员双端软删", () => {
     expect(sender.data.deletedForRecipient).toBeUndefined();
 
     const adminMsg = msg();
-    const appA = makeApp({ byId: () => adminMsg });
+    const missing = makeApp({ byId: () => adminMsg });
+    expect(call(missing, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({ isAdmin: true }, { id: "u_adm" }) }).status).toBe(404);
+    const appA = makeApp({ byId: () => adminMsg, findFirst: () => new MockRecord({id:"report",data:{status:"pending",reporterId:ME}}) });
     call(appA, "/api/lemo/messages/hide", { body: { messageId: "m9" }, auth: authOf({ isAdmin: true }, { id: "u_adm" }) });
     expect(adminMsg.data.deletedForSender).toBe(true);
     expect(adminMsg.data.deletedForRecipient).toBe(true);
@@ -124,7 +126,7 @@ describe("③ admin/message-context：三重闸门", () => {
     expect(res.data.error).toContain("举报");
   });
 
-  it("缺 messageId 400；有举报 → 200 最小字段形状 + 目标 ±5 窗口", () => {
+  it("缺 messageId 400；有举报 → 200 最小字段形状 + 仅被举报消息", () => {
     const admin = authOf({ isAdmin: true }, { id: "u_adm" });
     expect(call(makeApp(), "/api/lemo/admin/message-context", { query: {}, auth: admin }).status).toBe(400);
 
@@ -132,7 +134,7 @@ describe("③ admin/message-context：三重闸门", () => {
     const rows = Array.from({ length: 12 }, (_, i) =>
       new MockRecord({ id: "m" + i, data: { senderId: i % 2 ? ME : PEER, recipientId: i % 2 ? PEER : ME, text: "msg" + i, read: true } }),
     );
-    const report = new MockRecord({ id: "rep1", data: { reason: "spam", detail: "d", reporterId: "u_x", status: "open" } });
+    const report = new MockRecord({ id: "rep1", data: { reason: "spam", detail: "d", reporterId: ME, status: "pending" } });
     const app = makeApp({
       findFirst: (coll) => (coll === "reports" ? report : undefined),
       byId: (coll, id) => {
@@ -148,9 +150,9 @@ describe("③ admin/message-context：三重闸门", () => {
     const res = call(app, "/api/lemo/admin/message-context", { query: { messageId: "m5" }, auth: admin });
     expect(res.status).toBe(200);
     const ctx = res.data.context as Array<{ id: string }>;
-    expect(ctx.map((m) => m.id)).toEqual(["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"]); // 12 行里目标第 6 → ±5 截 11
+    expect(ctx.map((m) => m.id)).toEqual(["m5"]); // 不披露相邻消息
     expect(res.data.target).toMatchObject({ id: "m5", senderId: PEER, recipientId: ME, text: "内容" });
-    expect(res.data.report).toMatchObject({ id: "rep1", reason: "spam", status: "open" });
+    expect(res.data.report).toMatchObject({ id: "rep1", reason: "spam", status: "pending" });
   });
 });
 
@@ -267,14 +269,13 @@ describe("POST /api/lemo/messages/send：封禁与敏感词镜像", () => {
     expect(r.status).toBe(200);
   });
 
-  it("词表读取异常 → 放行 + 日志（与 moderation 同口径：词表读不到=全站已瘫，不因审核断路）", () => {
+  it("词表读取异常 → 503 拒绝", () => {
     const app = makeApp({ findFirst: () => null, failFindAll: ["sensitive_words"] });
     const h = loadHook("messages.pb.js");
     const r = h.routes.find((x) => x.path === "/api/lemo/messages/send")!.fn(
       makeRouteEvent({ app, auth: authOf({}, { id: ME }), body: { recipientId: PEER, text: "hi" } }),
     ) as { status: number };
-    expect(r.status).toBe(200);
-    expect(h.logs.some((line) => line.includes("敏感词检查异常"))).toBe(true);
+    expect(r.status).toBe(503);
   });
 
   /* 二次审查（2026-12-05）：权限边界不允许"读不到就照发"。

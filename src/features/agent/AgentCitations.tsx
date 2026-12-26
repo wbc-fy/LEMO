@@ -7,6 +7,8 @@
  * 不展示分数、embedding、索引哈希或任何调试字段。
  * 帮助入口用普通 <a>：不触发 Next 预取，满足"不新增首屏请求"。
  */
+import Link from "next/link";
+import { reviewPlatform, isCommentHref } from "@/lib/knowledge/review-links";
 import { cn } from "@/lib/utils";
 import { type CitationSource } from "@/lib/knowledge/citation-types";
 
@@ -62,14 +64,27 @@ export default function AgentCitations({
               </div>
               <p className="lm-agentcites__section">{citation.section}</p>
               <p className="lm-agentcites__excerpt">{citation.excerpt}</p>
-              <a
+              {citation.href.startsWith("/kits") ? (
+                <Link className="lm-agentcites__link" prefetch={false} href={citation.href}>查看模型资料</Link>
+              ) : <a
                 className="lm-agentcites__link"
                 href={citation.href}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                打开帮助页面
-              </a>
+                {citation.href.startsWith("/mod-parts") ? "查看改件" : "打开帮助页面"}
+              </a>}
+              {citation.reviewLinks?.map((url,i)=> isCommentHref(url,citation.sourceId.slice(5)) ? (
+                <div key={i}>
+                  <Link className="lm-agentcites__link" href={url} prefetch={false}>查看站内评论 {i+1}</Link>
+                </div>
+              ) : reviewPlatform(url) ? (
+                <div key={i}>
+                  <a className="lm-agentcites__link" href={url} target="_blank" rel="noopener noreferrer nofollow">
+                    {reviewPlatform(url)} · 查看原帖或视频 {i+1}（站外）
+                  </a>
+                </div>
+              ) : null)}
             </li>
           ))}
         </ul>

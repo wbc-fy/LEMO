@@ -29,8 +29,15 @@ onRecordCreateRequest((e) => {
   if (!rec) throw new ApiError(503, "暂时无法校验举报次数，请稍后重试");
   const rates = require(__hooks + "/_ratecounters.js");
   const reporterId = e.auth.id;
+  rec.set("status", "pending");
+  for (const key of ["handlerId", "resolvedAt", "resultNote"]) rec.set(key, "");
   const targetKind = rec.getString("targetKind") || "";
   const targetId = rec.getString("targetId") || rec.getString("postId");
+  if(targetKind==="message"){
+    const target=e.app.findRecordsByFilter("private_messages","id={:id} && recipientId={:me}","",1,0,{id:targetId,me:reporterId})
+    if(!target.length)throw new BadRequestError("只能举报本人收到的私信")
+    rec.set("targetId",targetId)
+  }
   /* 重复举报标记：命中后只放行给唯一索引（400/幂等），不计任何额度。
      ⚠️ e.next() 必须留在 try 之外——下游唯一索引冲突是"正常拒绝"，
      若在 try 里调用会被本层 catch 误包装成 503（实测踩过）。 */

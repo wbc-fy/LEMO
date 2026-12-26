@@ -18,11 +18,15 @@
  */
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { defaultTaste } from "./recommend";
+import { previousHome, rememberHome, resumeScroll } from "./homeReturn";
+import { preferences, watchPreferences } from "@/lib/experience";
+import { useImperativeHandle, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
+import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
 import SearchInput from "@/components/ui/SearchInput";
-import Tabs from "@/components/ui/Tabs";
+import Tabs, { usePullBar } from "@/components/ui/Tabs";
 import { IconSliders } from "@/components/ui/Icons";
 import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
@@ -65,6 +69,43 @@ const channels = [
 const EMPTY_FILTER = { keyword: "", category: "", searchOpen: false };
 type ChannelFilter = typeof EMPTY_FILTER;
 
+interface BarHandle { show: (visible: boolean) => void }
+
+// 把滚动方向和量高状态留在栏内，滚动时无需重新渲染已访问的频道和整列卡片。
+function ChannelLayout({ control, pinned, suppressDirUntil, toolbar, children }: {
+  toolbar: ReactNode;
+  control: Ref<BarHandle>;
+  pinned: boolean;
+  suppressDirUntil: RefObject<number>;
+  children: ReactNode;
+}) {
+  const { barShown, setBarShown } = usePullBar(suppressDirUntil);
+  useImperativeHandle(control, () => ({ show: setBarShown }), [setBarShown]);
+  /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供内容位移和底部留白共用。
+     渠道条是 fixed 不占文档流；没有这个占位，内容不会被「推下去」，看着就还是浮层。 */
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    /* ResizeObserver 在 observe 时会先回调一次当前尺寸，无需再手动 offsetHeight：
+       水合窗口里同步量高会强制一次布局（2026-12-07 首屏性能批）。 */
+    const ro = new ResizeObserver(() => setBarHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const visible = barShown || pinned;
+  return <>
+    <div ref={barRef} className={cn("lm-channelbar", visible && "lm-channelbar--shown")}>
+      {toolbar}
+    </div>
+    <div className={cn("lm-channelbar-dock", visible && "lm-channelbar-dock--shown")}
+      style={{ "--lm-cb-h": barHeight + "px" } as CSSProperties}>
+      {children}
+    </div>
+  </>;
+}
+
 interface HomeTabsProps {
   /** 广场首屏（批次13③：getPlazaFeedPaged 第 1 页结果，PlazaFeedLoader 消费——
    *  旧 plazaPosts 全量 props 退役，搜索过滤与「加载更多」下沉 loader，
@@ -76,6 +117,13 @@ interface HomeTabsProps {
 }
 
 export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
+  const [taste, setTaste] = useState(defaultTaste);
+  const [feedItems, setFeedItems] = useState(plazaInitial.items);
+  const topics = useMemo(() => Array.from(new Set(
+    feedItems.filter(post => !post.isAd).flatMap(post => post.tags ?? []).filter(Boolean)
+  )).slice(0, 30), [feedItems]);
+  const [hideAds, setHideAds] = useState(false);
+  useEffect(() => watchPreferences(() => setHideAds(preferences().hideAds)), []);
   const [activeTab, setActiveTab] = useState<string>(homeTabs[0].key);
   const [channelFilters, setChannelFilters] = useState<Record<string, ChannelFilter>>({});
   const [followingVisited, setFollowingVisited] = useState(false);
@@ -91,6 +139,34 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   const followingFilter = channelFilters.following ?? EMPTY_FILTER;
   const forumFilter = channelFilters.forum ?? EMPTY_FILTER;
   const officialFilter = channelFilters.official ?? EMPTY_FILTER;
+
+  useLayoutEffect(() => {
+    if (!window.matchMedia?.("(max-width: 959px)").matches || location.hash) return;
+    const params = new URLSearchParams(location.search);
+    const saved = previousHome();
+    if (!saved || params.has("q") || (params.has("tab") && params.get("tab") !== saved.tab)) return;
+    setTaste(saved.taste);
+    setActiveTab(saved.tab);
+    setFollowingVisited(saved.tab === "following");
+    setNewsVisited(saved.tab === "news");
+    setOfficialVisited(saved.tab === "official");
+    setForumVisited(saved.tab === "forum");
+    setChannelFilters({ [saved.tab]: { ...EMPTY_FILTER, category: saved.category } });
+    setBarShown(saved.tab !== "plaza");
+    if (saved.y > 0) return resumeScroll(saved.y);
+  }, []);
+
+  useEffect(() => {
+    if (!window.matchMedia?.("(max-width: 959px)").matches) return;
+    // 在路由切换前取值，避免把 Next 的新页面回顶误记为离开位置。
+    let y = window.scrollY;
+    const track = () => { if (location.pathname === "/") y = window.scrollY; };
+    window.addEventListener("scroll", track, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", track);
+      rememberHome(activeTab, category, keyword ? 0 : y, taste);
+    };
+  }, [activeTab, category, keyword, taste]);
 
   const updateFilter = (key: string, patch: Partial<ChannelFilter>) => {
     setChannelFilters((previous) => ({
@@ -123,82 +199,10 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      页面已经到顶、滚不动时（y=0）不会有 scroll 事件，「刚进首页就想让它出来」会落空，
      所以另挂两条兜底：顶部往上滚（滚轮/触控板 deltaY<0）或按住往下拖 12px（触摸）
      都直接拉出（照用户录屏里那一下）。
-     桌面端恒显（CSS 在 ≥960 覆盖回 sticky，推位占位同时 display:none）。 */
-  const [barShown, setBarShown] = useState(false);
-  /* 程序化滚动（切 tab / 展开搜索后的复位）不该被方向判定当成用户手指，忽略一小段 */
+     桌面端恒显（CSS 在 ≥960 覆盖回 sticky，内容容器使用 display:contents）。 */
   const suppressDirUntil = useRef(0);
-  useEffect(() => {
-    let lastY = window.scrollY || 0;
-    let acc = 0;
-    let startX = 0;
-    let startY = 0;
-    /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
-    const DIR_EPS = 6;
-    /* 顶部下拉 / 上滚阈值 */
-    const PULL_EPS = 12;
-    const WHEEL_EPS = 4;
-    const onScroll = () => {
-      const y = window.scrollY || 0;
-      const dy = y - lastY;
-      lastY = y;
-      if (performance.now() < suppressDirUntil.current) return;
-      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
-      if (y <= 0) return;
-      acc += dy;
-      if (Math.abs(acc) < DIR_EPS) return;
-      /* 往回看（往下划）→ 拉出；继续看内容（往上划）→ 收回 */
-      setBarShown(acc < 0);
-      acc = 0;
-    };
-    /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
-    const onWheel = (e: WheelEvent) => {
-      if ((window.scrollY || 0) > 0) return;
-      if (e.deltaY < -WHEEL_EPS) setBarShown(true);
-    };
-    const onTouchStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (!t) return;
-      startX = t.clientX;
-      startY = t.clientY;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
-      if ((window.scrollY || 0) > 0) return;
-      const t = e.touches[0];
-      if (!t) return;
-      const dy = t.clientY - startY;
-      const dx = Math.abs(t.clientX - startX);
-      if (dy > PULL_EPS && dy > dx) {
-        startY = t.clientY;
-        setBarShown(true);
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-    };
-  }, []);
-
-  /* 渠道条真实高度（搜索/分类展开会变）→ 写进 --lm-cb-h 供推位占位同步长出。
-     渠道条是 fixed 不占文档流；没有这个占位，内容不会被「推下去」，看着就还是浮层。 */
-  const barRef = useRef<HTMLDivElement>(null);
-  const [barHeight, setBarHeight] = useState(0);
-  useEffect(() => {
-    const el = barRef.current;
-    if (!el) return;
-    /* ResizeObserver 在 observe 时会先回调一次当前尺寸，无需再手动 offsetHeight：
-       水合窗口里同步量高会强制一次布局（2026-12-07 首屏性能批）。 */
-    const ro = new ResizeObserver(() => setBarHeight(el.offsetHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const barVisible = barShown || searchOpen || catOpen || Boolean(keyword.trim());
+  const bar = useRef<BarHandle>(null);
+  const setBarShown = (visible: boolean) => bar.current?.show(visible);
 
   /* 手机上的三个面板共用 document 滚动：切 tab / 改搜索或分类后若不回位，
      新列表会在旧的 scrollY 处被截断（短面板直接夹到底部，看着像空了）。
@@ -214,14 +218,10 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     const channelbar = document.querySelector<HTMLElement>(".lm-channelbar");
     const dock = document.querySelector<HTMLElement>(".lm-channelbar-dock");
     if (!panel) return;
-    /* 吸顶占掉多高，取决于渠道条这时是怎么占位的：
-       - 移动端：渠道条 fixed，内容是被「推位占位」推下去的 → 只算顶栏 + 占位当前高度；
-         且必须取占位**当前**高度而不是条高 —— 收起/展开的过渡里两者不等，用条高会
-         多减一份，取消搜索后页面会停在下移后的位置（实测偏 33px）。
-       - 桌面端：渠道条 sticky 且本身在文档流里（占位 display:none）→ 顶栏 + 条高。 */
-    const docked = dock ? getComputedStyle(dock).display !== "none" : false;
-    const stickyH = docked
-      ? (dock?.getBoundingClientRect().height ?? 0)
+    // 移动端按当前位移抵消动画，桌面端栏本身参与布局。
+    const page = dock?.firstElementChild;
+    const stickyH = dock && page && getComputedStyle(dock).display === "block"
+      ? page.getBoundingClientRect().top - dock.getBoundingClientRect().top
       : (channelbar?.offsetHeight ?? 0);
     const offset = (topbar?.offsetHeight ?? 56) + stickyH;
     const top = panel.getBoundingClientRect().top + window.scrollY - offset - 8;
@@ -229,13 +229,18 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   };
   const scrollNextFrame = (key: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToActivePanel(key)));
-  useEffect(() => () => {
-    if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
-  }, []);
+  // 在频道提交后、浏览器绘制前恢复位置，避免先显示旧坐标再跳动。
+  useLayoutEffect(() => {
+    const top = pendingScroll.current;
+    if (top === null) return;
+    pendingScroll.current = null;
+    window.scrollTo({ top, behavior: "instant" });
+    if (Math.abs(window.scrollY - top) >= 2) return resumeScroll(top);
+  }, [activeTab]);
   const changeTab = (key: string) => {
     if (key === activeTab) return;
-    if (pendingScroll.current !== null) cancelAnimationFrame(pendingScroll.current);
-    else scrollPositions.current[activeTab] = window.scrollY;
+    scrollPositions.current[activeTab] = window.scrollY;
+    pendingScroll.current = scrollPositions.current[key] ?? 0;
     suppressDirUntil.current = performance.now() + 500;
     if (key === "following") setFollowingVisited(true);
     if (key === "forum" && forumEnabled) setForumVisited(true);
@@ -249,12 +254,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     if (key === "official") setOfficialVisited(true);
     setCatOpen(false);
     setActiveTab(key);
-    pendingScroll.current = requestAnimationFrame(() => {
-      pendingScroll.current = requestAnimationFrame(() => {
-        pendingScroll.current = null;
-        window.scrollTo({ top: scrollPositions.current[key] ?? 0, behavior: "instant" });
-      });
-    });
+    if (window.matchMedia("(max-width: 959px)").matches) setBarShown(true);
   };
   const changeCategory = (key: string) => {
     updateFilter(activeTab, { category: key });
@@ -316,20 +316,8 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   /* 官方列表：取数与搜索过滤下沉 OfficialOrgsPanel（首次点开官方才挂载并取数） */
 
   return (
-    <>
-      {/* 推位占位（仅移动端）：渠道条滑出多高，这里就在文档流里长多高 —— 内容整体被
-          往下推，才是「页面把渠道条拉出来」而不是浮层淡入（2026-12-02 用户令）。
-          高度走 --lm-cb-h，由上面的 ResizeObserver 量好写入；桌面 display:none。 */}
-      <div
-        className={cn("lm-channelbar-dock", barVisible && "lm-channelbar-dock--shown")}
-        style={{ "--lm-cb-h": `${barHeight}px` } as CSSProperties}
-        aria-hidden="true"
-      />
-      {/* 渠道条：白底（居中标签）。**移动端首屏藏在顶栏背后；手指往下划（往回看）
-          从底边滑出、手指往上划（继续看内容）自动收回**（2026-12-02 用户令，照小红书）。
-          首屏往上滚/下拉也能直接唤出。展开着搜索/分类或已有关键词时强制显示，
-          不把正在用的控件藏起来；桌面恒显（CSS ≥960 还原 sticky）。 */}
-      <div ref={barRef} className={cn("lm-channelbar", barVisible && "lm-channelbar--shown")}>
+    <ChannelLayout control={bar} suppressDirUntil={suppressDirUntil}
+      pinned={searchOpen || catOpen || !!keyword.trim()} toolbar={
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
@@ -391,10 +379,22 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </button>
             </div>
           ) : null}
+          {/* 与频道栏共用显隐、滑动和高度测量，不在内容流里额外占位。 */}
+          {activeTab === "plaza" && (feedItems.length > 0 || localPosts.length > 0) && (
+            <div className="lm-flow-row lm-plaza__sort" role="group" aria-label="发现排序">
+              {(["推荐", "最新", "讨论"] as const).map(mode =>
+                <button key={mode} aria-pressed={taste.mode === mode} onClick={() => setTaste({ ...taste, mode })}>{mode}</button>)}
+              {taste.mode === "推荐" && (topics.length > 0 || taste.tag) && (
+                <ChoiceMenu label="优先推荐话题" active={!!taste.tag} value={taste.tag} onChange={tag => setTaste({ ...taste, tag })}
+                  options={[{ value: "", label: "全部话题" }, ...Array.from(new Set([taste.tag, ...topics])).filter(Boolean)
+                    .map(tag => ({ value: tag, label: "优先看 #" + tag }))]} />
+              )}
+            </div>
+          )}
         </div>
-      </div>
+      }>
 
-      <div className="lm-page">
+      <div className={cn("lm-page", activeTab === "plaza" && "lm-plaza-page")}>
         <div className="lm-col" style={{ gap: 12 }}>
           {/* ============ 面板一：发现（小红书式瀑布流） ============ */}
           <div
@@ -406,14 +406,14 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
           >
             {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
                 否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
-            {featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
+            {!hideAds && featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
               <section style={{ margin: "4px 0 12px" }}>
                 <AdCard ad={ads[0]} />
               </section>
             ) : null}
 
             {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}
@@ -501,6 +501,6 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
           </div>
         </div>
       </div>
-    </>
+    </ChannelLayout>
   );
 }

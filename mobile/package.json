@@ -4,7 +4,10 @@
   "private": true,
   "description": "LEMO 乐模 Android/iOS 壳工程（Capacitor 远程 URL 容器）",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
+  },
+  "overrides": {
+    "@capacitor/cli": { "tar": "8.1.9" }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -13,7 +16,7 @@
     "android:debug": "npm run sync && cd android && gradlew.bat assembleDebug",
     "android:release": "npm run sync:prod && cd android && gradlew.bat assembleRelease",
     "android:lint": "cd android && gradlew.bat lintDebug",
-    "assets": "python scripts/generate-assets.py"
+    "assets": "node scripts/generate-assets.mjs"
   },
   "dependencies": {
     "@capacitor/android": "7.6.11",

@@ -43,12 +43,30 @@ services:
       - "${HOST_BIND:-127.0.0.1}:${PB_PORT:-8090}:8090"
     volumes:
       - pb_data:/pb/pb_data
+      - ./.model-sync/prices:/run/lemo-prices:ro
+      - ${LEMO_IP_REGION_PATH:-./.model-sync/ip-regions}:/run/lemo-ip-regions:ro
       - worker_auth:/run/lemo-worker
     environment:
+      # 384 MiB 硬上限内给 SQLite、套接字和突发分配留余量。Go 软目标不能替代容器限制。
+      GOMEMLIMIT: ${LEMO_PB_GOMEMLIMIT:-240MiB}
+      GOMAXPROCS: ${LEMO_PB_GOMAXPROCS:-2}
       # 生产环境务必改掉默认超管密码（.env 注入；setup.mjs 同名 env 跟随）
+      LEMO_PRICE_DIR: /run/lemo-prices
+      LEMO_IP_REGION_DIR: ${LEMO_IP_REGION_PATH:+/run/lemo-ip-regions}
+      ONEBOUND_KEY: ${ONEBOUND_KEY:-}
+      ONEBOUND_SECRET: ${ONEBOUND_SECRET:-}
       SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-admin@lemo.local}
       SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      LEMO_LIMIT_POST_PER_10MIN: ${LEMO_LIMIT_POST_PER_10MIN:-15}
+      LEMO_LIMIT_REPEAT_PER_10MIN: ${LEMO_LIMIT_REPEAT_PER_10MIN:-3}
+      # 审核进程单独持有云凭证。PB 只校验专用内部令牌。
+      LEMO_AI_REVIEW: ${LEMO_AI_REVIEW:-off}
+      LEMO_GREEN_WORKER_TOKEN: ${LEMO_GREEN_WORKER_TOKEN:-}
+      LEMO_SMS_ENABLED: ${LEMO_SMS_ENABLED:-0}
+      LEMO_SMS_DAILY_LIMIT: ${LEMO_SMS_DAILY_LIMIT:-100}
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_GC_URL: http://web:3000/api/cabinet/photos
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       WORKER_PASSWORD_FILE: /run/lemo-worker/password
       # ---- R-01/R-06/R-08：生产安全基线（严格模式 fail-closed） ----
@@ -74,10 +92,11 @@ services:
       # ---- 阶段2 反代：真实客户端 IP 依据头（setup.mjs 步骤5 注入 PB trustedProxy；空 = 跳过） ----
       # compose 的 .env 只做插值、不自动透传进容器，故新增给 setup.mjs 的变量必须在这列一行
       TRUSTED_PROXY_HEADERS: ${TRUSTED_PROXY_HEADERS:-}
-      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；空 = 不注入，本机零影响） ----
+      # ---- 日志留存天数（setup.mjs 步骤5 注入 PB logs.maxDays；严格模式至少 200 天，非严格模式留空不注入） ----
       LOGS_MAX_DAYS: ${LOGS_MAX_DAYS:-}
       # PB 原生自动备份（落 pb_data/backups/，卷内持久化）
-      BACKUP_CRON: ${BACKUP_CRON:-"17 3 * * *"}
+      # ⚠ PB 容器时区是 UTC：6 19 UTC = 北京时间次日 03:06（夜间窗口，错开 03:17 的日清理）。
+      BACKUP_CRON: ${BACKUP_CRON:-"6 19 * * *"}
       BACKUP_MAX_KEEP: ${BACKUP_MAX_KEEP:-7}
       # ---- 批次7：setup.mjs 步骤6 运营管理员标记（/admin 中文后台准入身份） ----
       # 只放 email 不放凭据：管理员是站内普通账号打 isAdmin 标记，超管凭据绝不进 web/浏览器。
@@ -87,6 +106,7 @@ services:
       LEMO_AI_DAILY_LIMIT: ${LEMO_AI_DAILY_LIMIT:-20}
       LEMO_AI_GLOBAL_DAILY_LIMIT: ${LEMO_AI_GLOBAL_DAILY_LIMIT:-100}
       # ---- V3.1.1：额度路由的内部调用凭证（web 与 PB 必须同值；空 = 拒绝，生产必配） ----
+      LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       # 本地显式开关：未配置 secret 时只有 =1 才放行旧行为（生产不要设）
       LEMO_INTERNAL_ALLOW_OPEN: ${LEMO_INTERNAL_ALLOW_OPEN:-}
@@ -106,6 +126,8 @@ services:
       LEMO_LIMIT_WINDOW_SCALE: ${LEMO_LIMIT_WINDOW_SCALE:-}
       # ---- R-11：用户媒体总容量 / 文件数上限（_mediaquota.js 读；空 = 256MB / 500 个） ----
       LEMO_MEDIA_MAX_BYTES: ${LEMO_MEDIA_MAX_BYTES:-}
+      LEMO_CABINET_UPLOAD_BURST: ${LEMO_CABINET_UPLOAD_BURST:-30}
+      LEMO_CABINET_UPLOAD_MINUTE: ${LEMO_CABINET_UPLOAD_MINUTE:-150}
       LEMO_MEDIA_MAX_FILES: ${LEMO_MEDIA_MAX_FILES:-}
 
   backup:
@@ -122,7 +144,6 @@ services:
       # 最后一次成功同步的 UTC 时间（失败不写；容器重建后仍可查）
       - backup_state:/state
     environment:
-      BACKUP_SYNC_INTERVAL: ${BACKUP_SYNC_INTERVAL:-86400}
       OSS_BUCKET: ${OSS_BUCKET:-lemo-backup-hb2}
       RCLONE_CONFIG_OSS_TYPE: s3
       RCLONE_CONFIG_OSS_PROVIDER: Alibaba
@@ -144,31 +165,47 @@ services:
       RCLONE_CONFIG_R2_REGION: auto
     # V3.1.1 备份可信化：BACKUP_OK 只在 rclone 全部成功**且**成功时间真的落盘后才打印。
     # 首次启动先让 PocketBase 跑稳 30 分钟；容器崩溃重启时 .started 已在卷里，不再重复干等。
+    # 2026-12-19：备份窗口收敛到北京时间 03:00–05:59（19:00–21:59 UTC）内，
+    # 启动/重启若不在窗口内先睡到下一个 20:00 UTC（04:00 北京）再同步；
+    # 单次同步用 timeout 30 分钟兜底，失败标记 last-attempt 后退出，
+    # 重启也不会在同一窗口内反复重试（避免再次出现整天读盘拖垮站点）。
     command: -c '
       set -u;
       if [ ! -f /state/.started ]; then sleep 1800; touch /state/.started; fi;
       while true; do
+        now=$$(date -u +%s);
+        secday=$$(( now % 86400 ));
+        last=$$(cat /state/.last-attempt 2>/dev/null || echo 0);
+        in_window=0;
+        if [ "$$secday" -ge 68400 ] && [ "$$secday" -lt 79200 ]; then in_window=1; fi;
+        if [ "$$in_window" = "0" ] || [ $$(( now - last )) -lt 43200 ]; then
+          target=$$(( (now / 86400) * 86400 + 20 * 3600 ));
+          if [ "$$target" -le "$$now" ]; then target=$$(( target + 86400 )); fi;
+          echo "[$$(date -u +%FT%TZ)] Backup window closed or already attempted; sleeping $$(( target - now ))s until 20:00 UTC (04:00 Beijing).";
+          sleep $$(( target - now ));
+          continue;
+        fi;
+        date -u +%s > /state/.last-attempt 2>/dev/null || true;
         ok=1;
         echo "[$$(date -u +%FT%TZ)] Syncing backups to OSS...";
-        rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO || ok=0;
-        rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO || ok=0;
+        timeout 1800 rclone copy /pb/pb_data/backups oss:$${OSS_BUCKET}/db/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
+        timeout 1800 rclone copy /pb/pb_data/storage oss:$${OSS_BUCKET}/storage/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
         if [ -n "$${R2_BUCKET:-}" ]; then
           echo "[$$(date -u +%FT%TZ)] Syncing cold backups to R2...";
-          rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO || ok=0;
-          rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO || ok=0;
+          timeout 1800 rclone copy /pb/pb_data/backups r2:$${R2_BUCKET}/db/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
+          timeout 1800 rclone copy /pb/pb_data/storage r2:$${R2_BUCKET}/storage/ --log-level INFO --retries 2 --low-level-retries 3 --timeout 10m --contimeout 30s || ok=0;
         fi;
         if [ "$$ok" = "1" ]; then
           if date -u +%FT%TZ > /state/.last-success.tmp 2>/dev/null && mv /state/.last-success.tmp /state/last-success; then
-            echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync in $${BACKUP_SYNC_INTERVAL}s.";
+            echo "[$$(date -u +%FT%TZ)] BACKUP_OK Done. Next sync at next 20:00 UTC (04:00 Beijing).";
           else
             echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED 无法写入 /state/last-success（卷不可写）" >&2;
             exit 1;
           fi;
         else
-          echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error; 退出由 restart 策略重试，看 docker compose logs backup" >&2;
+          echo "[$$(date -u +%FT%TZ)] BACKUP_FAILED sync error/timeout; 本窗口内不再重试，看 docker compose logs backup" >&2;
           exit 1;
         fi;
-        sleep $${BACKUP_SYNC_INTERVAL};
       done
       '
     depends_on:
@@ -181,8 +218,15 @@ services:
   # compose 自动读同目录 .env，故 npm run deploy 的 `up -d` 无需改脚本即可带上本服务。
   caddy:
     profiles: ["proxy"]
-    image: caddy:2
+    image: caddy:2.11.9
     container_name: lemo-caddy
+    command: ["sh", "/etc/caddy/start.sh"]
+    healthcheck:
+      test: ["CMD", "sh", "/etc/caddy/check.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 2
+      start_period: 20s
     restart: unless-stopped
     ports:
       - "80:80"
@@ -195,7 +239,8 @@ services:
       # R-07：只允许这些来源访问 /_/；空值回落到本机回环（SSH 隧道可进）。
       LEMO_ADMIN_ALLOW_IPS: "${LEMO_ADMIN_ALLOW_IPS:-127.0.0.1 ::1}"
     volumes:
-      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./proxy:/etc/caddy:ro
+      - /opt/lemo-releases/android:/srv/lemo-android:ro
       # 证书与配置持久化：删卷不会丢业务数据，但会重新向 CA 签发（有速率限制）。
       #  OPERATIONS §四 的「永不 down -v」纪律同样覆盖这两个卷，别顺手加 -v。
       - caddy_data:/data
@@ -208,13 +253,69 @@ services:
       web:
         condition: service_started
 
+  community-watch:
+    profiles: ["monitoring"]
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    environment:
+      LEMO_OPS_WEBHOOK: ${LEMO_OPS_WEBHOOK:-}
+    volumes:
+      - ./scripts/ops/community-watch.mjs:/opt/community-watch.mjs:ro
+    command: ["node", "/opt/community-watch.mjs"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  disk-watch:
+    profiles: ["disk-monitoring"]
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    environment:
+      LEMO_OPS_WEBHOOK: ${LEMO_OPS_WEBHOOK:-}
+    volumes:
+      - ./scripts/ops/community-watch.mjs:/opt/community-watch.mjs:ro
+      # 禁止挂载数据目录或 Docker socket。缺少标记时必须启动失败。
+      - type: bind
+        source: ${LEMO_DISK_PB_MARKER:-/var/lib/docker/volumes/lemo_pb_data/_data/.lemo-capacity}
+        target: /capacity/pb
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LEMO_DISK_CADDY_MARKER:-/var/lib/docker/volumes/lemo_caddy_logs/_data/.lemo-capacity}
+        target: /capacity/caddy
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["node", "/opt/community-watch.mjs", "--disk-only"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   web:
     build:
       context: .
       args:
+        NEXT_PUBLIC_PHOTO_CDN: ${NEXT_PUBLIC_PHOTO_CDN:-}
+        NEXT_PUBLIC_PHOTO_UPLOAD: ${NEXT_PUBLIC_PHOTO_UPLOAD:-0}
         NEXT_PUBLIC_POCKETBASE_URL: ${NEXT_PUBLIC_POCKETBASE_URL:-http://localhost:8090}
         NEXT_PUBLIC_LEMO_BACKEND: ${NEXT_PUBLIC_LEMO_BACKEND:-auto}
         NEXT_PUBLIC_TURNSTILE_SITEKEY: ${NEXT_PUBLIC_TURNSTILE_SITEKEY:-}
+        NEXT_PUBLIC_LEMO_OPERATOR: ${NEXT_PUBLIC_LEMO_OPERATOR:-}
         NEXT_PUBLIC_ASSETS_BASE: ${NEXT_PUBLIC_ASSETS_BASE:-}
         NEXT_PUBLIC_LEMO_DEMO_PASSWORD: ${NEXT_PUBLIC_LEMO_DEMO_PASSWORD:-}
     restart: unless-stopped
@@ -226,8 +327,20 @@ services:
     ports:
       - "${HOST_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     volumes:
+      - ./docs/help:/app/docs/help:ro
+      - ./.model-sync/prices:/app/.model-sync/prices:ro
       - ./.model-sync/public-covers:/app/.model-sync/public-covers:ro
+      # 仅挂载固定指令的本地套接字目录，未安装时后台显示未连接。
+      - /run/lemo-automation:/run/lemo-automation:ro
+      # 只挂载可分发事实，避免暴露整个采集目录。
+      - ./.model-sync/kit-facts:/app/.model-sync/kit-facts:ro
     environment:
+      LEMO_KIT_FACTS_DIR: /app/.model-sync/kit-facts
+      LEMO_PUSH_SECRET: ${LEMO_PUSH_SECRET:-}
+      LEMO_VAPID_PUBLIC_KEY: ${LEMO_VAPID_PUBLIC_KEY:-}
+      LEMO_VAPID_PRIVATE_KEY: ${LEMO_VAPID_PRIVATE_KEY:-}
+      LEMO_FCM_ACCOUNT_BASE64: ${LEMO_FCM_ACCOUNT_BASE64:-}
+      LEMO_VAPID_SUBJECT: ${LEMO_VAPID_SUBJECT:-}
       LEMO_PB_SERVER_URL: ${LEMO_PB_SERVER_URL:-http://pocketbase:8090}
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       # R-06/R-25：Next 侧 Turnstile/限流路由同样按严格模式 fail-closed
@@ -235,10 +348,26 @@ services:
       # M1-c 改件文件直传（私有桶）。运行时键，不过 Dockerfile/deploy.mjs 那条构建期链
       # （那条四键同步只管 NEXT_PUBLIC_* 内联值，见 a5a6c50/b992243）。
       # 缺值 = 签发路由返回 503「未配置」，不影响其他任何功能。
+      PHOTO_INTERNAL_KEY: ${PHOTO_INTERNAL_KEY:-}
+      PHOTO_BUCKET: ${PHOTO_BUCKET:-}
+      PHOTO_ENDPOINT: ${PHOTO_ENDPOINT:-}
+      PHOTO_PREFIX: ${PHOTO_PREFIX:-}
+      PHOTO_CDN_KEY: ${PHOTO_CDN_KEY:-}
+      PHOTO_AK: ${PHOTO_AK:-}
+      PHOTO_SK: ${PHOTO_SK:-}
       OSS_MODS_AK: ${OSS_MODS_AK:-}
       OSS_MODS_SK: ${OSS_MODS_SK:-}
       OSS_MODS_BUCKET: ${OSS_MODS_BUCKET:-}
       OSS_MODS_ENDPOINT: ${OSS_MODS_ENDPOINT:-}
+      LEMO_SMS_ENABLED: ${LEMO_SMS_ENABLED:-0}
+      LEMO_SMS_ID: ${LEMO_SMS_ID:-}
+      LEMO_SMS_SECRET: ${LEMO_SMS_SECRET:-}
+      LEMO_SMS_SIGN: ${LEMO_SMS_SIGN:-恒创联众科技}
+      LEMO_SMS_TEMPLATE: ${LEMO_SMS_TEMPLATE:-100001}
+      LEMO_SMS_BIND_TEMPLATE: ${LEMO_SMS_BIND_TEMPLATE:-100004}
+      LEMO_SMS_RESET_TEMPLATE: ${LEMO_SMS_RESET_TEMPLATE:-100003}
+      LEMO_SMS_SCHEME: ${LEMO_SMS_SCHEME:-}
+      LEMO_SMS_KEY: ${LEMO_SMS_KEY:-}
       OSS_MODS_INTERNAL_ENDPOINT: ${OSS_MODS_INTERNAL_ENDPOINT:-}
       # M1-f 播放链路开关：LEMO_MOD_DELIVERY=cdn_auth 走 mods 域 Type A 鉴权签名，
       # 其余值走 presigned；选 cdn_auth 但下面两键缺失 = 自动回落 presigned（modDelivery.ts）。
@@ -256,6 +385,7 @@ services:
       LEMO_AI_API_KEY: ${LEMO_AI_API_KEY:-}
       LEMO_AI_MAX_CONCURRENT: ${LEMO_AI_MAX_CONCURRENT:-2}
       # ---- P2 知识服务接入（默认关闭；容器间用服务名，不用 web 自己的 loopback） ----
+      LEMO_KNOWLEDGE_BACKEND: ${LEMO_KNOWLEDGE_BACKEND:-http}
       LEMO_KNOWLEDGE_ENABLED: ${LEMO_KNOWLEDGE_ENABLED:-false}
       LEMO_KNOWLEDGE_MODE: ${LEMO_KNOWLEDGE_MODE:-off}
       LEMO_KNOWLEDGE_URL: ${LEMO_KNOWLEDGE_URL:-http://knowledge:8091}
@@ -266,6 +396,17 @@ services:
       LEMO_INTERNAL_SECRET: ${LEMO_INTERNAL_SECRET:-}
       LEMO_AI_MAX_OUTPUT_TOKENS: ${LEMO_AI_MAX_OUTPUT_TOKENS:-2048}
       LEMO_AI_TIMEOUT_MS: ${LEMO_AI_TIMEOUT_MS:-60000}
+      # ---- tag-first 实验（2026-12-19；默认关闭）。开启后多一次标签调用；
+      # 联网检索需配 LEMO_WEB_SEARCH_*，留空则只用模型自有知识产候选名。 ----
+      # 讨论按上下文补充网页资料，设 0 单独关闭。
+      LEMO_AGENT_WEB_DISCUSSION: ${LEMO_AGENT_WEB_DISCUSSION:-1}
+      # 单款推荐强制先联网，未核实全称时不回退标签。设 0 关闭强制选款。
+      LEMO_AGENT_WEB_PICK: ${LEMO_AGENT_WEB_PICK:-1}
+      LEMO_AGENT_TAG_FIRST: ${LEMO_AGENT_TAG_FIRST:-0}
+      LEMO_WEB_SEARCH_PROVIDER: ${LEMO_WEB_SEARCH_PROVIDER:-}
+      LEMO_WEB_SEARCH_URL: ${LEMO_WEB_SEARCH_URL:-}
+      LEMO_WEB_SEARCH_KEY: ${LEMO_WEB_SEARCH_KEY:-}
+      LEMO_WEB_SEARCH_TIMEOUT_MS: ${LEMO_WEB_SEARCH_TIMEOUT_MS:-4000}
     depends_on:
       pocketbase:
         condition: service_healthy

@@ -1,4 +1,6 @@
 import type { DesignerShop, MessageContext, PrivateMessage, ReportRecord, ReportStatus } from "../../types";
+import { reportReasonLabel } from "../../config";
+import { utcDayStart, waitingSince } from "./home";
 import { requireRemote } from "./shared";
 import { listRows, q, rk, rowByLegacyId } from "../core";
 import { parseRows, reportSchema, shopSchema } from "../../schemas";
@@ -13,6 +15,36 @@ import { moderatePost } from "./moderation";
  * listRule 的 isAdmin 分支放行全量（探针 P5 实证 A 读到非本人举报）。
  * 远程/查询失败抛错（面板要看到真错误，不静默空列表）。
  */
+export async function reportQueue(options: {
+  status?: ReportStatus;
+  kind?: ReportRecord["targetKind"];
+  reason?: ReportRecord["reason"];
+  overdue?: boolean;
+  today?: boolean;
+  oldest: boolean;
+  page: number;
+}) {
+  await requireRemote();
+  const { status, kind, reason, oldest, page } = options;
+  const filter = [
+    status && "status=" + q(status),
+    kind && "targetKind=" + q(kind),
+    reason && "reason=" + q(reason),
+    options.overdue && status === "pending" && "created<=" + q(waitingSince()),
+    options.today && status === "resolved" && "resolvedAt>=" + q(utcDayStart()),
+  ].filter(Boolean).join(" && ");
+  const result = await pb().collection("reports").getList(page, 25, {
+    filter, sort: oldest ? "created,id" : "-created,-id", requestKey: rk(),
+  });
+  const rows = parseRows(reportSchema, result.items);
+  if (rows.length !== result.items.length) throw new Error("举报数据不完整，请检查服务端记录");
+  return {
+    items: await withReportContextLinks(rows),
+    total: result.totalItems,
+    pages: Math.max(1, result.totalPages),
+  };
+}
+
 export async function listAllReports(status?: ReportStatus): Promise<ReportRecord[]> {
   await requireRemote();
   const filter = status ? `status=${q(status)}` : "";
@@ -126,6 +158,12 @@ export async function setOrgClaimStatus(id: string, status: "approved" | "reject
  */
 export async function deleteReportTarget(report: ReportRecord): Promise<"deleted" | "missing"> {
   await requireRemote();
+  // 执行动作前复核队列快照，防止过期页面直接处置已结案的目标。
+  const current = await pb().collection("reports").getOne(report.id, {
+    fields: "status,targetId,targetKind", requestKey: rk(),
+  });
+  if (current.status !== "pending" || current.targetId !== report.targetId || current.targetKind !== report.targetKind)
+    throw new Error("这条举报已被处理或目标已变化，请刷新查看");
   if (report.targetKind === "message") {
     try {
       await pb().send("/api/lemo/messages/hide", {
@@ -148,11 +186,11 @@ export async function deleteReportTarget(report: ReportRecord): Promise<"deleted
     await pb().collection("comments").delete(row.id, { requestKey: rk() });
   } else {
     // 帖子改走软删进回收站（迁移 1793132800）：举报处置误判可在 30 天内恢复，
-    // 硬删一旦处置错了就再也找不回来。原因取举报理由+补充说明，作者通知里看得到
+    // 作者可见处置原因。举报人填写的补充说明可能包含隐私，仅供审核。
     await moderatePost(
       row.id,
       "remove",
-      `举报处置：${report.reason}${report.detail ? "（" + report.detail + "）" : ""}`
+      "举报处置：" + reportReasonLabel(report.reason)
     );
   }
   return "deleted";
@@ -161,7 +199,7 @@ export async function deleteReportTarget(report: ReportRecord): Promise<"deleted
 /* ---------- 私信举报上下文（批次12，MessageContextSheet 消费） ---------- */
 
 /**
- * 拉取被举报私信的会话上下文（目标 ±5 条）。服务端三重闸门（messages.pb.js ③）：
+ * 仅拉取收件人举报且未结案的单条私信。服务端三重闸门（messages.pb.js ③）：
  * 管理员准入 + **必须存在关联举报行**（审计闸门，防凭权窥私）+ 最小字段暴露。
  * 返回 null = 无权/无关联举报/消息不存在/网络失败（400/404 一并当拒绝教义，
  * UI 显示「无法查看上下文」而非报错——与 checkAdmin 的"离线抛错"相反，本函数
@@ -190,9 +228,7 @@ export async function getMessageContext(messageId: string): Promise<MessageConte
       };
     };
     const target = toMsg(res.target);
-    if (!target) return null;
-    const rawCtx = Array.isArray(res.context) ? res.context : [];
-    const context = rawCtx.map(toMsg).filter((m): m is PrivateMessage => m !== null);
+    if (!target || target.id !== messageId || !target.recipientId) return null;
     const u = (res.users ?? {}) as Record<string, unknown>;
     const minU = (x: unknown) => {
       const r = x as Record<string, unknown> | null;
@@ -201,9 +237,10 @@ export async function getMessageContext(messageId: string): Promise<MessageConte
         : null;
     };
     const rep = (res.report ?? {}) as Record<string, unknown>;
+    if (rep.status !== "pending" || rep.reporterId !== target.recipientId) return null;
     return {
       target,
-      context: context.length ? context : [target],
+      context: [target],
       users: { sender: minU(u.sender), recipient: minU(u.recipient) },
       report: {
         id: String(rep.id ?? ""),

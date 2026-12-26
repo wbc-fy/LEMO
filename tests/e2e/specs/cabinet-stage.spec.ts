@@ -1,7 +1,39 @@
 import { test, expect } from "../support/fixtures";
-import { loginAs, state } from "../support/helpers";
+import { loginAs, logout, state } from "../support/helpers";
 
-test("展台预览、入柜和单件海报切换", async ({ page }) => {
+test("展台预览、快速入柜和详情操作", async ({ page }) => {
+  async function searchAcrossTabs(query: string, top: number) {
+    const bar = page.getByRole("tablist", { name: "展柜分区" });
+    await bar.evaluate((el, y) => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: "instant" });
+    }, top);
+    const start = await page.evaluate(() => window.scrollY);
+    expect(start).toBeGreaterThan(0);
+    const checkPosition = async () => {
+      const pos = await bar.evaluate(async (el) => {
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        return { y: window.scrollY, top: el.getBoundingClientRect().top };
+      });
+      expect(Math.abs(pos.y - start)).toBeLessThanOrEqual(1);
+      expect(Math.abs(pos.top - top)).toBeLessThanOrEqual(1);
+    };
+    await tools.getByRole("button", { name: "搜索藏品" }).click();
+    const input = tools.getByRole("searchbox");
+    await input.fill(query);
+    if (query === "补图") await expect(page.locator("[data-layout] article")).toHaveCount(1);
+    else await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
+    await checkPosition();
+    for (const name of ["虚拟收藏", "收藏集", "实体收藏"]) {
+      const tab = bar.getByRole("tab", { name, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await checkPosition();
+    }
+    await expect(input).toHaveValue(query);
+    await expect(input).not.toBeFocused();
+  }
   const broken: string[] = [];
   page.on("response", (r) => {
     if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
@@ -11,13 +43,28 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
   expect(broken).toEqual([]);
   const ownerTools = page.getByRole("group", { name: "展柜操作" });
-  const preview = ownerTools.getByRole("link", { name: "公开版" });
+  await ownerTools.getByRole("button", { name: "分享" }).click();
+  const preview = page.getByRole("button", { name: "预览访客视角" });
   await expect(ownerTools.getByRole("button", { name: "管理" })).toHaveCount(0);
-  await expect(preview).toHaveAttribute(
-    "href",
-    "/u/" + state.accounts.alice.handle + "/cabinet",
-  );
-  await expect(ownerTools.getByRole("button", { name: "分享" })).toBeVisible();
+  await expect(preview).toBeEnabled();
+  const cabinetLink = page.getByLabel("展柜分享链接");
+  await expect(cabinetLink).toHaveValue(new URL("/u/" + state.accounts.alice.handle + "/cabinet", page.url()).href);
+  await expect(page.getByRole("button", { name: "保存图片" })).toBeEnabled();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "保存图片" }).click();
+  expect((await saved).suggestedFilename()).toBe("乐模展柜.jpg");
+  await page.getByRole("button", { name: "复制展柜链接" }).click();
+  await expect(cabinetLink).toBeVisible();
+  await expect(page.getByText("打开公开链接", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "复制展柜链接" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  async function checkPreview() {
+    await ownerTools.getByRole("button", { name: "分享" }).click();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+  }
   for (const name of ["巡检机", "探索者"]) {
     await page
       .getByRole("button", { name: /^(拍照入柜|入柜)$/ })
@@ -25,85 +72,54 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
       .click();
     const input = page.locator("#item-name");
     await input.fill(name);
+    await expect(page.getByRole("group",{name:"藏品可见范围"}).getByRole("button",{name:"仅自己"})).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("button",{name:"公开展示",exact:true}).click();
     await page.locator("input.lm-mpp-file-input").first().setInputFiles("public/toolbox/lm01-preview.webp");
     await expect(page.locator(".lm-mpp-thumb")).toHaveCount(1);
     await expect(page.getByRole("button", { name: "保存入库", exact: true })).toBeInViewport();
-    await page.locator("summary").filter({ hasText: "海报工坊" }).click();
-    await page.getByRole("button", { name: "深空", exact: true }).click();
-    await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
+    await expect(page.getByText("海报工坊")).toHaveCount(0);
+    await expect(page.locator("#item-note")).toBeVisible();
+    await expect(page.locator("#item-craft-note")).toHaveCount(0);
+    await expect(page.locator("#item-boxes")).toBeVisible();
+    await expect(page.getByRole("button", { name: /更多属性/ })).toHaveCount(0);
     await page.getByRole("button", { name: "保存入库", exact: true }).click();
     await expect(input).toBeHidden();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     if (name === "探索者") {
       await page.setViewportSize({ width: 390, height: 844 });
       const hero = page.getByRole("region", { name: "展柜资料" });
-      const add = await hero.getByRole("button", { name: "入柜" }).boundingBox();
+      const add = await ownerTools.getByRole("button", { name: "入柜" }).boundingBox();
       const pager = await hero.getByRole("group", { name: "作品浏览" }).boundingBox();
-      expect((await hero.boundingBox())?.height).toBeCloseTo(399, 0);
-      expect(add?.y).toBe(pager?.y);
+      expect((await hero.boundingBox())?.height).toBeCloseTo(334, 0);
+      expect(add!.y + add!.height).toBeLessThanOrEqual((await hero.boundingBox())!.y);
+      for (const name of ["分享", "入柜"]) {
+        const action = page.getByRole("button", { name, exact: true });
+        await expect(action).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(action).toHaveCSS("border-top-width", "0px");
+        await expect(action).toHaveCSS("border-radius", "0px");
+      }
+      expect(pager!.width).toBeGreaterThan(88);
       const first = await page
         .getByRole("article")
         .filter({ has: page.getByRole("button", { name: /^藏品 / }) })
         .first()
         .boundingBox();
       expect(first?.x).toBe(16);
-      expect(first?.width).toBe(173);
+      expect(first?.width).toBe((page.viewportSize()!.width - 2 * 16 - 6) / 2);
       await page.getByRole("button", { name: "下一件镇柜作品" }).click();
       await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "上一件镇柜作品" }).click();
     }
-    await page.getByRole("button", { name: "海报工坊" }).click();
-    await expect(page.getByRole("button", { name: "深空", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
-    await expect(page.getByText("藏品已入库", { exact: true })).toHaveCount(0);
-    const size = await page.locator("canvas[aria-label='" + name + "']").boundingBox();
-    expect(size?.height).toBeLessThanOrEqual(560);
-    await page
-      .getByRole("region", { name: "藏品展台" })
-      .screenshot({ path: "e2e-artifacts/stage.png", animations: "disabled" });
-    await expect(page.locator("canvas[aria-label='" + name + "']")).toBeVisible();
-    if (name === "巡检机") await page.getByRole("button", { name: /返回展柜/ }).click();
+    await ownerTools.getByRole("button", { name: "分享" }).click();
+    await expect(page.getByRole("button", { name: /海报|全柜合影/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
   }
-  const studio = page.getByRole("dialog", { name: "海报工坊" });
-  await studio.getByRole("button", { name: "下一件", exact: true }).click();
-  await expect(studio.locator("canvas[aria-label]")).toHaveAttribute("aria-label", "巡检机");
-  await studio.getByRole("button", { name: "日蚀" }).click();
-  await studio.getByRole("button", { name: "上一件", exact: true }).click();
-  await expect(studio.locator("canvas[aria-label]")).toHaveAttribute("aria-label", "探索者");
-  await expect(studio.getByRole("button", { name: "深空" })).toHaveAttribute("aria-pressed", "true");
-  const posterLayout = () => studio.locator("canvas[aria-label], button[aria-label='下一件'], button[aria-label='返回展柜']").evaluateAll(
-    nodes => nodes.map(node => {
-      const { x, y, width, height } = node.getBoundingClientRect();
-      return [x, y, width, height];
-    }),
-  );
-  for (const width of [360, 390, 960, 1280]) {
-    await page.setViewportSize({ width, height: 840 });
-    await expect(studio.getByRole("button", { name: "导出海报" })).toBeInViewport();
-    const posterBefore = await posterLayout();
-    for (const command of ["自动去底", "修整背景", "完成修整", "保留背景"]) {
-      await studio.getByRole("button", { name: command, exact: true }).click();
-      expect(await posterLayout()).toEqual(posterBefore);
-      await expect(studio.getByRole("button", { name: "导出海报" })).toBeEnabled();
-      expect(await posterLayout()).toEqual(posterBefore);
-    }
-    expect(await studio.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    await page
-      .getByRole("region", { name: "藏品展台" })
-      .screenshot({ path: "e2e-artifacts/poster-" + width + ".png", animations: "disabled" });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  }
-  await expect(studio.locator("button canvas")).toHaveCount(5);
-  const pending = page.waitForEvent("download");
-  await page.getByRole("button", { name: "导出海报" }).click();
-  expect((await pending).suggestedFilename()).toBe("LEMO-藏品.png");
-  await page.getByRole("button", { name: /返回展柜/ }).click();
-  await page.getByRole("button", { name: "布展", exact: true }).click();
-  await page.getByRole("button", { name: "选择 巡检机" }).click();
-  await page.getByRole("button", { name: "保存布展" }).click();
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await expect(page.getByRole("button", { name: "布展", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "藏品 巡检机", exact: true }).click();
+  await page.getByRole("button", { name: "更多藏品操作" }).click();
+  await page.getByRole("menuitem", { name: "放上展台" }).click();
   await expect(page.getByRole("heading", { name: "巡检机", exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "镇柜之作" })).toHaveCount(1);
   await page.getByRole("button", { name: "全图", exact: true }).click();
@@ -112,6 +128,24 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(page.getByRole("button", { name: "铺满", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
+  // 预览与返回只在分享菜单出现，复用同一套公开展示和权限边界。
+  const identity = page.getByRole("button", { name: "编辑展柜信息" });
+  await identity.click();
+  const settings = page.getByRole("dialog", { name: "展柜设置" });
+  await settings.getByLabel("展柜名称").fill("试作工坊");
+  await settings.getByLabel("展柜介绍").fill("记录第一台机甲");
+  await settings.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(identity).toHaveText("试作工坊");
+  await expect(page.getByRole("button", { name: "预览访客视角" })).toHaveCount(0);
+  await ownerTools.getByRole("button", { name: "分享" }).click();
+  await page.getByRole("button", { name: "预览访客视角" }).click();
+  await expect(page.getByRole("button", { name: "关于展柜" })).toHaveText("试作工坊");
+  await expect(identity).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "入柜", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "返回我的展柜" })).toHaveCount(0);
+  await ownerTools.getByRole("button", { name: "分享" }).click();
+  await page.getByRole("button", { name: "返回我的展柜" }).click();
+  await expect(identity).toHaveText("试作工坊");
   const addItem = page.getByRole("button", { name: "入柜", exact: true }).first();
   const virtual = page.getByRole("tab", { name: /虚拟收藏/ });
   await virtual.click();
@@ -121,27 +155,41 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator("#item-name")).toBeHidden();
   await expect(virtual).toHaveAttribute("aria-selected", "true");
-  await expect(preview).toBeVisible();
+  await checkPreview();
   await page.getByRole("tab", { name: /实体收藏/ }).click();
   await addItem.click();
   await page.locator("#item-name").fill("补图测试");
+    await expect(page.getByRole("group",{name:"藏品可见范围"}).getByRole("button",{name:"仅自己"})).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("button",{name:"公开展示",exact:true}).click();
   await page.getByRole("button", { name: "保存入库", exact: true }).click();
   await expect(page.locator("#item-name")).toBeHidden();
-  await expect(preview).toBeVisible();
+  await checkPreview();
   await page.getByRole("button", { name: "补充照片 补图测试" }).click();
   await expect(page.locator("#item-name")).toHaveValue("补图测试");
   await page
     .locator("input.lm-mpp-file-input")
     .first()
     .setInputFiles(["public/cabinet/gt.webp", "public/cabinet/blue.webp"]);
-  await page.locator("summary").filter({ hasText: "海报工坊" }).click();
-  await expect(page.getByRole("button", { name: "导出海报" })).toBeEnabled();
+  await expect(page.locator(".lm-mpp-thumb")).toHaveCount(2);
+  await expect(page.getByText("海报工坊")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "已完成", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "保存修改" }).click();
   await expect(page.locator("#item-name")).toBeHidden();
   await page.reload();
   const tile = page.getByRole("article").filter({ has: page.getByRole("button", { name: "藏品 补图测试" }) });
   await expect(tile.getByLabel("2 张照片")).toBeVisible();
-  await expect(tile.locator("img")).toBeVisible();
+  const image = tile.locator("img");
+  await expect(image).toHaveAttribute("src", /^\/api\/post-cover\/.+\?collection=owned_models$/);
+  await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const path = (await image.getAttribute("src"))!;
+  const small = await page.request.get(path, { maxRedirects: 0 });
+  expect(small.status()).toBe(200);
+  const source = await page.request.get(process.env.E2E_PB_URL + path.split("?")[0].replace("/api/post-cover/", "/api/files/owned_models/"));
+  expect(source.status()).toBe(200);
+  const originalBytes = (await source.body()).length;
+  const previewBytes = (await small.body()).length;
+  expect(previewBytes).toBeLessThan(originalBytes);
+  console.log({ originalBytes, previewBytes });
   const cover = await tile.locator("img").boundingBox();
   expect(cover?.width).toBe(cover?.height);
 
@@ -180,24 +228,27 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await tools.getByRole("button", { name: /切换到画廊/ }).click();
   await tools.getByRole("button", { name: "筛选" }).click();
   const filters = page.getByRole("dialog", { name: "筛选藏品" });
-  await filters.getByRole("button", { name: "堆积中" }).click();
+  await filters.getByRole("button", { name: "已完成" }).click();
   await filters.getByRole("button", { name: /查看.*件藏品/ }).click();
-  await tools.getByRole("button", { name: "搜索藏品" }).click();
-  await tools.getByRole("searchbox").fill("补图");
-  await expect(page.locator("[data-layout] article")).toHaveCount(1);
+  await searchAcrossTabs("补图", 155);
   await tools.getByRole("button", { name: "取消" }).click();
-  await expect(preview).toBeVisible();
+  await checkPreview();
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   const detail = page.getByRole("dialog", { name: "藏品详情" });
-  const expand = detail.getByRole("button", { name: "全屏展示藏品详情" });
-  const actions = detail.getByRole("group", { name: "藏品操作" });
-  await expect(actions.getByRole("button", { name: "删除" })).toBeVisible();
-  await actions.getByRole("button", { name: "编辑" }).click();
+  await expect(detail.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
+  const more = detail.getByRole("button", { name: "更多藏品操作" });
+  await more.click();
+  const actions = page.getByRole("menu", { name: "藏品操作" });
+  await expect(actions.getByRole("menuitem", { name: "删除" })).toBeVisible();
+  await actions.getByRole("menuitem", { name: "编辑" }).click();
   await expect(page.locator("#item-name")).toHaveValue("补图测试");
   await page.keyboard.press("Escape");
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
-  await expect(expand).toBeVisible();
+  await expect(detail).toHaveAttribute("data-full", "true");
   await detail.getByRole("tab", { name: /查看第 2 张图/ }).click();
+  await expect(detail.getByText("原图", { exact: true })).toHaveCount(0);
+  const heading = detail.getByRole("heading", { name: "补图测试" });
+  const fontSize = await heading.evaluate(el => getComputedStyle(el).fontSize);
   const pull = async (y: number, delta: number) => {
     await page.mouse.move(150, y);
     await page.mouse.down();
@@ -220,22 +271,41 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   const neighbors = detail.getByRole("navigation", { name: "同柜藏品" });
   await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
   await expect(detail.getByText("入柜日期")).toBeVisible();
-  const detailLayout = async () => Promise.all([
-    detail.locator(".lm-photo-frame").boundingBox(), actions.boundingBox(), neighbors.boundingBox(),
-    detail.locator("h3").evaluate(el => el.getBoundingClientRect().top),
-  ]);
-  const detailBefore = await detailLayout();
-  await neighbors.getByRole("button", { name: "下一件藏品" }).click();
-  expect(await detailLayout()).toEqual(detailBefore);
-  await expect(detail.getByRole("heading", { name: "补图测试" })).toHaveCount(0);
-  await neighbors.getByRole("button", { name: "上一件藏品" }).click();
-  await expect(detail.getByRole("heading", { name: "补图测试" })).toBeVisible();
-  await expect(detail.getByRole("tab", { name: /查看第 1 张图/ })).toHaveAttribute("aria-selected", "true");
-  expect(await detailLayout()).toEqual(detailBefore);
-  await pull(20, 90);
-  await expect(expand).toBeVisible();
-  await expect.poll(async () => (await detail.boundingBox())?.height).toBeLessThan(844);
+  await expect(heading).toHaveCSS("font-size", fontSize);
+  expect((await frame.boundingBox())?.height).toBe(photo!.height);
+  await expect(detail.getByText("藏品档案与制作日志")).toHaveCount(0);
+  await expect(neighbors).toHaveCount(0);
+  await expect(actions).toHaveCount(0);
+  await more.click();
+  await actions.getByRole("menuitem", { name: "分享" }).click();
+  const shareLink = page.getByLabel("藏品分享链接");
+  await expect(shareLink).toBeVisible();
+  const link = await shareLink.inputValue();
+  expect(new URL(link).pathname).toMatch(/^\/u\/[^/]+\/collectibles\/[^/]+$/);
+  await expect(page.getByRole("button", { name: "分享图片" })).toBeEnabled();
   await page.keyboard.press("Escape");
+  await expect(actions).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  await expect(detail.getByRole("region", { name: "藏品留言" })).toBeVisible();
+  await pull(20, 180);
+  await expect(detail).toBeHidden();
+  await logout(page);
+  const guest = await page.context().newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole("heading", { name: "补图测试" })).toBeVisible();
+  await expect(guest.locator('meta[property="og:image"]')).toHaveAttribute("content", /^https?:/);
+  await guest.getByRole("button", { name: "分享这件展品" }).click();
+  await expect(guest.getByLabel("藏品分享链接")).toHaveValue(link);
+  await guest.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { value: () => true },
+      share: { value: async (data: ShareData) => { document.title = data.files?.[0]?.type ?? ""; } },
+    });
+  });
+  await guest.getByRole("button", { name: "分享图片" }).click();
+  await expect(guest).toHaveTitle("image/jpeg");
+  await guest.close();
+
   await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
   const banner = page.getByRole("region", { name: "展柜资料" });
   const tabs = page.getByRole("tablist", { name: "展柜分区" });
@@ -246,7 +316,10 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await expect(cardButton).not.toHaveAttribute("aria-keyshortcuts", "Shift+F10");
   await cardButton.dispatchEvent("contextmenu", { button: 2 });
   await expect(quickMenu).toHaveCount(0);
-  await banner.getByRole("button", { name: "下一件镇柜作品" }).click();
+  await expect(banner.getByRole("heading")).toHaveText("巡检机");
+  await page.screenshot({ path: "e2e-artifacts/cabinet-visitor.png", animations: "disabled" });
+  await expect(banner.getByRole("button", { name: "下一件镇柜作品" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "从展台撤下" })).toHaveCount(0);
   const title = await banner.getByRole("heading").innerText();
   await sorting.click();
   await expect(sortPanel).toBeVisible();
@@ -254,16 +327,19 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
   await page.keyboard.press("Escape");
   await tile.getByRole("button", { name: "藏品 补图测试" }).click();
   await expect(detail).toBeVisible();
-  await expect(actions).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await tools.getByRole("button", { name: "搜索藏品" }).click();
-  await tools.getByRole("searchbox").fill("无匹配的记录");
-  await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
+  await expect(more).toHaveCount(0);
+  await expect(detail.getByRole("region", { name: "藏品留言" })).toBeVisible();
+  await expect(page).toHaveURL(/\/u\/[^/]+\/cabinet$/);
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await expect(banner).toBeVisible();
+  await expect(page).toHaveURL(/\/u\/[^/]+\/cabinet$/);
+  await searchAcrossTabs("无匹配的记录", 104);
   await expect(banner.getByRole("heading")).toHaveText(title);
   await tools.getByRole("button", { name: "取消" }).click();
   await expect(tile).toBeVisible();
   const height = await banner.evaluate((el) => el.getBoundingClientRect().height);
-  expect(height).toBeGreaterThan(350);
+  expect(height).toBeGreaterThan(300);
   for (const name of [/虚拟收藏/, /收藏集/, /实体收藏/]) {
     const tab = tabs.getByRole("tab", { name });
     await tab.click();
@@ -272,7 +348,56 @@ test("展台预览、入柜和单件海报切换", async ({ page }) => {
     expect(await banner.evaluate((el) => el.getBoundingClientRect().height)).toBe(height);
   }
   await expect(tabs.getByRole("tab", { name: /设计作品/ })).toHaveCount(0);
-  await banner.getByRole("button", { name: "海报工坊" }).click();
-  await expect(page.getByRole("dialog", { name: "海报工坊" })).toBeVisible();
+  await page.getByRole("button", { name: "分享", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "分享展柜" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /海报|全柜合影/ })).toHaveCount(0);
   expect(broken).toEqual([]);
+});
+
+test("展柜分享在短屏和桌面可保存，剪贴板失败保留链接", async ({ page }) => {
+  const broken: string[] = [];
+  page.on("response", r => {
+    if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url());
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    Object.defineProperty(navigator, "share", { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto("/u/" + state.accounts.alice.handle + "/cabinet");
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  expect(broken).toEqual([]);
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({ width, height: width === 360 ? 580 : 820 });
+    await page.getByRole("group", { name: "展柜操作" }).getByRole("button", { name: "分享" }).click();
+    const panel = page.getByRole("dialog", { name: "分享展柜" });
+    const send = panel.getByRole("button", { name: "分享图片" });
+    await expect(send).toBeEnabled();
+    const pointer = (type: string, x = 0) => send.dispatchEvent(type, {
+      pointerType: "touch", isPrimary: true, pointerId: 3, clientX: x,
+    });
+    const sample = () => send.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.background, s.opacity, s.boxShadow, s.translate, s.width, s.height];
+    });
+    const initial = await sample();
+    await pointer("pointerdown");
+    await expect(send).toHaveCSS("scale", "0.98");
+    expect(await sample()).toEqual(initial);
+    await pointer("pointermove", 32);
+    await expect(send).not.toHaveAttribute("data-lm-pressed", "");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await pointer("pointerdown");
+    await expect(send).toHaveCSS("scale", "1");
+    await pointer("pointercancel");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await send.click();
+    await expect(panel.getByText(/请长按或保存图片/)).toBeVisible();
+    await panel.getByRole("button", { name: "复制展柜链接" }).click();
+    await expect(panel.getByText("请长按链接手动复制")).toBeVisible();
+    await expect(panel.getByLabel("展柜分享链接")).toHaveValue(page.url());
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  }
 });

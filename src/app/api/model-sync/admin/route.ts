@@ -37,7 +37,9 @@ async function status() {
   }
   const running = !!await stat(file+".lock").catch(()=>null);
   const queued = !!await stat(file+".request").catch(()=>null);
-  return Response.json({report,running,queued},{headers:{"Cache-Control":"private, no-store"}});
+  const covers = await readFile(resolve(dir, "public-covers/cover-status.json"),"utf8")
+    .then(raw => JSON.parse(raw)).catch(() => null);
+  return Response.json({report,running,queued,covers},{headers:{"Cache-Control":"private, no-store"}});
 }
 
 export async function GET(req: Request) {

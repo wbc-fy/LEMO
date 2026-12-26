@@ -46,6 +46,8 @@
 @import "./components/publish-mod-part.css";
 @import "./components/my-submissions.css";
 @import "./components/profile-edit.css";
+/* 我的店铺（/me/shops）：店主自建外链的管理页 */
+@import "./components/shops.css";
 @import "./components/follow-list.css";
 @import "./components/creator-stats.css";
 @import "./components/my-posts.css";
@@ -70,4 +72,8 @@
 @import "./components/auth.css";
 /* 指南 35 运营后台台账（/admin 首屏） */
 @import "./components/admin-home.css";
+@import "./components/about.css";
+@import "./components/mobile-experience.css";
+@import "./components/community-flow.css";
+@import "./components/community-service.css";
 @import "./components/feed-desktop.css";

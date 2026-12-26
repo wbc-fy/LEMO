@@ -46,7 +46,7 @@ export default function OfficialOrgsPanel({ keyword }: { keyword: string }) {
       {items.length === 0 ? (
         <EmptyState icon={<IconMegaphone size={40} strokeWidth={1.5} />} text="没有找到相关官方账号" />
       ) : (
-        <div className="lm-col" style={{ gap: 12 }}>
+        <div className="lm-col lm-content-list">
           {items.map((org) => (
             <OfficialOrgCard key={org.id} org={org} />
           ))}

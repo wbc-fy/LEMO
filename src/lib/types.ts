@@ -69,6 +69,7 @@ export type DataIntegrity = "verified" | "beta";
 export type UserGender = "保密" | "男" | "女";
 
 export interface User {
+  platformSample?: boolean;
   id: string;
   /** 公开主页地址句柄：/u/[handle]（批次10 D4：注册后不可改，guard 回滚集保护） */
   handle: string;
@@ -129,6 +130,7 @@ export type KitGrade = "HG" | "MG" | "RG" | "PG" | "MGEX" | "other";
 
 /** 机体型号：只存事实字段，零 3D 文件（IP 干净落点，PLAN §2-12） */
 export interface Kit {
+  localizedName?: string;
   machineCode?: string;
   productNo?: string;
   version?: string;
@@ -181,8 +183,14 @@ export interface ModPart {
   license: ModPartLicense;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
+  /** 厂商限定的产品线或样式，与单款取并集 */
+  fitScopes?: string[];
   /** 作品选择的购买渠道，空数组表示不展示店铺。 */
   shopIds?: string[];
+  /** 单挂商品链接（迁移 1800012000）：https，作品页优先展示；空=不显示 */
+  buyUrl?: string;
+  /** 商品链接说明（选填，如「淘宝现货」） */
+  buyLabel?: string;
   /** 适配机体自填文本（迁移 1795300000；设计师上传时自由填写，、分隔；
    *  消费端优先它，空才回落 kitIds 拼名） */
   fitText?: string;
@@ -205,7 +213,7 @@ export interface ModPart {
   displayBody?: ModDisplayBody | "";
   /** 发布态（迁移 1793770001）：draft=设计师本人可见的草稿；hidden=运营下架。
    *  游客侧 list 规则只放 published，前端常规路径恒见 published */
-  status?: "draft" | "published" | "hidden";
+  status?: "draft" | "published" | "hidden" | "pending";
   /** 点赞/收藏计数（迁移 1797400000；钩子原子增减，公开可读） */
   likeCount?: number;
   favoriteCount?: number;
@@ -216,6 +224,7 @@ export interface ModPart {
   /** 读取端富化（不入库）：设计师展示名/handle/认证位/头像 */
   authorName?: string;
   authorHandle?: string;
+  platformSample?: boolean;
   authorOfficial?: boolean;
   authorAvatar?: CoverStyle;
 }
@@ -256,6 +265,7 @@ export interface PostComment {
   replyToHandle?: string;
   /** 批次9：评论作者 handle 快照（作者名链 /u/[handle]；空 = 名字不链） */
   authorHandle?: string;
+  platformSample?: boolean;
   /** 批次9：PB 行 id 影子字段（不入库）——realtime delete 广播的移除键：
    *  前端列表按 legacyId(=id) 匹配，广播行 id 是 PB 行 id，两键并存才能精确移除 */
   rowId?: string;
@@ -285,6 +295,7 @@ export type PostStatus = "published" | "removed" | "draft" | "pending";
  */
 export interface Post {
   kitId?: string;
+  siteTags?: string[];
   id: string;
   /** 所属板块（见 config.forumBoards） */
   board: string;
@@ -318,6 +329,7 @@ export interface Post {
   /** 批次9：帖子作者 handle（getPostById 远程命中后单查 users 行富化；
    *  不入库，同 avatar.url 的读取端派生教义） */
   authorHandle?: string;
+  platformSample?: boolean;
   /** 批次11：管理员置顶（迁移 1792873600；服务端排序 `-pinned,...` 恒排最前。
    *  serializePost 白名单不含本字段 → 编辑回写结构性免疫陈旧覆盖（repliesCount 同款），
    *  直造/直改由 moderation posts 分支压制/回滚，缺省 false 直读容错） */
@@ -364,6 +376,7 @@ export interface Post {
  */
 export interface PostDraftSnapshot {
   kitId?: string;
+  siteTags?: string[];
   legacyId: string;
   title: string;
   /** 正文（表单 content，落库为 excerpt） */
@@ -552,7 +565,7 @@ export interface SensitiveWord {
 }
 
 /**
- * 全站公告（批次7，announcements 集合）—— 管理员在 /admin 发布，首页顶部横幅展示
+ * 全站公告（批次7，announcements 集合）—— 管理员在 /admin 发布，首页弹窗展示
  * 最新一条 pinned=true。⚠️ 与 Organization.announcements（机构级新品公告字段）无关。
  * 纯服务端实体，无 legacyId；正文纯文本（不引富文本）。
  */
@@ -561,7 +574,7 @@ export interface Announcement {
   title: string;
   /** 正文（纯文本，选填——可只发标题） */
   body?: string;
-  /** 是否置顶（首页横幅只显最新一条 pinned=true） */
+  /** 是否置顶（首页弹窗只显最新一条 pinned=true） */
   pinned: boolean;
   created?: string;
   updated?: string;
@@ -589,7 +602,11 @@ export type CabinetStatus = "display" | "reserved" | "stash" | "done";
 
 /** 实体藏品（同型号多盒：boxes > 1 时可合并显示数量，也可逐件展开） */
 export interface OwnedModel {
+  isPublic?: boolean;
+  reviewKey?: string;
   kitId?: string;
+  productLine?: string;
+  marketPartIds?: string[];
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;
@@ -620,6 +637,8 @@ export interface OwnedModel {
 
 /** 虚拟收藏：预拼装完成获得，独立统计，不冒充实体拥有（规范 §07.1） */
 export interface VirtualCollectible {
+  isPublic?: boolean;
+  reviewKey?: string;
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;
@@ -669,6 +688,7 @@ export interface CollectionBlock {
 
 /** 收藏集：展柜内部创作功能，非独立一级模块（规范 §04.2） */
 export interface CollectionSet {
+  reviewKey?: string;
   /** B5 审查修：打开编辑器时捕获的服务端 updated 基线（读取端派生不入库，
    *  提交时作 expectedUpdatedAt；提交时重读会把别设备的新修改当自己的基线=旧表单覆盖洞） */
   baseUpdated?: string;  id: string;

@@ -57,7 +57,7 @@
  * 总览为纯视口态（zustand viewMode），本组件不订阅——零件平铺动画在
  * PartMesh 的 useFrame 内读快照完成，相机适配在 ViewportModeRig，零重渲染。
  */
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
@@ -127,7 +127,7 @@ export default function Viewport3D(props: Viewport3DProps) {
   const url = REAL_ASSET_URL[props.modelId];
   if (!url) return <Scene {...props} assets={NO_ASSETS} />;
   return (
-    <Suspense fallback={<Scene {...props} assets={NO_ASSETS} />}>
+    <Suspense fallback={<Scene {...props} loading assets={NO_ASSETS} />}>
       <AssetScene {...props} url={url} />
     </Suspense>
   );
@@ -139,7 +139,8 @@ function AssetScene({ url, ...rest }: Viewport3DProps & { url: string }) {
   return <Scene {...rest} assets={assets} />;
 }
 
-function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { assets: PartAssetMap }) {
+function Scene({ parts, installedIds, ghostIds, assets, loading }: Viewport3DProps & { assets: PartAssetMap; loading?: boolean }) {
+  const [ready, setReady] = useState(false);
   const reducedMotion = usePrefersReducedMotion();
   /** 标注桥：Canvas 内（useFrame 写入方）与 Canvas 外（LabelLayer 注册方）共享 */
   const bridge = useRef<Map<string, LabelEntry>>(new Map());
@@ -151,6 +152,7 @@ function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { as
   return (
     <div className={styles.canvasBox}>
       <Canvas
+        onCreated={() => setReady(true)}
         dpr={[1, 2]}
         camera={{ position: [0, 0.2, 8.8], fov: 40 }}
         onPointerMissed={() => useWorkbenchView.getState().select(null)}
@@ -216,8 +218,8 @@ function Scene({ parts, installedIds, ghostIds, assets }: Viewport3DProps & { as
       <LabelLayer parts={parts} bridge={bridge} />
 
       {/* 操作提示（读屏隐藏，桌面/触屏均适用） */}
-      <div className={styles.hint3d} aria-hidden>
-        拖动旋转 · 双指/滚轮缩放 · 点击零件查看编号与水口
+      <div className={styles.hint3d} role="status">
+        {loading || !ready ? "正在加载模型…" : "拖动旋转 · 双指或滚轮缩放 · 点击零件查看详情"}
       </div>
     </div>
   );

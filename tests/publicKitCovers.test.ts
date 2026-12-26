@@ -29,3 +29,14 @@ it("只签发已发布型号的原图和配对缩略图", () => {
     expect(coverKey(covers,file)).toBeNull();
   }
 });
+
+it("只接受同款图库并过滤无关参数", () => {
+  const second = row.file.replace("1234","aaaa");
+  const covers = read({ gallery:[second], info:{scale:"1/100", internal:"x", size:9} });
+  expect(coverKey(covers,second)).toBe("mod-parts/kit-covers/" + second);
+  expect(coverKey(covers,second.replace(".jpg","-thumb.webp"))).toBeTruthy();
+  expect(covers.abcdefghijklmno.info).toEqual({scale:"1/100"});
+  for (const gallery of [[row.file],[second,second],[second.replace("abc","zzz")],["../x"],["https://example.org/x"]]) {
+    expect(() => read({gallery})).toThrow();
+  }
+});

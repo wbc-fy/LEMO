@@ -22,6 +22,11 @@ const mocks = vi.hoisted(() => ({
   clearHistory: vi.fn(),
 }));
 
+vi.mock("@/lib/api/modparts/kitSearch", () => ({
+  KIT_PAGE_SIZE: 30,
+  searchKits: async () => ({ items: [], total: 0 }),
+}));
+
 vi.mock("@/lib/api", () => ({
   listModPartsPage: mocks.listModPartsPage,
   searchPostsPaged: mocks.searchPostsPaged,

@@ -1,3 +1,4 @@
+import { readTagKey } from "../../siteTags";
 import { featureFlags, storageKeys } from "../../config";
 import { pb, persistedUserId } from "../../pocketbase";
 import { currentOwnerId, remoteBoot, rk, rowByLegacyId, serializeDraftPost, serializePost } from "../core";
@@ -46,6 +47,7 @@ export function readPostDraft(ownerId: string): PostDraftSnapshot | null {
     content,
     dest: text(raw.dest) || "发现",
     category: text(raw.category),
+    ...(Array.isArray(raw.siteTags) ? { siteTags: raw.siteTags.filter(key => typeof key === "string" && readTagKey(key)).slice(0, 22) } : {}),
     ...(text(raw.kitId) ? { kitId: text(raw.kitId) } : {}),
     coverIdx: coverIdx >= 0 ? coverIdx : 0,
     savedAt: text(raw.savedAt),

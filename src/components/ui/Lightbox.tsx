@@ -20,7 +20,8 @@
  *   （carousel.finite 默认 false，与旧版取模循环同语义）。
  */
 import * as Dialog from "@radix-ui/react-dialog";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useBackLayer } from "./useBackLayer";
 import YarlLightbox from "yet-another-react-lightbox";
 import Counter from "yet-another-react-lightbox/plugins/counter";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
@@ -44,6 +45,19 @@ export default function Lightbox({ open, onClose, images, index, onIndexChange, 
   const multi = safe.length > 1;
   const cur = safe[Math.min(Math.max(index, 0), safe.length - 1)] ?? "";
   const shown = open && Boolean(cur);
+  useBackLayer(shown, onClose);
+  // 仅在打开时加载当前受限原图，切页或关闭即释放临时地址。
+  const privateSource = shown && cur.endsWith("#lemo-review") ? cur : "";
+  const [resolved, setResolved] = useState<{ source: string; url: string }>();
+  useEffect(() => {
+    if (!privateSource) return;
+    const controller = new AbortController();
+    void import("@/lib/api/privatePictures")
+      .then(({ resolvePicture }) => resolvePicture(privateSource, controller.signal))
+      .then(url => { if (!controller.signal.aborted) setResolved({ source: privateSource, url }); })
+      .catch(() => { if (!controller.signal.aborted) setResolved({ source: privateSource, url: "data:," }); });
+    return () => { controller.abort(); setResolved(undefined); };
+  }, [privateSource]);
   /* YARL portal 挂载点 = Radix Content 内的 div（焦点留在 Radix scope 内，见头注释）。
      挂载点走 **callback ref → state**：Radix Portal 内容异步落 DOM，useRef+effect 的
      「第二帧再读 .current」在生产构建实测不触发重渲（灯箱永远空壳，批次14 CDP 抓到的
@@ -62,7 +76,11 @@ export default function Lightbox({ open, onClose, images, index, onIndexChange, 
             <YarlLightbox
               open
               close={onClose}
-              slides={safe.map((src) => ({ src, alt: alt ?? "原图" }))}
+              slides={safe.map((src) => ({
+                src: src.endsWith("#lemo-review")
+                  ? (resolved?.source === src ? resolved.url : "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=")
+                  : src,
+                alt: alt ?? "原图" }))}
               index={Math.min(Math.max(index, 0), safe.length - 1)}
               on={{ view: ({ index: next }) => onIndexChange?.(next) }}
               plugins={[Zoom, Counter]}

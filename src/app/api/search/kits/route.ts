@@ -1,0 +1,98 @@
+import { recordKitDemand } from "@/lib/kitDemand.server";
+import { z } from "zod";
+import { liveNotes } from "@/lib/liveNotes.server";
+import { visualTieBreak } from "@/lib/discoveryTags";
+import { kitIndex } from "@/lib/kitIndex.server";
+import { currentTrends } from "@/lib/kitTrends.server";
+import { kitLines, lineCounts } from "@/lib/kitLines";
+import { KIT_PAGE_SIZE, needsKitIndex, kitMatcher, orderKits } from "@/lib/kitMatching";
+import { matchesTitle, withKitTitle } from "@/lib/kitTitles";
+import { kitHints, selectKits } from "@/lib/kitDiscovery";
+import { hash, publicBase } from "@/lib/knowledge/public-index";
+import { derivePhotoUrl } from "@/lib/api/core/media";
+import { allCovers } from "@/lib/makerCovers";
+import { coverForKit } from "@/lib/coverBatch";
+import { kitSchema } from "@/lib/schemas";
+
+const field = z.string().max(120);
+const schema = z.object({
+  keyword: z.string().trim().max(160), page: z.number().int().min(1).max(10000),
+  brand: field, grade: field, scale: field, line: field.optional(), productType: field.optional(),
+  view: z.enum(["summary", "library"]).optional(), trend: z.boolean().optional(), literal: z.boolean().optional(),
+  machineCode: field.optional(), newest: z.boolean().optional(),
+});
+
+// 在服务端用匿名权限重新读取当页，只返回搜索卡片需要的公开字段。
+async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex>>["live"]) {
+  if (!ids.length) return [];
+  const params = new URLSearchParams({
+    filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
+    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,photo,photoCredit,collectionId,collectionName",
+  });
+  const response = await fetch(publicBase() + "/api/collections/kits/records?" + params, {
+    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
+  });
+  if (!response.ok) throw Error();
+  const items = kitSchema.extend({
+    photo: z.unknown().optional(), collectionId: z.string().optional(), collectionName: z.string().optional(),
+  }).array().parse((await response.json()).items);
+  const covers = await allCovers();
+  const rows = new Map(items.map(item => [item.id, item]));
+  return ids.flatMap(id => {
+    const row = rows.get(id);
+    if (!row) return [];
+    const { name, brand, grade, scale, machineCode, productNo, version, localizedName } = withKitTitle(row, live);
+    const uploaded = derivePhotoUrl(row, "640x0");
+    const cover = uploaded ? undefined : coverForKit(row, covers[id]);
+    return [{ id, name, brand, grade, scale, machineCode, productNo, version, localizedName,
+      imageUrl: uploaded || cover?.image, photoCredit: uploaded ? row.photoCredit : cover?.site }];
+  });
+}
+
+export async function POST(request: Request) {
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return new Response(null, { status: 400 });
+  const { view, trend, page, ...query } = parsed.data;
+  if (!query.keyword && view !== "library") return new Response(null, { status: 400 });
+  try {
+    if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
+      return new Response(null, { status: 400 });
+    }
+    const index = await kitIndex();
+    const { entries, results, live } = index;
+    const trends = trend ? new Set(await currentTrends()) : null;
+    const key = hash(JSON.stringify([query, !!view]));
+    let matches = trends ? undefined : results.get(key);
+    const brandRows = query.brand || trends ? entries.filter(({kit}) =>
+      (!query.brand || kit.brand === query.brand) && (!trends || trends.has(kit.id))) : entries;
+    if (!matches) {
+      const eligible = kitMatcher({ ...query, keyword: "" });
+      const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
+      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword));
+      orderKits(matches.rows, query);
+      if (!trends) {
+        if (results.size >= 32) results.delete(results.keys().next().value!);
+        results.set(key, matches);
+      }
+    }
+    const { rows, kind } = matches;
+    if (view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
+        !query.line && !query.scale && !query.productType && !query.machineCode && query.keyword) {
+      recordKitDemand(query.keyword, !rows.length || kind === "similar");
+    }
+    const hints = view && page === 1 && query.keyword && !/^\d{13}$/.test(query.keyword)
+      ? kitHints(matches, query.keyword) : undefined;
+    if (view === "library") {
+      // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
+      const facets = rows.map(({ id, brand, grade, scale, productType, releaseDate }) =>
+        ({ id, brand, grade, scale, productType, releaseDate }));
+      return Response.json({ facets, kind, hints, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+    }
+    const start = (page - 1) * KIT_PAGE_SIZE;
+    const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);
+    if (view === "summary") return Response.json({ items: await summaries(ids, live), total: rows.length, kind, hints });
+    return Response.json({ ids, total: rows.length });
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}

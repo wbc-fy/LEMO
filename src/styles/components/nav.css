@@ -22,11 +22,18 @@
   gap: var(--lemo-space-2);
 }
 .lm-topbar__logo {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--lemo-primary);
-  letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--lemo-text);
   flex: none;
+}
+.lm-brand-mark {
+  display: block;
+  flex: none;
+  border-radius: 20%;
 }
 .lm-topbar__title {
   font-size: var(--lemo-fs-h2);
@@ -65,10 +72,9 @@
   /* 刻意不再有 border-bottom：顶栏 .lm-topbar 自带一条下边线，渠道条再来一条就把
      「发现/论坛/官方」夹在两道横线中间；渠道条白底与页面灰底本身已有分界，线是多余的 */
 }
-/* 渠道条推位占位（移动端专用，规则见文件末尾 <960 段）：桌面端渠道条本身在文档流里，
-   不需要占位元素，一律不渲染 */
+/* 桌面端渠道条已在文档流里，包装层不参与布局。 */
 .lm-channelbar-dock {
-  display: none;
+  display: contents;
 }
 .lm-channelbar__inner {
   max-width: var(--lemo-page-max);
@@ -217,7 +223,7 @@
   white-space: nowrap;
 }
 .lm-topnav__item:hover {
-  background: var(--lemo-bg);
+  color: var(--lemo-primary);
 }
 /* 选中项：黑灰语言（与其余导航同色），仅靠加粗 + 下划线区分 */
 .lm-topnav__item--active {
@@ -296,8 +302,7 @@
   flex: none;
 }
 .lm-topnav__publish:hover {
-  opacity: 0.92;
-  color: #fff;
+  color: var(--lemo-primary-soft);
 }
 /* 头像：B 站式圆形头像位 */
 .lm-topnav__avatar {
@@ -405,8 +410,17 @@
 /* ============================================================
    底部导航（小红书式五位布局：60px + 安全区；中央红色发布按钮）
    ============================================================ */
+@media (max-width: 959px) {
+  html:has(.lm-bottomnav) {
+    overscroll-behavior-y: none;
+    scroll-padding-bottom: calc(var(--lemo-bottomnav-h) + var(--lemo-bottom-safe) + var(--lemo-space-4));
+  }
+}
 .lm-bottomnav {
   position: fixed;
+  /* 独立合成底栏，避免长列表重绘时随内容抖动。 */
+  transform: translateZ(0);
+  touch-action: manipulation;
   left: 0;
   right: 0;
   bottom: 0;
@@ -439,6 +453,17 @@
   font-size: var(--lemo-fs-meta);
   min-height: var(--lemo-touch-min);
 }
+.lm-bottomnav__item--active .lm-bottomnav__icon svg {
+  fill: var(--lemo-primary-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lm-bottomnav__item--active .lm-bottomnav__icon {
+    animation: lm-nav-select 250ms ease-out;
+  }
+  @keyframes lm-nav-select {
+    45% { transform: translateY(-2px) scale(1.12); }
+  }
+}
 .lm-bottomnav__icon {
   font-size: 20px;
   line-height: 1;
@@ -447,7 +472,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .lm-bottomnav__item > :first-child {
-  transition: scale var(--lemo-press-release), color var(--lemo-press-release);
+  transition: scale var(--lemo-tap-return), color var(--lemo-press-release);
 }
 .lm-bottomnav__item:is(:active, [data-lm-pressed]) > :first-child {
   scale: var(--lemo-press-scale);
@@ -521,20 +546,14 @@
       transform var(--lemo-slide-dur) var(--lemo-slide-ease),
       visibility 0s;
   }
-  /* 推位占位：渠道条是 fixed 不占文档流，这里同步长出它的高度，内容随之下移 ——
-     「页面把渠道条拉出来」的观感就靠这一对同步位移。高度由 HomeTabs 用
-     ResizeObserver 量好写进 --lm-cb-h（搜索/分类展开会改变它），时长与缓动必须与
-     上面对齐，否则渠道条和内容各走各的。 */
-  .lm-channelbar-dock {
-    /* 桌面基类把它 display:none（推位只在移动端存在），这里必须重新挂上，
-       否则移动端占位恒 0、内容根本不会被推下去（渠道条又变回浮层）。 */
-    display: block;
-    height: 0;
-    pointer-events: none;
-    transition: height var(--lemo-slide-dur) var(--lemo-slide-ease);
+  /* 仅在开合时调整一次文档高度。列表与频道栏同时位移，避免动画每帧重排整页。 */
+  .lm-channelbar-dock { display: block; }
+  .lm-channelbar-dock--shown { padding-bottom: var(--lm-cb-h); }
+  .lm-channelbar-dock > .lm-page {
+    transition: transform var(--lemo-slide-dur) var(--lemo-slide-ease);
   }
-  .lm-channelbar-dock--shown {
-    height: var(--lm-cb-h, 0px);
+  .lm-channelbar-dock--shown > .lm-page {
+    transform: translateY(var(--lm-cb-h));
   }
   /* 推位期间必须关掉浏览器滚动锚定（Chrome/Edge 默认开）：上方长高 61px 时它会把
      滚动量自动补回 61px「保持视野不动」，内容看着纹丝不动 —— 拉出感又退回浮层。
@@ -569,15 +588,15 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lm-channelbar,
-  .lm-channelbar-dock {
+  .lm-channelbar-dock > .lm-page {
     transition: none;
   }
 }
 
-/* 渠道条收起时它不占位（推位占位 height:0）。HomeTabs 的 `scrollToActivePanel`
-   在移动端按「顶栏 + 占位当前高度」算吸顶偏移（不再用渠道条自身高度），桌面端才用
-   条高 —— 过渡中两者不等，用错会多减一份。动这套几何前先回看那段推导。 */
-
+html[data-lemo-quiet] .lm-channelbar,
+html[data-lemo-quiet] .lm-channelbar-dock > .lm-page {
+  transition: none;
+}
 
 .lm-topnav__avatar[aria-current="page"] { outline: 2px solid var(--lemo-primary); outline-offset: 2px; }
 .lm-bottomnav__item:focus-visible, .lm-topnav__item:focus-visible {
@@ -587,3 +606,30 @@
 @media (prefers-reduced-motion: no-preference) {
   .lm-bottomnav__publish svg { transition: transform var(--lemo-press-release); }
 }
+
+/* 切换入口与搜索并排，目标名称变化时图标不移位。 */
+.lm-explore-header .lm-topbar__inner {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+.lm-explore-header .lm-product-link {
+  min-height: var(--lemo-touch-min);
+  white-space: nowrap;
+}
+.lm-explore-switch {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  min-height: var(--lemo-touch-min);
+  min-width: calc(3em + 17px + var(--lemo-space-1));
+  white-space: nowrap;
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  color: var(--lemo-text);
+}
+.lm-explore-switch:active { color: var(--lemo-primary); }
+.lm-main:has(.lm-explore-header) { overflow-x: clip; }

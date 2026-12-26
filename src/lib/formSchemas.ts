@@ -9,10 +9,13 @@
  * react-hook-form 通过 zodResolver 消费本文件，组件内不再手写 if 校验。
  */
 import { z } from "zod";
+import { collectionPartLimit } from "./config";
 
 /* ---------- 藏品录入（AddItemSheet，规范 §05.3 最短任务流） ---------- */
 
 export const addItemFormSchema = z.object({
+  productLine: z.string().max(120).optional(),
+  marketPartIds: z.array(z.string().max(128)).max(collectionPartLimit).optional(),
   kitId: z.string().max(64).optional(),
   name: z
     .string()
@@ -40,35 +43,40 @@ export const addItemFormSchema = z.object({
    *  由 usePhotoEditState 状态机管（旧 customCoverDataUrl 单 dataURL 键退役；
    *  旧草稿携带该键会被 zod strip 无害），z.preprocess 红线自然规避。 */
   coverIndex: z.number().int().min(0),
-  note: z.string().trim().max(200, "备注不超过 200 字"),
-  /** 指南 11 公开制作说明（与私密备注分开，公开展品页展示） */
-  craftNote: z.string().trim().max(500, "制作说明不超过 500 字"),
+  /** 仅表单和本地草稿使用。服务器继续按 note 与 craftNote 隔离可见性。 */
+  isPublic: z.boolean().optional(),
+  privateThought: z.boolean().optional(),
+  note: z.string().trim().max(500, "心得不超过 500 字"),
+  /** 指南 11 公开心得（公开展品页展示） */
+  craftNote: z.string().trim().max(500, "心得不超过 500 字"),
   /** M2-b 改件标签（D4）：关联已收录改件 id 列表 + 自由文本兜底（未收录改件记一句）。
    *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
-  modPartIds: z.array(z.string()).max(20, "最多关联 20 件改件"),
+  modPartIds: z.array(z.string()).max(collectionPartLimit, "最多关联 20 件改件"),
   modNote: z.string().trim().max(200, "改件备注不超过 200 字"),
-  /** 选填区折叠状态（随草稿保留） */
-  showMore: z.boolean(),
-});
+}).refine(data => data.modPartIds.length + (data.marketPartIds?.length ?? 0) <= collectionPartLimit,
+  { path: ["modPartIds"], message: "最多关联 20 件改件" });
 export type AddItemFormValues = z.infer<typeof addItemFormSchema>;
 
 export const ADD_ITEM_DEFAULT: AddItemFormValues = {
+  productLine: "",
+  marketPartIds: [],
   name: "",
   brand: "",
   boxes: 1,
   price: undefined,
-  status: "stash",
+  status: "done",
   coverIndex: 0,
+  privateThought: false,
   note: "",
   craftNote: "",
   modPartIds: [],
   modNote: "",
-  showMore: false,
 };
 
 /* ---------- 发布笔记（/publish） ---------- */
 
 export const publishFormSchema = z.object({
+  siteTags: z.array(z.string().max(160)).max(collectionPartLimit + 2).optional(),
   kitId: z.string().max(64).optional(),
   title: z
     .string()
@@ -167,7 +175,8 @@ export const registerFormSchema = z
     handle: z
       .string()
       .trim()
-      .regex(/^[a-z0-9_]{3,20}$/, "句柄为 3-20 位小写字母、数字或下划线"),
+      .regex(/^[a-z0-9_]{3,20}$/, "句柄为 3-20 位小写字母、数字或下划线")
+      .refine((v) => !/(?:^|[^0-9])1[3-9][0-9]{9}(?![0-9])/.test(v), "乐模号会公开显示，请勿使用手机号"),
     name: z.string().trim().max(30, "昵称不超过 30 字"),
     password: z.string().min(8, "密码至少 8 位").max(72, "密码不超过 72 位"),
     passwordConfirm: z.string().min(1, "请再次输入密码"),

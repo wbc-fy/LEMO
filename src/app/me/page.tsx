@@ -1,5 +1,7 @@
 "use client";
 
+import { navigateFromLayer } from "@/components/ui/useBackLayer";
+
 /**
  * 我（一级入口，路由 /me）—— 按 V3.1 指南 13「个人中心」重排结构。
  *
@@ -20,7 +22,8 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import GrowthCard from "@/features/profile/GrowthCard";
 import TopBar from "@/components/ui/TopBar";
 import Sheet from "@/components/ui/Sheet";
 import RecentShelf from "./RecentShelf";
@@ -37,8 +40,11 @@ import {
   IconBell,
   IconHeart,
   IconHelp,
+  IconInfo,
   IconMail,
+  IconGear,
   IconShield,
+  IconShop,
   IconGrid,
   IconSpark,
   IconStar,
@@ -73,10 +79,16 @@ interface Row {
   extra?: string;
 }
 
+const supportRows: Row[] = [
+  { icon: IconShield, label: "隐私与账号", href: "/me/privacy", extra: "搜索记录与注销" },
+  { icon: IconInfo, label: "关于乐模", href: "/about", extra: "版本与协议" },
+  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+];
+
 const accountRows = (isAdmin: boolean): Row[] => [
   ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
-  { icon: IconHelp, label: "帮助与反馈", href: "/help" },
+  ...supportRows,
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
 ];
 
@@ -93,6 +105,40 @@ export default function MePage() {
   const toast = useToast();
   const [confirmExit,setConfirmExit] = useState(false);
   const exitButton = useRef<HTMLButtonElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  // 返回时以入口为准，异步成长记录与最近入柜加载不会逐次累加滚动误差。
+  useLayoutEffect(() => {
+    const root = page.current;
+    if (!ready || !user || !root) return;
+    const anchor = history.state?.lemoMeAnchor;
+    if (!anchor || anchor.owner !== user.id || anchor.width !== innerWidth) return;
+    const link = Array.from(root.querySelectorAll("a")).filter(a => a.href === anchor.href)[anchor.index];
+    if (!link) return;
+    let frame = 0;
+    const adjust = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!link.isConnected || location.pathname !== "/me") return;
+        const delta = link.getBoundingClientRect().top - anchor.top;
+        if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+      });
+    };
+    const observer = new ResizeObserver(adjust);
+    observer.observe(root);
+    adjust();
+    const controller = new AbortController();
+    const timer = window.setTimeout(stop, 3500);
+    function stop() {
+      controller.abort();
+      observer.disconnect();
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    }
+    for (const type of ["pointerdown", "touchstart", "keydown", "wheel"]) {
+      window.addEventListener(type, stop, { capture: true, passive: true, signal: controller.signal });
+    }
+    return stop;
+  }, [ready, user?.id]);
 
   /* 统计（笔记 / 粉丝 / 关注）与获赞都取服务端真值：null = 尚未取到 → 「—」。
      0 的语义是"真的没有"，闪一下 0 再跳成真值会让人以为数据错了。 */
@@ -142,9 +188,10 @@ export default function MePage() {
     setConfirmExit(false);
     logout();
     toast.show("已退出登录", "success");
-    router.push("/");
+    navigateFromLayer("/", router);
   };
 
+  // 长菜单和创作区按点击加载，避免滑动时批量下载次级页面。常用入口仍由 Next 预取。
   const renderRows = (rows: Row[], title: string) => (
     <section className="lm-me__group">
       <h2 className="lm-section-title">{title}</h2>
@@ -152,7 +199,7 @@ export default function MePage() {
         {rows.map((row, index) => (
           <div key={row.label}>
             {index > 0 ? <div className="lm-panel__divider" /> : null}
-            <Link href={row.href} className="lm-list-item">
+            <Link prefetch={false} href={row.href} className="lm-list-item">
               <span className="lm-list-item__icon" aria-hidden>
                 <row.icon size={19} strokeWidth={1.7} />
               </span>
@@ -172,10 +219,21 @@ export default function MePage() {
     <>
       <TopBar>
         {user && !loggedOut && <Link className="lm-me__edit" href="/me/edit">编辑资料</Link>}
+        <Link className="lm-settings-link" href="/me/settings" aria-label="设置"><IconGear size={22} /></Link>
       </TopBar>
-      <div className="lm-page lm-me">
+      <div className="lm-page lm-me" ref={page} onClickCapture={event => {
+        const link = (event.target as Element).closest("a");
+        if (!user || !link || link.target || event.metaKey || event.ctrlKey) return;
+        const index = Array.from(event.currentTarget.querySelectorAll("a")).filter(a => a.href === link.href).indexOf(link);
+        history.replaceState({ ...history.state, lemoMeAnchor: {
+          owner: user.id, width: innerWidth, index, href: link.href, top: link.getBoundingClientRect().top,
+        } }, "");
+      }}>
         {loggedOut ? (
-          <LoginPrompt title="登录后查看「我的」" />
+          <>
+            <LoginPrompt title="登录后查看「我的」" />
+            {renderRows(supportRows, "服务与支持")}
+          </>
         ) : !ready ? (
           <div className="lm-me__loading" role="status" aria-label="正在加载个人资料">
             <SkeletonRows count={1} />
@@ -183,7 +241,10 @@ export default function MePage() {
             <SkeletonRows count={3} />
           </div>
         ) : !user ? (
-          <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
+          <>
+            <ErrorBox desc="个人资料加载失败，本地草稿不受影响" onRetry={() => void refresh()} />
+            {renderRows(supportRows, "服务与支持")}
+          </>
         ) : (
           <>
             <div className="lm-me__profile">
@@ -219,7 +280,7 @@ export default function MePage() {
                 ].map(({ label, value, href }) => {
                   const content = <><b>{value}</b><span>{label}</span></>;
                   return href ? (
-                    <Link key={label} href={href} className="lm-me__stat lm-me__stat-link">{content}</Link>
+                    <Link prefetch={false} key={label} href={href} className="lm-me__stat lm-me__stat-link">{content}</Link>
                   ) : (
                     <span key={label} className="lm-me__stat">{content}</span>
                   );
@@ -237,6 +298,7 @@ export default function MePage() {
               </nav>
 
             </section>
+            {apiConfig.backend !== "mock" && <GrowthCard key={"growth-" + user.id} owner={user.id} />}
             <RecentShelf key={user.id} ownerId={user.id} handle={user.handle} />
             </div>
             <div className="lm-me__manage">
@@ -244,39 +306,43 @@ export default function MePage() {
             {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}
             {featureFlags.modPartsIndex ? (
               <section className="lm-me__creator" aria-labelledby="me-creator-title">
-                <Link href="/me/parts" className="lm-me__creator-head">
+                <Link prefetch={false} href="/me/parts" className="lm-me__creator-head">
                   <h2 id="me-creator-title">创作者中心</h2>
                   <span className="lm-meta">管理改件 <IconChevronRight size={14} /></span>
                 </Link>
                 {parts?.length === 0 ? (
                   <div className="lm-me__starter">
-                    <Link href="/publish/mod-part" className="lm-me__creator-empty">
+                    <Link prefetch={false} href="/publish/mod-part" className="lm-me__creator-empty">
                       <IconWrench size={16} />发布第一件改件
                     </Link>
-                    <Link href="/me/stats" className="lm-me__creator-empty">创作数据 <IconChevronRight size={14}/></Link>
+                    <Link prefetch={false} href="/me/stats" className="lm-me__creator-empty">创作数据 <IconChevronRight size={14}/></Link>
                   </div>
                 ) : <div className="lm-me__creator-metrics">
-                  <Link href="/me/parts?status=published" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/parts?status=published" className="lm-me__stat">
                     <b>{publishedCount === null ? "—" : formatCount(publishedCount)}</b>
                     <span>已发布</span>
                   </Link>
-                  <Link href="/me/parts?status=draft" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/parts?status=draft" className="lm-me__stat">
                     <b>{draftCount === null ? "—" : formatCount(draftCount)}</b>
                     <span>改件草稿</span>
                   </Link>
-                  <Link href="/me/stats" className="lm-me__stat">
+                  <Link prefetch={false} href="/me/stats" className="lm-me__stat">
                     <IconGrid size={20} />
                     <span>创作数据</span>
                   </Link>
                 </div>}
                 <div className="lm-me__creator-rows">
-                  <Link href="/me/posts" className="lm-list-item">
+                  <Link prefetch={false} href="/me/posts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconFileText size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">我的笔记</span>
                   </Link>
-                  <Link href="/me/drafts" className="lm-list-item">
+                  <Link prefetch={false} href="/me/drafts" className="lm-list-item">
                     <span className="lm-list-item__icon" aria-hidden><IconArchive size={19} strokeWidth={1.7} /></span>
                     <span className="lm-list-item__main">草稿箱</span>
+                  </Link>
+                  <Link prefetch={false} href="/me/shops" className="lm-list-item lm-me__creator-shop">
+                    <span className="lm-list-item__icon" aria-hidden><IconShop size={19} strokeWidth={1.7} /></span>
+                    <span className="lm-list-item__main">我的店铺</span>
                   </Link>
                 </div>
               </section>

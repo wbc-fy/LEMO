@@ -22,7 +22,10 @@
  *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
  *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
+import { timeoutSignal } from "@/lib/timeoutSignal";
+import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore } from "pocketbase";
+import { readWithRetry } from "./network";
 import { apiConfig } from "./config";
 
 let client: PocketBase | null = null;
@@ -100,6 +103,14 @@ export function pb(): PocketBase {
         initial: lsGet(AUTH_STORE_KEY) ?? undefined,
       });
       client = new PocketBase(apiConfig.pbUrl, store);
+      store.onChange((_token, record) => { void releaseDevice(record?.id); });
+      client.beforeSend = (url, options) => {
+        if (!options.fetch && (options.method ?? "GET").toUpperCase() === "GET" &&
+            url.includes("/api/collections/") && url.includes("/records")) {
+          options.fetch = readWithRetry;
+        }
+        return { url, options };
+      };
     }
   }
   return client;
@@ -136,11 +147,14 @@ export async function remoteAvailable(force = false): Promise<boolean> {
     // 在容器部署下靠公网 IP 回环可达纯属侥幸（hairpin NAT 被云商禁掉即 RSC 全落 mock）。
     // 2026-11-14 ISR 化：no-store 会把整条路由钉成动态（首页//build 慢核现渲染 0.3–0.5s
     // 的根因之一），改 60s fetch 缓存与 revalidate 窗口同寿命；客户端忽略该选项。
-    const res = await fetch(`${pb().baseUrl}/api/health`, { next: { revalidate: 60 } });
+    const res = await fetch(`${pb().baseUrl}/api/health`, isServer()
+      ? { next: { revalidate: 60 } }
+      : { cache: "no-store", signal: timeoutSignal(6000) });
     health = res.ok;
   } catch {
     health = false;
   }
+  if (!health && !isServer() && !isLocalBackend()) window.dispatchEvent(new Event("lemo:unreachable"));
   return health;
 }
 
@@ -186,6 +200,10 @@ export async function login(identity: string, password: string): Promise<string>
  * - handle 受偏唯一索引约束（重复抛 validation_not_unique，UI 展示"已被占用"）。
  */
 export async function register(input: {
+  acceptedRevision?: string;
+  ageBand?: string;
+  smsPhone?: string;
+  smsCode?: string;
   turnstileToken?: string;
   email?: string;
   password: string;
@@ -200,6 +218,9 @@ export async function register(input: {
     handle: input.handle,
     name: input.name ?? "",
     turnstileToken: input.turnstileToken ?? "",
+    ...(input.ageBand ? { ageBand: input.ageBand } : {}),
+    ...(input.acceptedRevision ? { acceptedRevision: input.acceptedRevision } : {}),
+    ...(input.smsPhone ? { smsPhone: input.smsPhone, smsCode: input.smsCode } : {}),
   });
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
   await p.collection("users").authWithPassword(input.email || input.handle, input.password);
@@ -277,4 +298,44 @@ export function isDemoSession(): boolean {
   if (!client?.authStore.isValid) return false;
   const rec = client.authStore.record as { email?: string } | undefined;
   return rec?.email === apiConfig.demoEmail;
+}
+
+// 分龄与监护请求仅作用于当前持久会话，切换账号后丢弃结果。
+export type YouthItem = {
+  ref: string;
+  state: string;
+  owner?: string;
+  guardian?: string;
+  max: number;
+  cap: number;
+  at?: number;
+};
+export type YouthView = {
+  version: string;
+  band: string;
+  required: boolean;
+  state?: string;
+  ref?: string;
+  used?: number;
+  cap?: number;
+  reason?: string;
+  seconds?: number;
+  code?: string;
+  items?: YouthItem[];
+};
+
+function currentYouthAccount(id: string) {
+  return id === sessionUserId() && id === persistedUserId();
+}
+export async function youthRequest(id: string, action: string, data: Record<string, unknown> = {}) {
+  if (!currentYouthAccount(id)) throw Error();
+  const r = await pb().send<YouthView>("/api/lemo/youth", {
+    method: "POST",
+    requestKey: null,
+    cache: "no-store",
+    redirect: "error",
+    body: { ...data, accountId: id, action },
+  });
+  if (!currentYouthAccount(id)) throw Error();
+  return r;
 }

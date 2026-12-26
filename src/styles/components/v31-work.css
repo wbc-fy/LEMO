@@ -381,7 +381,7 @@
   color: var(--lemo-text);
   box-shadow: none;
 }
-.lm-work__license .lm-btn:hover { background: var(--lemo-surface-soft); }
+.lm-work__license .lm-btn:hover { color: var(--lemo-primary); }
 
 /* ③ 评论区与帖子详情对齐：去掉卡片外壳，标题行/楼层项沿用 .lm-cmt 原样式 */
 .lm-work .lm-cmt { background: none; border: 0; padding: 0; }
@@ -517,7 +517,7 @@
 }
 .lm-part-fit {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   padding-top: var(--lemo-space-3);
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
@@ -530,7 +530,7 @@
 .lm-part-fit__item {
   padding: var(--lemo-space-3) var(--lemo-space-3) 0;
   background: var(--lemo-surface-soft);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-part-fit__model {
   display: grid;
@@ -575,7 +575,7 @@
   .lm-work .lm-work__summary { grid-area: 2 / 2; margin: 0; }
   .lm-work .lm-work__entries { grid-area: 3 / 2; margin: 0; }
   .lm-work .lm-work__extras { grid-area: 4 / 2; margin: 0; }
-  .lm-work > .lm-cmt { grid-area: 5 / 1 / 6 / -1; }
+  .lm-work > :is(.lm-cmt, .lm-thread-wrap) { grid-area: 5 / 1 / 6 / -1; }
   .lm-work:not(:has(.lm-work__gallery)) {
     display: flex;
     flex-direction: column;
@@ -614,3 +614,5 @@
 @media (min-width: 960px) {
   .lm-v31-work-actions__inner > .lm-btn:last-child { flex: none; }
 }
+
+.lm-work__placeholder { aspect-ratio: 16 / 9; }

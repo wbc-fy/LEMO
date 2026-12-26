@@ -1,0 +1,99 @@
+/* 我的店铺（/me/shops）：设计师自建外链的清单与表单。
+   只新增本页选择器；颜色/间距一律走 tokens，控件复用 lm-btn / lm-input / lm-badge。 */
+.lm-me-shops {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-3);
+}
+
+.lm-me-shops__intro {
+  margin: 0;
+  padding: var(--lemo-space-3) var(--lemo-space-4);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.6;
+}
+.lm-me-shops__intro b {
+  color: var(--lemo-text);
+  font-weight: 600;
+}
+
+.lm-me-shops__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lm-me-shops__row {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-3);
+  padding: var(--lemo-space-3) var(--lemo-space-4);
+  background: var(--lemo-surface);
+  border: 1px solid var(--lemo-border);
+  border-radius: var(--lemo-radius-card);
+}
+
+.lm-me-shops__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.lm-me-shops__title {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-body);
+}
+.lm-me-shops__title b {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.lm-me-shops__url {
+  color: var(--lemo-text-muted);
+  font-size: var(--lemo-fs-meta);
+}
+
+.lm-me-shops__side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+  flex: none;
+}
+
+.lm-me-shops__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+}
+.lm-me-shops__form .lm-field__label {
+  margin-top: var(--lemo-space-2);
+}
+.lm-me-shops__form-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lemo-space-2);
+  margin-top: var(--lemo-space-4);
+}
+
+/* 窄屏：操作行落到下一行右侧，避免标题被按钮挤扁 */
+@media (max-width: 480px) {
+  .lm-me-shops__row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .lm-me-shops__side {
+    align-self: flex-end;
+  }
+}

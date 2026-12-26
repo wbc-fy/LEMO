@@ -40,6 +40,6 @@ describe("Answer 引用提示词", () => {
     const messages = buildContextMessages([], "普通问题", { appendUser: true });
     const system = messages.find((message) => message.role === "system")?.content ?? "";
     expect(system).toBe(SYSTEM_PROMPT);
-    expect(system).not.toContain("本轮启用了站内公开帮助文档检索");
+    expect(system).not.toContain("本轮启用了站内公开资料检索");
   });
 });

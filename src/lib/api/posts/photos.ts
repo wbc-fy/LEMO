@@ -1,4 +1,5 @@
 import { noteArtCover } from "../../noteCovers";
+import { validPostCover } from "../../postCoverPath";
 import type { CoverStyle, ModelPhoto, Post } from "../../types";
 import type { Row } from "../core";
 import { derivePhotoList, withId } from "../core";
@@ -64,7 +65,15 @@ export function parsePostRows(rows: Row[]): Post[] {
   return rows
     .map((r) => {
       const parsed = parseRow(postSchema, withId(r));
-      return parsed ? withPostPhoto(r, parsed) : null;
+      if (!parsed) return null;
+      const post = withPostPhoto(r, parsed);
+      const cover = post.covers[0];
+      // 只替换批量查询的列表封面。图集、详情及编辑重传仍使用 PB 文件地址。
+      if ((!r.status || r.status === "published") && typeof r.id === "string" && cover?.photo && post.photos?.some(p => p.filename === cover.photo)
+          && validPostCover(r.id, cover.photo)) {
+        cover.url = `/api/post-cover/${r.id}/${cover.photo}`;
+      }
+      return post;
     })
     .filter((p): p is Post => p !== null);
 }

@@ -37,7 +37,12 @@ export function remoteBoot(force = false): Promise<boolean> {
           // 有会话才迁移+拉取（写/归属相关一律需要身份）
           await ensureSession();
           await observeInteractionSession();
-          if (sessionUserId()) await migrateAndPull();
+          const owner = sessionUserId();
+          if (owner) {
+            await migrateLocalData();
+            // 首次迁移仍需完成。预拼装存档不参与身份、帖子或展柜读取。
+            if (sessionUserId() === owner) void pullBuildSessions(owner);
+          }
         }
         return true;
       } catch {
@@ -88,8 +93,8 @@ export async function syncSessionInteraction(kind: InteractionKind, postId: stri
   return syncInteraction(kind, postId, active, ownerId);
 }
 
-/** 一次性迁移 + 每次启动拉取（仅客户端执行） */
-async function migrateAndPull(): Promise<void> {
+/** 一次性迁移（仅客户端执行） */
+async function migrateLocalData(): Promise<void> {
   /* ① 一次性迁移：localStorage 存量用户数据 → 服务器（按 legacyId 幂等跳过） */
   if (!storageGet<boolean>(MIGRATION_KEY, false)) {
     const owned = storageGet<OwnedModel[]>(storageKeys.addedModels, []);
@@ -129,18 +134,22 @@ async function migrateAndPull(): Promise<void> {
     for (const s of sessions) await upsertSession(s);
     storageSet(MIGRATION_KEY, true);
   }
+}
 
-  /* ② 每次启动拉取：其他设备产生的会话/互动 → 本地缓存（本地已有的不覆盖） */
+/** 只合并当前账号缺少的进度。网络返回前切号或本地保存均以当前状态为准。 */
+async function pullBuildSessions(owner: string): Promise<void> {
   try {
-    const rows = await listRows("build_sessions", `ownerId=${q(currentOwnerId())}`, "-updated");
+    const rows = await listRows("build_sessions", `ownerId=${q(owner)}`, "-updated");
+    if (sessionUserId() !== owner) return;
     const remote = parseRows(buildSessionSchema, rows);
     if (remote.length) {
       const index = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
       const known = new Set(index.map((s) => s.modelId));
-      const fresh = remote.filter((s) => !known.has(s.modelId));
+      const fresh = remote.filter((s) => !known.has(s.modelId) && !storageGet(buildConfig.sessionStoragePrefix + s.modelId, null));
       for (const s of fresh) storageSet(buildConfig.sessionStoragePrefix + s.modelId, s);
       if (fresh.length) {
         storageSet(buildConfig.indexStorageKey, [...index, ...fresh].slice(0, 20));
+        window.dispatchEvent(new Event("lemo:build-sessions"));
       }
     }
   } catch { /* 拉取失败不影响本地数据 */ }

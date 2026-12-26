@@ -1,14 +1,13 @@
 "use client";
 
-/** 空态欢迎：插画 + 一句话 + 三个一键问题 + 工具箱入口。 */
-import Link from "next/link";
-import { IconChevronRight, IconWrench } from "@/components/ui/Icons";
+/** 从站内选型、同款对比和拼装问题开始对话。 */
+import { IconChevronRight } from "@/components/ui/Icons";
 import { useAgentStore } from "./agentStore";
 
 const QUICK = [
-  { label: "算比例", text: "18 米的机体，1/144 比例有多高？" },
-  { label: "算稀释", text: "10ml 漆、喷笔 1:2 稀释，要加多少稀释剂？" },
-  { label: "查颜色", text: "#f49ac1 的 RGB 和 HSL 是多少？" },
+  { label: "第一盒模型", text: "我是新手，推荐一款 HG 吧" },
+  { label: "同款对比", text: "自由高达 HG 和 RG 怎么选？" },
+  { label: "拼装技巧", text: "第一次素组，怎么修水口？" },
 ];
 
 export default function AgentWelcome({ authed = true, disabled = false }: { authed?: boolean; disabled?: boolean }) {
@@ -21,10 +20,10 @@ export default function AgentWelcome({ authed = true, disabled = false }: { auth
       <h1 className="lm-agentwelcome__title">嗨，我是小乐</h1>
       <p className="lm-agentwelcome__copy">
         {disabled
-          ? "对话通道还在准备中，工具箱可以先玩。"
+          ? "对话暂未开放，请稍后再来。"
           : authed
-            ? "拼装、涂装、改件都可以问我。也可以先点一个常见问题试试。"
-            : "登录后就可以问我拼装、涂装和改件的问题；工具箱不用登录。"}
+            ? "告诉我喜欢的机体和拼装经验，我帮你从站内挑一款。"
+            : "登录后，我可以帮你挑模型、比版本，也能一起聊拼装。"}
       </p>
       <div className="lm-agentwelcome__quick">
         {QUICK.map((q) => (
@@ -41,11 +40,6 @@ export default function AgentWelcome({ authed = true, disabled = false }: { auth
           </button>
         ))}
       </div>
-      <Link className="lm-agentwelcome__tools" href="/tools">
-        <IconWrench size={17} strokeWidth={1.8} />
-        打开工具箱
-        <span className="lm-agentwelcome__toolshint">比例 / 稀释 / 颜色，离线也能用</span>
-      </Link>
     </section>
   );
 }

@@ -102,7 +102,9 @@ export async function withReportContextLinks(reports: ReportRecord[]): Promise<R
     if (!comment || !id || comment.postId !== report.postId) return report;
     return {
       ...report,
-      contextHref: comment.targetType === "mod_part" ? `/mod-parts/${id}#lm-comments` : `/posts/${id}`,
+      contextHref: comment.targetType === "owned" ? `/collectibles/${id}#lm-comments`
+        : comment.targetType === "kit" ? `/kits/${id}#lm-comments`
+        : comment.targetType === "mod_part" ? `/mod-parts/${id}#lm-comments` : `/posts/${id}`,
     };
   });
 }

@@ -12,7 +12,7 @@
  *   HomeTabs 只传标签（Radix 包不进首页 bundle，2026-12-07 首屏性能批）。
  */
 import dynamic from "next/dynamic";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 
 export interface TabItem {
@@ -63,4 +63,69 @@ export default function Tabs({ tabs, activeKey, onChange, className, panels }: T
       })}
     </div>
   );
+}
+
+/** 首页顶部已无滚动空间时由手势或滚轮唤出频道。 */
+export function usePullBar(suppressDirUntil: RefObject<number>) {
+  const [barShown, setBarShown] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 959px)");
+    let lastY = window.scrollY || 0;
+    let acc = 0;
+    let startX = 0;
+    let startY = 0;
+    /* 方向判定阈值：小于它当抖动（惯性滚动末端的回弹会来回变向） */
+    const DIR_EPS = 6;
+    /* 顶部下拉 / 上滚阈值 */
+    const PULL_EPS = 12;
+    const WHEEL_EPS = 4;
+    const onScroll = () => {
+      const y = window.scrollY || 0;
+      const dy = y - lastY;
+      lastY = y;
+      if (!mobile.matches || performance.now() < suppressDirUntil.current) return;
+      /* 已经到顶：保持现状不判方向（否则顶部最后几像素会来回抖），唤出靠下面两条兜底 */
+      if (y <= 0) return;
+      acc += dy;
+      if (Math.abs(acc) < DIR_EPS) return;
+      /* 往回看（往下划）→ 拉出；继续看内容（往上划）→ 收回 */
+      setBarShown(acc < 0);
+      acc = 0;
+    };
+    /* 已经在最顶还往上滚：内容滚不动了，这时就是想看上面的东西 → 直接把条拉出来 */
+    const onWheel = (e: WheelEvent) => {
+      if (!mobile.matches || (window.scrollY || 0) > 0) return;
+      if (e.deltaY < -WHEEL_EPS) setBarShown(true);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      startX = t.clientX;
+      startY = t.clientY;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      /* 页面还能滚就交给 scroll 判方向，这里只处理「已经到顶还往下拖」 */
+      if (!mobile.matches || (window.scrollY || 0) > 0) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const dy = t.clientY - startY;
+      const dx = Math.abs(t.clientX - startX);
+      if (dy > PULL_EPS && dy > dx) {
+        startY = t.clientY;
+        setBarShown(true);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+    };
+  }, [suppressDirUntil]);
+
+  return { barShown, setBarShown };
 }

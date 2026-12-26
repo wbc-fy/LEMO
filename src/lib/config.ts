@@ -46,7 +46,7 @@ export const filingConfig = {
    收藏集功能整体暂存：代码保留，入口移除。 */
 export const navItems = [
   { key: "home", label: "首页", href: "/", icon: "home" },
-  { key: "parts", label: "改件", href: "/mod-parts", icon: "parts" },
+  { key: "parts", label: "探索", href: "/mod-parts", icon: "parts" },
   { key: "publish", label: "发布", href: "/publish", icon: "publish" },
   { key: "cabinet", label: "展柜", href: "/cabinet", icon: "cabinet" },
   { key: "me", label: "我", href: "/me", icon: "me" },
@@ -243,6 +243,7 @@ export const HOME_SEARCH_EVENT = "lemo:home-search";
 
 /* ---------- 本地持久化键（首版 mock 持久化，后端接入后替换为接口） ---------- */
 export const storageKeys = {
+  searchPaused: "lemo.search.paused.v1",
   /** 「我的笔记」同标签页的返回位置，按账号隔离。 */
   myPostsPositionPrefix: "lemo.my-posts.position.",
   /** 用户自行添加的实体藏品 */
@@ -304,16 +305,18 @@ export const storageKeys = {
 
 /* ---------- 小乐桌宠（agent 批A） ---------- */
 export const mascotConfig = {
-  /** 待机多久进入 sleep 表情 */
-  sleepAfterMs: 60_000,
+  /** 每段连续闲置只判定一次，没抽中就保持清醒。 */
+  sleepAfterMs: 5 * 60_000,
+  sleepChance: 0.2,
+  napMs: 20_000,
   /** 指针移动超过该像素数判为拖拽而非点击 */
   dragThresholdPx: 6,
-  /** 输入密集/有吸底操作条的页面隐藏桌宠（方案「不得遮挡输入框」红线）：
-   *  对话输入栏、计算器输入框、改件上传表单、资料编辑表单 */
-  hideRoutes: ["/kits", "/agent", "/tools", "/publish/mod-part", "/me/edit"],
+  /** 连点开始时为每组表情和台词抽取一次持续次数，包含上下限。 */
+  tapGapMs: 600,
+  tapsPerMood: { min: 4, max: 10 },
   welcomeText: "我是小乐，点我一下试试？",
   hintText: "点我，聊两句",
-  /** 待机点击的随机台词：每点一下换一句，配合表情 + 爱心做可爱反馈 */
+  /** 待机点击的随机台词：每组换一句，配合表情 + 爱心做可爱反馈 */
   tapLines: [
     "嘿嘿，被我发现你在看我啦。",
     "今天想做哪台机体？我都好奇。",
@@ -342,6 +345,8 @@ export const mascotConfig = {
    改限制 = 两处同步改（迁移只增不改原则下需追加新迁移）。
    批次13：maxPhotos 与迁移 1793046401 的 maxSelect=9 两处同步（同款纪律）；
    压缩参数见 src/lib/image.ts（上传出口 core.uploadPhoto 统一压缩，GIF 直通保动图）。 */
+export const collectionPartLimit = 20;
+
 export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; maxPhotos: number } = {
   /** 单图大小上限（字节）；与 FileField.maxSize 一致 */
   maxBytes: 5 * 1024 * 1024,
@@ -360,12 +365,14 @@ export const uploadConfig: { maxBytes: number; mimeTypes: readonly string[]; max
    gltf-transform 处理是内存密集，2C2G 上给 worker 的额度先按 512MB 设计，
    抬高本上限 = 同时抬高 worker 的 mem_limit，两处一起动才成立。 */
 export const modGlbConfig: {
+  formats: readonly string[];
   maxBytes: number;
   contentType: string;
   putExpiresSec: number;
   readExpiresSec: number;
   keyPrefix: string;
 } = {
+  formats: ["glb", "stl"],
   /** 单文件上限 32MB。**这是测出来的，不是拍的**（2026-11-04 worker/mem-probe.mjs，
    *  真件 234 件 parts.glb 4.35MB）：worker 启动常驻 RSS 68MB，跑一遍 weld+dedup+prune+
    *  resample+draco 峰值 114MB ⇒ 工作集 ≈ 46MB / 4.35MB 输入 ≈ **10.7× 输入**。
@@ -421,6 +428,10 @@ export const genderOptions: UserGender[] = ["保密", "男", "女"];
 
 /* ---------- 功能开关（规范 §08.2 广告规则等策略集中管理） ---------- */
 export const featureFlags = {
+  /** 暂时封存展柜海报，保留原有配置和生成能力。 */
+  cabinetPosters: false,
+  /** 封存镇柜之宝，保留原有选件和故事，独立于顶部展台。 */
+  cabinetTreasures: false,
   /** 发现广场可投放品牌广告（必须带"广告/赞助"标识）。
    *  2026-10-22 关闭：当前只有运营后台手建的演示广告，没有真实投放，首页顶部那条
    *  「新品推广」属于演示噪声；要恢复只翻本开关（渲染侧 HomeTabs 判本标志 + 搜索态隐藏）。 */

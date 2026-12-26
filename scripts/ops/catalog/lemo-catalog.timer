@@ -1,0 +1,16 @@
+[Unit]
+Description=LEMO continuous catalog scan
+
+[Timer]
+# 错开 03:06 备份、03:10 报价和 04:00–04:30 异地同步。
+OnCalendar=*-*-* 03:19/5:00 Asia/Shanghai
+OnCalendar=*-*-* 04:49/5:00 Asia/Shanghai
+OnCalendar=*-*-* 05:04/5:00 Asia/Shanghai
+# 窗口外每小时一次轻量补查，受相同的压力与健康检查保护。
+OnCalendar=*-*-* 00..02:37:00 Asia/Shanghai
+OnCalendar=*-*-* 06..23:37:00 Asia/Shanghai
+Persistent=false
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

@@ -33,6 +33,7 @@ import AnnouncementsPanel from "./AnnouncementsPanel";
 import ContentPanel from "./ContentPanel";
 import JobsPanel from "./JobsPanel";
 import OpsPanel from "./OpsPanel";
+import AutomationPanel from "./AutomationPanel";
 import OrgsPanel from "./OrgsPanel";
 import ShopsPanel from "./ShopsPanel";
 import OverviewPanel from "./OverviewPanel";
@@ -54,6 +55,7 @@ const ADMIN_TABS = [
   { key: "shops", label: "店铺外链" },
   { key: "orgs", label: "组织认领" },
   { key: "ops", label: "运维观测" },
+  { key: "automation", label: "自动化管理中心" },
   { key: "patrol", label: "内容巡查" },
   { key: "recycle", label: "稿件处置" },
   { key: "content", label: "内容" },
@@ -83,7 +85,12 @@ export default function AdminLoader() {
   }, [ready, loggedOut, uid, seq]);
 
   /* 台账 → 面板的统一入口（必须在门控 return 之前，否则 hook 顺序会变 → React #310） */
-  const openPanel = useCallback((tab: string) => {
+  const [overdue, setOverdue] = useState(false);
+  const [completed, setCompleted] = useState(false);
+  const openPanel = useCallback((key: string) => {
+    setCompleted(key === "resolved");
+    setOverdue(key === "overdue");
+    const tab = key === "resolved" || key === "overdue" ? "reports" : key;
     setActiveKey(tab);
     setVisited((v) => (v.has(tab) ? v : new Set(v).add(tab)));
   }, []);
@@ -116,12 +123,7 @@ export default function AdminLoader() {
           <IconShield size={40} strokeWidth={1.5} />
         </span>
         <h2 style={{ fontSize: 18, fontWeight: 700 }}>当前账号不是运营管理员</h2>
-        <p className="lm-meta" style={{ maxWidth: 440, margin: 0 }}>
-          运营后台仅对打上管理员标记（isAdmin）的站内账号开放。获取方式：由站点运营者在服务器
-          配置 ADMIN_USER_EMAIL 并执行初始化，或由现有管理员在「用户管理」面板指认。
-          被标记后需重新登录，「我的」页面才会显示入口；本页访问始终以服务端实时校验为准，
-          撤销权限即时生效。
-        </p>
+        <p className="lm-meta">如需访问，请联系管理员。</p>
         <Link href="/me" className="lm-btn lm-btn--primary" style={{ maxWidth: 240 }}>
           返回「我的」
         </Link>
@@ -136,13 +138,14 @@ export default function AdminLoader() {
 
   const panels: Record<string, ReactNode> = {
     overview: visited.has("overview") ? <OverviewPanel /> : null,
-    reports: visited.has("reports") ? <ReportsPanel /> : null,
+    reports: visited.has("reports") ? <ReportsPanel overdueOnly={overdue} completed={completed} /> : null,
     words: visited.has("words") ? <WordsPanel /> : null,
     users: visited.has("users") ? <UsersPanel /> : null,
     jobs: visited.has("jobs") ? <JobsPanel /> : null,
     shops: visited.has("shops") ? <ShopsPanel /> : null,
     orgs: visited.has("orgs") ? <OrgsPanel /> : null,
     ops: visited.has("ops") ? <OpsPanel /> : null,
+    automation: activeKey === "automation" ? <AutomationPanel key={uid} openJobs={() => openPanel("jobs")} /> : null,
     patrol: visited.has("patrol") ? <PatrolPanel /> : null,
     recycle: visited.has("recycle") ? <RecyclePanel /> : null,
     content: visited.has("content") ? <ContentPanel /> : null,

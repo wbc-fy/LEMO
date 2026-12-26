@@ -8,7 +8,6 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     column-count: auto;
-    gap: 24px 16px;
   }
   .lm-waterfall > * {
     margin-bottom: 0;
@@ -17,7 +16,6 @@
   /* B 站式卡片：无白底，封面独立圆角，文字直接落在页面灰底上 */
   .lm-note {
     background: transparent;
-    border-radius: 0;
     overflow: visible;
   }
   .lm-note:hover {
@@ -30,7 +28,7 @@
   }
   .lm-note .lm-cover {
     aspect-ratio: 16 / 9;
-    border-radius: 8px;
+    border-radius: var(--lemo-radius-content-card);
   }
   .lm-note__body {
     padding: 8px 2px 0;

@@ -87,7 +87,6 @@
 }
 .lm-kit-result + .lm-kit-result { margin-top: var(--lemo-space-1); }
 .lm-kit-result:focus-visible { outline: 2px solid var(--lemo-primary); outline-offset: -2px; }
-.lm-kit-result:active { background: var(--lemo-bg); }
 .lm-kit-result[aria-pressed=true] { background: var(--lemo-primary-soft); }
 .lm-kit-grade {
   width: var(--lemo-touch-min);
@@ -134,6 +133,17 @@
   }
   .lm-kit-sheet .lm-sheet__handle { display: none; }
   .lm-kit-sheet .lm-sheet__body, .lm-kit-sheet .lm-sheet__header { padding-inline: var(--lemo-space-6); }
-  .lm-kit-result[aria-pressed=false]:hover { background: var(--lemo-bg); }
-  .lm-kit-open:hover, .lm-kit-reset:hover, .lm-kit-refine:hover { color: var(--lemo-primary); }
+  /* 悬停只在真正有指针的设备生效：触屏点按后 :hover 会残留成灰底。 */
+  @media (hover: hover) {
+    .lm-kit-result[aria-pressed=false]:hover { background: var(--lemo-bg); }
+    .lm-kit-open:hover, .lm-kit-reset:hover, .lm-kit-refine:hover { color: var(--lemo-primary); }
+  }
+}
+
+.lm-kit-trigger[data-library] { margin-top: var(--lemo-space-3); }
+.lm-kit-result img.lm-kit-grade {
+  width: var(--lemo-touch-min);
+  height: var(--lemo-touch-min);
+  object-fit: contain;
+  border-radius: var(--lemo-radius-sm);
 }

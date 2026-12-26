@@ -118,7 +118,7 @@ export default function BlockList({
                     </button>
                   </span>
                 ))}
-                {(field.wishes ?? []).length === 0 ? <span className="lm-meta">还没有心愿，点击下方按钮添加</span> : null}
+                {(field.wishes ?? []).length === 0 ? <span className="lm-meta">暂无心愿</span> : null}
               </div>
               <Button variant="soft" size="sm" onClick={() => onOpenWishPicker(field.id)}>
                 <IconPlus size={14} /> 添加心愿

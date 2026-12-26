@@ -393,6 +393,8 @@ export function loadHook(
   file: string,
   opts: {
     env?: Record<string, string>;
+    clock?: DateConstructor;
+    httpSend?: (request: { url: string; body: string }) => unknown;
     /** R-11：文件系统故障注入（stat 抛错 / readDir 返回伪造目录项） */
     os?: {
       stat?: (path: string) => unknown;
@@ -423,6 +425,10 @@ export function loadHook(
     ) {
       return new MockRecord({ collection: collection?.name ?? "", data: { ...(data ?? {}) } });
     },
+    ...(opts.clock && { Date: opts.clock }),
+    $http: { send: opts.httpSend },
+    UnauthorizedError: class MockUnauthorizedError extends Error {},
+    ForbiddenError: class MockForbiddenError extends Error {},
     BadRequestError: class MockBadRequestError extends Error {},
     ApiError: class MockApiError extends Error {
       status: number;
@@ -467,6 +473,7 @@ export function loadHook(
        会让 `expect(...).toThrow()` 的用例**假绿**（2026-12-07 R-12 复审实证）。 */
     $apis: {
       requireAuth: () => () => undefined,
+      bodyLimit: () => () => undefined,
     },
     $os: {
       getenv: (k: string) => opts.env?.[k] ?? "",

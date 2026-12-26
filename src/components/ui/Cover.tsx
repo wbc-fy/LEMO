@@ -7,7 +7,7 @@
  * 2026-10-24：中心图形从系统 emoji 字体换成自绘线描（`coverArt.tsx` 按 emoji 语义键
  * 查 icons/art.tsx 的组件）。**数据里的 `cover.emoji` 字段照旧不动**——它现在只是
  * 一个语义键，生产行与本机副本都靠它取图，改名等于白走一遍 §四 11 站 + 迁移风险。
- * 批次3④：CoverStyle.url 启用 —— 有真实照片时优先渲染 <img>（objectFit: cover，
+ * 批次3④：CoverStyle.url 启用 —— 有真实照片时优先渲染 <ReviewImage>（objectFit: cover，
  * .lm-cover 已 position:relative + overflow:hidden）；加载失败（服务器不可达/
  * 文件被删）onError 回落渐变+图形占位，不破图约定不变。
  * 批次13③：img 加 loading="lazy" + decoding="async"（渐变底天然就是加载期占位，
@@ -17,7 +17,8 @@
  * cover 裁切铺满，全部既有消费点零回归）。
  * 转客户端组件仅为承载 onError 回落态；RSC 页面照常消费（客户端岛渲染）。
  */
-import { useEffect, useState } from "react";
+import ReviewImage from "@/components/ui/ReviewImage";
+import { memo, useEffect, useState } from "react";
 import type { CoverStyle } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { coverArt } from "./coverArt";
@@ -48,7 +49,7 @@ interface CoverProps {
   onClick?: () => void;
 }
 
-export default function Cover({
+function Cover({
   cover,
   ratio = "4-5",
   height,
@@ -61,11 +62,18 @@ export default function Cover({
   onClick,
 }: CoverProps) {
   const url = cover?.url;
-  const { Art, ink, background } = coverArt(cover);
   /* img 可用态：加载失败置 false 回落占位；url 变化（换记录）时重置重试 */
   const [imgOk, setImgOk] = useState(true);
   useEffect(() => setImgOk(true), [url]);
+  useEffect(() => {
+    if (imgOk || !url) return;
+    const retry = () => setImgOk(true);
+    window.addEventListener("online", retry, { once: true });
+    return () => window.removeEventListener("online", retry);
+  }, [imgOk, url]);
   const showImg = Boolean(url) && imgOk;
+  // 照片正常展示时，无需逐卡解析占位图的颜色、亮度和图形。
+  const placeholder = showImg ? null : coverArt(cover);
   /* 批次14 限高自适应变体：归一化 max-height 值（容器与 img 共用——img 不显式封顶
      会被 .lm-cover 的 overflow:hidden 裁切，反而违背「完整显示」语义） */
   const mh = maxHeight != null ? (typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight) : null;
@@ -79,7 +87,7 @@ export default function Cover({
            照片缺席或 onError 回落 → 同色系**淡染**底（coverArt 的 coverTint，
            13%~22% 透明度，页面底色从底下透上来），既保住破图兜底也不违和。
            连淡染都算不出来（缺色/脏值）时交回 media.css 的 .lm-cover 中性底 */
-        background: showImg ? "transparent" : background,
+        background: showImg ? "transparent" : placeholder?.background,
         ...(height ? { height: typeof height === "number" ? `${height}px` : height } : null),
         ...(mh
           ? {
@@ -91,11 +99,11 @@ export default function Cover({
               justifyContent: "center",
             }
           : null),
-        borderRadius: rounded ? "var(--lemo-radius-card)" : undefined,
         ...(onClick ? { cursor: "zoom-in" } : null),
       }}
       role="img"
       aria-label={showImg ? "封面图片" : "封面占位图"}
+      data-lm-pressable={onClick ? "" : undefined}
       onClick={onClick}
     >
       {showImg ? (
@@ -103,7 +111,7 @@ export default function Cover({
            lazy+async 批次13③（视口外不加载、解码不阻塞主线程）。
            批次14 限高变体：静态流内按原始比例自适应（max-width/max-height 双封顶，
            CSS 约束替换算法保比例），flex 居中；四周是容器中性底，不再是彩色占位渐变 */
-        <img
+        <ReviewImage
           src={url}
           alt=""
           loading={eager ? "eager" : "lazy"}
@@ -127,11 +135,13 @@ export default function Cover({
                     objectPosition: fit === "cover" && cover?.focus ? `${cover.focus[0]}% ${cover.focus[1]}%` : undefined }
           }
         />
-      ) : cover?.emoji ? (
+      ) : placeholder && cover?.emoji ? (
         /* 占位图形：按数据里的语义键查自绘线描（未知键回落 IconSpark，永不留空洞）。
            描边色按渐变亮度定，浅色底上转墨、深色底上留白，避免"图形看不见" */
-        <Art className="lm-cover__art" size={artSize} style={{ color: ink }} />
+        <placeholder.Art className="lm-cover__art" size={artSize} style={{ color: placeholder.ink }} />
       ) : null}
     </div>
   );
 }
+
+export default memo(Cover);

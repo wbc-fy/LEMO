@@ -1,5 +1,5 @@
+.lm-page.lm-page--discovery, .lm-library { max-width: var(--lemo-thread-w); }
 .lm-library {
-  max-width: var(--lemo-thread-w);
   display: flex;
   flex-direction: column;
   gap: var(--lemo-space-4);
@@ -25,16 +25,17 @@
 }
 .lm-library-tabs { overflow-x: auto; gap: var(--lemo-space-2); scrollbar-width: none; }
 .lm-library-tabs button { flex-shrink: 0; }
-.lm-library-grid, .lm-library-actions, .lm-library-fields {
+.lm-library-actions, .lm-library-fields {
   display: grid;
   gap: var(--lemo-space-3);
 }
-.lm-library-grid { grid-template-columns: minmax(0,1fr); }
+.lm-library-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--lemo-card-gap); }
 .lm-library-actions, .lm-library-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .lm-library-fields input { min-width: 0; max-width: 100%; }
+.lm-library-card { border-radius: var(--lemo-radius-content-card); }
+.lm-library-facts { border-radius: var(--lemo-radius-card); }
 .lm-library-card, .lm-library-facts {
   background: var(--lemo-surface);
-  border-radius: var(--lemo-radius-card);
   padding: var(--lemo-space-3);
 }
 .lm-library-open { display: flex; align-items: center; gap: var(--lemo-space-3); flex: 1; min-width: 0; min-height: var(--lemo-touch-min); }
@@ -43,7 +44,7 @@
   flex: none;
   width: clamp(5rem, 28vw, 7rem);
   aspect-ratio: 1;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface-soft);
   overflow: hidden;
 }
@@ -62,7 +63,7 @@
 @media (min-width: 960px) {
   .lm-library { padding-top: var(--lemo-space-8); }
   .lm-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-   .lm-library:not(.lm-product) { max-width: 58rem; }
+  .lm-page.lm-page--discovery, .lm-library:not(.lm-product) { max-width: 58rem; }
   .lm-library-open:hover strong { color: var(--lemo-primary); }
   .lm-library-request { max-width: var(--lemo-thread-w); margin-inline: auto; }
 }
@@ -160,14 +161,15 @@
   min-height: var(--lemo-touch-min);
   font-size: var(--lemo-fs-aux);
 }
-/* 筛选操作保持按钮尺寸，按压反馈仅改变底色和箭头。 */
-.lm-catalog :is(.lm-library-controls, .lm-library-tabs) button {
-  --lemo-press-scale: none;
+/* 筛选操作与全站同规则：按下轻微收缩、文字转品牌色，底色与尺寸不动。
+   下面的 color 规则比通用按压段更晚出现，这里补同源的按下前景色。 */
+.lm-catalog :is(.lm-library-controls, .lm-library-tabs) :is(button, a[href]):is(:active, [data-lm-pressed]) {
+  color: var(--lemo-primary);
 }
 .lm-catalog .lm-library-tabs .lm-choice { inline-size: 7em; }
 @media (prefers-reduced-motion: no-preference) {
   .lm-catalog .lm-input.lm-choice {
-    transition: background-color 150ms ease-out, color 150ms ease-out;
+    transition: scale var(--lemo-press-release), background-color 150ms ease-out, color 150ms ease-out;
   }
   .lm-catalog .lm-choice > svg { transition: transform 150ms ease-out; }
 }
@@ -209,7 +211,34 @@
 
 /* 图鉴和列表共享筛选与数据，使用固定画幅为加载和历史返回预留空间。 */
 .lm-catalog { gap: var(--lemo-space-2); padding-top: var(--lemo-space-3); }
-.lm-catalog .lm-library-controls { grid-template-columns: repeat(2,minmax(0,1fr)) auto; }
+.lm-catalog .lm-library-controls {
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lm-catalog .lm-library-controls .lm-choice {
+  flex: 1 0 auto;
+  width: auto;
+  max-width: 48%;
+}
+.lm-catalog-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--lemo-space-2); }
+.lm-catalog-actions .lm-product-link, .lm-catalog-actions .lm-kit-scan .lm-btn {
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-2);
+  color: var(--lemo-text-secondary);
+  background: transparent;
+}
+.lm-library.lm-catalog .lm-input.lm-choice {
+  padding-inline: var(--lemo-space-1);
+  gap: 0;
+  background: transparent;
+  border-radius: 0;
+  justify-content: center;
+}
+.lm-catalog.lm-library { gap: 0; }
+.lm-page.lm-page--discovery, .lm-catalog.lm-library { padding-top: var(--lemo-space-1); }
+.lm-catalog .lm-library-tabs { margin-bottom: var(--lemo-space-2); }
 .lm-catalog .lm-library-tabs { gap: var(--lemo-space-1); }
 .lm-catalog .lm-chip {
   padding-inline: var(--lemo-space-2);
@@ -232,16 +261,17 @@
 @media (max-width: 389px) {
   .lm-catalog .lm-choice + .lm-catalog-count { display: none; }
 }
-.lm-catalog-loading { background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-card); min-height: 7rem; }
+.lm-catalog-loading { background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-content-card); min-height: 7rem; }
 .lm-library-placeholder {
   display: grid; align-content: center; gap: var(--lemo-space-1);
   text-align: center; color: var(--lemo-text-secondary); overflow-wrap: anywhere;
   font-size: var(--lemo-fs-meta); padding: var(--lemo-space-2);
 }
 .lm-library-placeholder strong { font-size: var(--lemo-fs-body); }
-.lm-catalog[data-grid=true] .lm-library-grid {
+.lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid {
+  display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: var(--lemo-space-3) var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
 }
 .lm-catalog[data-grid=true] .lm-catalog-loading { aspect-ratio: 3/5; }
 .lm-catalog[data-grid=true] .lm-library-card { padding: 0; overflow: hidden; align-items: stretch; }
@@ -259,12 +289,12 @@
 }
 .lm-catalog[data-grid=true] .lm-library-copy small:not(:last-of-type) { display: none; }
 @media (min-width: 640px) {
-  .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (min-width: 960px) {
-  .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--lemo-space-4); }
+  .lm-discovery__grid, .lm-catalog[data-grid=true] .lm-library-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .lm-catalog { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-  .lm-catalog > :nth-child(n+3) { grid-column: 1/-1; }
+  .lm-catalog > :not(.lm-library-controls, .lm-catalog-actions) { grid-column: 1/-1; }
 }
 .lm-product-loading { height: min(96vw,46dvh,28rem); }
 .lm-product .lm-product-gallery { display: contents; }
@@ -336,7 +366,7 @@
 .lm-kit-entry + .lm-kit-entry { border-top: 1px solid var(--lemo-border); }
 .lm-kit-entry .lm-cover, .lm-kit-tool {
   flex: 0 0 64px;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 .lm-kit-tool {
   display: grid;
@@ -361,3 +391,83 @@
   .lm-product-shortcuts a[href="#kit-spec"] { display: none; }
   .lm-kit-entry:hover strong { color: var(--lemo-primary); }
 }
+
+.lm-kit-highlights {
+  display: grid;
+  gap: var(--lemo-space-2);
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.6;
+}
+.lm-kit-highlights div { display: grid; grid-template-columns: 3em minmax(0,1fr); gap: var(--lemo-space-2); }
+.lm-kit-highlights dt { color: var(--lemo-text-secondary); }
+.lm-kit-highlights dd { margin: 0; }
+.lm-product-thumbs { min-width: 0; overscroll-behavior-x: contain; }
+.lm-product-thumbs button[aria-pressed="true"] { border-color: var(--lemo-primary); }
+.lm-product .lm-product-spec { order: 0; }
+
+.lm-product-image { touch-action: pan-y pinch-zoom; }
+
+.lm-prices { min-width: 0; font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; display: grid; gap: var(--lemo-space-2); }
+.lm-prices h2 { color: var(--lemo-text); }
+.lm-prices-tabs { display: flex; align-items: center; gap: var(--lemo-space-2); justify-content: space-between; flex-wrap: wrap; }
+.lm-prices-tabs { gap: var(--lemo-space-1); }
+.lm-prices-tabs a { border: 0; cursor: pointer; flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); border-radius: var(--lemo-radius-sm); background: var(--lemo-bg); font-size: var(--lemo-fs-aux); }
+.lm-prices dl { margin: 0; }
+.lm-prices dl div { display: flex; justify-content: space-between; align-items: baseline; padding-block: var(--lemo-space-2); }
+.lm-prices dt time { display: block; font-size: var(--lemo-fs-meta); margin-top: var(--lemo-space-1); }
+.lm-prices dd { color: var(--lemo-text); font-weight: 700; margin: 0; }
+.lm-prices p, .lm-prices table { font-size: var(--lemo-fs-meta); }
+.lm-prices summary { cursor: pointer; line-height: var(--lemo-touch-min); color: var(--lemo-text); }
+.lm-prices details { min-width: 0; }
+.lm-prices-history { overflow: auto; max-height: calc(6 * var(--lemo-touch-min)); }
+.lm-prices table { width: 100%; white-space: nowrap; border-collapse: collapse; }
+.lm-prices :is(th,td) { text-align: right; padding: var(--lemo-space-2) var(--lemo-space-1); }
+.lm-prices tr > :first-child { text-align: left; }
+.lm-prices thead th { position: sticky; top: 0; background: var(--lemo-surface); }
+
+.lm-price-chart { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-2); border-block: 1px solid var(--lemo-border); padding-block: var(--lemo-space-2) var(--lemo-space-3); }
+.lm-price-toolbar, .lm-price-toolbar div, .lm-price-value, .lm-price-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--lemo-space-1); }
+.lm-price-toolbar h3 { color: var(--lemo-text); font-size: var(--lemo-fs-body); margin: 0; }
+.lm-price-statement { padding: var(--lemo-space-3); background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-sm); line-height: 1.6; }
+.lm-price-statement strong { color: var(--lemo-text); }
+.lm-prices .lm-price-statement p { font-size: var(--lemo-fs-aux); margin: var(--lemo-space-1) 0 0; }
+.lm-price-chart button { min-height: var(--lemo-touch-min); min-width: var(--lemo-touch-min); border: none; border-radius: var(--lemo-radius-sm); cursor: pointer; color: inherit; background: transparent; font-size: var(--lemo-fs-aux); }
+.lm-price-chart .lm-prices-tabs button { flex: 1; background: var(--lemo-bg); }
+.lm-price-chart button[aria-pressed="true"] { color: var(--lemo-text); font-weight: 700; text-decoration: underline; text-underline-offset: var(--lemo-space-1); }
+.lm-price-chart .lm-prices-tabs button[aria-pressed="true"] { background: var(--lemo-text); color: var(--lemo-surface); text-decoration: none; }
+.lm-price-value { justify-content: start; gap: var(--lemo-space-3); }
+.lm-price-value strong { font-size: var(--lemo-fs-brand); }
+.lm-price-chart [data-trend="1"] { color: var(--lemo-danger); }
+.lm-price-chart [data-trend="-1"] { color: var(--lemo-success); }
+.lm-price-row { font-size: var(--lemo-fs-meta); }
+.lm-price-plot { position: relative; height: 10rem; margin: var(--lemo-space-4) var(--lemo-space-2) var(--lemo-space-3) 9ch; touch-action: pan-y; cursor: crosshair; }
+.lm-library-copy .lm-trend-tag {
+  display: inline-flex; align-items: center; justify-self: start; gap: var(--lemo-space-1);
+  padding-inline: var(--lemo-space-2); background: var(--lemo-surface-soft);
+  border-radius: var(--lemo-radius-sm); color: var(--lemo-text); font-weight: 700;
+}
+.lm-price-plot svg { width: 100%; height: 100%; overflow: visible; }
+.lm-price-plot path { vector-effect: non-scaling-stroke; }
+.lm-price-plot i { position: absolute; transform: translate(-50%,-50%); width: var(--lemo-space-1); aspect-ratio: 1; background: currentColor; border-radius: 50%; }
+.lm-price-plot i[data-active="true"] { width: var(--lemo-space-2); outline: 2px solid var(--lemo-surface); z-index: 1; }
+.lm-price-axis { position: absolute; white-space: nowrap; width: max-content; right: calc(100% + var(--lemo-space-2)); transform: translateY(-50%); color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
+
+.lm-dealers { min-width: 0; font-size: var(--lemo-fs-aux); font-variant-numeric: tabular-nums; }
+.lm-dealers h3, .lm-dealers summary { font-size: var(--lemo-fs-aux); font-weight: 600; line-height: var(--lemo-touch-min); }
+.lm-dealers summary { cursor: pointer; }
+.lm-dealers ul { list-style: none; margin: 0; padding: 0; }
+.lm-dealers li { border-top: 1px solid var(--lemo-border); padding-bottom: var(--lemo-space-2); }
+.lm-dealers li a, .lm-dealers li div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--lemo-space-2); overflow-wrap: anywhere; }
+.lm-dealers li a { justify-content: space-between; min-height: var(--lemo-touch-min); }
+.lm-dealers li a span:last-child { text-decoration: underline; }
+.lm-dealers p, .lm-dealers li div span { color: var(--lemo-text-secondary); }
+.lm-dealers p { font-size: var(--lemo-fs-meta); margin: var(--lemo-space-2) 0 0; }
+
+.lm-quote-review { margin-bottom: var(--lemo-space-4); overflow-wrap: anywhere; }
+.lm-quote-review p { margin-block: var(--lemo-space-2); font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); }
+.lm-quote-review > div { display: flex; gap: var(--lemo-space-2); flex-wrap: wrap; }
+
+.lm-product-discuss { grid-column: 1 / -1; }

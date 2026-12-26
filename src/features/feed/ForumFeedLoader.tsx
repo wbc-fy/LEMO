@@ -169,13 +169,13 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     ) : essenceOnly ? (
       <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="还没有精华帖" />
     ) : (
-      <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="该板块还没有帖子，来发布第一帖吧" />
+      <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />} text="暂无帖子" />
     );
   }
 
   const hasMore = Boolean(data.paged) && items.length < data.totalItems;
   return (
-    <div className="lm-col" style={{ gap: 12 }}>
+    <div className="lm-col lm-content-list">
       {items.map((post) => (
         <PostItem key={post.id} post={post} />
       ))}

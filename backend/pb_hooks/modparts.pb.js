@@ -48,6 +48,35 @@
 /* ---------- 创建：盖身份 + 校验键前缀 ---------- */
 onRecordCreateRequest(
   (e) => {
+    /* 单挂商品链接（迁移 1800012000）：只收 https + 可解析 authority，create 恒校验
+       （超管也校验，脏链不该新入库）。按产品口径「立即可点」，不设人工复核位。 */
+    const buyUrl = (e.record.getString("buyUrl") || "").trim();
+    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
+    if (buyUrl) {
+      const schemeOk = /^https:\/\//i.test(buyUrl);
+      let hostOk = false;
+      if (schemeOk) {
+        const rest = buyUrl.slice(8);
+        const cut = rest.search(/[\/?#]/);
+        const authority = cut === -1 ? rest : rest.slice(0, cut);
+        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
+        if (hostOk) {
+          const colon = authority.lastIndexOf(":");
+          const host = colon === -1 ? authority : authority.slice(0, colon);
+          const port = colon === -1 ? "" : authority.slice(colon + 1);
+          hostOk = host.length > 0 &&
+            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
+            (colon === -1 || authority.indexOf(":") === colon);
+        }
+      }
+      if (!schemeOk || !hostOk) {
+        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
+      }
+      if (e.record.getString("buyUrl") !== buyUrl) e.record.set("buyUrl", buyUrl);
+    }
+    const buyLabel = (e.record.getString("buyLabel") || "").trim();
+    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
+    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
     // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
     // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
     if (e.auth && !e.auth.isSuperuser()) {
@@ -92,7 +121,13 @@ onRecordCreateRequest(
       for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
     }
     /* R-11：效果图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
+    if (["pending", "published"].includes(e.record.getString("status"))) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+      require(__hooks + "/_wordFilter.js").checkPart(e);
+    }
+    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, false, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "create");
+    require(__hooks + "/_ipRegion.js").remember(e);
   },
   "mod_parts"
 );
@@ -100,6 +135,36 @@ onRecordCreateRequest(
 /* ---------- 更新：authorId 不可改 + 键前缀复校 ---------- */
 onRecordUpdateRequest(
   (e) => {
+    /* 单挂商品链接（迁移 1800012000）：只在 buyUrl 真被改动时校验（立即可点，无复核位）。 */
+    const buyUrl = (e.record.getString("buyUrl") || "").trim();
+    const prevBuy = (e.record.original().getString("buyUrl") || "").trim();
+    const buyChanged = buyUrl !== prevBuy;
+    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
+    if (buyChanged && buyUrl) {
+      const schemeOk = /^https:\/\//i.test(buyUrl);
+      let hostOk = false;
+      if (schemeOk) {
+        const rest = buyUrl.slice(8);
+        const cut = rest.search(/[\/?#]/);
+        const authority = cut === -1 ? rest : rest.slice(0, cut);
+        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
+        if (hostOk) {
+          const colon = authority.lastIndexOf(":");
+          const host = colon === -1 ? authority : authority.slice(0, colon);
+          const port = colon === -1 ? "" : authority.slice(colon + 1);
+          hostOk = host.length > 0 &&
+            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
+            (colon === -1 || authority.indexOf(":") === colon);
+        }
+      }
+      if (!schemeOk || !hostOk) {
+        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
+      }
+    }
+    if (buyChanged) e.record.set("buyUrl", buyUrl);
+    const buyLabel = (e.record.getString("buyLabel") || "").trim();
+    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
+    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
     if (e.auth && !e.auth.isSuperuser()) {
       let banned = false;
       try {
@@ -151,7 +216,13 @@ onRecordUpdateRequest(
       e.record.set("titleHistory", lines.slice(-8).join("\n"));
     }
     /* R-11：补/换效果图同样计入配额（旧实现只在 create 检查，PATCH 加图可绕过）。 */
+    if (["pending", "published"].includes(e.record.getString("status"))) {
+      require(__hooks + "/_phoneGate.js").check(e.auth);
+      require(__hooks + "/_wordFilter.js").checkPart(e);
+    }
+    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, true, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "update");
+    require(__hooks + "/_ipRegion.js").remember(e);
   },
   "mod_parts"
 );
@@ -177,15 +248,21 @@ onRecordUpdateRequest(
 onRecordCreateRequest(
   (e) => {
     if (e.auth && !e.auth.isSuperuser()) {
-      let ok = false;
+      let ok = false, published = false;
       try {
         const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
         ok = part.getString("authorId") === e.auth.id;
+        published = part.getString("status") === "published";
       } catch (err) {
         ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
       }
       if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
+      if (published) {
+        require(__hooks + "/_phoneGate.js").check(e.auth);
+
+      }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",false);
     e.next();
   },
   "mod_part_kits"
@@ -197,16 +274,22 @@ onRecordUpdateRequest(
       // 新旧两个 partId 都要归本人：否则可以"从别人的行改过来"或"改过去"
       const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
       for (const id of ids) {
-        let ok = false;
+        let ok = false, published = false;
         try {
           const part = e.app.findRecordById("mod_parts", id);
           ok = part.getString("authorId") === e.auth.id;
+          published = part.getString("status") === "published";
         } catch (err) {
           ok = false;
         }
         if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
+        if (published) {
+          require(__hooks + "/_phoneGate.js").check(e.auth);
+
+        }
       }
     }
+    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",true);
     e.next();
   },
   "mod_part_kits"
@@ -357,7 +440,8 @@ onRecordAfterUpdateSuccess(
 );
 
 // 对账只修派生计数，避免改动作品或互动历史。每条 UPDATE 自带差异条件与事务快照。
-cronAdd("mod_part_counts_reconcile", "11 4 * * *", () => {
+/* PB 容器时区为 UTC：11 20 UTC = 北京时间次日 04:11（夜间窗口）。 */
+cronAdd("mod_part_counts_reconcile", "11 20 * * *", () => {
   for (const [field, query] of [
     ["likeCount", "SELECT COUNT(*) FROM mod_part_likes WHERE partId = mod_parts.id"],
     ["favoriteCount", "SELECT COUNT(*) FROM mod_part_favorites WHERE partId = mod_parts.id"],

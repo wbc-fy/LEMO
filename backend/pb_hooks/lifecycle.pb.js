@@ -68,7 +68,8 @@ onRecordAfterUpdateSuccess((e) => {
 }, "posts");
 
 /* ---------- ② 回收站 30 天到期清理 ---------- */
-cronAdd("removed_posts_purge", "41 3 * * *", () => {
+/* PB 容器时区为 UTC：41 19 UTC = 北京时间次日 03:41（夜间窗口）。 */
+cronAdd("removed_posts_purge", "41 19 * * *", () => {
   try {
     // ⚠ 常量必须声明在 handler 体内：handler 会被重编译进隔离上下文，只有体内闭包
     //   存活（LESSONS §八.8「handler 隔离作用域」记的是顶层 function 与 globalThis；

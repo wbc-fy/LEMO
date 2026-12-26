@@ -9,6 +9,7 @@
  *   - types.ts 仍是唯一数据契约，本文件只负责"校验并归一化"。
  */
 import { z } from "zod";
+import { readTagKey } from "./siteTags";
 import { noteArtIds } from "./noteCovers";
 import type { CabinetStatus } from "./types";
 
@@ -57,6 +58,10 @@ export function normalizeCabinetStatus(v: unknown): CabinetStatus {
 }
 
 export const ownedModelSchema = z.object({
+  isPublic: z.boolean().optional(),
+  reviewKey: textOpt,
+  productLine: textOpt,
+  marketPartIds: json(z.array(z.string().max(128)).max(20)).catch(undefined),
   kitId: textOpt,
   id: z.string(),
   ownerId: z.string(),
@@ -75,6 +80,8 @@ export const ownedModelSchema = z.object({
 });
 
 export const virtualCollectibleSchema = z.object({
+  isPublic: z.boolean().optional(),
+  reviewKey: textOpt,
   id: z.string(),
   ownerId: z.string(),
   modelName: z.string(),
@@ -113,7 +120,8 @@ export const collectionSetSchema = z.object({
   cover: coverDef,
   blocks: json(z.array(collectionBlockSchema)).default([]),
   updatedAt: z.string(),
-  isPublic: z.boolean().default(true),
+  isPublic: z.boolean().default(false),
+  reviewKey: textOpt,
 });
 
 /* ---------- 消息通知 ---------- */
@@ -231,7 +239,7 @@ export const modPartRowSchema = z.object({
   //   status  → draft（还没发布）：未知状态不能冒充已上架。
   license: z.enum(["online", "display", "original"]).catch("online"),
   // draft = 设计师自己还没发布（迁移 1793770001 新增；游客恒不可见，靠 listRule 挡）
-  status: z.enum(["draft", "published", "hidden"]).catch("draft"),
+  status: z.enum(["draft", "published", "hidden", "pending"]).catch("draft"),
   created: textOpt,
   // M1-g 摆位 transform（迁移 1794400000 的 json 列）。形状镜像 placement.ts：
   // p/r 三元数组（r 弧度）+ 等比 s + 支架版本 standV。脏值 .catch(undefined) =
@@ -251,9 +259,13 @@ export const modPartRowSchema = z.object({
   commentCount: z.number().optional().catch(undefined),
   // 适配机体自填文本（迁移 1795300000）。空串=未填，消费端回落 kitIds 拼名。
   fitText: textOpt,
+  fitScopes: z.array(z.string()).catch([]),
   // 首图取景焦点（迁移 1796300000 的 json 列；[x%,y%] 同 coverSchema.focus）。
   // 坏值/缺值兜 undefined = 居中取景，不整行消失（保守侧教义同 placement）。
   coverFocus: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]).optional().catch(undefined),
+  // 单挂商品链接（迁移 1800012000）：缺值/脏值兜空串；立即可点，无复核位（1800012100）。
+  buyUrl: textOpt,
+  buyLabel: textOpt,
 });
 
 /** 预拼装卡片排版开关行镜像（build_models.layout json 列；脏值兜 undefined=全显示） */
@@ -440,6 +452,7 @@ export const commentSchema = z.object({
 });
 
 export const postSchema = z.object({
+  siteTags: z.array(z.string()).optional(),
   kitId: textOpt,
   id: z.string(),
   board: z.string(),
@@ -477,6 +490,11 @@ export const postSchema = z.object({
   // 2026-12-03 收藏数（前端先行字段）：posts 暂无此列，缺省 undefined；底栏据此决定
   // 是否显示数字。后端落地时须是原子计数列（CLAUDE.md 红线 11），不吃客户端回写。
   favorites: z.number().optional(),
+}).overwrite(post => {
+  const siteTags = post.tags.filter(tag => readTagKey(tag));
+  if (!siteTags.length) return post;
+  const typed = new Set(siteTags);
+  return { ...post, siteTags: [...typed], tags: post.tags.filter(tag => !typed.has(tag)) };
 });
 
 /* ---------- 拼装会话 ---------- */

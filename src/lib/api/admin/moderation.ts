@@ -17,6 +17,8 @@ function toAdminPostRow(r: Row): AdminPostRow {
     board: typeof r.board === "string" ? r.board : "",
     created: typeof r.created === "string" ? r.created : undefined,
     updated: typeof r.updated === "string" ? r.updated : undefined,
+    reviewText: [r.excerpt, r.tags, r.siteTags].filter(Boolean).join("\n"),
+    reviewPhotos: Array.isArray(r.photo) ? r.photo.filter((file): file is string => typeof file === "string") : [],
     pinned: r.pinned === true, // 批次11：置顶/加精现值（bool 列缺省 false）
     essence: r.essence === true,
     status: typeof r.status === "string" && r.status ? (r.status as PostStatus) : "published",

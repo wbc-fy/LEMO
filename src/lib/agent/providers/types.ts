@@ -2,6 +2,8 @@
 export type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** 服务端重新编码的本轮 JPEG，不进历史。 */
+  image?: string;
   toolCallId?: string;
   toolCalls?: { id: string; name: string; arguments: string }[];
 };
@@ -12,7 +14,7 @@ export type ToolDef = {
   parameters: Record<string, unknown>;
 };
 
-export type AgentRequest = { messages: ChatMessage[]; tools: ToolDef[] };
+export type AgentRequest = { messages: ChatMessage[]; tools: ToolDef[]; json?: boolean };
 
 export type ProviderTimingStage =
   | "done"
@@ -43,7 +45,11 @@ export type ProviderTiming = {
 export type ProviderEvent =
   | { kind: "text"; text: string }
   | { kind: "tool"; id: string; name: string; args: string }
-  | { kind: "usage"; input: number; output: number }
+  /**
+   * usage：缓存命中/未命中 token 为**可选**字段（2026-12-15，DeepSeek 迁移）。
+   * 供应商未返回缓存字段时不出现，编排器与 SSE 契约不受影响（只用于观测与费用口径）。
+   */
+  | { kind: "usage"; input: number; output: number; cacheHit?: number; cacheMiss?: number }
   | { kind: "timing"; timing: ProviderTiming }
   | { kind: "finish" };
 
@@ -58,7 +64,7 @@ export type UsageState = "complete" | "partial" | "unknown";
 /** 编排器对前端 SSE 的事件面（与 /api/agent/chat 协议一一对应） */
 export type AgentEvent =
   | { type: "text_delta"; text: string }
-  | { type: "tool_start"; name: string }
+  | { type: "tool_start"; name: string; args?: string }
   | { type: "tool_result"; name: string; result: unknown }
   /** state 表示用量完整性：unknown 不能当成真实 0 消耗 */
   | { type: "usage"; input: number; output: number; state: UsageState }
@@ -75,7 +81,13 @@ export type AgentEvent =
       /** Retry-After 折算毫秒；供应商没返回则为 null */
       retryAfterMs?: number | null;
     }
-  | { type: "provider_timing"; timing: ProviderTiming };
+  | { type: "provider_timing"; timing: ProviderTiming }
+  /**
+   * 内部诊断事件（2026-12-15）：确定性适配结论取代了模型本轮前置正文。
+   * **不映射到 SSE**——route 只把它写进日志/指标，客户端协议与事件集不变。
+   * chars = 被丢弃的非空正文字符数（不含正文内容，避免入日志/落库）。
+   */
+  | { type: "text_suppressed"; reason: "deterministic_conclusion"; chars: number };
 
 export class ProviderError extends Error {
   readonly providerCode: string | null;

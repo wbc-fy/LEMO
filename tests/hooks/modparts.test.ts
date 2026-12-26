@@ -205,7 +205,7 @@ describe("update：authorId 不可改（改值续行静默回滚）", () => {
   it("管理员（isAdmin，非超管）同样回滚——身份重建不是运营职能", () => {
     const rec = row();
     const { e } = makeRecordEvent({
-      app: makeApp(),
+      app: makeApp({ byId: (c, id) => c === "users" && id === "usr0000000001" ? authOf({}, { id }) : null }),
       record: rec,
       auth: authOf({ isAdmin: true }, { id: ADMIN_ID }),
     });
@@ -688,5 +688,81 @@ describe("update：B3 旧名历史（titleHistory 改名追加）", () => {
     fn()(e);
     expect(rec.getString("titleHistory")).toBe("作者名");
     expect(nextCount()).toBe(1);
+  });
+});
+
+/* 单挂商品链接（迁移 1800012000/1800012100）：https 白名单；产品口径立即可点，无复核位。 */
+describe("商品链接：https 白名单（立即可点）", () => {
+  const createFn = () => handlerOf(loadHook(f), "onRecordCreateRequest", "mod_parts");
+  const updateFn = () => handlerOf(loadHook(f), "onRecordUpdateRequest", "mod_parts");
+  const appWith = (isAdmin = false) =>
+    makeApp({
+      byId: (coll, id) =>
+        coll === "users" ? new MockRecord({ id, collection: "users", data: { isAdmin } }) : null,
+    });
+  const createRec = (data: Record<string, unknown> = {}) =>
+    new MockRecord({
+      collection: "mod_parts",
+      data: { title: "探针", authorId: ME, status: "draft", license: "online", ...data },
+    });
+  const row = (data: Record<string, unknown> = {}, original: Record<string, unknown> = {}) =>
+    new MockRecord({
+      collection: "mod_parts",
+      data: { title: "探针", authorId: ME, status: "draft", license: "online", ...data },
+      original: { title: "探针", authorId: ME, status: "draft", license: "online", ...original },
+    });
+
+  it("作者新建带合法 https → 链接/说明 trim 后落库，不写复核位", () => {
+    const rec = createRec({ buyUrl: "  https://shop.example.com/item/1  ", buyLabel: " 淘宝现货 " });
+    const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
+    createFn()(e);
+    expect(rec.getString("buyUrl")).toBe("https://shop.example.com/item/1");
+    expect(rec.getString("buyLabel")).toBe("淘宝现货");
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
+    expect(nextCount()).toBe(1);
+  });
+
+  it.each([
+    ["javascript:", "javascript:alert(1)"],
+    ["http 明文", "http://shop.example.com/item"],
+    ["userinfo", "https://user:pass@shop.example.com/item"],
+    ["反斜杠", "https://shop.example.com\\@evil.com"],
+    ["空 host", "https:///item"],
+  ])("create 拒绝 %s → 400 不续链", (_label, buyUrl) => {
+    const rec = createRec({ buyUrl });
+    const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => createFn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
+  });
+
+  it("管理员新建同样只校验协议，不写复核位", () => {
+    const rec = createRec({ buyUrl: "https://shop.example.com/item" });
+    const { e } = makeRecordEvent({ app: appWith(true), record: rec, auth: authOf({ isAdmin: true }, { id: ADMIN_ID }) });
+    createFn()(e);
+    expect(rec.getString("buyUrl")).toBe("https://shop.example.com/item");
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
+  });
+
+  it("作者改链 → 合法即放行（无复核位）", () => {
+    const rec = row({ buyUrl: "https://shop.example.com/new" }, { buyUrl: "https://shop.example.com/old" });
+    const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
+    updateFn()(e);
+    expect(rec.getString("buyUrl")).toBe("https://shop.example.com/new");
+    expect(rec.sets.some(([k]) => k === "buyNeedsReview")).toBe(false);
+    expect(nextCount()).toBe(1);
+  });
+
+  it("作者清空链接 → 放行（详情不再显示入口）", () => {
+    const rec = row({ buyUrl: "" }, { buyUrl: "https://shop.example.com/x" });
+    const { e } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
+    updateFn()(e);
+    expect(rec.getString("buyUrl")).toBe("");
+  });
+
+  it("作者改链为 javascript: → 400 不续链", () => {
+    const rec = row({ buyUrl: "javascript:alert(1)" }, { buyUrl: "https://shop.example.com/x" });
+    const { e, nextCount } = makeRecordEvent({ app: appWith(false), record: rec, auth: authOf({}, { id: ME }) });
+    expect(() => updateFn()(e)).toThrow();
+    expect(nextCount()).toBe(0);
   });
 });

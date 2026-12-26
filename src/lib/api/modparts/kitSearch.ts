@@ -1,29 +1,29 @@
-import { kitLines } from "../../kitLines";
-import { kitCodes } from "../../kitProduct";
+import { timeoutSignal } from "@/lib/timeoutSignal";
+import { withKitTitle, type KitTitles } from "../../kitTitles";
+import { apiConfig } from "../../config";
+import { kitHints, selectKits, type KitHints, type MatchKind, type Facet } from "../../kitDiscovery";
+import { rankSearchKits } from "../../searchRank";
+import { kitSearchText } from "../../kitMatching";
+import { lineCounts, kitLines } from "../../kitLines";
+import { pbGroups } from "../../searchTerms";
+import { fields, kitGroups, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
+export { KIT_PAGE_SIZE, kitTerms, matchesKit, type KitQuery } from "../../kitMatching";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { pb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 import type { Kit } from "../../types";
 
-export const KIT_PAGE_SIZE = 30;
-export interface KitQuery {
-  keyword: string;
-  brand: string;
-  grade: string;
-  scale: string;
-  productType?: string;
-  machineCode?: string;
-  catalog?: boolean;
-}
-
-const fields = ["name", "brand", "grade", "scale", "intro", "machineCode", "productNo", "englishName", "aliases", "jan", "extraBarcodes", "productType", "version"] as const;
-
-export function kitTerms(keyword: string) {
-  return keyword.normalize("NFKC").trim()
-    .replace(/\b(MGEX|MG|HG|PG|RG)(?=[\u3400-\u9fff])/gi, "$1 ")
-    .replace(/([\u3400-\u9fff])(?=\d+\.\d+)/g, "$1 ")
-    .split(/\s+/).filter(Boolean);
+let cachedTitles: { until: number; data: Promise<KitTitles> } | undefined;
+export function kitTitles(): Promise<KitTitles> {
+  if (typeof window === "undefined") return Promise.resolve({});
+  if (!cachedTitles || Date.now() >= cachedTitles.until) {
+    const data = fetch("/api/kit-titles", { signal: timeoutSignal(2500) })
+      .then(async response => response.ok ? await response.json() ?? {} : {})
+      .catch(() => ({}));
+    cachedTitles = { until: Date.now() + 60_000, data };
+  }
+  return cachedTitles.data;
 }
 
 // PB 的 ~ 遇到 % 时不再自动包裹通配符，用户输入一律按字面量搜索。
@@ -32,9 +32,16 @@ function contains(value: string) {
 }
 
 export function kitFilter(query: KitQuery) {
-  const clauses = kitTerms(query.keyword).map(term => /^\d{13}$/.test(term) ?
-    "(jan=" + q(term) + " || extraBarcodes~" + contains(term) + ")" :
-    "(" + fields.map(field => field + "~" + contains(term)).join(" || ") + ")");
+  const groups = kitGroups(query.keyword);
+  const clauses = pbGroups(groups, 24 - 2 * groups.length).map(group => {
+    const [term] = group;
+    if (/^\d{13}$/.test(term)) return "(jan=" + q(term) + " || extraBarcodes~" + contains(term) + ")";
+    const hits = fields.map(field => field + "~" + contains(term));
+    for (const alias of group.filter(word => word !== term)) {
+      for (const field of ["name", "intro", "aliases", "englishName"]) hits.push(field + "~" + contains(alias));
+    }
+    return "(" + hits.join(" || ") + ")";
+  });
   if (query.productType) clauses.push("productType=" + q(query.productType));
   if (query.machineCode) clauses.push("machineCode=" + q(query.machineCode));
   if (query.brand.trim()) clauses.push("brand~" + contains(query.brand.trim()));
@@ -43,28 +50,92 @@ export function kitFilter(query: KitQuery) {
   return clauses.join(" && ");
 }
 
-export function matchesKit(kit: Kit, query: KitQuery) {
-  return (!query.machineCode || kit.machineCode === query.machineCode)
-    && (!query.productType || kit.productType === query.productType)
-    && (!query.grade || kit.grade === query.grade)
-    && (!query.scale.trim() || kit.scale === query.scale.trim())
-    && (kit.brand ?? "").toLowerCase().includes(query.brand.trim().toLowerCase())
-    && kitTerms(query.keyword).every(term => /^\d{13}$/.test(term) ? kitCodes(kit).includes(term) : fields.some(field =>
-      kit[field]?.toLowerCase().includes(term.toLowerCase())));
+type SearchPage = { hints?: KitHints; items: Kit[]; total: number; kind?: MatchKind };
+// 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
+type LibraryPage = { hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
+
+async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
+  const response = await fetch("/api/search/kits", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...query, page, view }), signal: timeoutSignal(6000),
+  });
+  if (!response.ok) throw Error("模型索引不可用");
+  return response.json();
 }
 
-export async function searchKits(query: KitQuery, page: number) {
+// 只在浏览器短暂保留最近一份公开目录。排序和偏好在本机应用，搜索和走势始终重新查询。
+let recentIndex: { key: string; until: number; task: Promise<LibraryPage> } | undefined;
+
+function libraryIndex({ sort, ...filters }: KitQuery & { trend: boolean; sort?: string }) {
+  const reuse = typeof window !== "undefined" && !filters.keyword && !filters.trend;
+  const key = JSON.stringify(filters);
+  if (reuse && recentIndex?.key === key && Date.now() < recentIndex.until) return recentIndex.task;
+
+  const task = requestIndex(filters, 1, "library").then((data): LibraryPage => {
+    if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
+    return data;
+  });
+  if (reuse) {
+    recentIndex = { key, until: Date.now() + 30_000, task };
+    task.catch(() => { if (recentIndex?.task === task) recentIndex = undefined; });
+  }
+  return task;
+}
+
+// 精确筛选后再排序。显式演示或未配置索引的自建站仍可用文字资料浏览。
+export async function libraryCandidates(query: KitQuery & { trend: boolean }, trends?: string[] | null): Promise<LibraryPage> {
+  if (apiConfig.backend !== "mock") {
+    try {
+      return await libraryIndex(query);
+    } catch {
+      if (!(await remoteBoot())) throw Error("资料库暂不可用");
+    }
+  }
+  const local = apiConfig.backend === "mock";
+  const list = local ? (await localCatalog()).filter(kit => kit.sourceUrl)
+    : parseRows(kitSchema, await pb().collection("kits").getFullList({
+      fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
+    }));
+  const allowed = query.trend && trends ? new Set(trends) : null;
+  if (query.trend && !allowed) throw Error("热门趋势暂不可用");
+  const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
+  const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
+  const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal);
+  const { rows, kind } = result;
+  return { hints: query.keyword ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+}
+
+export async function searchKits(query: KitQuery, page: number): Promise<SearchPage> {
+  // 搜索页一次往返返回可展示的公开摘要，跳过健康探针、译名和详情的串行等待。
+  if (query.catalog && query.keyword && apiConfig.backend !== "mock" && !/^\d{13}$/.test(query.keyword)) {
+    try {
+      const result = await requestIndex(query, page, "summary");
+      if (Array.isArray(result.items) && Number.isSafeInteger(result.total)) return result;
+    } catch {
+      // 兼容旧服务和未配置索引的部署，沿用 PB 文字检索。
+    }
+  }
+  if (query.catalog && query.keyword && !/^\d{13}$/.test(query.keyword) && apiConfig.backend === "mock") {
+    const result = await libraryCandidates({ ...query, trend: false });
+    return { items: (result.catalogRows ?? []).slice((page-1)*KIT_PAGE_SIZE, page*KIT_PAGE_SIZE),
+      kind: result.kind, hints: result.hints, total: result.facets.length };
+  }
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     // 纯演示机体仍供改件关系选择，不混进商品资料库。
-    const rows = (await localCatalog()).filter(kit => (!query.catalog || !!kit.sourceUrl) && matchesKit(kit, query));
+    const matches = kitMatcher(query);
+    const live = query.catalog ? await kitTitles() : {};
+    const rows = (await localCatalog()).map(kit => withKitTitle(kit, live)).filter(kit => (!query.catalog || !!kit.sourceUrl) && matches(kit));
+    if (query.keyword && !query.newest) return { items: rankSearchKits(rows, query.keyword).slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
+    orderKits(rows, query);
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
+  const live = query.catalog ? await kitTitles() : {};
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
-    filter: kitFilter(query), sort: "name,id", requestKey: rk(),
-    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version",
+    filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
+    fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version,aliases,englishName,jan,extraBarcodes",
   });
-  return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)), total: result.totalItems };
+  return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)).map(kit => withKitTitle(kit, live)), total: result.totalItems };
 }
 
 /** 列表只富化当前页涉及的机体，按调用方顺序返回，最近使用也复用该顺序。 */
@@ -76,13 +147,22 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     rows.push(...await localCatalog());
   } else {
-    for (let i = 0; i < unique.length; i += KIT_PAGE_SIZE) {
+    async function loadBatch(i: number) {
       const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
       const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
       rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, photos:derivePhotoList(row), imageUrl: derivePhotoUrl(row,"640x0") } : row)));
     }
+    // 从详情返回时可能要恢复多页。每轮最多三页，最终按 unique 的顺序组装。
+    for (let start = 0; start < unique.length; start += 3 * KIT_PAGE_SIZE) {
+      const tasks = [];
+      for (let i = start; i < Math.min(start + 3 * KIT_PAGE_SIZE, unique.length); i += KIT_PAGE_SIZE) {
+        tasks.push(loadBatch(i));
+      }
+      await Promise.all(tasks);
+    }
   }
-  const index = new Map(rows.map(row => [row.id, row]));
+  const live = rows.some(row => row.sourceUrl) ? await kitTitles() : {};
+  const index = new Map(rows.map(row => [row.id, withKitTitle(row, live)]));
   return unique.flatMap(id => index.get(id) ?? []);
 }
 
@@ -93,14 +173,22 @@ export async function brandCatalog(brand:string) {
   const kits=local
     ? (await localCatalog()).filter(k=>k.brand===brand && !!k.sourceUrl)
     : parseRows(kitSchema,await pb().collection("kits").getFullList({
-      filter:"brand="+q(brand),fields:["id","sourceUrl",...fields].join(","),sort:"name,id",requestKey:rk(),
+      filter:"brand="+q(brand),fields:["id","sourceUrl","releaseDate",...fields].join(","),sort:"name,id",requestKey:rk(),
     }));
-  return {brand,kits,local};
+  const live = await kitTitles();
+  return {brand,kits:kits.map(kit => withKitTitle(kit, live)),local};
 }
 
-export function brandResults(kits:Kit[],query:KitQuery & {line:string},page:number) {
-  const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matchesKit(k,query));
-  return {items:rows.slice((page-1)*KIT_PAGE_SIZE,page*KIT_PAGE_SIZE),total:rows.length};
+export function filterBrandKits(kits: Kit[], query: KitQuery & { line: string }) {
+  const matches = kitMatcher(query);
+  const rows=kits.filter(k=>(!query.line || kitLines(k).includes(query.line)) && matches(k));
+  orderKits(rows, query);
+  return rows;
+}
+
+export function brandResults(kits: Kit[], query: KitQuery & { line: string }, page: number) {
+  const rows = filterBrandKits(kits, query);
+  return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
 }
 
 // 追踪厂商仅拉取索引字段。一次读取多个厂商，不为每款模型请求详情。

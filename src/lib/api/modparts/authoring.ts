@@ -126,7 +126,11 @@ export interface ModPartDraftInput {
   shopIds?: string[];
   /** 适配机体自填文本（11-16 王睿令：设计师自行填写，替代旧机体库 picker） */
   fitText?: string;
+  fitScopes?: string[];
   displayBody?: ModDisplayBody | "";
+  /** 单挂商品链接（迁移 1800012000；空=不显示） */
+  buyUrl?: string;
+  buyLabel?: string;
   /** 首图取景焦点（迁移 1796300000；不传=居中） */
   coverFocus?: [number, number];
 }
@@ -147,13 +151,18 @@ export async function createModPartDraft(input: ModPartDraftInput): Promise<Step
       status: "draft",
       displayBody: input.displayBody ?? "",
       fitText: input.fitText ?? "",
+      fitScopes: input.fitScopes ?? [],
+      buyUrl: input.buyUrl ?? "",
+      buyLabel: input.buyLabel ?? "",
       ...(input.coverFocus ? { coverFocus: input.coverFocus } : {}),
     });
+    if (input.fitScopes?.length && !Array.isArray(row.fitScopes)) return fail("服务端尚未启用产品线关联，请稍后再试");
     return { ok: true, data: { id: row.id, rev: Number(row.rev ?? 0) } };
   } catch (e) {
     // 响应丢失或重试撞同一 ID 时只恢复本人的这条记录。
     const saved = await getMyModPart(input.id).catch(() => null);
     if (saved?.data?.authorId === owner && saved.data.status === "draft") {
+      if (input.fitScopes?.some(scope => !saved.data?.fitScopes?.includes(scope))) return fail("产品线未保存，请重新打开草稿");
       return { ok: true, data: { id: saved.data.id, rev: saved.data.rev ?? 0 } };
     }
     return fail(pbErrorText(e, "建草稿失败（后端没给出原因），请稍后再试"));
@@ -229,11 +238,11 @@ export async function listMyModParts(): Promise<ModPart[]> {
 }
 
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
-export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number }>> {
+export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number; pending?: boolean }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
     const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev }, { requestKey: rk() });
-    return { ok: true, data: { rev: Number(updated.rev ?? 0) } };
+    return { ok: true, data: { rev: Number(updated.rev ?? 0), pending: updated.status === "pending" } };
   } catch (e) {
     const saved = expectedRev !== undefined ? (await getMyModPart(partId).catch(() => null))?.data : undefined;
     if (saved?.status === status) return { ok: true, data: { rev: saved.rev ?? 0 } };
@@ -271,7 +280,11 @@ export interface ModPartEditInput {
   shopIds?: string[];
   license?: ModPart["license"];
   fitText?: string;
+  fitScopes?: string[];
   displayBody?: ModDisplayBody | "";
+  /** 单挂商品链接（空串=清空；服务端改链自动回「待复核」） */
+  buyUrl?: string;
+  buyLabel?: string;
   /** 首图取景焦点；null=清回居中（json 列清空语义） */
   coverFocus?: [number, number] | null;
 }
@@ -315,6 +328,7 @@ export async function updateModPartFields(
   if (!(await remoteBoot())) return fail("未连接后端服务，保存没生效");
   try {
     const row = await pb().collection("mod_parts").update<Row>(partId, { ...input, rev: expectedRev }, { requestKey: rk() });
+    if (input.fitScopes?.length && !Array.isArray(row.fitScopes)) return fail("服务端尚未启用产品线关联，请稍后再试");
     return { ok: true, data: { rev: Number(row.rev ?? 0) } };
   } catch (e) {
     return fail(pbErrorText(e, "保存没生效，请稍后再试"));

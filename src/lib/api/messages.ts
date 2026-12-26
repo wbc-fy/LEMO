@@ -123,6 +123,8 @@ export async function sendMessage(recipientId: string, text: string, clientToken
   if (!recipientId) throw new Error("缺少接收方，请刷新页面后重试");
   const token = pb().authStore.token || persistedToken();
   if (!token) throw new Error("请先登录后再发送私信");
+  const { requirePhone } = await import("@/lib/phoneGate");
+  await requirePhone();
   const res = await fetch(`${apiConfig.pbUrl}/api/lemo/messages/send`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

@@ -41,7 +41,7 @@ export default function PostItem({ post }: { post: Post }) {
           <span className="lm-postrow__avatar">
             <Cover cover={post.authorAvatar} height={24} artSize={12} />
           </span>
-          <span className="lm-ellipsis-1">{post.authorName}</span>
+          <span className="lm-ellipsis-1">{post.platformSample && <span className="lm-meta">平台示例 · </span>}{post.authorName}</span>
           <span style={{ flex: "none" }} suppressHydrationWarning>{timeAgo(post.lastReplyTime)}</span>
         </div>
       </div>

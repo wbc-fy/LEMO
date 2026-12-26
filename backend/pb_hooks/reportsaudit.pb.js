@@ -26,8 +26,10 @@ onRecordAfterCreateSuccess(
       const coll = kind === "comment" ? "comments" : "posts";
       let state = "";
       try {
-        const t = e.app.findFirstRecordByFilter(coll, "legacyId={:t}", { t: legacy });
-        state = t.getString("status");
+        const t = kind === "message" ? e.app.findRecordById("private_messages", legacy)
+          : e.app.findFirstRecordByFilter(coll, "legacyId={:t}", { t: legacy });
+        state = kind === "message" ? (t.getBool("deletedForSender") && t.getBool("deletedForRecipient") ? "hidden" : "present")
+          : t.getString("status") || "present";
       } catch (err) { /* 目标已删 = 空串（missing 分支处置时自愈） */ }
       const auditCol = e.app.findCollectionByNameOrId("report_audit");
       e.app.save(new Record(auditCol, {
@@ -48,70 +50,86 @@ onRecordAfterCreateSuccess(
 
 onRecordUpdateRequest(
   (e) => {
-    if (e.auth) {
-      const original = e.record.original();
-      const prev = original.getString("status");
-      const next = e.record.getString("status");
-      if (prev !== "pending" && next !== prev) {
-        throw new BadRequestError("这条举报已被处理，请刷新查看最新结果");
-      }
-      if (prev !== "pending" && next === prev) {
-        // 审查 P2：同状态重提不得静默覆盖公开结论——落 amend 痕（修改人+前后结论）
-        const oldNote = original.getString("resultNote");
-        const newNote = e.record.getString("resultNote");
-        if (newNote !== oldNote) {
+    if (!e.auth) return e.next();
+    const app = e.app;
+    try {
+      app.runInTransaction(tx => {
+        e.app = tx;
+        const original = e.record.original();
+        const prev = original.getString("status");
+        const next = e.record.getString("status");
+        for (const key of ["targetKind","targetId","postId","reporterId","reason","detail","handlerId","resolvedAt"]) {
+          e.record.set(key, original.getString(key));
+        }
+        if (next === "pending") e.record.set("resultNote", original.getString("resultNote"));
+        // 在同一写事务内校验版本，防止并发覆盖或重复落痕。
+        const lock = tx.db().newQuery("UPDATE reports SET status=status WHERE id={:id} AND status={:prev} AND resultNote={:note}")
+          .bind({ id:e.record.id, prev, note:original.getString("resultNote") }).execute();
+        if (!lock.rowsAffected()) throw new BadRequestError("举报已更新，请刷新");
+        if (prev !== "pending" && next !== prev) {
+          throw new BadRequestError("这条举报已被处理，请刷新查看最新结果");
+        }
+        if (prev !== "pending" && next === prev) {
+          // 审查 P2：同状态重提不得静默覆盖公开结论——落 amend 痕（修改人+前后结论）
+          const oldNote = original.getString("resultNote");
+          const newNote = e.record.getString("resultNote");
+          if (newNote !== oldNote) {
+            if (!newNote.trim() || newNote.length > 500) throw new BadRequestError("请保留公开结论");
+            try {
+              const auditCol = e.app.findCollectionByNameOrId("report_audit");
+              e.app.save(new Record(auditCol, {
+                reportId: e.record.id,
+                handlerId: e.auth.id,
+                handleNote: "",
+                beforeState: oldNote,
+                afterState: newNote,
+                action: "amend",
+              }));
+            } catch (err) {
+              throw new ApiError(503, "处置记录保存失败，请稍后重试");
+            }
+          }
+        }
+        if (prev === "pending" && (next === "resolved" || next === "rejected")) {
+          const body = e.requestInfo().body || {};
+          const handleNote = typeof body.handleNote === "string" ? body.handleNote.trim() : "";
+          const result = e.record.getString("resultNote").trim();
+          if (!handleNote || !result || handleNote.length > 500 || result.length > 500)
+            throw new BadRequestError("请填写内部处置依据和公开结论，各限 500 字");
+          e.record.set("handlerId", e.auth.id);
+          e.record.set("resolvedAt", new Date().toISOString());
           try {
+            const kind = e.record.getString("targetKind");
+            const legacy = e.record.getString("targetId");
+            const coll = kind === "comment" ? "comments" : "posts";
+            let after = "";
+            try {
+              const t = kind === "message" ? e.app.findRecordById("private_messages", legacy)
+                : e.app.findFirstRecordByFilter(coll, "legacyId={:t}", { t: legacy });
+              after = kind === "message" ? (t.getBool("deletedForSender") && t.getBool("deletedForRecipient") ? "hidden" : "present")
+                : t.getString("status") || "present";
+            } catch (err) { after = "missing"; }
+            let before = "";
+            try {
+              const filed = e.app.findFirstRecordByFilter("report_audit", "reportId={:r} && action='filed'", { r: e.record.id });
+              before = filed.getString("beforeState");
+            } catch (err) { /* filed 痕缺 = 空串 */ }
             const auditCol = e.app.findCollectionByNameOrId("report_audit");
             e.app.save(new Record(auditCol, {
               reportId: e.record.id,
               handlerId: e.auth.id,
-              handleNote: "",
-              beforeState: oldNote,
-              afterState: newNote,
-              action: "amend",
+              handleNote: handleNote,
+              beforeState: before,
+              afterState: after,
+              action: next,
             }));
           } catch (err) {
-            console.log("[reportsaudit] amend 审计落痕失败（不挡结论更新）: " + err);
+            throw new ApiError(503, "处置记录保存失败，请稍后重试");
           }
         }
-      }
-      if (prev === "pending" && (next === "resolved" || next === "rejected")) {
-        e.record.set("handlerId", e.auth.id);
-        e.record.set("resolvedAt", new Date().toISOString());
-        try {
-          const kind = e.record.getString("targetKind");
-          const legacy = e.record.getString("targetId");
-          const coll = kind === "comment" ? "comments" : "posts";
-          let after = "";
-          try {
-            const t = e.app.findFirstRecordByFilter(coll, "legacyId={:t}", { t: legacy });
-            after = t.getString("status");
-          } catch (err) { after = "missing"; }
-          let before = "";
-          try {
-            const filed = e.app.findFirstRecordByFilter("report_audit", "reportId={:r} && action='filed'", { r: e.record.id });
-            before = filed.getString("beforeState");
-          } catch (err) { /* filed 痕缺 = 空串 */ }
-          let handleNote = "";
-          try {
-            const body = e.requestInfo().body || {};
-            handleNote = String(body.handleNote || "");
-          } catch (err) { /* 读不到 = 空 */ }
-          const auditCol = e.app.findCollectionByNameOrId("report_audit");
-          e.app.save(new Record(auditCol, {
-            reportId: e.record.id,
-            handlerId: e.auth.id,
-            handleNote: handleNote,
-            beforeState: before,
-            afterState: after,
-            action: next,
-          }));
-        } catch (err) {
-          console.log("[reportsaudit] 处置审计落痕失败（不挡处置）: " + err);
-        }
-      }
-    }
-    e.next();
+        e.next();
+      });
+    } finally { e.app = app; }
   },
   "reports"
 );

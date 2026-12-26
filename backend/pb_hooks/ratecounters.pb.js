@@ -10,7 +10,8 @@
  * cron handler 无事件、无钩子链 → 不需要 e.next()；失败只记日志、次日重试，
  * 绝不影响主服务（counters.pb.js 的 post_views_cleanup 同款模板）。
  */
-cronAdd("rate_counters_cleanup", "43 3 * * *", () => {
+/* PB 容器时区为 UTC：43 19 UTC = 北京时间次日 03:43（夜间窗口）。 */
+cronAdd("rate_counters_cleanup", "43 19 * * *", () => {
   try {
     const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
       .toISOString().slice(0, 19).replace("T", " ");

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { findTool, TOOL_REGISTRY } from "./registry";
+import { findTool, TOOL_REGISTRY, type RegisteredTool } from "./registry";
 import { ProviderError, type AgentEvent, type AgentProvider, type ChatMessage, type ProviderTiming, type UsageState } from "./providers/types";
 
 const MAX_TOOL_CALLS = Number(process.env.LEMO_AI_MAX_TOOL_CALLS ?? 3);
@@ -43,6 +43,7 @@ function summarizeResults(results: { name: string; result: unknown }[]): string 
 export async function* runAgent(opts: {
   messages: ChatMessage[];
   provider: AgentProvider;
+  publicTools?: RegisteredTool[];
   signal: AbortSignal;
 }): AsyncGenerator<AgentEvent> {
   const msgs = [...opts.messages];
@@ -71,11 +72,19 @@ export async function* runAgent(opts: {
     throw new Error("模型通道未就绪");
   }
 
+  const registry = [...TOOL_REGISTRY, ...(opts.publicTools ?? [])];
   for (let round = 0; round <= MAX_TOOL_CALLS + 1; round++) {
-    const tools = calls < MAX_TOOL_CALLS ? TOOL_REGISTRY.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
+    const remaining = MAX_TOOL_CALLS - calls;
+    const available = registry.filter(t => t.available?.(remaining) ?? true);
+    const tools = remaining > 0 ? available.map(({ name, description, parameters }) => ({ name, description, parameters })) : [];
+    if (opts.publicTools && remaining <= 0) {
+      msgs.push({role:"system",content:"查询结束。只用本轮已返回的带编号事实回答。无可靠证据就直接说明，请勿再调用或模拟工具。"});
+    }
     let text = "";
     const pending: { id: string; name: string; args: string }[] = [];
-    const roundSignal = calls === 0 ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
+    // 档案比对需要生成多项引用，沿用请求总时限，避免已输出正文仍被计算工具的 15 秒上限截断。
+    const catalogRound = results.some(r => r.name === "compare_models" || r.name === "search_models");
+    const roundSignal = calls === 0 || catalogRound ? opts.signal : AbortSignal.any([opts.signal, AbortSignal.timeout(FOLLOWUP_ROUND_TIMEOUT_MS)]);
     let streamFailed = false;
     let roundUsage = false;
     let roundCompleted = false;
@@ -84,7 +93,8 @@ export async function* runAgent(opts: {
       for await (const ev of opts.provider.complete({ messages: msgs, tools }, roundSignal)) {
         if (ev.kind === "text") {
           text += ev.text;
-          yield { type: "text_delta", text: ev.text };
+          // 工具调用的前言可能带有未核对的候选和内部协议，等这一轮结束后再发最终正文。
+          if (!opts.publicTools) yield { type: "text_delta", text: ev.text };
         } else if (ev.kind === "tool") {
           pending.push(ev);
         } else if (ev.kind === "usage") {
@@ -96,6 +106,10 @@ export async function* runAgent(opts: {
           emittedTimings.add(timingKey(ev.timing));
           yield { type: "provider_timing", timing: ev.timing };
         }
+      }
+      if (opts.publicTools && !pending.length) {
+        if (/<[^>]{0,30}DSML|<tool_call/i.test(text)) throw new ProviderError("小乐没有完成本轮查询，请重试",502);
+        yield { type: "text_delta", text };
       }
       roundCompleted = true;
       if (roundUsage) completeRounds += 1;
@@ -110,7 +124,7 @@ export async function* runAgent(opts: {
         yield { type: "provider_timing", timing: errorTiming };
       }
       // 首轮失败 = 诚实报错；但先把已取得的用量交出去
-      if (calls === 0) {
+      if (calls === 0 || opts.publicTools?.some(t => results.some(r => t.name === r.name))) {
         yield { type: "usage", input, output, state: usageStateOf() };
         throw e;
       }
@@ -131,7 +145,7 @@ export async function* runAgent(opts: {
     }
     msgs.push({
       role: "assistant",
-      content: text,
+      content: opts.publicTools ? "" : text,
       toolCalls: pending.map((p) => ({ id: p.id, name: p.name, arguments: p.args })),
     });
     for (const p of pending) {
@@ -141,13 +155,13 @@ export async function* runAgent(opts: {
       }
       calls += 1;
       yield { type: "tool_start", name: p.name };
-      const tool = findTool(p.name);
+      const tool = findTool(p.name) ?? available.find(t => t.name === p.name);
       let result: unknown;
       if (!tool) {
         result = { error: "未登记的工具" };
       } else {
         try {
-          result = tool.run(JSON.parse(p.args || "{}"));
+          result = await tool.run(JSON.parse(p.args || "{}"));
         } catch (e) {
           result = { error: e instanceof Error ? e.message : "参数校验失败" };
         }

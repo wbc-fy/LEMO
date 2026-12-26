@@ -17,7 +17,7 @@
  */
 import type { BuildModelDetail } from "../types";
 
-/** 完整资料型号：lm01 —— 真 3D 分件资产（scripts/blender/export_parts.py 产物，重新导出即覆盖） */
+/** lm01 有 3D 分件资产，尚未标注水口与实体板件。 */
 const lm01: BuildModelDetail = {
   id: "lm01",
   name: "星空侦察机甲 LM-01",
@@ -25,12 +25,11 @@ const lm01: BuildModelDetail = {
   category: "高达/机甲",
   difficulty: 5,
   cover: { gradient: ["#1e3a8a", "#60a5fa"], emoji: "🤖" },
-  integrity: "verified",
-  estQuickMinutes: 5,
+  integrity: "beta",
   partsCount: 234,
   stepsCount: 234,
   sourceNote:
-    "数据来源：星河重工官方零件资料（已授权）。板件几何、零件编号与水口坐标经官方 CAD 文件核验，装配步骤经实物验证。授权记录：XH-2026-0912。",
+    "本模型用于演示分件和装配步骤。编号与分组来自数字模型，未核对实物板件，水口位置暂未标注，不作精确承诺。",
   /* runners/parts 的坐标与尺寸由 Blender 导出管线回算（坐标系约定见文件头）。
      runnerId 当前承载「模块」而非实体板件——本版本不做板件视图，gates 一律为空。 */
   runners: [

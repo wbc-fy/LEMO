@@ -1,0 +1,66 @@
+.row, .badges, .directory, .person, .badge {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+.titleBar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-bottom: var(--lemo-space-2);
+  border-bottom: 1px solid var(--lemo-border);
+}
+.titleBar h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  margin: 0;
+  font-size: var(--lemo-fs-h2);
+  font-weight: 400;
+}
+.titleBar h1 svg { color: var(--lemo-designer-gold); }
+.titleBar a { justify-self: start; margin-left: calc(-1 * var(--lemo-space-3)); }
+.titleBar a, .action, .work {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  color: var(--lemo-text-secondary);
+  position: relative;
+}
+.badges { flex-wrap: wrap; margin-block: var(--lemo-space-2); }
+.badge {
+  width: fit-content;
+  gap: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+  color: var(--lemo-text-secondary);
+}
+.badge svg { color: var(--lemo-warning); }
+.badge[data-code="certified"] { color: var(--lemo-text); }
+.badge[data-code="certified"] svg { color: var(--lemo-primary); }
+.content { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); gap: var(--lemo-space-3); }
+.directory { overflow-x: auto; padding-block: var(--lemo-space-2); }
+.person { flex-direction: column; flex: 0 0 96px; width: 96px; gap: var(--lemo-space-1); }
+.person > a { max-width: 100%; font-size: var(--lemo-fs-meta); font-weight: 600; }
+.heading { font-size: var(--lemo-fs-h2); margin: var(--lemo-space-2) 0; }
+.grid { display: grid; gap: var(--lemo-space-3); grid-template-columns: repeat(2,minmax(0,1fr)); }
+.row { justify-content: space-between; }
+.row + .row { border-top: 1px solid var(--lemo-surface-soft); }
+.work { overflow-wrap: anywhere; justify-content: flex-start; color: var(--lemo-text); }
+.action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  flex: none;
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+}
+.action:disabled { cursor: default; color: var(--lemo-text-muted); }
+@media (min-width: 768px) { .grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (min-width: 960px) { .grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }

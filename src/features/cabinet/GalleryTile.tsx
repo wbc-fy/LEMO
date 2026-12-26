@@ -1,3 +1,4 @@
+import { cardPhoto } from "@/lib/cardPhoto";
 import type { ButtonHTMLAttributes } from "react";
 import Cover from "@/components/ui/Cover";
 import { IconArrowUp, IconGallery, IconPlus, IconStar } from "@/components/ui/Icons";
@@ -22,13 +23,12 @@ export default function GalleryTile({ model, featured, pinned, menuProps, onDeta
   const scalePattern = /(?:^|\s)(1[/:：]\d{1,4})(?=\s|$)/;
   const scale = model.modelName.match(scalePattern)?.[1];
   const title = model.modelName.replace(scalePattern, " ").trim();
-  const date = model.addedAt?.slice(0, 7).replace("-", ".");
   return (
     <article className={s.tile}>
       <div className={s.frame} data-empty={!url}>
         {url ? (
           <Cover
-            cover={{ ...model.cover, url }}
+            cover={{ ...model.cover, url: cardPhoto(url, "owned_models") }}
             ratio="1-1"
             artSize={50}
             fit={url === "/toolbox/lm01-preview.webp" ? "contain" : "cover"}
@@ -76,11 +76,10 @@ export default function GalleryTile({ model, featured, pinned, menuProps, onDeta
       <div className={s.meta}>
         {model.brand && <span>{model.brand}</span>}
         {scale && title && <span className={s.scale}>{scale}</span>}
-      </div>
-      <div className={s.info}>
-        <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
-        {model.boxes > 1 && <b>×{model.boxes}</b>}
-        {date && <time dateTime={model.addedAt}>{date}</time>}
+        <span className={s.info}>
+          <span data-status={model.status}>{cabinetStatusMeta[model.status]?.label}</span>
+          {model.boxes > 1 && <b>×{model.boxes}</b>}
+        </span>
       </div>
     </article>
   );

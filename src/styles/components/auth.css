@@ -22,11 +22,10 @@
   text-align: center;
 }
 .lm-auth__logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  color: var(--lemo-primary);
 }
 .lm-auth__logo span {
   color: var(--lemo-text);

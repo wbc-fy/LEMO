@@ -13,17 +13,15 @@
 
 .lm-own-parts__filters button {
   min-height: var(--lemo-touch-min);
-  padding-inline: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-1);
   border: 0;
-  border-radius: var(--lemo-radius-md);
   color: var(--lemo-text-secondary);
-  background: var(--lemo-surface-soft);
+  background: none;
   cursor: pointer;
 }
 
 .lm-own-parts__filters button[aria-pressed="true"] {
   color: var(--lemo-text);
-  background: var(--lemo-primary-soft);
   font-weight: 700;
 }
 
@@ -33,7 +31,7 @@
 
 .lm-own-parts__list {
   display: grid;
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -46,12 +44,12 @@
   gap: var(--lemo-space-2) var(--lemo-space-3);
   padding: var(--lemo-space-3);
   border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-card);
+  border-radius: var(--lemo-radius-content-card);
   background: var(--lemo-surface);
 }
 
 .lm-own-parts__cover {
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
 }
 
 .lm-own-parts__details :is(h2, p),

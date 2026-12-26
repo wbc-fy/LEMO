@@ -18,10 +18,10 @@ function viewRoute(app: AppMock, body: Record<string, unknown>, auth: MockRecord
 }
 
 describe("注册面", () => {
-  it("POST /api/lemo/posts/view + cron post_views_cleanup(17 3)", () => {
+  it("POST /api/lemo/posts/view + cron post_views_cleanup(17 19 UTC = 03:17 北京)", () => {
     const h = loadHook("counters.pb.js");
     expect(h.routes.map((r) => [r.method, r.path])).toEqual([["POST", "/api/lemo/posts/view"]]);
-    expect(h.crons.map((c) => [c.name, c.expr])).toEqual([["post_views_cleanup", "17 3 * * *"]]);
+    expect(h.crons.map((c) => [c.name, c.expr])).toEqual([["post_views_cleanup", "17 19 * * *"]]);
   });
 });
 

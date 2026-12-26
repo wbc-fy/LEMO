@@ -7,6 +7,12 @@ import { defineConfig, devices } from "@playwright/test";
  * - 失败必留证据：trace + 截图进 test-results/，由 CI 失败时上传；
  * - 超时够宽以覆盖真实 PB 写穿，但规格内部一律等条件（响应/元素/帧），不用固定 sleep。
  */
+// 直接调用 Playwright CLI 时同样禁止交互界面和自动打开失败报告。
+if (process.argv.some(arg => /^--(?:headed|debug|ui(?:-host|-port)?)(?:=|$)/.test(arg)) ||
+    process.env.PWDEBUG || process.env.PW_TEST_CONNECT_WS_ENDPOINT)
+  throw Error("请使用独立的无头浏览器执行后台测试");
+process.env.PLAYWRIGHT_HTML_OPEN = "never";
+process.env.PW_TEST_HTML_REPORT_OPEN = "never";
 const repoRoot = process.env.E2E_REPO_ROOT || process.cwd();
 
 export default defineConfig({
@@ -23,6 +29,7 @@ export default defineConfig({
   ],
   outputDir: path.join(repoRoot, "test-results"),
   use: {
+    headless: true,
     baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:13100",
     // Service Worker 会绕过 page/context.route，统一禁用（E2E 不需要 SW）
     serviceWorkers: "block",

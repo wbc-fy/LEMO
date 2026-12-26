@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 
 /**
  * 批次13④：藏品多图选择器（AddItemSheet 第①步 / VirtualCard「管理图片」共用）。
@@ -18,7 +19,7 @@
  */
 import Cover from "@/components/ui/Cover";
 import styles from "./entry.module.css";
-import { IconCamera, IconGallery, IconChevronRight } from "@/components/ui/Icons";
+import { IconCamera, IconGallery } from "@/components/ui/Icons";
 import type { CoverStyle } from "@/lib/types";
 import type { PhotoEntry } from "./usePhotoEditState";
 
@@ -38,6 +39,7 @@ interface MultiPhotoPickerProps {
    *  本 Sheet 只编图片，不放预设入口防「选了预设却没保存」的误导） */
   showPresets?: boolean;
   cabinet?: boolean;
+  libraryImage?: string;
   compact?: boolean;
   busy?: boolean;
   onAddFiles: (files: File[]) => void;
@@ -56,6 +58,7 @@ export default function MultiPhotoPicker({
   label = "① 照片",
   showPresets = true,
   cabinet = false,
+  libraryImage,
   compact = false,
   busy = false,
   onAddFiles,
@@ -103,21 +106,21 @@ export default function MultiPhotoPicker({
   if (cabinet && !hasEntries) {
     return (
       <section>
-        <label className={styles.upload}>
-          <IconGallery size={23} />
-          <strong>添加藏品照片</strong>
-          <span>从相册选择 · 最多 {maxFiles} 张</span>
+        <label className={libraryImage ? styles.libraryCover : styles.upload}>
+          {libraryImage ? (
+            <>
+              <img src={libraryImage} alt="模型库封面" />
+              <span><IconGallery size={16} />换成自己的照片</span>
+            </>
+          ) : (
+            <>
+              <IconCamera size={24} />
+              <strong>添加藏品照片</strong>
+              <span>最多 {maxFiles} 张 · 自动压缩</span>
+            </>
+          )}
           {fileInput}
         </label>
-        <details className={styles.presets}>
-          <summary className={styles.row}>
-            <span className={styles.sample}>
-              <Cover cover={presets[presetIndex % presets.length]} ratio="1-1" artSize={15} />
-            </span>
-            预设封面 <small>暂无照片时使用</small><IconChevronRight size={16} />
-          </summary>
-          {presetGrid}
-        </details>
       </section>
     );
   }
@@ -125,7 +128,11 @@ export default function MultiPhotoPicker({
   return (
     <section className="lm-col" style={{ gap: 8 }}>
       <span className="lm-field__label">
-        {cabinet ? <>藏品照片 <small>{entries.length} / {maxFiles}</small></> : label}
+        {cabinet ? <>藏品照片
+          <small className={styles.photoTools}>
+            {entries.length} / {maxFiles}
+            {canAdd && <label>＋ 继续添加{fileInput}</label>}
+          </small></> : label}
       </span>
 
       {!hasEntries && (!showPresets || compact) ? (
@@ -167,7 +174,7 @@ export default function MultiPhotoPicker({
                     onClick={() => onPickCover(entry.key)}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- src 三态（thumb url/dataURL/本地副本 url）通吃，Cover 组件的渐变占位语义在此不适用 */}
-                    <img src={entry.src} alt="" loading="lazy" decoding="async" />
+                    <ReviewImage src={entry.src} alt="" loading="lazy" decoding="async" />
                     {isCover ? <span className="lm-mpp-badge">封面</span> : null}
                   </button>
                   {entry.kind !== "local" ? (
@@ -183,7 +190,7 @@ export default function MultiPhotoPicker({
                 </div>
               );
             })}
-            {canAdd ? (
+            {!cabinet && canAdd ? (
               <label className="lm-mpp-add" style={{ cursor: busy ? "wait" : "pointer" }}>
                 + 添加图片
                 {fileInput}

@@ -1,6 +1,7 @@
 "use client";
 
 /** 笔记发布与编辑。图片由现有多图状态机维护，草稿分别保存到本机和服务器。 */
+import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,13 +33,19 @@ import {
   writePostDraft,
 } from "@/lib/api";
 import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
-import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
+import dynamic from "next/dynamic";
+import { IconChevronRight } from "@/components/ui/Icons";
+import { useKitRecords } from "@/features/modparts/KitSelector";
+import { useTagNames } from "@/features/cabinet/CollectionTagLinks";
+import entry from "@/features/cabinet/entry.module.css";
+import { productTags } from "@/lib/collectionTags";
+import { readSelection, selectionKeys } from "@/lib/siteTags";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
 import { timeAgo, uid } from "@/lib/utils";
-import { useKeyboardInset } from "@/lib/useKeyboardInset";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
+
+const TagPicker = dynamic(() => import("@/features/cabinet/CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 
 /** 旧草稿使用 0–5，保留原索引；未主动选图的文字帖不自动添加插画。 */
 const LEGACY_COVERS: CoverStyle[] = [
@@ -63,16 +70,17 @@ const DEST_ITEMS = [
 const DRAFT_LOCAL_MS = 1500;
 const DRAFT_SERVER_MS = 20000;
 
-/** 五个可编辑字段拼成内容指纹：与上次落盘一致就不必再写服务器 */
+/** 可编辑字段拼成内容指纹：与上次落盘一致就不必再写服务器 */
 function draftSig(v: {
   title: string;
   content: string;
   dest: string;
   category: string;
   kitId?: string;
+  siteTags?: string[];
   coverIdx: number;
 }): string {
-  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx, v.kitId || ""]);
+  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx, v.kitId || "", v.siteTags ?? []]);
 }
 
 /** 从正文提取 #话题 作为标签（最多 5 个，去重） */
@@ -116,6 +124,7 @@ function postToForm(p: Post): PublishFormValues {
   );
   return {
     kitId: p.kitId,
+    siteTags: p.siteTags,
     title: p.title,
     content: p.excerpt ?? "",
     dest: p.board === "广场" || (!forumEnabled && p.status === "draft") ? "发现" : p.board,
@@ -125,7 +134,6 @@ function postToForm(p: Post): PublishFormValues {
 
 function PublishForm() {
   const router = useRouter();
-  useKeyboardInset();
   const toast = useToast();
   const searchParams = useSearchParams();
   /* 批次3 编辑态：?edit=<id> 非空即编辑模式（PostManage 入口跳转而来） */
@@ -158,7 +166,9 @@ function PublishForm() {
     successHref: string;
     savedHref: string;
     published: boolean;
+    pending: boolean;
   } | null>(null);
+  const [uploadStage, setUploadStage] = useState("");
   const [retryingPhotos, setRetryingPhotos] = useState(false);
   /* 批次14 多图（旧批次5⑤ 单图 photoFile/clearPhoto 三态整体退役）：状态机与展柜
      藏品共用 usePhotoEditState——keep/remove/add 三集合 + 封面选中键的一致性规则
@@ -178,7 +188,17 @@ function PublishForm() {
 
   const kitId = watch("kitId") ?? "";
   const [selectedKit] = useKitRecords([kitId]);
-  const ownedKits = useCabinetKits();
+  const siteTags = watch("siteTags");
+  const selection = readSelection(siteTags);
+  const names = useTagNames("", selection.modPartIds, selection.marketPartIds);
+  const tagLabels = [selection.brand, selection.productLine.split(" · ")[1],
+    kitId && (selectedKit?.id === kitId ? selectedKit.name : "已选型号"),
+    ...[...selection.modPartIds, ...selection.marketPartIds].map(id => names[id] || "已选改件")].filter(Boolean);
+  useEffect(() => {
+    if (siteTags === undefined && selectedKit && selectedKit.id === kitId) {
+      setValue("siteTags", selectionKeys({ ...productTags(selectedKit), modPartIds: [], marketPartIds: [] }));
+    }
+  }, [siteTags, selectedKit, kitId, setValue]);
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
   const art = noteArtCovers[coverIdx - LEGACY_COVERS.length];
@@ -186,7 +206,7 @@ function PublishForm() {
   const title = watch("title");
   const content = watch("content");
 
-  const [panel, setPanel] = useState<"preview" | "discard" | null>(null);
+  const [panel, setPanel] = useState<"preview" | "discard" | "tags" | null>(null);
   const closePanel = () => setPanel(null);
 
   function addTopic() {
@@ -225,7 +245,7 @@ function PublishForm() {
     serverDraft: false,
     pushedSig: "",
   });
-  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", kitId: "", coverIdx: 0 });
+  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", kitId: "", siteTags: undefined as string[] | undefined, coverIdx: 0 });
   const pendingSnapRef = useRef<PostDraftSnapshot | null>(null);
   const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
   const serverEligibleRef = useRef(true);
@@ -245,6 +265,7 @@ function PublishForm() {
     return {
       legacyId: draftRef.current.legacyId,
       kitId: v.kitId,
+      siteTags: v.siteTags,
       title: v.title,
       content: v.content,
       dest: v.dest || "发现",
@@ -263,6 +284,7 @@ function PublishForm() {
       return {
         id: snap.legacyId,
         kitId: snap.kitId,
+        siteTags: snap.siteTags,
         board: snap.dest === "发现" ? "广场" : snap.dest,
         kind: "gallery",
         title: snap.title.trim(),
@@ -332,7 +354,7 @@ function PublishForm() {
   /** 快照回填表单（图片状态机不吃快照——图片本来就不进草稿） */
   const applyDraftSnapshot = useCallback(
     (snap: PostDraftSnapshot) => {
-      reset({ kitId: snap.kitId, title: snap.title, content: snap.content, dest: forumEnabled ? snap.dest : "发现", coverIdx: snap.coverIdx });
+      reset({ kitId: snap.kitId, siteTags: snap.siteTags, title: snap.title, content: snap.content, dest: forumEnabled ? snap.dest : "发现", coverIdx: snap.coverIdx });
       setCategory(snap.category);
     },
     [reset]
@@ -342,7 +364,7 @@ function PublishForm() {
      定时器——这就是防抖本体，不需要额外的脏标记 */
   useEffect(() => {
     if (!featureFlags.postDraftAutosave) return;
-    valuesRef.current = { title, content, dest, category, coverIdx, kitId };
+    valuesRef.current = { title, content, dest, category, coverIdx, kitId, siteTags };
     const t = timersRef.current;
     if (t.local) clearTimeout(t.local);
     if (t.server) clearTimeout(t.server);
@@ -352,7 +374,7 @@ function PublishForm() {
       if (t.local) clearTimeout(t.local);
       if (t.server) clearTimeout(t.server);
     };
-  }, [category, content, coverIdx, kitId, dest, flushLocalDraft, pushServerDraft, title]);
+  }, [category, content, coverIdx, kitId, siteTags, dest, flushLocalDraft, pushServerDraft, title]);
 
   /* pagehide 只补最后一脚：优雅退出才有信号，崩溃/杀进程不触发——所以真正的兜底
      是上面那两档定时写，这里只是把最后几秒的输入也带上（服务器那趟大概率被掐，
@@ -447,6 +469,7 @@ function PublishForm() {
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
     if (!editId) return;
+    const pictures = new AbortController();
     setLoadError("");
     let cancelled = false;
     (async () => {
@@ -460,12 +483,15 @@ function PublishForm() {
         setLoadError("只能编辑自己发布的帖子");
         return;
       }
+      const previews = found.status && found.status !== "published" && found.photos
+        ? await editorPictures(found.photos, pictures.signal) : found.photos;
+      if (cancelled) return;
       setOriginal(found);
       reset(postToForm(found));
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
          本地副本/mock 帖无 photos 但有 covers[0].url → 造一条 local 只读展示项
          （不可删不可设封面，提交时不进 keep/remove，服务端本无此图可保可删） */
-      photos.init(found.photos, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
+      photos.init(previews, found.covers?.[0]?.noteArt ? undefined : found.covers?.[0]?.url, found.covers?.[0]?.photo);
       const existingCover = found.covers[0];
       const coverKey = existingCover?.photo ?? found.photos?.[0]?.filename;
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
@@ -501,6 +527,7 @@ function PublishForm() {
     })();
     return () => {
       cancelled = true;
+      pictures.abort();
     };
     // 仅在编辑目标变化时执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -543,6 +570,7 @@ function PublishForm() {
         const updated: Post = {
           ...original,
           kitId: data.kitId,
+          siteTags: data.siteTags,
           board: data.dest === "发现" ? "广场" : data.dest,
           title: data.title, // zod 契约已 trim
           excerpt: data.content.trim() || undefined,
@@ -551,15 +579,15 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn) });
+        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn), progress: setUploadStage });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
         if (res.retryPhotos) {
-          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false });
+          setPendingPhotos({ retry: res.retryPhotos, successHref: savedHref, savedHref, published: false, pending: Boolean(res.pending) });
           return;
         }
-        toast.show("笔记已保存", "success");
+        toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已保存", "success");
         finishTo(savedHref);
         return;
       }
@@ -569,6 +597,7 @@ function PublishForm() {
       if (!newPostIdRef.current) newPostIdRef.current = uid("local");
       const post: Post = {
         kitId: data.kitId,
+        siteTags: data.siteTags,
         id: newPostIdRef.current,
         board: data.dest === "发现" ? "广场" : data.dest,
         kind: "gallery",
@@ -587,7 +616,7 @@ function PublishForm() {
         featured: data.dest === "发现",
       };
       const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
-      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0);
+      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage);
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
@@ -606,11 +635,11 @@ function PublishForm() {
       }
       if (res.retryPhotos) {
         setPendingPhotos({
-          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: true,
+          retry: res.retryPhotos, successHref: postsReturn ?? "/", savedHref: "/posts/" + encodeURIComponent(post.id), published: !res.pending, pending: Boolean(res.pending),
         });
         return;
       }
-      if (res.mode === "remote") toast.show("笔记已发布", "success");
+      if (res.mode === "remote") toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
       finishTo(postsReturn ?? "/");
     } catch (err) {
@@ -618,6 +647,7 @@ function PublishForm() {
       setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       // 没落地就恢复自动草稿：用户接着改的东西仍然需要那层兜底
       if (!draftDone) {
         draftBlockedRef.current = false;
@@ -651,10 +681,11 @@ function PublishForm() {
         setSubmitError("图片仍未保存，请检查网络后重试。");
         return;
       }
-      toast.show("图片已保存", "success");
+      toast.show(pendingPhotos.pending ? "提交成功，审核通过后自动公开" : "图片已保存", "success");
       finishTo(pendingPhotos.successHref);
     } finally {
       busyRef.current = false;
+      setUploadStage("");
       setRetryingPhotos(false);
     }
   }
@@ -691,6 +722,14 @@ function PublishForm() {
         ) : null}
       </TopBar>
 
+      <Sheet open={panel === "tags"} title="站内标签" className={entry.sheet} onClose={closePanel}>
+        {panel === "tags" && <TagPicker initial={{ ...selection, kitId, name: "" }} allowParts={featureFlags.modPartsIndex}
+          cancel={closePanel} onSave={next => {
+            setValue("kitId", next.kitId, { shouldDirty: true });
+            setValue("siteTags", selectionKeys(next), { shouldDirty: true, shouldValidate: true });
+            closePanel();
+          }} />}
+      </Sheet>
       <Sheet open={panel === "preview"} title="笔记预览" onClose={closePanel}>
         {panel === "preview" && (
           <article className="lm-publish__preview">
@@ -704,7 +743,7 @@ function PublishForm() {
               />
             )}
             <NoteBody text={content.trim()} tags={mergeCategoryTags(category, content)} preview />
-            {kitId && <p className="lm-publish__notice">关联模型 · {selectedKit?.id === kitId ? selectedKit.name : kitId}</p>}
+            {!!tagLabels.length && <p className="lm-publish__notice">#{tagLabels.join("　#")}</p>}
             <Button type="button" block variant="soft" onClick={closePanel}>继续编辑</Button>
           </article>
         )}
@@ -843,9 +882,13 @@ function PublishForm() {
               </span>
             </div>
 
-            <KitSelector label="关联模型" owned={ownedKits} value={kitId ? [kitId] : []}
-              selected={selectedKit?.id === kitId ? selectedKit : undefined}
-              onChange={ids => setValue("kitId", ids[0] ?? "", { shouldDirty: true })} />
+            <div className="lm-kit-trigger">
+              <button type="button" className="lm-kit-open" aria-haspopup="dialog" onClick={() => setPanel("tags")}>
+                <strong>站内标签</strong>
+                <span className="lm-ellipsis-1">{tagLabels.length ? tagLabels.join(" · ") : "品牌、产品线、型号、改件"}</span>
+                <IconChevronRight size={16} />
+              </button>
+            </div>
             <section className="lm-publish__field" aria-label="发布分类">
               <span className="lm-field__label">发布分类</span>
               {forumEnabled ? (
@@ -862,12 +905,15 @@ function PublishForm() {
               />
             </section>
 
+            <p className="lm-meta">公开图文可能送阿里云 AI 审核，存疑转人工。请先移除个人隐私。<Link href="/about">查看隐私政策</Link></p>
             {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
           </fieldset>
 
           <div className="lm-publish__bar">
             <div className="lm-publish__bar-inner">
-              {pendingPhotos ? (
+              {uploadStage ? (
+                <p className="lm-meta" role="status">{uploadStage}</p>
+              ) : pendingPhotos ? (
                 <p className="lm-meta" role="status">
                   {pendingPhotos.published ? "文字已发布" : "文字已保存"}，图片尚未完整保存。
                   <Link href={pendingPhotos.savedHref}>查看已保存内容</Link>

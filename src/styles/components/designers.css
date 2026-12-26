@@ -19,20 +19,18 @@
   gap: var(--lemo-space-2);
 }
 .lm-designers__sort {
-  min-height: 32px;
-  padding: 0 var(--lemo-space-3);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface-soft);
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
   color: var(--lemo-text-secondary);
   font-size: var(--lemo-fs-meta);
   cursor: pointer;
 }
 .lm-designers__sort--active {
-  border-color: transparent;
-  background: var(--lemo-primary-soft);
-  color: var(--lemo-primary);
-  font-weight: 600;
+  color: var(--lemo-text);
+  font-weight: 700;
 }
 
 .lm-designers__list {
@@ -102,11 +100,11 @@
 .lm-designers__works {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--lemo-space-2);
+  gap: var(--lemo-card-gap);
 }
 .lm-designers__work {
   display: block;
-  border-radius: var(--lemo-radius-md);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 

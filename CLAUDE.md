@@ -6,9 +6,13 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 ## 接手与文档维护
 
 - 新任务从 [README](README.md) 找产品与代码入口。跨会话续作按[交接指南](docs/HANDOFF.md)复核现场；并行开发另按 [PARALLEL](docs/PARALLEL.md) 分配文件所有权。
-- 改 UI、样式、布局或响应式适配前加载项目技能 `lemo-responsive-ui`；设计规范、品牌系统与小乐角色规范索引见 [docs/design/](docs/design/README.md)，可执行视觉值以 `src/styles/tokens.css` 为准。
+- 改 UI 前必须执行 [控件与抽屉强制规范](docs/design/README.md)，包括副本。同页切换模块必须保持用户视角，禁止回顶或强制对齐固定高度，按设计规范实测往返切换。禁止系统默认按钮和原生下拉弹层。改 UI、样式、布局或响应式适配前加载项目技能 `lemo-responsive-ui`；设计规范、品牌系统与小乐角色规范索引见 [docs/design/](docs/design/README.md)，可执行视觉值以 `src/styles/tokens.css` 为准。
 - 本文的批次说明保留历史上下文。账号策略以生效迁移和最近发版记录核对：2026-11-17 推广期已切换用户名加密码注册、邮箱选填；同批上线 users 特权字段隐藏及 self-flags 查询。维护认证或判权时先查当期实现。
 - 产品方向、待办和发布历史分别维护在 PLAN、TODO 和 CHANGELOG；本地验证结果与线上验收分别标明环境。
+
+### 全站按压反馈红线（强制，含新增页面、抽屉和独立副本）
+
+执行 [按压反馈](docs/design/README.md#按压反馈)。禁止浏览器默认灰罩和原生按钮外观。按住只允许品牌前景和 98% 轻缩，控件及子元素的底色、阴影、透明度与位置保持原样。禁止局部重复实现。提交前运行全站样式检查及触屏回归，新增交互入口要验短点、长按、滑出取消和减少动效。
 
 ## 文档与资产存放手则
 
@@ -38,7 +42,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 7. 杀进程前先确认身份（CommandLine），只杀验证用实例；TaskStop 后 netstat 复查端口，子进程可能存活（§1.3/§五）
 8. **容器部署（批次5⑦）**：Dockerfile 禁写 `# syntax=docker/dockerfile:1`（绕过 mirror 直连 docker.io，受限网络必炸）；docker CLI 存在≠daemon 运行，`docker compose build` 连接失败也可能 exit 0 → **必 tail 日志找 `Built`/`ERROR`**；compose up 需 :3000/:8090 空闲（与 next dev/本地 serve 互斥，二选一）；`npm run docker:up`/`docker:down`（§八.14）；镜像内 GitHub 二进制下载必走 `ARG PB_MIRROR` 前缀+重试（国内直连必掐，§八.22）；ssh 远程长构建 nohup 子shell 脱管（§八.23）；**curl 非 ASCII body 只走 `--data-binary @UTF-8文件`**（Windows argv GBK 损坏→PB 静默 400 零日志，§八.24）；上线必测**外部**超管登录（§八.25）
 9. **批次6 上线加固**：认证徽章只读 `users.official`（verified=邮箱验证位，authRule `verified = true` → 未验证登录 **403 是预期**，前端按 status 给精确引导）；demo 自动登录/演示按钮/明文凭据一律经 `isLocalBackend()` 门控（生产后端不放行）；create 撞 UNIQUE 的幂等判定=core.ts `isUniqueConflict()`（PB 响应**无 "UNIQUE" 字样**，code 在 `data.<字段>.code="validation_not_unique"`，§八.17）；双地址语义=**数据面/消费面分离**：浏览器=`NEXT_PUBLIC_POCKETBASE_URL`（构建期内联，改值必重建 web）、RSC 数据拉取=`LEMO_PB_SERVER_URL`（运行时容器网络）、**文件直链 getURL 派生 RSC 内也恒走 pbPublic()（消费面=浏览器可达基址）**——容器内网名嵌进 HTML 浏览器必 ENOTFOUND=生产详情页照片全落红预设的根因（§八.41）、健康探测与数据面同源（pb().baseUrl）；生产发版=`.env`（模板 .env.production.example）+ `npm run deploy`（自动 tail 日志判读）+ DEPLOY.md §7–§10；`/api/settings` PATCH=merge、GET 对 smtp.password 脱敏 → **禁全量回发**（§八.19）
-10. **批次7 运营后台 /admin**：管理员=站内账号 `isAdmin` 标记（服务器 `.env` 只放 `ADMIN_USER_EMAIL`，操作员密码永不进 env/仓库；setup 步骤6 幂等标记，或由现有管理员在「用户管理」指认）；准入=客户端**自读本人 users 行 isAdmin**（list 规则拒绝是 200-空非 403，判权不能靠拉集合看状态码，§八.2）；封禁=`isBanned`+`bannedUntil`，authRule `verified = true && (isBanned != true || bannedUntil < @now)` 到期自动放行（解封只清 bool；永久=2099 哨兵，§八.28）；公告=首页横幅读**最新一条 pinned**（RSC 匿名读；关闭记忆按公告 id 存 localStorage）；**admin 写操作把 400(create)/404(update·delete) 一并当拒绝处理**（PB 拒绝语义三类，isNotFound 判定）；/me 入口是 authStore 快照语义（被标记后需重登才显示；/admin 直访以实时探针为准，撤权即时降级）；生产发版后闸门=DEPLOY §8.5（含提权自检五连）；批次11 内容巡查 +置顶/加精开关（admin.setPostFlag → posts updateRule ADMIN 分支=迁移 1792873600 + moderation 对 admin 放行；论坛列表服务端真分页开关=featureFlags.serverPagedForum，false 一键回旧路径）；批次12 私信+拉黑教义（featureFlags.privateMessages 一键回退；**零 mock 首例**=离线诚实空态不放假对话；realtime **宽订阅窄判断**=filter 只含不可变字段 senderId/recipientId，read/deletedFor 可变位客户端判；**无已读回执**；hide=单侧软删、admin 处置=双端软删留审计痕；拉黑**反枚举**=被拉黑者不可预查谁拉黑自己，发送 400 中文文案诚实告知；红点权威道=重挂载基线重拉 count+事件防抖重拉；举报上下文走 messages.pb.js 审计闸门路由）；批次13 运营四连修教义（后台面板**挂载即拉全量**（listUsersPaged，「先搜索才有结果」空态已废）；**封禁双层**=前端 subscribeSelfBan+BanKickListener realtime 踢出（宽订阅窄判断 filter id=本人；logout 含 out 标记防 demo 重登；login 403 文案合并式「未验证或已封禁」）+服务端 moderation 职责四拦旧 token 直写；**图片三档**=列表 640x0/详情 1080x0/灯箱原图（Lightbox 是全站唯一原图出口），uploadPhoto 入口统一 compressImageFile（GIF 与 ≤200KB 直通、webp 0.85、长边 2560、输出≥原用原）；**展柜多图**=photo maxSelect 9（posts.photo 保持 1）、PATCH 四形态（§八.37：photo= 是 REPLACE 非 append→保旧加新必须 kept fetch-blob 重传、photo- 纯文本值删除、不含键=不变）、cover.photo 选中键**持久化**而 url 派生（与 url 语义相反）；广场真分页=featureFlags.serverPagedPlaza 一键回退，本地 RSC 首屏=demoLocal 回落全量是教义内）
+10. **批次7 运营后台 /admin**：管理员=站内账号 `isAdmin` 标记（服务器 `.env` 只放 `ADMIN_USER_EMAIL`，操作员密码永不进 env/仓库；setup 步骤6 幂等标记，或由现有管理员在「用户管理」指认）；准入=客户端**自读本人 users 行 isAdmin**（list 规则拒绝是 200-空非 403，判权不能靠拉集合看状态码，§八.2）；封禁=`isBanned`+`bannedUntil`，authRule `verified = true && (isBanned != true || bannedUntil < @now)` 到期自动放行（解封只清 bool；永久=2099 哨兵，§八.28）；公告=首页弹窗读**最新一条 pinned**（RSC 匿名读；首次展示记录按公告 id 存 localStorage）；**admin 写操作把 400(create)/404(update·delete) 一并当拒绝处理**（PB 拒绝语义三类，isNotFound 判定）；/me 入口是 authStore 快照语义（被标记后需重登才显示；/admin 直访以实时探针为准，撤权即时降级）；生产发版后闸门=DEPLOY §8.5（含提权自检五连）；批次11 内容巡查 +置顶/加精开关（admin.setPostFlag → posts updateRule ADMIN 分支=迁移 1792873600 + moderation 对 admin 放行；论坛列表服务端真分页开关=featureFlags.serverPagedForum，false 一键回旧路径）；批次12 私信+拉黑教义（featureFlags.privateMessages 一键回退；**零 mock 首例**=离线诚实空态不放假对话；realtime **宽订阅窄判断**=filter 只含不可变字段 senderId/recipientId，read/deletedFor 可变位客户端判；**无已读回执**；hide=单侧软删、admin 处置=双端软删留审计痕；拉黑**反枚举**=被拉黑者不可预查谁拉黑自己，发送 400 中文文案诚实告知；红点权威道=重挂载基线重拉 count+事件防抖重拉；举报上下文走 messages.pb.js 审计闸门路由）；批次13 运营四连修教义（后台面板**挂载即拉全量**（listUsersPaged，「先搜索才有结果」空态已废）；**封禁双层**=前端 subscribeSelfBan+BanKickListener realtime 踢出（宽订阅窄判断 filter id=本人；logout 含 out 标记防 demo 重登；login 403 文案合并式「未验证或已封禁」）+服务端 moderation 职责四拦旧 token 直写；**图片三档**=列表 640x0/详情 1080x0/灯箱原图（Lightbox 是全站唯一原图出口），uploadPhoto 入口统一 compressImageFile（GIF 与 ≤200KB 直通、webp 0.85、长边 2560、输出≥原用原）；**展柜多图**=photo maxSelect 9（posts.photo 保持 1）、PATCH 四形态（§八.37：photo= 是 REPLACE 非 append→保旧加新必须 kept fetch-blob 重传、photo- 纯文本值删除、不含键=不变）、cover.photo 选中键**持久化**而 url 派生（与 url 语义相反）；广场真分页=featureFlags.serverPagedPlaza 一键回退，本地 RSC 首屏=demoLocal 回落全量是教义内）
 
 11. **P0 收口两条硬不变量（2026-10-22 实测立规）**：① **服务端计数一律原子 SQL**——钩子里禁 `record.getInt()+1 → save`（N=40 并发实测丢更新 42%–85%），改 `e.app.db().newQuery("UPDATE … SET x = COALESCE(x,0)+1 …").bind(…).execute()`（App 上直接挂 `db()`，**没有 `dao()`**），多处写要一起提交用 `e.app.runInTransaction(tx => …)` 且事务内只用 `tx.*`；计数列**不许改成 COUNT 派生**（热帖服务端排序 + post_views 每日清理两条硬约束，LESSONS §八.47）。② **安全闸门的判定权必须在服务端**——Turnstile **只挂注册一处**（2026-10-24 由"注册/登录/发帖"三处收窄；登录与发帖已摘），注册提交无条件发 `/api/turnstile/verify`，路由按 `TURNSTILE_SECRET` 决定放行/拒绝（空或 `<…>` 占位=降级放行，真 secret+无 token=400）；写成 `if (token) 才校验` 等于闸门不存在（§三.5）；验收断言必须是"绕过路径实测被拒"，不是"界面看得到控件"。**路由里那句 `fetch(siteverify)` 必须包 try/catch 并放宽 happy-eyeballs 判死线**——北京容器→Cloudflare 的 IPv4 握手 260–310ms 压过 Node 默认 250ms，未捕获的 `TypeError: fetch failed` 会变成 500 并让前端把"已通过验证"的用户弹成"请先完成人机验证"（§八 happy-eyeballs 条，实测默认 12/12 全灭 / 放宽后 0/12）。CF 的 token 是**一次性**的，发过 /verify 必须重挂控件换新题，否则「句柄已被占用」改完再点必死（§八 token 一次性条）。2026-11-22 工作树改为在 PB users 创建守卫中消费验证结果，页面随注册提交 token；验证服务不可达时拒绝创建。
 
@@ -47,9 +51,25 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
     - **合并到 `main`、部署上线仍需用户当轮明示**：用户就某项需求明说「落地 / 合并 / 发版」时该次动作视为已授权；历史指令（「上次让部署过」）不构成后续授权（LESSONS §七.6）。
     - **禁止在 `E:\LEMO` 主工作树做需要构建的验证**：`npm run build`、删 `.next`、`next start` 会污染用户「一键启动」脚本的 `next dev`（症状=整页无样式，LESSONS §1.1）。验证放独立工作树 + 独立端口，不占用用户 `:3000` / `:8090`。
     - 合并前 CI 必须绿；PR 描述按模板写模块、兼容性、验证证据、依赖顺序。
-    - **每次确认 PR 已合并后，必须立即同步本地 `main`**。确认主工作树当前分支为 `main`，在该工作树执行 `git pull --ff-only origin main`（Fork 用 `upstream`），核对本地与上游提交一致。若分支不对、无法快进或本地改动阻挡同步，保留现场并报告原因，禁止强制重置或清理用户文件。
+    - **每次确认 PR 合入 `main` 后，必须立即同步本机 `main`**。在主工作树确认当前分支为 `main`，执行 `git pull --ff-only origin main`（Fork 用 `upstream`），核对领先和落后均为 0。只执行 `git fetch` 不算完成。若分支不符、无法快进或本地改动阻挡同步，保留现场并报告原因，禁止强制重置或清理用户文件。
     - 完整条文见 [Fork 与 PR 流程](docs/CONTRIBUTING.md)（所有者不能 fork 自己仓库，以同仓库分支 + PR 等价实现）。
 13. **OSS 上传一律 rclone copy 目录形（2026-10-31 立线）**：copyto 会被预检查 403「The bucket you access does not belong to you」中止（PutObject 根本没发出），文案伪装成桶归属问题、极易误诊为 RAM 策略损坏；RAM 策略改完生效有分钟级延迟、多版本看默认（LESSONS §九.1/§九.2）
+
+14. **所有自动化测试必须全程后台运行（强制）**。适用于本地、CI、临时脚本、重试、迁移、恢复、压测和验收。禁止弹出窗口、抢焦点、打开系统浏览器、报告、安装向导或复用用户的浏览器、调试端口和个人资料。禁止自动运行桌面一键启动脚本。不能保证后台运行就停止并说明原因，禁止退回前台。
+    - 浏览器仅用独立无头实例、临时 profile 和专属端口。禁用交互调试和报告自启，失败只留脱敏日志、截图和 trace。Windows 子进程显式隐藏窗口，PowerShell 使用 `-WindowStyle Hidden`。
+    - 本机测试 PocketBase 必须走 `scripts/lib/test-pocketbase.mjs`。先在隔离临时库准备测试超管，每次启动前核验，缺失即失败。禁止直接启动空库或改动真实账号来消除安装页。
+    - 成功、失败和中断都要回收本轮进程、端口及临时数据并复核。只清理本轮资源，禁止按进程名批量关闭。新增入口同步补后台运行回归，执行 `npm test -- tests/background.test.ts`。
+
+15. **所有会产生真实费用的请求，必须在执行前取得用户本人明确同意。** 适用于所有智能体及其调用的工具、脚本、测试、CI、重试、批处理和定时任务，包括模型推理、联网搜索、短信、付费接口和按量计费的云资源。金额再小、只试一次也适用。
+    - 发起前说明服务、用途、请求范围与次数、计费方式、预计总费用和最高费用，等待用户明确同意后才可执行。不能确认免费或无法确定费用上限时，先停下付费部分，继续可确认免费的工作。
+    - 询价、指定服务商、提出预算目标、已配置密钥、账户余额、剩余额度、历史同意以及合并或发版许可，均不能代替本次付费授权。不得先试调再报备，不得自行代替用户批准。
+    - 逐次取得同意。用户明确批准特定批次时，只覆盖该批次约定范围和上限内的请求。新增请求、未获批准的重试、超出范围或费用上限、下一批或下一轮定时执行，都须事先重新取得同意。自动流程默认关闭付费调用，未获同意时只走免费路径或暂停。
+
+## 快速调整
+
+- 用户提出「快速调整」「先一起改，最后再测」等要求时，将连续修改视为同一批次，在同一个独立工作树和功能分支上累积。
+- 调整期间只做与当前改动直接相关的局部检查，按需预览。**不跑全量测试、不做完整构建、不逐项推送或创建、更新 PR**，避免反复触发 CI。
+- 等用户明确表示「调整完毕」或要求统一验证后，再对整批改动按下方顺序执行一次完整验证，统一推送并创建或更新 PR。合并前 CI 必须通过，合并和发版仍需用户当轮明示。
 
 ## 验证闸门（顺序固定）
 
@@ -61,4 +81,4 @@ npx tsc --noEmit  →  npm test  →  npm run build  →  浏览器 CDP 验证�
 
 收尾清单：在独立工作树跑完闸门 → 杀 headless 浏览器与临时服务器 → 删 %TEMP% 临时脚本/profile → 清 localStorage 测试数据 → push 分支并开 PR（CI 绿）→ 汇报 PR 链接 + `git status --short`；**不直推 `main`、未明示不合并/不发版**；不碰用户的 `:3000` dev server 与主工作树 `.next`。
 
-若本轮完成 PR 合并，按红线 12 同步主工作树，汇报本地 `main` 的提交短哈希和领先、落后数量。
+每次 PR 合入 `main` 后，按红线 12 同步主工作树，汇报本地 `main` 的提交短哈希、领先数和落后数。

@@ -91,6 +91,7 @@ export default function CollectionEditor({
   });
   const { fields, append, remove, swap, update } = useFieldArray({ control, name: "blocks" });
 
+  const [isPublic, setPublic] = useState(false);
   const [preview, setPreview] = useState(false);
   const [picking, setPicking] = useState(false); // 藏品选择器开关
   const toast = useToast();
@@ -105,7 +106,7 @@ export default function CollectionEditor({
   /* 草稿生命周期：编辑已发布内容时 autoSave 关闭（不打扰原稿，
      原 watch 回调内 if (editingSet) return 守卫的布尔化） */
   const draft = useDraftForm<CollectionSetFormValues>({
-    key: storageKeys.setEditorDraft,
+    key: storageKeys.setEditorDraft + ":user:" + ownerId,
     watch,
     autoSave: !editingSet,
   });
@@ -120,6 +121,7 @@ export default function CollectionEditor({
     setPicking(false);
     setWishPicker(null);
     draft.skipNextSave(); // 初始化 reset 不算"用户编辑"，不写草稿
+    setPublic(editingSet?.isPublic === true);
     if (editingSet) {
       reset({
         title: editingSet.title ?? "",
@@ -187,25 +189,33 @@ export default function CollectionEditor({
 
   const onSubmit = handleSubmit(async (data) => {
     if (busyRef.current) return;
+    if (isPublic && data.blocks.some(block => block.kind === "models" && block.modelIds?.some(id => {
+      const model = modelsById[id];
+      return model && (!model.isPublic || !!model.reviewKey);
+    }))) {
+      toast.show("请移除尚未公开的藏品，或保存为仅自己可见", "error");
+      return;
+    }
     busyRef.current = true;
     const set: CollectionSet = {
       id: editingSet?.id ?? uid("set"),
       ownerId,
       ownerHandle,
+      baseUpdated: editingSet?.baseUpdated,
       title: data.title,
       subtitle: data.subtitle.trim() || undefined,
       cover: SET_COVER_PRESETS[data.coverIndex % SET_COVER_PRESETS.length],
       blocks: data.blocks as CollectionBlock[],
       updatedAt: new Date().toISOString(),
-      isPublic: true,
+      isPublic,
     };
     try {
-      await saveCollectionSet(set);
+      const result = await saveCollectionSet(set);
       // 成功：清草稿、重置表单、通知父组件
       draft.clearDraft();
       reset(SET_FORM_DEFAULT);
-      toast.show("收藏集已公开发布");
-      onSaved(set);
+      toast.show(isPublic ? "收藏集已提交公开审核" : "已保存，仅自己可见");
+      onSaved(result.saved);
       onClose();
     } catch (err) {
       // 失败：保留编辑内容，提供重试（规范 §04.2）
@@ -246,6 +256,8 @@ export default function CollectionEditor({
         <div className="lm-col" style={{ gap: 16 }}>
           {/* ---- 基本信息：标题 / 副标题（maxLength 30/50 与 formSchemas 的
                  zod 上限双保险：前端限输入、契约限提交） ---- */}
+            <label><input type="checkbox" checked={isPublic} onChange={e => setPublic(e.target.checked)} /> 公开此收藏集</label>
+            <small>{isPublic ? "收藏集中的文字和图片可送阿里云 AI 审核。请勿加入私人信息。" : "仅自己可见，不送公开审核。"}</small>
           <div className="lm-field">
             <label className="lm-field__label" htmlFor="set-title">标题 *</label>
             <input
@@ -345,7 +357,7 @@ export default function CollectionEditor({
           ) : null}
 
           <Button block loading={isSubmitting} onClick={onSubmit}>
-            {isSubmitting ? "发布中…" : editingSet ? "保存并更新" : "公开发布"}
+            {isSubmitting ? "保存中…" : isPublic ? "提交公开展示" : "保存为仅自己可见"}
           </Button>
           <p className="lm-meta" style={{ textAlign: "center" }}>
             本机草稿 · {formatDate(new Date().toISOString())}

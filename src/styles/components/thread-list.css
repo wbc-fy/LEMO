@@ -64,7 +64,7 @@
 .lm-postrow__thumb {
   flex: none;
   width: 64px;
-  border-radius: 8px;
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 
@@ -91,3 +91,5 @@
     color: var(--lemo-primary);
   }
 }
+
+.lm-col.lm-content-list { gap: var(--lemo-card-gap); }

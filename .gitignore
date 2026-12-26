@@ -28,6 +28,7 @@ Thumbs.db
 # 入库 = setup.mjs（引导脚本）+ pb_migrations/（schema 唯一真相源，v0.3.1 起，翻转原红线§5）
 backend/*
 !backend/setup.mjs
+!backend/log-retention.mjs
 !backend/pb_migrations/
 !backend/pb_hooks/
 !backend/Dockerfile
@@ -74,3 +75,8 @@ backend/.seed-local-superuser.json
 
 # 采集快照、待核记录和本机外站预览
 .model-sync/
+
+# 自动采集宿主机脚本的字节码缓存
+/scripts/ops/catalog/__pycache__/
+
+/services/rerank/__pycache__/

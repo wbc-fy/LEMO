@@ -24,6 +24,8 @@
  */
 
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_phoneGate.js").check(e.auth);
+  require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   /* 白名单必须写在 handler 内联：pb_hooks 的顶层变量在 handler 里不可见（铁律：自包含） */
   const allowedEmojis = ["", "❤️", "😂", "👍", "😮", "😢"];
   const rec = e.record;
@@ -82,10 +84,12 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
        两条查询都命中 idx_comment_reactions_postId / unique 索引，10 万条量级也是常数次往返。
        JSVM 里 SQL 结果用 arrayOf(new DynamicModel({...})) 接收（dbx.Row / NullStringMap 在此版本不可用）。 */
     const visible = " AND EXISTS (SELECT 1 FROM comments c" +
-      " LEFT JOIN posts p ON p.id = c.postRecord LEFT JOIN mod_parts m ON m.id = c.partRecord" +
+      " LEFT JOIN posts p ON p.id = c.postRecord LEFT JOIN mod_parts m ON m.id = c.partRecord LEFT JOIN kits k ON k.id = c.kitRecord" +
       " WHERE c.id = comment_reactions.commentRecord AND c.postId = comment_reactions.postId" +
       " AND (((c.targetType = '' OR c.targetType = 'post') AND p.id IS NOT NULL" +
       " AND (p.status = 'published' OR ({:me} != '' AND p.authorId = {:me}) OR {:moderator} = 1))" +
+      " OR (c.targetType = 'owned' AND EXISTS (SELECT 1 FROM owned_models o WHERE o.id = c.ownedRecord AND o.isPublic=1 AND o.reviewKey=''))" +
+      " OR (c.targetType = 'kit' AND k.id IS NOT NULL)" +
       " OR (c.targetType = 'mod_part' AND m.id IS NOT NULL" +
       " AND (m.status = 'published' OR ({:me} != '' AND m.authorId = {:me}) OR {:moderator} = 1))))";
     const whereExtra = visible + (onlyCommentId ? " AND commentId = {:c}" : "");

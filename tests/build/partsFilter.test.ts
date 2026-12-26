@@ -122,3 +122,9 @@ describe("buildPartsFilter：口径与组合", () => {
     );
   });
 });
+it("改件名称、旧名、简介和适配信息扩展同义词，保留发布与分类限制", () => {
+  const filter = buildPartsFilter({ keyword: "巨乳 白毛", category: "机娘" });
+  expect(filter).toContain('status="published" && category="机娘"');
+  for (const field of ["title", "titleHistory", "intro", "fitText"]) expect(filter).toContain(field + '~"胸大"');
+  expect(filter).toContain('fitText~"白发"');
+});

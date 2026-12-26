@@ -1,12 +1,16 @@
 "use client";
 
+import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { pb } from "@/lib/pocketbase";
 import type { SyncReport } from "@/lib/modelSync";
 
-type State = {running:boolean; queued:boolean; report:SyncReport|null};
+type CoverStatus = {at:number; status:"failed"} | {
+  at:number; status:"completed"; total:number; missing:number; filled:number; reasons:Record<string,number>;
+};
+type State = {covers?:CoverStatus|null; running:boolean; queued:boolean; report:SyncReport|null};
 
 export default function SyncPanel() {
   const [state,setState] = useState<State>();
@@ -16,7 +20,7 @@ export default function SyncPanel() {
     setBusy(true);
     try {
       const res = await fetch("/api/model-sync/admin", {method:submit?"POST":"GET",
-        headers:{"X-Lemo-Sync":"1",Authorization:"Bearer "+pb().authStore.token},signal:AbortSignal.timeout(8000)});
+        headers:{"X-Lemo-Sync":"1",Authorization:"Bearer "+pb().authStore.token},signal:timeoutSignal(8000)});
       if (!res.ok) throw Error(res.status===403?"请使用管理员账号重新登录":"采集服务暂时不可用");
       setState(await res.json());
       setError("");
@@ -30,6 +34,7 @@ export default function SyncPanel() {
     const timer=setTimeout(()=>void load(),10000);
     return ()=>clearTimeout(timer);
   },[pending,busy,load]);
+  const covers = state?.covers;
   const rows = state?.report?.manufacturers ?? [];
   return <section className="lm-sync">
     <div className="lm-library-head">
@@ -42,6 +47,14 @@ export default function SyncPanel() {
     </div>
     <p className="lm-meta" role="status">{error || (pending ? "等待常驻任务完成，每 10 秒刷新。长时间排队请检查采集进程。" :
       "每轮结束 6 小时后自动采集。展开厂商查看待核条目、异常与缺图型号。")}</p>
+    {covers && <div className="lm-library-facts">
+      <strong>全库自动补图 · {covers.status === "failed" ? "巡检失败" : "巡检完成"}</strong>
+      <p className="lm-meta">{new Date(covers.at*1000).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})}（北京时间）</p>
+      {covers.status === "completed" && <>
+        <p>已检查 {covers.total} 款 · 缺图 {covers.missing} 款 · 当日已补 {covers.filled} 款</p>
+        <p className="lm-meta">{Object.entries(covers.reasons).map(([reason,n])=>reason+" "+n).join(" · ")}</p>
+      </>}
+    </div>}
     <div className="lm-library-grid">
       {rows.map(row=><details key={row.brand} className="lm-library-facts">
         <summary><strong>{row.brand}</strong><span>{row.total} 款 · 新增 {row.added}</span>

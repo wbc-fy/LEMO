@@ -24,7 +24,7 @@ export default function ModelPicker({ ownModels, onConfirm, onCancel }: ModelPic
     <div className="lm-panel lm-col" style={{ padding: 12, gap: 10 }}>
       <span className="lm-field__label">选择藏品（引用，不重复上传）</span>
       {(ownModels ?? []).length === 0 ? (
-        <p className="lm-meta">展柜里还没有藏品，先去添加第一件吧</p>
+        <p className="lm-meta">展柜暂无藏品</p>
       ) : (
         <div style={{ maxHeight: 220, overflowY: "auto" }} className="lm-col">
           {ownModels.map((m) => {

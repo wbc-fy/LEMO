@@ -7,6 +7,7 @@
  * - 同型号多盒：右上角 ×N 合并显示数量（规划 §04.1）
  * - 点击进入详情；长按不承担唯一操作
  */
+import { cabinetCover } from "@/lib/cardPhoto";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
@@ -14,7 +15,7 @@ import Sheet from "@/components/ui/Sheet";
 import { StatusBadge, VirtualBadge } from "@/components/ui/Badges";
 import { IconBolt, IconGallery, IconWrench } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { saveVirtualPhotos } from "@/lib/api";
+import { saveVirtualPhotos, setVirtualVisibility } from "@/lib/api";
 import { uploadConfig } from "@/lib/config";
 import type { OwnedModel, VirtualCollectible } from "@/lib/types";
 import MultiPhotoPicker from "./MultiPhotoPicker";
@@ -53,7 +54,7 @@ export default function OwnedModelCard({ model, compact = false, onClick }: Owne
             ×{model.boxes}
           </span>
         ) : null}
-        <Cover cover={model.cover} ratio="1-1" artSize={compact ? 26 : 34} />
+        <Cover cover={cabinetCover(model.cover, "owned_models")} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body" style={{ padding: compact ? "6px 8px" : undefined }}>
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: compact ? 12 : 13, fontWeight: 600 }}>
@@ -93,7 +94,7 @@ export function VirtualCard({
   const [busy, setBusy] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [presetIndex, setPresetIndex] = useState(0); // showPresets=false 下仅占位（契约需要）
-  const photos = usePhotoEditState({ onError: (m) => toast.show(m, "error") });
+  const photos = usePhotoEditState({ preparePhotos: true, onError: (m) => toast.show(m, "error") });
   if (!item) return null;
 
   const openManage = () => {
@@ -108,7 +109,7 @@ export function VirtualCard({
       return;
     }
     setBusy(true);
-    const saved = await saveVirtualPhotos(item, edit, photos.coverIndexOf());
+    const saved = await saveVirtualPhotos(item, edit, photos.coverIndexOf()).catch(()=>null);
     setBusy(false);
     if (saved) {
       onCoverChanged?.(saved);
@@ -125,7 +126,7 @@ export function VirtualCard({
         <span className="lm-corner-badge">
           <VirtualBadge />
         </span>
-        <Cover cover={item.cover} ratio="1-1" artSize={compact ? 26 : 34} />
+        <Cover cover={cabinetCover(item.cover, "virtual_collectibles")} ratio="1-1" artSize={compact ? 26 : 34} />
       </div>
       <div className="lm-card__body">
         <div className={compact ? "lm-ellipsis-1" : "lm-ellipsis-2"} style={{ fontSize: 13, fontWeight: 600 }}>
@@ -155,8 +156,21 @@ export function VirtualCard({
         ) : null}
       </div>
 
+      {canEdit && <div className="lm-col">
+        <small>{item.isPublic ? "已选择公开展示" : "仅自己可见。申请公开时，图文可送阿里云 AI 审核。"}</small>
+        <button type="button" className="lm-btn lm-btn--soft lm-btn--sm" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            const updated = await setVirtualVisibility(item, !item.isPublic);
+            onCoverChanged?.(updated);
+          }
+          catch { toast.show("可见范围未确认，请刷新后重试", "error"); }
+          finally { setBusy(false); }
+        }}>{item.isPublic ? "设为仅自己" : "申请公开展示"}</button>
+      </div>}
+
       {/* 管理图片抽屉（own 模式专属；模态不嵌套——与实体详情抽屉互斥出现） */}
-      <Sheet open={manageOpen} onClose={() => setManageOpen(false)} title="管理图片">
+      <Sheet open={manageOpen} onClose={() => { photos.reset(); setManageOpen(false); }} title="管理图片">
         <div className="lm-col" style={{ gap: 16 }}>
           <MultiPhotoPicker
             entries={photos.entries}
@@ -166,14 +180,14 @@ export function VirtualCard({
             showPresets={false}
             maxFiles={uploadConfig.maxPhotos}
             label="图片（可多张，点图设为封面）"
-            busy={busy}
+            busy={busy || photos.reading}
             onAddFiles={photos.addFiles}
             onRemove={photos.removeEntry}
             onPickCover={photos.pickCover}
             onSelectPreset={setPresetIndex}
           />
-          <Button block loading={busy} onClick={() => void saveManage()}>
-            保存
+          <Button block disabled={photos.reading} loading={busy} onClick={() => void saveManage()}>
+            {photos.progress || "保存"}
           </Button>
         </div>
       </Sheet>

@@ -2,7 +2,7 @@
  * ============================================================
  * 乐模 LEMO —— 改件事件计数路由（M1-h，D2 口径的执行面）
  *   POST /api/lemo/mod-events   {partId, kind: jump|download, link?}
- *   cron mod_event_seen_clean   每日 03:23 清 2 天前去重账本
+ *   cron mod_event_seen_clean   每日 03:23（北京）清 2 天前去重账本
  * ============================================================
  * 职责：把"跳转/下载"按 D2 口径记成 人次+次数 两列。
  *   - 去重身份在**钩子侧**算（realIP + UA + link + kind + 日 + 盐 的 sha256 截断）：
@@ -244,7 +244,8 @@ routerAdd("POST", "/api/lemo/mod-stats", (e) => {
 
 /* 每日 03:23 清 2 天前的去重账本——去重只需当日+昨日窗口（D2 的 24h），
    人次/次数在 days 表永久留，清 seen 不丢历史。limit 5000 有界，超了明天继续。 */
-cronAdd("mod_event_seen_clean", "23 3 * * *", () => {
+/* PB 容器时区为 UTC：23:23 UTC = 北京时间次日 03:23（夜间窗口）。 */
+cronAdd("mod_event_seen_clean", "23 19 * * *", () => {
   try {
     const cutoff = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
     const rows = $app.findRecordsByFilter("mod_event_seen", "dayKey < {:c}", "", 5000, 0, { c: cutoff });

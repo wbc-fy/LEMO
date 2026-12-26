@@ -13,6 +13,7 @@
  * 证据（截图 + 首屏指标）写进 `e2e-artifacts/modparts-evidence/`，由 CI 的
  * 「改件发现页视觉证据」步骤上传为 artifact；目录已在 .gitignore，不提交源码仓库。
  */
+import { restorePartKeyword, applyPartFilters, openPartFilters } from "../support/partFilters";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "../support/fixtures";
@@ -28,23 +29,19 @@ interface VpSpec {
   width: number;
   height: number;
   cols: number;
-  /** 封面宽高比：移动 1:1，桌面 16:9≈1.778 */
+  /** 封面宽高比与模型库一致 */
   cover: number;
   colGap: number;
   rowGap: number;
 }
 
-/** 移动端卡片左边缘固定 12（页面 gutter 16 用负 margin 收到 12）；
- *  桌面端不写死数字——版心在 ≥960 会换到 1400 并居中，断言改成"与版心内容左缘对齐"。 */
-const MOBILE_GUTTER = 12;
-
 const VIEWPORTS: VpSpec[] = [
-  { name: "360", width: 360, height: 780, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "390", width: 390, height: 844, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "430", width: 430, height: 932, cols: 2, cover: 1, colGap: 8, rowGap: 8 },
-  { name: "768", width: 768, height: 1024, cols: 3, cover: 1, colGap: 12, rowGap: 12 },
-  { name: "1280", width: 1280, height: 900, cols: 4, cover: 16 / 9, colGap: 16, rowGap: 24 },
-  { name: "1440", width: 1440, height: 900, cols: 5, cover: 16 / 9, colGap: 16, rowGap: 24 },
+  { name: "360", width: 360, height: 780, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "390", width: 390, height: 844, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "430", width: 430, height: 932, cols: 2, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "768", width: 768, height: 1024, cols: 3, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "1280", width: 1280, height: 900, cols: 4, cover: 4 / 5, colGap: 6, rowGap: 8 },
+  { name: "1440", width: 1440, height: 900, cols: 4, cover: 4 / 5, colGap: 6, rowGap: 8 },
 ];
 
 const EVIDENCE_DIR = join(process.env.E2E_REPO_ROOT || process.cwd(), "e2e-artifacts", "modparts-evidence");
@@ -81,14 +78,21 @@ async function measureLayout(page: import("@playwright/test").Page) {
       pageContentLeft: pageBox.left + pagePaddingLeft,
       coverRatio: coverBox.width / coverBox.height,
       coverRadius: cs.borderRadius,
+      cardRadius: getComputedStyle(card).borderRadius,
       cards: document.querySelectorAll(".lm-note").length,
     };
   });
 }
 
+// 翻到综合列表末页时模拟商品缩略图离线，测试环境不访问外部图床。
+test.beforeEach(async ({ page }) => {
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+});
+
 test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
   for (const vp of VIEWPORTS) {
-    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 ${vp.cover === 1 ? "1:1" : "16:9"}`, async ({ page }) => {
+    test(`${vp.name}px：${vp.cols} 列 / 间距 ${vp.colGap}×${vp.rowGap} / 封面 4:5`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto(PAGE);
       await waitFirstPaint(page);
@@ -98,17 +102,12 @@ test.describe("改件发现页 · 六档宽度的网格与封面比例", () => {
       expect(m!.cols, `${vp.name}px 列数`).toBe(vp.cols);
       expect(m!.colGap).toBeCloseTo(vp.colGap, 0);
       expect(m!.rowGap).toBeCloseTo(vp.rowGap, 0);
-      if (vp.width < 960) {
-        // 移动：负 margin 把 16 的页面 gutter 收到 12（页面 padding 本身不变）
-        expect(m!.cardLeft, `${vp.name}px 卡片左边缘`).toBeCloseTo(MOBILE_GUTTER, 0);
-        expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
-      } else {
-        // 桌面：卡片左缘必须与版心内容左缘对齐（版心在 ≥960 是 1400，不写死像素）
-        expect(m!.cardLeft, `${vp.name}px 卡片左缘对齐版心`).toBeCloseTo(m!.pageContentLeft, 0);
-        expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
-      }
+      expect(m!.cardLeft, `${vp.name}px 卡片左缘对齐版心`).toBeCloseTo(m!.pageContentLeft, 0);
+      expect(m!.pagePaddingLeft).toBeCloseTo(16, 0);
+      expect(m!.cardLeft).toBeCloseTo(Math.max(0, (vp.width - (vp.width < 960 ? 720 : 928)) / 2) + 16, 0);
       expect(m!.coverRatio, `${vp.name}px 封面宽高比`).toBeCloseTo(vp.cover, 2);
-      expect(m!.coverRadius, `${vp.name}px 封面圆角`).toBe("4px");
+      expect(m!.coverRadius, `${vp.name}px 封面贴合卡片`).toBe("0px");
+      expect(m!.cardRadius, `${vp.name}px 整卡圆角`).toBe("6px");
       expect(m!.cards).toBe(PER_PAGE);
     });
   }
@@ -144,7 +143,9 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
-    const modelTab = page.getByRole("tab", { name: "3D 体验" });
+    const sheet = await openPartFilters(page);
+    const modelTab = sheet.getByRole("button", { name: "3D 体验", exact: true });
+    await modelTab.hover();
     const box = (await modelTab.boundingBox())!;
     expect(box.height, "tab 实体高度必须 ≥ 44（触控下限）").toBeGreaterThanOrEqual(44);
     expect(box.width).toBeGreaterThan(0);
@@ -155,26 +156,33 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
     expect(before, "tab 不应再有伪元素热区").toBe("none");
 
     // 命中测试：盒子四角内缩 4px 仍应落在 tab 上（没有别的层挡住 / 没有被裁）
-    const probe = await cornerHits(page, ".lm-discovery__tab:nth-child(2)");
+    const probe = await cornerHits(page, ".lm-filter-sheet__section:first-child .lm-discovery__cat:nth-child(2)");
     expect(probe.hits, "tab 四角都应命中自身").toEqual([true, true, true, true]);
 
     // 真实坐标：点盒子右上角内 6px（不是居中点）
     await page.mouse.click(box.x + box.width - 6, box.y + 6);
-    await expect(modelTab).toHaveAttribute("aria-selected", "true");
+    await expect(modelTab).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: "确认" }).click();
+    await expect(sheet).toHaveCount(0);
     // Batch 02C 夹具含 2 件可预览 3D（其中 1 件 processedKey 已回写）；列表只给它们上「3D 体验」角标
     await expect(page.locator(CARD)).toHaveCount(2);
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
 
     // 再点另一个 tab 的左下角
-    const photoTab = page.getByRole("tab", { name: "图文展示" });
+    await openPartFilters(page);
+    const photoTab = sheet.getByRole("button", { name: "图文展示", exact: true });
+    await photoTab.hover();
     const pbox = (await photoTab.boundingBox())!;
     await page.mouse.click(pbox.x + 6, pbox.y + pbox.height - 6);
-    await expect(photoTab).toHaveAttribute("aria-selected", "true");
+    await expect(photoTab).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: "确认" }).click();
+    await expect(sheet).toHaveCount(0);
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE);
   });
 
   test("搜索框 44px、清空按钮 44×44：四角命中且点内侧边缘能清空", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
 
@@ -202,7 +210,7 @@ test.describe("改件发现页 · 触控热区（真实坐标点击）", () => {
 });
 
 test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
-  test("慢网下 390 骨架 1:1、1280 骨架 16:9，放行后与正式封面一致", async ({ page }) => {
+  test("慢网下 390 和 1280 骨架均为 4:5，放行后与正式封面一致", async ({ page }) => {
     // 用「可复位的闸门」把列表请求挂住：每次进入新视口前重新上闸，测完再放行。
     // 不要在中途 unroute——已挂起的 handler 会继续跑，再 fallback 就成了重复处理。
     let hold: Promise<void> | null = null;
@@ -258,7 +266,8 @@ test.describe("改件发现页 · 骨架屏与正式卡同比例", () => {
       const sb = (await skelCover.boundingBox())!;
       expect(sb.width / sb.height, `${vp.name}px 骨架封面比`).toBeCloseTo(vp.cover, 2);
       const skelRadius = await skelCover.evaluate((el) => getComputedStyle(el).borderRadius);
-      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("4px");
+      expect(skelRadius, `${vp.name}px 骨架圆角与正式一致`).toBe("0px");
+      await expect(page.locator(".lm-discovery__skel").first()).toHaveCSS("border-radius", "6px");
 
       // 放行：骨架 → 正式卡。只量这一段的发现页内布局位移（骨架与正式卡同比例则应≈0）
       await page.evaluate(() => {
@@ -304,6 +313,7 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
       if (/\.glb(\?|$)/i.test(url) || url.includes("/mods/")) glb.push(url);
     });
     await page.setViewportSize({ width: 390, height: 844 });
+    await restorePartKeyword(page);
     await page.goto(PAGE);
     await waitFirstPaint(page);
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE);
@@ -329,19 +339,19 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await expect(more).toHaveCount(0);
 
     // 筛选：3D 体验 → 夹具 2 件可预览 3D（含加工完成但键仍是 ticket 的一件）；图文展示 → 回到第一页
-    await page.getByRole("tab", { name: "3D 体验" }).click();
+    await applyPartFilters(page, "3D 体验");
     await expect(page.locator(CARD)).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveText("3D 体验");
-    await page.getByRole("tab", { name: "图文展示" }).click();
+    await applyPartFilters(page, "图文展示");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
     // Batch 02C 角标降噪：图文作品不再默认挂「图文展示」角标（读屏语义仍在 aria-label）
     await expect(page.locator(CARD).first().locator(".lm-note__kind")).toHaveCount(0);
     await expect(page.locator(CARD).first()).toHaveAttribute("aria-label", /（图文展示）$/);
 
-    // 品类胶囊：全部作品 + 高达/机甲（夹具作品都在这个品类）→ 仍为第一页
-    await page.locator(".lm-discovery__cat", { hasText: "高达/机甲" }).first().click();
+    // 品类筛选：全部作品 + 高达/机甲（夹具作品都在这个品类）→ 仍为第一页
+    await applyPartFilters(page, "高达/机甲");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
-    await page.getByRole("tab", { name: "全部作品" }).click();
+    await applyPartFilters(page, "全部作品");
     await expect(page.locator(CARD)).toHaveCount(PER_PAGE, { timeout: 20_000 });
 
     // 列表阶段结束：这一段绝不允许出现 GLB 请求（详情页可能会按需取模型，不在本断言范围）
@@ -364,7 +374,7 @@ test.describe("改件发现页 · 默认变体与数据流", () => {
     await waitFirstPaint(page);
     await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThanOrEqual(600);
     await expect(page.locator(CARD)).toHaveCount(before);
-    await expect(page.locator(".lm-search__input")).toHaveValue("");
+    await expect(page.locator(".lm-discovery__search")).toHaveCount(0);
   });
 });
 
@@ -466,4 +476,94 @@ test.describe("改件发现页 · 视觉证据", () => {
     );
     expect(rows).toHaveLength(VIEWPORTS.length);
   });
+});
+
+test("综合页在作品之后混排三个平台的商品，支持翻页和机娘筛选", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/mod-parts");
+  await waitFirstPaint(page);
+  const listings = page.locator("a.lm-market-part");
+  await expect(listings).toHaveCount(0);
+  await page.getByRole("button", { name: /^加载更多（/ }).click();
+  await expect(page.locator(CARD)).toHaveCount(state.partsTotal);
+  await expect(listings).toHaveCount(24);
+  const taobao = listings.nth(1);
+  await expect(taobao).toHaveAttribute("href", "https://item.taobao.com/item.htm?id=749470497278");
+  await expect(taobao).toContainText("¥85");
+  await expect(taobao).toContainText("参考价");
+  await expect(listings.nth(2)).toHaveAttribute("data-category", "机娘");
+  const via = page.locator('a.lm-market-part[data-via="true"]').first();
+  await expect(via).toHaveAttribute("href", /^https:\/\/item\.taobao\.com\/item\.htm\?id=\d+$/);
+  await expect(via).toHaveAttribute("rel", "noopener noreferrer nofollow");
+  await expect(via).toContainText("女神装置");
+  await expect(via).toContainText("参考价");
+  await expect(via.locator(".lm-market-shop")).toContainText("店铺");
+  await expect(via.locator(".lm-market-shop")).not.toContainText("可能含推广");
+  await expect(via).toContainText("去淘宝看商品");
+  const jd = listings.filter({ hasText: "海牛 HWS 配件包" }).first();
+  await expect(jd).toHaveAttribute("href", "https://item.jd.com/10232108924443.html");
+  await expect(jd).toContainText("去京东看价");
+  await expect(jd).not.toContainText("¥");
+  await expect(jd.locator("img")).toHaveAttribute("src", /^https:\/\/img30\.360buyimg\.com\//);
+  await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
+  // 混排用微行跨度留白，按同一列相邻商品的实际边界验证间距。
+  await expect(listings.first()).toHaveCSS("border-radius", "6px");
+  await expect.poll(() => listings.evaluateAll(items => {
+    const bottoms = new Map<number, number>();
+    const gaps: number[] = [];
+    for (const item of items) {
+      const { left, top, bottom } = item.getBoundingClientRect();
+      const previous = bottoms.get(left);
+      if (previous !== undefined) gaps.push(Math.round(top - previous));
+      bottoms.set(left, bottom);
+    }
+    return [...new Set(gaps)];
+  })).toEqual([8]);
+  const photos = await listings.locator(".lm-market-photo").evaluateAll(nodes =>
+    nodes.map(node => node.clientWidth / node.clientHeight)
+  );
+  expect(photos[0]).toBeCloseTo(450 / 507, 1);
+  expect(photos[2]).toBeCloseTo(1, 1);
+  const first = listings.first();
+  await expect(first).toHaveAttribute("href", "https://www.goofish.com/item?id=815651516492&categoryId=126860318");
+  await expect(first).toContainText("¥25–30");
+  await expect(first.locator("img")).toHaveAttribute("src", /^https:\/\/img\.alicdn\.com\//);
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("img")).toBeHidden();
+  await expect(first.getByText("去闲鱼看商品", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: /^更多商品/ }).click();
+  await expect(listings).toHaveCount(48);
+  await applyPartFilters(page, "机娘");
+  await expect(listings).toHaveCount(24);
+  await expect(page.locator('a.lm-market-part:not([data-category="机娘"])')).toHaveCount(0);
+  await applyPartFilters(page, "3D 体验");
+  await expect(listings).toHaveCount(0);
+  await expect(page.locator(".lm-empty__text")).toContainText("没有符合条件的改件");
+  await expect(page.locator(".lm-discovery__grid[data-waterfall]")).toHaveCount(0);
+  await applyPartFilters(page, "图文展示");
+  await expect(page.locator(CARD)).toHaveCount(7);
+  await expect(listings).toHaveCount(24);
+  await expect(page.locator('a.lm-market-part:not([data-category="机娘"])')).toHaveCount(0);
+  await expect(page.locator(".lm-discovery__grid")).toHaveAttribute("data-waterfall", "");
+});
+
+test("外链来源与品类、排序叠加，切换平台和重置不残留结果", async ({ page }) => {
+  await page.goto("/mod-parts");
+  await waitFirstPaint(page);
+  const listings = page.locator("a.lm-market-part");
+  await applyPartFilters(page, "淘宝", "机娘");
+  for (const sort of ["最新", "热门"]) {
+    await page.getByRole("button", { name: sort, exact: true }).click();
+    await expect(listings).toHaveCount(24);
+    await expect(page.locator('a[data-market="taobao"][data-category="机娘"]')).toHaveCount(24);
+    await expect(page.locator(CARD)).toHaveCount(0);
+  }
+  await applyPartFilters(page, "重置", "京东");
+  await expect(page.locator('a[data-market="jd"]')).toHaveCount(24);
+  await applyPartFilters(page, "闲鱼");
+  await expect(page.locator('a[data-market="xianyu"]').first()).toBeVisible();
+  await expect(page.locator('a[data-market="jd"]')).toHaveCount(0);
+  await applyPartFilters(page, "重置");
+  await expect(page.locator(CARD).first()).toBeVisible();
+  await expect(listings).toHaveCount(0);
 });

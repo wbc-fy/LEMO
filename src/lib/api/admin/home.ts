@@ -14,6 +14,9 @@ import { requireRemote, utcMidnight } from "./shared";
 export interface AdminHomeMetrics {
   /** 待处理举报 */
   pending: number;
+  tickets?: number;
+  overdue: number;
+  rejected: number;
   /** 待核实（待审组织认领） */
   verify: number;
   /** 今日完成（今天已处置举报） */
@@ -26,6 +29,10 @@ export function utcDayStart(): string {
 }
 
 /** count-only：只取总数，不拉记录（perPage=1 只为满足 PB 分页参数） */
+export function waitingSince() {
+  return new Date(Date.now() - 86400000).toISOString().replace("T", " ");
+}
+
 async function countOf(collection: string, filter?: string): Promise<number> {
   const res = await pb()
     .collection(collection)
@@ -35,10 +42,15 @@ async function countOf(collection: string, filter?: string): Promise<number> {
 
 export async function getAdminHomeMetrics(): Promise<AdminHomeMetrics> {
   await requireRemote();
-  const [pending, verify, doneToday] = await Promise.all([
+  const [pending, verify, doneToday, overdue, rejected, tickets] = await Promise.all([
     countOf("reports", 'status="pending"'),
     countOf("org_claims", 'status="pending"'),
     countOf("reports", `status="resolved" && resolvedAt>="${utcDayStart()}"`),
+    countOf("reports", 'status="pending" && created<="' + waitingSince() + '"'),
+    countOf("reports", 'status="rejected" && resolvedAt>="' + utcDayStart() + '"'),
+    pb().send<{ pending:number }>("/api/lemo/safety/review", {
+      method:"POST", body:{ countOnly:true }, requestKey:null,
+    }).then(data => data.pending).catch(() => undefined),
   ]);
-  return { pending, verify, doneToday };
+  return { tickets, pending, verify, doneToday, overdue, rejected };
 }

@@ -36,6 +36,7 @@ onRecordCreateRequest((e) => {
     e.bindBody(body);
     for (const name of ["price", "note", "buildLog"]) e.record.set(name, body[name]);
   }
+  require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_models", false);
   /* R-11：媒体配额（原子预留 → 放行 → 按真实文件大小结算），失败关闭 429/503。 */
   require(__hooks + "/_mediaquota.js").commit(e, "create");
 }, "owned_models");

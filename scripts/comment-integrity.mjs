@@ -81,14 +81,15 @@ async function readPocketBase(url, values) {
     }
   }
 
-  const [posts, parts, comments, likes, favorites] = await Promise.all([
+  const [posts, parts, comments, likes, favorites, kits] = await Promise.all([
     list("posts", "id,legacyId,repliesCount"),
     list("mod_parts", "id,commentCount,likeCount,favoriteCount"),
-    list("comments", "id,legacyId,postId,targetType,postRecord,partRecord"),
+    list("comments", "id,legacyId,postId,targetType,postRecord,partRecord,kitRecord"),
     list("mod_part_likes", "id,partId"),
     list("mod_part_favorites", "id,partId"),
+    list("kits", "id"),
   ]);
-  return { posts, parts, comments, likes, favorites };
+  return { posts, parts, comments, likes, favorites, kits };
 }
 
 function loadSnapshot(path) {

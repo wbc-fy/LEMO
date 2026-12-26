@@ -10,11 +10,12 @@
  * - 已喜欢的笔记心形显示小红书红（读取本地互动记录，跨组件联动）；
  * - 广告帖保留"广告/赞助"角标（规范硬性要求）。
  */
+import { memo } from "react";
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconHeart } from "@/components/ui/Icons";
-import { useInteractions } from "@/lib/interactions";
+import { usePostLike } from "@/lib/interactions";
 import type { Post } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
 
@@ -26,16 +27,15 @@ interface NoteCardProps {
   eager?: boolean;
 }
 
-export default function NoteCard({ post, forceLiked = false, eager = false }: NoteCardProps) {
-  const { isLiked, likeCountOf } = useInteractions();
+function NoteCard({ post, forceLiked = false, eager = false }: NoteCardProps) {
+  const { liked: mine, count: likeCount } = usePostLike(post?.id ?? "", post?.likes ?? 0);
   if (!post) return null; // 数据异常防御：单卡坏数据不拖垮整个流
 
   const images = post.covers?.filter((item) => item.url) ?? [];
   const cover = images[0];
-  const liked = forceLiked || isLiked(post.id);
+  const liked = forceLiked || mine;
   /* 服务端 likes 已含本机赞，禁止按 liked 无条件 +1（双重计数根因①）；
      乐观增量只存在于「刚切换、写穿未回拉」窗口，由互动状态中心管理 */
-  const likeCount = likeCountOf(post.id, post.likes ?? 0);
   /* 批次14（帖子多图）：多图角标张数。读的是派生图集 photos（服务端 photo 文件字段
      三档派生），老帖只计带图片地址的封面 */
   const photoCount = post.photos?.length || images.length;
@@ -81,7 +81,7 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
           <span className="lm-note__avatar" aria-hidden>
             <Cover cover={post.authorAvatar} height={18} artSize={10} />
           </span>
-          <span className="lm-note__name lm-ellipsis-1">{post.authorName}</span>
+          <span className="lm-note__name lm-ellipsis-1">{post.platformSample && <span className="lm-meta">平台示例 · </span>}{post.authorName}</span>
           <span
             className="lm-note__like"
             style={{ color: liked ? "var(--lemo-primary)" : undefined }}
@@ -93,3 +93,5 @@ export default function NoteCard({ post, forceLiked = false, eager = false }: No
     </Link>
   );
 }
+
+export default memo(NoteCard);

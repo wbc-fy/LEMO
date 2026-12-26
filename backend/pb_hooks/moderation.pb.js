@@ -60,8 +60,7 @@
  *
  * ⚠️ 本文件 handler 与既有三文件（notifier/interactions/counters）的关键差异：
  *   **不是 finally{e.next()} 模板**——拒绝分支绝不能调 e.next()（调了 = 链继续 =
- *   内容照样入库）；只有放行分支才 next。检查自身异常（词表缺失/读行失败）按
- *   "可用性优先"放行并打日志（词表由迁移 1792528006 建出，正常不会缺）。
+ *   内容照样入库）；只有放行分支才 next。词表异常时返回 503。
  *
  * 匹配语义：待检文本与词条都 toLowerCase 后**子串包含**，命中任一词即拒。
  *   - posts 检查 title + excerpt + tags（tags 来自正文 #话题，也是用户输入）；
@@ -89,6 +88,8 @@ onRecordCreateRequest((e) => {
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
   const superuser = !!(e.auth && e.auth.isSuperuser());
+  if (e.collection.name !== "posts" || e.record.getString("status") !== "draft")
+    require(__hooks + "/_phoneGate.js").check(e.auth);
   if (superuser && e.collection?.name !== "comments") {
     /* R-11：超管/运营代发帖子不拦配额，但带图时照常结算入账（comments 无媒体字段）。 */
     require(__hooks + "/_mediaquota.js").commit(e, "create");
@@ -131,7 +132,13 @@ onRecordCreateRequest((e) => {
     const rcol = e.collection ? String(e.collection.name) : "";
     if (e.auth && !superuser && rrec) {
       const rates = require(__hooks + "/_ratecounters.js");
-      if (rcol === "comments") {
+      const risk = require(__hooks + "/_communitylimits.js");
+      if (rcol === "posts") {
+        rates.enforce(e, [{
+          bucket: "post:user:" + e.auth.id, windowSeconds: 600, limitEnv: "LEMO_LIMIT_POST_PER_10MIN",
+          fallback: 15, message: "创建笔记太频繁，请稍后再试",
+        }].concat(risk.duplicate(e, rcol)));
+      } else if (rcol === "comments") {
         const entries = [{
           bucket: "comment:user:" + e.auth.id,
           windowSeconds: 60,
@@ -151,30 +158,16 @@ onRecordCreateRequest((e) => {
             message: "这个作品的评论太频繁，请稍后再试",
           });
         }
-        rates.enforce(e, entries);
+        rates.enforce(e, entries.concat(risk.duplicate(e, rcol)));
       } else if (rcol === "private_messages") {
-        const entries = [{
-          bucket: "dm:user:" + e.auth.id,
-          windowSeconds: 60,
-          limitEnv: "LEMO_LIMIT_DM_PER_MIN",
-          fallback: 20,
-          message: "私信发送太频繁，请稍后再试",
-        }];
-        const recipientId = rrec.getString("recipientId") || "";
-        if (recipientId) {
-          entries.push({
-            bucket: "dm:peer:" + e.auth.id + ":" + recipientId,
-            windowSeconds: 60 * 60,
-            limitEnv: "LEMO_LIMIT_DM_PEER_PER_HOUR",
-            fallback: 60,
-            message: "给这位用户的私信太频繁，请稍后再试",
-          });
-        }
-        rates.enforce(e, entries);
+        require(__hooks+"/_dm.js").enforce(e,rrec);
       }
     }
   } catch (err) {
-    if (err && err.status === 429) throw err;
+    if (err && err.status === 429) {
+      require(__hooks + "/_communitylimits.js").noteBlock(e);
+      throw err;
+    }
     console.log("[moderation] 业务限流检查异常，拒绝: " + err);
     throw new ApiError(503, "暂时无法校验操作频率，请稍后重试");
   }
@@ -212,8 +205,9 @@ onRecordCreateRequest((e) => {
   }
   // 批次12③ 职责三：私信拉黑双向校验（先于敏感词）。findFirstRecordByFilter 一次
   // 命中双向（blockerId/blockedId 两个析取支都走 idx_ub_blocker_blocked 复合索引），
-  // 无行（常态）/查询异常均 → null 放行；命中按 blockerId 归属区分文案。
+  // 无行放行，查询异常拒绝；命中按 blockerId 归属区分文案。
   // 拒绝分支 throw 不 next = §八.20 例外同款（Request 链拒绝无广播义务）。
+  if(e.collection.name==="private_messages"&&require(__hooks+"/_youth.js").blocked(e.app,e.record.getString("recipientId")))throw new ForbiddenError("对方拒收你的私信");
   let blockMsg = "";
   try {
     const brec = e.record;
@@ -222,14 +216,8 @@ onRecordCreateRequest((e) => {
       const a = brec.getString("senderId") || "";
       const b = brec.getString("recipientId") || "";
       if (a && b) {
-        let blk = null;
-        try {
-          blk = e.app.findFirstRecordByFilter(
-            "user_blocks",
-            "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})",
-            { a: a, b: b }
-          );
-        } catch (err) { blk = null; } // 查无行 = 未拉黑（常态），异常同样放行
+        const blk=e.app.findRecordsByFilter("user_blocks",
+          "(blockerId={:a} && blockedId={:b}) || (blockerId={:b} && blockedId={:a})","",1,0,{a:e.auth.id,b})[0];
         if (blk) {
           blockMsg = (blk.getString("blockerId") || "") === a
             ? "你已将对方加入黑名单，移除后才能发送"
@@ -238,7 +226,7 @@ onRecordCreateRequest((e) => {
       }
     }
   } catch (err) {
-    console.log("[moderation] 私信拉黑校验异常，放行: " + err);
+    throw new ApiError(503,"暂时无法校验私信权限");
   }
   if (blockMsg) {
     throw new BadRequestError(blockMsg, null);
@@ -251,7 +239,7 @@ onRecordCreateRequest((e) => {
     if (rec && colName === "posts") {
       text = (rec.getString("title") || "") + "\n" + (rec.getString("excerpt") || "");
       const tags = rec.get("tags"); // json 列：数组或 null
-      if (Array.isArray(tags)) text += "\n" + tags.join("\n");
+      text += "\n" + (Array.isArray(tags) ? tags.join("\n") : rec.getString("tags"));
     } else if (rec && colName === "comments") {
       text = rec.getString("text") || "";
     } else if (rec && colName === "private_messages") {
@@ -259,21 +247,11 @@ onRecordCreateRequest((e) => {
       text = rec.getString("text") || "";
     }
     if (text) {
-      const lower = text.toLowerCase();
-      const words = e.app.findAllRecords("sensitive_words");
-      for (let i = 0; i < words.length; i++) {
-        const w = words[i];
-        if (!w) continue;
-        const word = (w.getString("word") || "").trim().toLowerCase();
-        if (word && lower.indexOf(word) !== -1) {
-          hitWord = w.getString("word") || word;
-          break;
-        }
-      }
+      hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
     }
   } catch (err) {
-    // 检查自身异常不拦发布（可用性优先）：放行 + 日志留痕
-    console.log("[moderation] create 敏感词检查异常，放行: " + err);
+    // 词表异常时阻止写入。
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord && !superuser) {
     // 拒绝分支：不调 e.next()（链截断=核心持久化不执行），throw → 源请求 400
@@ -293,7 +271,7 @@ onRecordCreateRequest((e) => {
     const submittedKind = rec.getString("targetType");
     const kind = submittedKind || "post";
     const targetId = rec.getString("postId");
-    if (kind !== "post" && kind !== "mod_part") throw new BadRequestError("评论目标类型无效");
+    if (kind !== "post" && kind !== "mod_part" && kind !== "kit" && kind !== "owned") throw new BadRequestError("评论目标类型无效");
     let target;
     try {
       if (kind === "post") {
@@ -301,16 +279,22 @@ onRecordCreateRequest((e) => {
         if (posts.length !== 1) throw new Error("帖子编号不可解析");
         target = posts[0];
       } else {
-        target = e.app.findRecordById("mod_parts", targetId);
+        target = e.app.findRecordById(kind === "owned" ? "owned_models" : kind === "kit" ? "kits" : "mod_parts", targetId);
       }
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (target.getString("status") !== "published" && target.getString("authorId") !== e.auth.id && !admin && !superuser) {
+    if (kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
+        (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
+    const youth=require(__hooks+"/_youth.js");
+    if(kind!=="kit"&&youth.blocked(e.app,target.getString(kind==="owned"?"ownerId":"authorId")))throw new ForbiddenError("评论已关闭");
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
+    rec.set("ownedRecord", kind === "owned" ? target.id : "");
+    rec.set("kitRecord", kind === "kit" ? target.id : "");
     rec.set("partRecord", kind === "mod_part" ? target.id : "");
     rec.set("authorId", actor.id);
     rec.set("authorName", actor.getString("name") || actor.getString("handle") || "乐模用户");
@@ -318,7 +302,7 @@ onRecordCreateRequest((e) => {
     rec.set("authorAvatar", actor.publicExport().avatarStyle || null);
     if (!rec.getString("legacyId")) rec.set("legacyId", $security.randomString(24));
     const parentId = rec.getString("parentId");
-    const targetFilter = kind === "post" ? "(targetType='' || targetType='post')" : "targetType='mod_part'";
+    const targetFilter = kind === "post" ? "(targetType='' || targetType='post')" : "targetType='" + kind + "'";
     if (parentId) {
       let parent;
       try {
@@ -329,6 +313,7 @@ onRecordCreateRequest((e) => {
       if (parent.getString("parentId") || parentId === rec.getString("legacyId")) {
         throw new BadRequestError("请回复当前作品的顶层评论");
       }
+      if(youth.blocked(e.app,parent.getString("authorId")))throw new ForbiddenError("回复已关闭");
       const handle = rec.getString("replyToHandle");
       if (handle && handle !== parent.getString("authorHandle")) {
         const participants = e.app.findRecordsByFilter(
@@ -336,6 +321,7 @@ onRecordCreateRequest((e) => {
           "", 1, 0, { parent: parentId, id: targetId, handle }
         );
         if (!participants.length) rec.set("replyToHandle", "");
+        else if(youth.blocked(e.app,participants[0].getString("authorId")))throw new ForbiddenError("回复已关闭");
       }
     } else {
       rec.set("replyToHandle", "");
@@ -343,7 +329,9 @@ onRecordCreateRequest((e) => {
   }
   /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
+  if (!superuser && e.collection.name !== "private_messages") require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments", "private_messages");
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
@@ -415,28 +403,18 @@ onRecordUpdateRequest((e) => {
     const rec = e.record;
     const colName = e.collection ? String(e.collection.name) : "";
     let text = "";
-    if (rec && colName === "posts") {
+    if (rec && colName === "posts" && !(admin && rec.getString("status") === "removed")) {
       text = (rec.getString("title") || "") + "\n" + (rec.getString("excerpt") || "");
       const tags = rec.get("tags");
-      if (Array.isArray(tags)) text += "\n" + tags.join("\n");
+      text += "\n" + (Array.isArray(tags) ? tags.join("\n") : rec.getString("tags"));
     } else if (rec && colName === "comments") {
       text = rec.getString("text") || "";
     }
     if (text) {
-      const lower = text.toLowerCase();
-      const words = e.app.findAllRecords("sensitive_words");
-      for (let i = 0; i < words.length; i++) {
-        const w = words[i];
-        if (!w) continue;
-        const word = (w.getString("word") || "").trim().toLowerCase();
-        if (word && lower.indexOf(word) !== -1) {
-          hitWord = w.getString("word") || word;
-          break;
-        }
-      }
+      hitWord = require(__hooks + "/_wordFilter.js").match(e.app, text);
     }
   } catch (err) {
-    console.log("[moderation] update 敏感词检查异常，放行: " + err);
+    throw new ApiError(503, "暂时无法审核，请稍后重试");
   }
   if (hitWord) {
     throw new BadRequestError("内容包含违规词「" + hitWord + "」，请修改后重试", null);
@@ -445,7 +423,7 @@ onRecordUpdateRequest((e) => {
     if (!e.auth || e.auth.collection().name !== "users") throw new BadRequestError("请登录后编辑评论");
     const rec = e.record;
     const original = rec.original();
-    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
+    for (const field of ["authorId", "legacyId", "postId", "targetType", "postRecord", "partRecord", "kitRecord", "ownedRecord", "parentId", "replyToHandle", "authorName", "authorHandle", "time"]) {
       if (rec.getString(field) !== original.getString(field)) throw new BadRequestError("评论归属和作者信息不可修改");
     }
     if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
@@ -453,18 +431,40 @@ onRecordUpdateRequest((e) => {
     const kind = original.getString("targetType") || "post";
     let target;
     try {
-      if (kind !== "post" && kind !== "mod_part") throw new Error("未知评论类型");
+      if (kind !== "post" && kind !== "mod_part" && kind !== "kit" && kind !== "owned") throw new Error("未知评论类型");
       target = kind === "post"
         ? e.app.findRecordById("posts", original.getString("postRecord"))
+        : kind === "owned" ? e.app.findRecordById("owned_models", original.getString("ownedRecord"))
+        : kind === "kit" ? e.app.findRecordById("kits", original.getString("kitRecord"))
         : e.app.findRecordById("mod_parts", original.getString("partRecord"));
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (target.getString("status") !== "published" &&
+    if (kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         target.getString("authorId") !== e.auth.id && !e.auth.getBool("isAdmin")) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
   }
   /* R-11：改帖换图同样计入配额（旧实现只在 create 检查，先建无图帖再 PATCH 加图可绕过）。 */
+  // 必须在作者状态回滚后判断，防止伪造 draft 编辑已公开的帖子。
+  if (e.collection.name === "comments" || !["draft", "removed"].includes(e.record.getString("status")))
+    require(__hooks + "/_phoneGate.js").check(e.auth);
+  // 只从当前上传批次取服务端最终文件名。与照片一起落库，防止封面二次 PATCH 令机审重复预扣。
+  if (e.collection.name === "posts") {
+    const index = e.requestInfo().query?.postCoverIndex;
+    if (index != null) {
+      const files = e.record.getUnsavedFiles("photo");
+      if (!/^[0-8]$/.test(index) || !files[Number(index)]?.name)
+        throw new BadRequestError("封面照片已变更，请重新选择");
+      const covers = JSON.parse(e.record.getString("covers") || "[]");
+      if (Array.isArray(covers) && covers[0] && typeof covers[0] === "object") {
+        covers[0].photo = files[Number(index)].name;
+        e.record.set("covers", covers);
+      }
+    }
+  }
+  require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
+  require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments");

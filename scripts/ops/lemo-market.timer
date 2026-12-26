@@ -1,0 +1,9 @@
+[Unit]
+Description=LEMO staggered reference checks
+[Timer]
+OnCalendar=*-*-* 00..02,06..23:12:00 Asia/Shanghai
+OnCalendar=*-*-* 03:50:00 Asia/Shanghai
+AccuracySec=15s
+Persistent=false
+[Install]
+WantedBy=timers.target

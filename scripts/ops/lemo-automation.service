@@ -1,0 +1,17 @@
+[Unit]
+Description=LEMO automation status and fixed timer controls
+Requires=lemo-automation.socket
+After=docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 -IB /opt/lemo/scripts/ops/automation.py
+Environment=LC_ALL=C TZ=Asia/Shanghai
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+Nice=10

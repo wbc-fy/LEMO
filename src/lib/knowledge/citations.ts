@@ -27,6 +27,7 @@ const INVALID_MARKER_TEXT = "（来源略）";
 export type CitationFilter = {
   push(delta: string): string;
   flush(): string;
+  allow(number: number): void;
   used(): number[];
 };
 
@@ -166,6 +167,7 @@ export function createCitationFilter(validMarkers: number[]): CitationFilter {
       reset();
       return rest;
     },
+    allow(number) { valid.add(number); },
     used() {
       return [...seen].sort((a, b) => a - b);
     },

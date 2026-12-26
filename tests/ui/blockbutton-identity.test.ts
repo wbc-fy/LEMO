@@ -186,7 +186,7 @@ describe("BlockButton 会话与目标绑定", () => {
     const button = screen.getByRole("button") as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
-    expect(mocks.toastShow).toHaveBeenCalledWith("后端不可达，离线演示模式暂不能操作黑名单", "info");
+    expect(mocks.toastShow).toHaveBeenCalledWith("离线时无法修改黑名单", "info");
     expect(mocks.push).not.toHaveBeenCalled();
   });
 

@@ -10,6 +10,7 @@
  *   显式 backHref 覆盖历史的中间版也反人类（从 /me 进 stats 返回被送去 /me/parts）。
  * - children：右侧操作区（搜索/通知等，由页面传入）
  */
+import BrandMark from "@/components/ui/BrandMark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -28,11 +29,12 @@ interface TopBarProps {
   onBeforeBack?: () => void;
   canGoBack?: () => boolean | Promise<boolean>;
   immersive?: boolean;
+  hideGlobalSearch?: boolean;
   children?: ReactNode;
   className?: string;
 }
 
-export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, children, className }: TopBarProps) {
+export default function TopBar({ title, showBack = false, backHref, onBeforeBack, canGoBack, immersive = false, hideGlobalSearch, children, className }: TopBarProps) {
   const router = useRouter();
   const onBack = async () => {
     if (canGoBack && !(await canGoBack())) return;
@@ -52,6 +54,7 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
           {showBack ? (
             <button
               type="button"
+              data-lemo-back=""
               onClick={onBack}
               className="lm-icon-btn"
               aria-label="返回上一页"
@@ -64,14 +67,14 @@ export default function TopBar({ title, showBack = false, backHref, onBeforeBack
             <div className="lm-topbar__title">{title}</div>
           ) : (
             <Link href="/" className="lm-topbar__logo" aria-label={`${siteConfig.name} ${siteConfig.en} 首页`}>
-              {siteConfig.en} <span style={{ fontSize: 13, color: "var(--lemo-text-secondary)", fontWeight: 500 }}>{siteConfig.name}</span>
+              <BrandMark size={36} /> <span>{siteConfig.name}</span>
             </Link>
           )}
           {/* 桌面端顶导航（≥960px 显示；移动端由 CSS 隐藏，走底部导航） */}
           {immersive ? null : <TopNav />}
         </div>
         <div className="lm-topbar__center">
-          {immersive ? null : <HeaderSearch />}
+          {immersive || hideGlobalSearch ? null : <HeaderSearch />}
         </div>
         <div className="lm-topbar__right">
           {children}

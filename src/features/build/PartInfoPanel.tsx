@@ -57,7 +57,7 @@ export default function PartInfoPanel({ part, runnerName, installed, isBeta, onC
           ))}
         </ul>
       ) : (
-        <p className="lm-meta" style={{ marginTop: 6 }}>该零件无外露水口</p>
+        <p className="lm-muted">该零件的水口位置暂未标注</p>
       )}
 
       {/* ---- 改色：整件重涂（该零件全部子材质一起换），点一次即写本机档 ---- */}

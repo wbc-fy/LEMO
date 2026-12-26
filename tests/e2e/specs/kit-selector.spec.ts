@@ -48,3 +48,24 @@ test("投稿跨搜索多选，关闭时放弃未确认改动", async ({ page }) 
   await page.keyboard.press("Escape");
   await expect(trigger).toContainText("已选 2 款");
 });
+
+test("改件投稿混选产品线和单款，取消修改保留原范围", async ({ page }) => {
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/publish/mod-part");
+  const trigger = page.locator(".lm-kit-trigger button").first();
+  const panel = page.locator(".lm-kit-panel");
+  await trigger.click();
+  await panel.getByRole("button", { name: "产品线", exact: true }).click();
+  await panel.getByText("女神装置 全系", { exact: true }).click();
+  await panel.getByRole("button", { name: "机体", exact: true }).click();
+  await panel.getByLabel("搜索机体").fill("样机 01");
+  await panel.getByText("样机 01", { exact: true }).click();
+  await panel.getByText("确认选择（2）").click();
+  await expect(trigger).toContainText("女神装置 全系 等 2 项");
+  await trigger.click();
+  await panel.getByRole("button", { name: "已选", exact: true }).click();
+  await expect(panel.locator(".lm-kit-result[aria-pressed=true]")).toHaveCount(2);
+  await panel.getByText("清空已选").click();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toContainText("女神装置 全系 等 2 项");
+});

@@ -24,13 +24,14 @@ export interface E2EPart {
 export interface E2EState {
   runId: string;
   accounts: {
+    tagReviewer: E2EAccount;
     alice: E2EAccount;
     bob: E2EAccount;
     raceOld: E2EAccount;
     raceNew: E2EAccount;
   };
   newUser: { handle: string; name: string; password: string };
-  posts: { alice: E2EPost; bob: E2EPost; search: E2EPost };
+  posts: { alice: E2EPost; bob: E2EPost; search: E2EPost & { legacyId: string; photo: string[] } };
   parts: {
     search: E2EPart;
     raceOld: E2EPart;

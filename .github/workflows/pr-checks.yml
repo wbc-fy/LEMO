@@ -44,6 +44,8 @@ jobs:
         run: npm run verify:head
       - run: npm run typecheck
       - run: npm test
+      - run: npm run test:ops
+      - run: python3 -B -m unittest scripts.test_inject_sms
       - run: npm run build
       - name: 备选后端的压测工具回归
         working-directory: experiments/backend-lab-r2
@@ -81,6 +83,7 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: npm run test:pb
+      - run: node scripts/drill-sms.mjs "$PB_BINARY"
 
   # ---- 知识服务 P1-A：只读检索（SQLite/FTS5），不接模型、不写业务库 ----
   knowledge:
@@ -178,6 +181,7 @@ jobs:
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - name: 安装 Chromium（Playwright）
         run: npx playwright install --with-deps chromium
+      - run: npm run test:prices
       - run: npm run test:e2e
       - name: 改件发现页视觉证据（六档宽度截图 + 首屏指标）
         if: always()
@@ -225,3 +229,5 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - run: node scripts/restore-drill.mjs
+      - name: 离线合成日志加密归档与防篡改恢复演练
+        run: npm run drill:log-vault

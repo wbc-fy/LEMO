@@ -3,9 +3,7 @@
 /**
  * 公告面板（批次7）：发布/置顶/删除全站公告。
  *
- * 首页联动：首页 RSC 匿名读**最新一条 pinned=true** 公告（getActiveAnnouncement）
- * → 顶部横幅展示（可关闭，关闭记忆按公告 id 存 localStorage——改发新公告（新 id）
- * 会重新对所有人展示）。发布/置顶变更后，用户下次访问首页即生效（RSC 服务端渲染取数）。
+ * 首页只弹出最新一条置顶公告，按公告 ID 在浏览器本地记录展示状态。
  *
  * 表单取舍：标题+正文+置顶勾选的轻量表单，不上 react-hook-form（同 WordsPanel 理由）。
  * maxLength 为 UI 层约定（DB text 字段未设限）：标题 60 / 正文 500。
@@ -67,7 +65,7 @@ export default function AnnouncementsPanel() {
       setList((l) => [a, ...(l ?? [])]);
       setTitle("");
       setBody("");
-      toast.show(pinned ? "已发布——首页顶部横幅将展示本公告" : "已发布（未置顶，不上首页横幅）", "success");
+      toast.show(pinned ? "已发布，用户下次打开首页时会看到弹窗" : "已发布，未置顶的公告不会弹出", "success");
     } catch (err) {
       toast.show(`发布失败：${errText(err)}`, "error", () => void onPublish());
     } finally {
@@ -80,14 +78,14 @@ export default function AnnouncementsPanel() {
     try {
       await toggleAnnouncementPin(a.id, next);
       setList((l) => l?.map((x) => (x.id === a.id ? { ...x, pinned: next } : x)) ?? l);
-      toast.show(next ? "已置顶——首页横幅展示最新一条置顶公告" : "已取消置顶", "success");
+      toast.show(next ? "已置顶，首页只弹出最新一条置顶公告" : "已取消置顶", "success");
     } catch (err) {
       toast.show(`操作失败：${errText(err)}`, "error", () => void onTogglePin(a));
     }
   };
 
   const onDelete = async (a: Announcement) => {
-    if (!await confirmAction("删除公告", `确认删除公告「${a.title}」？若其在首页横幅展示中，删除后用户下次访问首页即下线。`)) return;
+    if (!await confirmAction("删除公告", `确认删除公告「${a.title}」？`)) return;
     setDeletingId(a.id);
     try {
       await deleteAnnouncement(a.id);
@@ -108,7 +106,7 @@ export default function AnnouncementsPanel() {
   return (
     <div className="lm-col" style={{ gap: 12 }}>
       <p className="lm-meta" style={{ margin: 0 }}>
-        公告以首页顶部横幅展示（最新一条置顶公告；用户可关闭，关闭只记住该条）。正文为纯文本，支持换行。
+        用户打开首页时，系统会弹出最新一条置顶公告。每条公告在同一浏览器只弹出一次。正文支持纯文本和换行。
       </p>
 
       {/* 发布表单 */}
@@ -137,7 +135,7 @@ export default function AnnouncementsPanel() {
         </label>
         <label className="lm-row" style={{ gap: 8, alignItems: "center", cursor: "pointer" }}>
           <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-          <span style={{ fontSize: 13 }}>置顶（在首页顶部横幅展示）</span>
+          <span style={{ fontSize: 13 }}>置顶（在首页弹窗展示）</span>
         </label>
         <Button
           icon={<IconMegaphone size={16} strokeWidth={2} />}
@@ -156,7 +154,7 @@ export default function AnnouncementsPanel() {
       ) : !list?.length ? (
         <EmptyState
           icon={<IconMegaphone size={40} strokeWidth={1.5} />}
-          text="还没有公告——发布第一条，全站用户在首页看到"
+          text="暂无公告"
         />
       ) : (
         <section className="lm-col" style={{ gap: 8 }}>

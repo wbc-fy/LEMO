@@ -1,3 +1,5 @@
+import { contentGroups } from "../../kitQuery";
+import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
 import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
@@ -19,7 +21,7 @@ import { mockAdSlots, findPostById, mockPosts } from "../../mock/posts";
 import { findUserById } from "../../mock/users";
 import { isServer, pb, sessionUserId } from "../../pocketbase";
 import type { Row } from "../core";
-import { FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
+import { FEED_POST_FIELDS, FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
 import { adSlotSchema, parseRow, parseRows, postSchema } from "../../schemas";
 import { getVisibleLocalPosts } from "./local";
 
@@ -65,7 +67,8 @@ export function postFeedFilters(keyword: string, category: string): string[] {
   const catFilter = categoryFilter(category);
   if (catFilter) filters.push(catFilter);
   const kw = keyword.trim();
-  if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
+  if (kw && hasTraits(searchGroups(kw))) filters.push(buildSearchPostFilter(kw));
+  else if (kw) filters.push(`(title~${q(kw)} || authorName~${q(kw)})`);
   return filters;
 }
 
@@ -115,9 +118,9 @@ export async function getPosts(board?: string): Promise<Post[]> {
  * 真实帖优先的种子基底策略靠 time 承载；created 为 autodate 外部不可写）。
  */
 const SORT_MAP: Record<string, string> = {
-  lastReply: "-pinned,-lastReplyTime",
-  newest: "-pinned,-time",
-  hot: "-pinned,-repliesCount,-likes",
+  lastReply: "-pinned,-lastReplyTime,id",
+  newest: "-pinned,-time,id",
+  hot: "-pinned,-repliesCount,-likes,id",
 };
 
 /** getPostsPaged 返回形状（ForumFeedLoader / 首页 RSC 首屏共用） */
@@ -134,12 +137,9 @@ export interface PostsPage {
 /**
  * 论坛列表分页查询（批次11⑥，计划五细节落点）：
  * - 真分页路径（serverPagedForum 开 × 远程可达 × 非 demoLocal）：PB getList(page, perPage)，
- *   filter = isAd!=true（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
+ *   filter = isAd=false（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
  *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
- *   + keyword（细节②迁服务端：title~/authorName~ 模糊。**tags 维度仍不参与关键词搜索**：
- *   json 列 `~` 语义现已探针实证（LESSONS §八）——裸 `tags~"kw"` 就是子串 LIKE，技术上
- *   可加回来，但那会改变既有搜索行为（打"机"要能搜出"机甲"帖），属独立决定，本批不做；
- *   分类筛选要的是**元素级精确**，故走带引号的 `tags~'"机甲"'`，与关键词搜索不同口径）；
+ *   + keyword（普通词按标题/作者，知识库特征词同时查摘要和复合话题，分类筛选仍按完整标签）；
  *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
  *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
  * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
@@ -163,7 +163,7 @@ export async function getPostsPaged(
     const items = sortPosts(filterByKeyword(base, keyword), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, "isAd!=true"];
+  const filters = [PUBLISHED, "isAd=false"];
   if (board && board !== "全部") filters.push(`board=${q(board)}`);
   // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
   if (essenceOnly) filters.push("essence=true");
@@ -187,6 +187,8 @@ export async function getPostsPaged(
 export function filterByKeyword(posts: Post[], keyword: string): Post[] {
   const kw = keyword.trim().toLowerCase();
   if (!kw) return posts;
+  const groups = searchGroups(kw);
+  if (hasTraits(groups)) return posts.filter(post => matchSearchPost(post, kw, groups));
   return posts.filter(
     (p) =>
       p.title?.toLowerCase().includes(kw) ||
@@ -197,30 +199,32 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
 
 /* ---------- 指南 02 全局搜索（/search） ---------- */
 
-/**
- * 笔记搜索的文本口径（指南 02：匹配名称、作者、帖子文本；标签按 JSON 元素匹配）��
- * 与首页频道关键词（title/authorName）区分：搜索页要多命中摘要与标签，
- * 但不动 postFeedFilters，避免改变首页既有筛选语义（有单测锁着）。
- */
+/** 同一概念的别名取并集，多个概念跨字段取交集。 */
 export function buildSearchPostFilter(keyword: string): string {
-  const kw = keyword.trim();
-  if (!kw) return "";
-  const like = q(kw);
-  const likes = ["title", "excerpt", "authorName"].map((field) => `${field}~${like}`);
-  likes.push(`tags~${q(`"${kw}"`)}`);
-  return `(${likes.join(" || ")})`;
+  const groups = contentGroups(keyword);
+  const tag = (term: string) => "tags~" + q(JSON.stringify(term));
+  const filter = pbGroups(groups).map(group => {
+    const likes = group.flatMap(term =>
+      ["title", "excerpt", "authorName"].map(field => field + "~" + q(term)));
+    // 特征词也允许出现在复合话题（如「白毛猫耳」）中。
+    const tags = hasTraits([group]) ? group.map(word => "tags~" + q(word)) : group.map(tag);
+    return "(" + [...likes, ...tags].join(" || ") + ")";
+  }).join(" && ");
+  return groups.length > 1 ? "((" + filter + ") || " + tag(keyword.trim()) + ")" : filter;
 }
 
-/** 客户端等价匹配（离线/演示回落，单测覆盖）：标题 / 摘要 / 作者名 / 标签。 */
-export function matchSearchPost(post: Post, keyword: string): boolean {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return false;
-  return (
-    (post.title ?? "").toLowerCase().includes(kw) ||
-    (post.excerpt ?? "").toLowerCase().includes(kw) ||
-    (post.authorName ?? "").toLowerCase().includes(kw) ||
-    (post.tags ?? []).some((tag) => tag.toLowerCase().includes(kw))
-  );
+export function matchSearchPost(post: Post, keyword: string, groups = contentGroups(keyword)): boolean {
+  const phrase = keyword.trim().toLowerCase();
+  if (!phrase || post.isAd) return false;
+  const fields = [post.title, post.excerpt, post.authorName].map(value => (value ?? "").toLowerCase());
+  const tags = (post.tags ?? []).map(tag => tag.toLowerCase());
+  return tags.includes(phrase) || groups.every(group => {
+    const partial = hasTraits([group]);
+    return group.some(word => {
+      const term = word.toLowerCase();
+      return fields.some(value => value.includes(term)) || tags.some(tag => partial ? tag.includes(term) : tag === term);
+    });
+  });
 }
 
 export interface SearchPostsPage {
@@ -251,7 +255,8 @@ export async function searchPostsPaged({
   const remote = await remoteBoot();
   if (!remote || demoLocal()) {
     if (strict && !isIntentionalMock()) throw new Error("搜索服务暂不可达");
-    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw));
+    const groups = contentGroups(kw);
+    const all = (await getPosts()).filter((post) => matchSearchPost(post, kw, groups));
     return {
       posts: all.slice((page - 1) * perPage, page * perPage),
       totalItems: all.length,
@@ -262,11 +267,12 @@ export async function searchPostsPaged({
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
-      filter: `${PUBLISHED} && isAd!=true && ${buildSearchPostFilter(kw)}`,
-      sort: "-time",
+      filter: `${PUBLISHED} && isAd=false && ${buildSearchPostFilter(kw)}`,
+      sort: "-time,id",
+      ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
       requestKey: rk(),
     });
-  const posts = await overlayAuthors(parsePostRows(res.items));
+  const posts = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { posts, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages };
 }
 
@@ -287,30 +293,28 @@ export function sortPosts(posts: Post[], sort: string): Post[] {
   return [...posts].sort((a, b) => ((a[key] ?? "") < (b[key] ?? "") ? 1 : -1));
 }
 
-/**
- * 广场推荐流：精选帖 + 广告位（批次5① 真实化：featured 帖远程优先 + ad_slots
- * 集合远程优先；种子内容 legacyId=mock id，mergeById 远程压 mock。批次8：
- * mock 垫底仅离线回落/本地演示放行（保离线不空窗）——生产远程只出真实行）。
- * 广告位查询内联本域——域间禁止互 import（防循环规则②），
- * 广告只随广场流消费，orgs.ts 不设独立导出。
- */
+// 普通帖需已发布，广告保持原精选门槛。两种分页方式共用同一范围。
+const plazaScope = "(isAd=false || featured=true)";
+export function plazaEligible(post: Post) {
+  return (!post.status || post.status === "published") && (!post.isAd || !!post.featured);
+}
 export async function getPlazaFeed(): Promise<{ posts: Post[]; ads: AdSlot[] }> {
   const mockFeed = () => ({
-    posts: mockPosts.filter((p) => p.featured),
+    posts: mockPosts.filter(plazaEligible),
     ads: mockAdSlots,
   });
   const remote = await remoteBoot();
   if (remote) {
-    let featured: Post[] = [];
+    let published: Post[] = [];
     try {
-      const rows = await listRows("posts", `${PUBLISHED} && featured=true`, "-time");
-      featured = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
-    } catch { featured = []; }
+      const rows = await listRows("posts", `${PUBLISHED} && ${plazaScope}`, "-time");
+      published = await overlayAuthors(parsePostRows(rows)); // 批次10 作者覆盖
+    } catch { published = []; }
     const ads = await getPlazaAds();
-    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实精选帖/广告行）
+    // 批次8：远程模式 mock 垫底仅本地演示放行（生产广场只出真实已发布帖/广告行）
     const base = demoLocal() ? mockFeed() : { posts: [], ads: [] };
     return result(
-      { posts: mergeById(featured, base.posts), ads: mergeById(ads, base.ads) },
+      { posts: mergeById(published, base.posts), ads: mergeById(ads, base.ads) },
       remote
     );
   }
@@ -350,17 +354,7 @@ export interface PlazaPage {
 }
 
 /**
- * 广场精选流分页查询（批次13③ 用户拍板 Q1：图片数据流+广场真分页都做——
- * 一次 200 行全量渲染是「页面卡顿」的另一半根因）。getPostsPaged 五细节同款：
- * - 真分页路径（serverPagedPlaza 开 × 远程 × 非 demoLocal）：filter=featured=true
- *   （与旧 getPlazaFeed 完全同口径——广场不排 isAd，广告帖 featured 时照出）
- *   + keyword 服务端 title~/authorName~（细节②同款）+ category（分类筛选，同
- *   getPostsPaged 的 categoryFilter）；sort=-time（11-19 由 -created 改：显示时间
- *   语义与论坛对齐；created 是 autodate 系统字段外部不可写，真实帖优先的种子
- *   基底策略只能靠 time 承载排序）；
- *   **注意广场叠分类很容易空**：本流已经先被 featured=true 收窄过，再加分类
- *   通常只剩个位数甚至 0 条（探针实测 6 → 1），故空态文案必须点明"精选"这一层，
- *   否则用户会以为分类筛选坏了（PlazaFeedLoader 已按此措辞）；
+ * 按发布时间与 ID 稳定分页，推荐和探索仅调整当前批次。
  * - 回落路径（离线/demoLocal/开关关）：整段退回 getPlazaFeed().posts +
  *   filterByKeyword/matchCategory 客户端过滤，paged=false——读取教义不动（细节④⑤）；
  * - 真分页查询失败**抛错上抛**（loader ErrorBox 诚实展示；RSC 首屏调用方自行
@@ -378,16 +372,17 @@ export async function getPlazaFeedPaged(
     const items = filterByKeyword(feed.posts, keyword).filter((p) => matchCategory(p, category));
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, "featured=true"];
+  const filters = [PUBLISHED, plazaScope];
   filters.push(...postFeedFilters(keyword, category));
   const res = await pb()
     .collection("posts")
     .getList<Row>(page, perPage, {
       filter: filters.join(" && "),
-      sort: "-time",
+      sort: "-time,id",
+      ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
       requestKey: rk(),
     });
-  const items = await overlayAuthors(parsePostRows(res.items));
+  const items = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }
 

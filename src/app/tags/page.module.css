@@ -1,0 +1,21 @@
+.root { max-width: 960px; margin-inline: auto; padding-inline: var(--lemo-space-4); }
+.heading { padding-block: var(--lemo-space-4); }
+.heading small, .caption small, .empty, .pages { color: var(--lemo-text-secondary); font-size: var(--lemo-fs-aux); }
+.heading h1 { margin: var(--lemo-space-1) 0; font-size: var(--lemo-fs-h1); line-height: 1.35; overflow-wrap: anywhere; }
+.heading h1 span { color: var(--lemo-primary); margin-right: var(--lemo-space-1); }
+.heading a, .pages a { display: inline-flex; align-items: center; color: var(--lemo-primary); min-height: var(--lemo-touch-min); font-size: var(--lemo-fs-aux); }
+.tabs { display: flex; border-bottom: 1px solid var(--lemo-border); margin-bottom: var(--lemo-space-3); }
+.tabs a { flex: 1; display: grid; place-items: center; min-height: var(--lemo-touch-min); color: var(--lemo-text-secondary); position: relative; }
+.tabs a[aria-current] { color: var(--lemo-text); font-weight: 650; }
+.tabs a[aria-current]::after { content: ""; position: absolute; bottom: -1px; width: 24px; height: 2px; background: var(--lemo-primary); }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lemo-card-gap); }
+.grid a { min-width: 0; }
+.thumb { position: relative; aspect-ratio: 1; background: var(--lemo-surface-soft); border-radius: var(--lemo-radius-content-card); overflow: hidden; }
+.thumb > span { position: absolute; inset: var(--lemo-space-3); display: grid; align-items: center; overflow: hidden; overflow-wrap: anywhere; font-weight: 650; font-size: var(--lemo-fs-h2); }
+.caption { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--lemo-space-1); padding-top: var(--lemo-space-2); }
+.caption strong { font-size: var(--lemo-fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.empty { text-align: center; padding-block: 12vh; }
+.empty a { color: var(--lemo-primary); }
+.pages { display: flex; align-items: center; justify-content: center; gap: var(--lemo-space-4); padding-block: var(--lemo-space-4); }
+@media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

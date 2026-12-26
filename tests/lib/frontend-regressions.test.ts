@@ -33,6 +33,8 @@ describe("评论通知入口", () => {
     expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "" }))).toBe("/posts/target-id#lm-comments");
     expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "mod_part" })))
       .toBe("/mod-parts/target-id#lm-comments");
+    expect(getNotificationHref(notificationSchema.parse({ ...base, targetType: "kit" })))
+      .toBe("/kits/target-id#lm-comments");
     expect(getNotificationHref(notificationSchema.parse({ ...base, postId: "" }))).toBeUndefined();
   });
 });

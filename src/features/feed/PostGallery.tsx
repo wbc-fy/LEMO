@@ -14,16 +14,13 @@
  * 三档口径（批次13③ 纪律，全站唯一原图出口=Lightbox）：主图吃 1080x0、列表卡片吃
  * 640x0、灯箱吃原图 urlFull。photos/photoFull/photoLg 均由 posts.ts 读取端派生，
  * 其中 photoLg/photoFull 在多图语义下指**选中那一张**（withPhotoSelection 折算）。
- * 批次14 切换提速两条：① 主图 `eager`（当帧内容不该 lazy）+ 展示档预取（相邻两张先行，
- * 用户翻过一张再补齐其余）；② 主图右上角固定「原图」角标——三档纪律里"默认压缩、
- * 原图按需"此前只靠点整张图发现，看不见就等于没有。
+ * 图片本身就是原图入口，键盘和触摸都打开当前选中的照片。
  */
-import { useEffect, useRef, useState } from "react";
+import { cardPhoto } from "@/lib/cardPhoto";
+import { useRef, useState, type KeyboardEvent } from "react";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
-import PhotoOriginalAction from "@/components/ui/PhotoOriginalAction";
 import type { CoverStyle, ModelPhoto } from "@/lib/types";
-import { preloadPhotoTiers } from "@/lib/image";
 import { cn } from "@/lib/utils";
 
 interface PostGalleryProps {
@@ -49,22 +46,9 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
     return at >= 0 ? at : 0;
   });
   const [open, setOpen] = useState(false);
-  /* 用户是否手动翻过图——翻过才把其余展示档补齐（没翻的人不该被多下几张图） */
-  const engagedRef = useRef(false);
 
-  /* 展示档预取（批次14 切换提速）：默认只补相邻两张——"看下一张"几乎总是下一步；
-     真翻过一张之后再把其余补齐。原图永远不预取（灯箱才是原图出口，按需加载）。
-     deps 用 photos 而不是每次 render 新造的 list，避免同一批 URL 反复重跑。 */
-  useEffect(() => {
-    const items = photos ?? [];
-    if (items.length < 2) return;
-    const at = items.length ? Math.min(Math.max(idx, 0), items.length - 1) : 0;
-    preloadPhotoTiers([
-      items[(at + 1) % items.length]?.urlLg,
-      items[(at - 1 + items.length) % items.length]?.urlLg,
-    ]);
-    if (engagedRef.current) preloadPhotoTiers(items.map((p) => p.urlLg));
-  }, [photos, idx]);
+  // 首张大图已在加载，缩略条复用同一地址。切图后也不补下载首张的小图。
+  const [firstImage] = useState(() => list[idx]?.urlLg);
 
   if (!covers.length) return null;
   if (covers[0].noteArt && !photos?.length && !photoFull) {
@@ -94,25 +78,33 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
     );
   }
 
-  /* ---------- ② 单图：限高自适应完整显示 + 点图/角标看原图 ---------- */
+  const zoom = preview ? {} : {
+    role: "button",
+    tabIndex: 0,
+    "aria-label": multi ? `查看第 ${safeIdx + 1} 张原图` : "查看原图",
+    onClick: () => setOpen(true),
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      setOpen(true);
+    },
+  };
+
+  /* 单图和多图共用整图入口，预览不打开灯箱。 */
   if (!multi) {
     const original = preview ? undefined : photoFull ?? main?.urlFull;
     return (
       <>
         <div className="lm-gallery lm-gallery--post">
-          <div className="lm-photo-frame">
+          <div className="lm-photo-frame" {...zoom}>
             <Cover
               cover={{ ...covers[0], url: photoLg ?? main?.urlLg ?? covers[0]?.url }}
               maxHeight="min(75vh, 640px)"
               artSize={44}
               eager
-              onClick={original ? () => setOpen(true) : undefined}
             />
-            {/* 有真实照片才有原图可看；预设渐变封面不给这个入口（诚实降级） */}
-            {original ? <PhotoOriginalAction onOpen={() => setOpen(true)} /> : null}
           </div>
         </div>
-        {original ? <p className="lm-gallery__hint">点图看原图</p> : null}
         <Lightbox
           open={open}
           images={original ? [original] : []}
@@ -132,6 +124,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
       <div className="lm-gallery lm-gallery--post">
         <div
           className="lm-photo-frame lm-gallery__swipe"
+          {...zoom}
           onTouchStart={({ touches }) => {
             touch.current = touches.length === 1 ? { x: touches[0].clientX, y: touches[0].clientY } : null;
           }}
@@ -143,7 +136,6 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
             const dx = changedTouches[0].clientX - start.x;
             const dy = changedTouches[0].clientY - start.y;
             if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-            engagedRef.current = true;
             setIdx((safeIdx + (dx < 0 ? 1 : -1) + list.length) % list.length);
           }}
         >
@@ -152,13 +144,7 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
             maxHeight="min(80vh, 720px)"
             artSize={44}
             eager
-            onClick={preview ? undefined : () => setOpen(true)}
           />
-          {/* 角标跟随当前这张：无障碍名带序号，开的是灯箱里的同一张原图 */}
-          {!preview && <PhotoOriginalAction
-            onOpen={() => setOpen(true)}
-            label={`查看第 ${safeIdx + 1} 张原图`}
-          />}
         </div>
         {/* 圆点在图片下方白底上（不是压在图上） */}
         <div className="lm-gallery__dots" role="tablist" aria-label="图片切换">
@@ -171,7 +157,6 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
               aria-label={`第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
               className={cn("lm-gallery__dot", i === safeIdx && "lm-gallery__dot--active")}
               onClick={() => {
-                engagedRef.current = true;
                 setIdx(i);
               }}
             />
@@ -186,18 +171,16 @@ export default function PostGallery({ covers, photos, photoFull, photoLg, previe
               aria-selected={i === safeIdx}
               aria-label={`查看第 ${i + 1} 张图${i === safeIdx ? "（当前）" : ""}`}
               onClick={() => {
-                engagedRef.current = true; // 翻过一张 = 真在用相册，补齐其余展示档
                 setIdx(i);
               }}
               className={cn("lm-gallery__thumb", i === safeIdx && "lm-gallery__thumb--active")}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- 640x0 thumb 直吃（三档派生已是省流档） */}
-              <img src={p.url} alt="" loading="lazy" decoding="async" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- 首张复用主图，其余按需加载缩略档 */}
+              <img src={p.urlLg === firstImage ? p.urlLg : cardPhoto(p.url, "posts")} alt="" loading="lazy" decoding="async" />
             </button>
           ))}
         </div>
       </div>
-      {!preview && <p className="lm-gallery__hint">点图看原图</p>}
       <Lightbox
         open={open}
         images={list.map((p) => p.urlFull)}

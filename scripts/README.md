@@ -11,6 +11,7 @@
 | 改件链路验收 | `npm run verify:m1` | 目标 PocketBase 上创建并清理验收数据 |
 | 发版步骤 | [release.mjs](release.mjs)、[deploy.mjs](deploy.mjs) | 按部署手册配置目标与凭据，记录版本和健康检查 |
 | 查看生产资源与演练恢复 | [observe.sh](observe.sh)、[recovery-drill.sh](recovery-drill.sh) | 生产服务器执行，演练在临时隔离实例中恢复 |
+| 展柜照片隔离压测 | [运行说明](../docs/CABINET-PHOTOS.md) | 无头浏览器、临时 PB 与本机对象服务 |
 | 复跑备选后端 | [独立 Compose 与压测说明](../experiments/backend-lab-r2/README.md) | 本地独立网络、实验数据卷与 results/ |
 
 # verify-3d.mjs —— 3D 预拼装真机验证脚本（12 项断言）
@@ -84,3 +85,15 @@ LEMO_WEB=http://<生产IP>:3000 node scripts/gate/cdp-skeleton.mjs
 ```
 
 发版流程配合 `deploy.mjs` v2（nohup 脱管 + 串行构建 + 断线重跑自动续接 + 三查旧镜像假象闸门，§八.39）。
+
+## 模型库每日采价
+
+[独立追踪导购参考价](../docs/KIT_PRICES.md#每日固定导购参考价私有)使用 guide_watch.py 和 guide-pages.mjs，私有数据与下面的固定现货和搜索任务分开。
+
+独立 Linux 采集机使用 Python 3.10+ 标准库，执行 `python3 -IB scripts/daily_quotes.py 私有目录 快照目录`。测试运行 `python -B scripts/test_daily_quotes.py`。私有目录存放按型号维护的 plan.json 数组，每行包含 kit（15 位模型 ID）、name、keyword、require（每项都要命中，项内用 | 分隔同义词）、可选 exclude、low 和 high（元，含边界）。万代高达加 grade 和 scale，figma 加三位字符串 figma，豪华版 name 包含 DX。清单不超过 100 款。按真实版本校验后替换，切勿把测试结果或私有清单提交 Git。
+
+热门趋势使用正式清单中 100 个不同的模型 ID。采价前原子更新快照目录内的 hot-kits.json，短清单试采保留上一份正式名单。首次上线或换名单时，先同步脚本，以 lemo-quotes 用户执行 `python3 -IB /usr/local/lib/lemo/daily_quotes.py /opt/lemo/.model-sync/quote-pilot /opt/lemo/.model-sync/prices --ids-only`，只导出 ID，不请求电商接口。再按新编排重建 Web，检查 /api/kits/trends 返回 100 个 ID。Web 只读挂载快照目录，私有计划与样本不得放入该目录。
+
+有 fixed.json 时走[固定店铺行情](../docs/KIT_PRICES.md#固定店铺行情)，同时安装 fixed_market.py。无清单时保留原搜索流程，每款每天只向购物省钱宝查询一次关键词，间隔至少 12 秒，出现限流或连续三次错误时停止。只比较有限搜索样本，无法保证全网最低和最终结算价。不同型号出现相同合格标题时拒收。私有 samples 文件保留约 30 天，用 judge 复查拒绝原因。快照按北京时间写入 all-日初小时.json，金额单位为分，复用 PocketBase 每五分钟导入。遇到同日不同内容的 all 文件则退出，不覆盖其他任务。导入后移除文件不会撤回已写入的历史报价。失败后对照 journal 和快照人工核对，禁止把空结果当零元写入。
+
+服务器安装时使用无登录权限的 lemo-quotes 用户，独占私有目录，仅授予快照目录写权限。将脚本复制到 /usr/local/lib/lemo/，将 scripts/ops/lemo-quotes.service 和 .timer 放到 /etc/systemd/system/，执行 systemctl daemon-reload 与 systemctl enable --now lemo-quotes.timer。每天北京时间 03:10 运行。检查 systemctl list-timers lemo-quotes.timer 和 journalctl -u lemo-quotes.service。停用时执行 systemctl disable --now lemo-quotes.timer 并停止对应 service。采集任务不依赖 Web 镜像，后续更新需另行同步脚本。

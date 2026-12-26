@@ -1,8 +1,10 @@
 "use client";
 
+import { useExploreHref } from "@/lib/explore";
+
 /**
  * 桌面端顶部导航（≥960px 显示，向哔哩哔哩 web 看齐）
- * - TopNav：左侧主导航（首页 / 预拼装 / 展柜）+ B 站式搜索框
+ * - TopNav：左侧主导航（首页 / 探索 / 展柜）+ B 站式搜索框
  *   （灰底圆角盒 + 右置搜索按钮；提交跳转 /?q=，首页 HomeTabs 读取后过滤）
  * - TopNavActions：右侧动作区（投稿红按钮 + 圆形头像 → 我的）
  * - 展柜为双核心之一：常驻品牌红高亮（--accent），与底导航 accent 呼应
@@ -51,6 +53,7 @@ export function HeaderSearch() {
 /** 左侧主导航文字链（「我」由右侧头像承担，同 B 站；搜索框独立挂中栏） */
 export function TopNav() {
   const pathname = usePathname() ?? "/";
+  const exploreHref = useExploreHref(pathname);
 
   return (
     <nav className="lm-topnav" aria-label="主导航（桌面）">
@@ -63,7 +66,7 @@ export function TopNav() {
           return (
             <Link
               key={item.key}
-              href={item.href}
+              href={item.key === "parts" ? exploreHref : item.href}
               className={cn(
                 "lm-topnav__item",
                 accent && "lm-topnav__item--accent",

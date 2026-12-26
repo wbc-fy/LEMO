@@ -133,7 +133,7 @@
 .lm-detail__part-cover {
   flex: none;
   width: 56px;
-  border-radius: var(--lemo-radius-sm);
+  border-radius: var(--lemo-radius-content-card);
   overflow: hidden;
 }
 .lm-detail__part-text {

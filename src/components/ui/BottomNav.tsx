@@ -1,9 +1,12 @@
 "use client";
 
+import { navigateFromLayer } from "./useBackLayer";
+import { useExploreHref } from "@/lib/explore";
+
 /**
  * 底部导航（向小红书看齐：五位布局）
- * - 首页 / 改件 / 发布（中央红色圆角 + 按钮）/ 展柜 / 我
- *   （2026-12-05 用户令：改件恢复独立发现页 /mod-parts 并占原「预拼装」位）
+ * - 首页 / 探索 / 发布（中央红色圆角 + 按钮）/ 展柜 / 我
+ *   （探索默认进入改件，回访时恢复上次频道）
  * - 2026-11-30：中央 + 不再直达 /publish，而是打开「发布 / 上传」抽屉，把
  *   全部创作入口收在一处：发布笔记 / 上传改件（.glb，受 featureFlags 门控）/
  *   添加藏品（跳 /cabinet#add，由 CabinetView 读到 hash 后自动开添加抽屉）。
@@ -14,7 +17,8 @@
  */
 import { useEffect, useState } from "react";
 import { isNavSection } from "@/lib/navSection";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { conserveData, preferences, watchPreferences } from "@/lib/experience";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -28,7 +32,7 @@ import {
   IconWrench,
   type IconProps,
 } from "@/components/ui/Icons";
-import { featureFlags, isFullscreenRoute, navItems } from "@/lib/config";
+import { featureFlags, isFullscreenRoute, modGlbConfig, navItems } from "@/lib/config";
 import { requestCabinetAdd } from "@/lib/cabinetAddIntent";
 import { cn } from "@/lib/utils";
 
@@ -68,7 +72,7 @@ const UPLOAD_OPTIONS: UploadOption[] = [
         {
           key: "mod",
           title: "上传改件",
-          desc: "3D 改件 .glb，在线预览与授权",
+          desc: "图文或 3D 作品，支持 " + modGlbConfig.formats.join("、").toUpperCase(),
           href: "/publish/mod-part",
           icon: IconWrench,
         },
@@ -84,14 +88,22 @@ const UPLOAD_OPTIONS: UploadOption[] = [
 ];
 
 
+function NavLabel({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  return <span aria-live="polite" className={pending ? "lm-nav-wait" : undefined}>{pending ? "进入中" : label}</span>;
+}
+
 export default function BottomNav() {
   const pathname = usePathname() ?? "/";
+  const exploreHref = useExploreHref(pathname);
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
   /* 首屏先关预取、load 后（或空闲/兜底 3s）再打开（2026-12-07 首屏性能批）：
-     底部四个一级入口都是静态路由，Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
+     Next 的自动 prefetch 会在首屏同时拉 4 条 RSC
      及对应路由 chunk（实测约 100KB JS），与封面图抢带宽。延后到 load/idle 后
      再预取，点击时导航依旧是热的，只是首帧不再为它付账。 */
+  const [limited, setLimited] = useState(true);
+  useEffect(() => watchPreferences(() => setLimited(conserveData())), []);
   const [prefetchReady, setPrefetchReady] = useState(false);
   useEffect(() => {
     let idleId: number | undefined;
@@ -156,8 +168,14 @@ export default function BottomNav() {
             return (
               <Link
                 key={item.key}
-                href={item.href}
-                prefetch={prefetchReady ? undefined : false}
+                href={item.key === "parts" ? exploreHref : item.href}
+                /* 探索两频道读取 searchParams，自动模式可能只预取布局。空闲后预取目标页。 */
+                prefetch={prefetchReady && !limited ? (item.key === "parts" ? true : undefined) : false}
+                onClick={(event) => {
+                  if (pathname !== (item.key === "parts" ? exploreHref.split("?")[0] : item.href) || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  window.scrollTo({ top: 0, behavior: preferences().quiet || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                }}
                 className={cn(
                   "lm-bottomnav__item",
                   accent && "lm-bottomnav__item--accent",
@@ -168,7 +186,7 @@ export default function BottomNav() {
                 <span className="lm-bottomnav__icon" aria-hidden>
                   <Icon size={22} strokeWidth={active ? 2.2 : 1.8} />
                 </span>
-                <span>{item.label}</span>
+                <NavLabel label={item.label} />
               </Link>
             );
           })}
@@ -197,7 +215,7 @@ export default function BottomNav() {
                       if (opt.href.includes("#add")) requestCabinetAdd();
                       return;
                     }
-                    router.push(opt.href);
+                    navigateFromLayer(opt.href, router);
                   }}
                 >
                   <span className="lm-list-item__icon" aria-hidden>

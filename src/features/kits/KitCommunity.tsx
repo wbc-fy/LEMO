@@ -1,4 +1,5 @@
 "use client";
+import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -97,9 +98,9 @@ function Results({ id, section, report, visible }: { visible: boolean; id: strin
       </div>
     )}
     {status === "ready" && !entries.length && !more && (
-      <p className="lm-meta" role="status">{parts ? "还没有标注适配这个版本的改件。" : section === "制作教程"
-        ? "还没有教程。分享作品时在正文加上 #教程，就能在这里找到它。"
-        : "还没有人晒过这个版本，来分享开箱或制作心得吧。"}</p>
+      <p className="lm-meta" role="status">{parts ? "暂无适配改件" : section === "制作教程"
+        ? "暂无教程"
+        : "暂无作品"}</p>
     )}
     <div className="lm-kit-community-foot">
       {status === "ready" && more && <button type="button" className="lm-product-link" onClick={() => {
@@ -120,6 +121,7 @@ export default function KitCommunity({ id }: { id: string }) {
   }, []);
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
+    <><KitTags key={id} id={id} />
     <section className="lm-product-panel lm-product-community" aria-label="同款交流">
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (
@@ -132,6 +134,6 @@ export default function KitCommunity({ id }: { id: string }) {
       {sections.map(label => (
         <Results key={label} id={id} section={label} report={report} visible={section === label} />
       ))}
-    </section>
+    </section></>
   );
 }

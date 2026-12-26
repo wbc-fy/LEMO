@@ -8,35 +8,79 @@
  *   "读（list/view）保持公开 ""（展柜分享、广场、论坛本就公开浏览）"），
  *   故三路列表在 RSC 直取，匿名访客与登录用户看到同一份内容。
  */
+import { cache } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+import { apiConfig } from "@/lib/config";
+import { pb } from "@/lib/pocketbase";
+import type { Journal } from "@/features/cabinet/Journal";
+import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getPostsByAuthor, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+
+export const dynamic = "force-dynamic";
+
+async function showcase(owner: string) {
+  if (apiConfig.backend === "mock") return;
+  const result = await pb().send<{owner:string;view:Partial<Journal>|null}>("/api/lemo/cabinet/showcase", {
+    method: "GET", query: { owner }, cache: "no-store", requestKey: null,
+  }).catch(() => null);
+  return result?.owner === owner ? result.view ?? undefined : undefined;
+}
 
 interface Props {
   params: Promise<{ handle: string }>;
 }
 
-export default async function PublicCabinetPage({ params }: Props) {
-  const { handle } = await params;
+const publicShelf = cache(async (handle: string) => {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
-  const [modelsPage, virtualPage, setsPage, notes] = await Promise.all([
+  const [modelsPage, virtualPage, setsPage, notes, stage, journal] = await Promise.all([
     getOwnedModelsPage(user.id, 1, 24),
     getVirtualCollectiblesPage(user.id, 1, 12),
     getCollectionSetsPage(user.handle, 1, 12),
     getPostsByAuthor(user.id),
+    getCabinetStage(user.id),
+    showcase(user.id),
   ]);
+  return { user, modelsPage, virtualPage, setsPage, notes, stage, journal };
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { handle } = await params;
+  const { user, modelsPage, virtualPage, stage, journal } = await publicShelf(handle);
+  const title = journal?.name || user.name + "的展柜";
+  const count = modelsPage.totalItems + virtualPage.totalItems;
+  const description = [count + " 件收藏", journal?.intro || "来乐模看看我的模型和制作心得"].join(" · ").slice(0, 100);
+  const src = stage[0]?.cover.url || modelsPage.items.find(m => m.cover.url)?.cover.url;
+  const cover = src && (/^https:\/\//.test(src) || /^\/[^/]/.test(src)) ? src : "/apple-touch-icon.png";
+  return {
+    title, description,
+    openGraph: { title, description, siteName: "乐模 LEMO", type: "website",
+      url: "https://lemo67.com/u/" + encodeURIComponent(handle) + "/cabinet",
+      images: [new URL(cover, "https://lemo67.com").href] },
+  };
+}
+
+export default async function PublicCabinetPage({ params }: Props) {
+  const { handle } = await params;
+  const { user, modelsPage, virtualPage, setsPage, notes, stage, journal } = await publicShelf(handle);
+  const loaded = new Set([...modelsPage.items,...virtualPage.items].map(m=>m.id));
+  const ids = [...(journal?.favorites??[]),...(journal?.albums??[]).flatMap(a=>a.ids)];
+  const references = await getShowcaseReferences(user.id, ids.filter(id=>!loaded.has(id)));
   /* 获赞合计：概念图头部有这一项，用帖子获赞聚合（与公开主页同一口径） */
   const likes = notes.reduce((sum, note) => sum + (note.likes ?? 0), 0);
 
   return (
     <>
-      <TopBar title={`${user.name}的展柜`} showBack backHref={`/u/${user.handle}`} />
+      <TopBar title="公开展柜" showBack backHref={`/u/${user.handle}`}><div id="cabinet-actions" /></TopBar>
       <div className="lm-page">
         <CabinetView
           mode="public"
+          publicJournal={journal}
+          references={references}
+          initialStage={stage}
           owner={user}
           initialModels={modelsPage.items}
           initialVirtual={virtualPage.items}

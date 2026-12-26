@@ -93,6 +93,7 @@ export default function ShopsPanel() {
           ))}
         </ul>
       )}
+
     </div>
   );
 }

@@ -87,6 +87,30 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await alice.update("users", aid, { name: before.name });
   });
 
+  await t.test("注销只允许本人验证当前密码，旧删除接口不可绕过", async () => {
+    const leaving = await account("int_close_me");
+    const uid = idOf(leaving);
+    const route = "/api/lemo/account/close";
+    const body = { accountId: uid, confirm: "注销账号", password };
+    const record = "/api/collections/users/records/" + uid;
+    assert.equal((await guest.request("POST", route, body)).status, 401);
+    assert.equal((await leaving.request("DELETE", record)).status, 403);
+    for (const invalid of [{ accountId: idOf(alice) }, { confirm: "" }, { password: "wrong" }]) {
+      assert.equal((await leaving.request("POST", route, { ...body, ...invalid })).status, 400);
+    }
+    assert.equal((await admin.request("POST", route, { ...body, accountId: idOf(admin) })).status, 403);
+    const banned = await account("int_close_banned");
+    await superuser.update("users", idOf(banned), { isBanned: true, bannedUntil: "2099-12-31 23:59:59" });
+    // 封禁会立即轮换令牌，先由认证中间件拒绝。
+    assert.equal((await banned.request("POST", route, { ...body, accountId: idOf(banned) })).status, 401);
+    assert.equal((await superuser.get("users", idOf(banned))).isBanned, true);
+    assert.equal((await superuser.get("users", uid)).id, uid);
+    assert.equal((await leaving.request("POST", route, body)).body.closed, true);
+    assert.equal((await superuser.request("GET", record)).status, 404);
+    assert.equal((await leaving.request("POST", route, body)).status, 401);
+    assert.equal((await superuser.get("users", idOf(alice))).id, idOf(alice));
+  });
+
   let sequence = 0;
   function newPart(values = {}) {
     const data = {
@@ -155,11 +179,56 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     for (const item of [first, newer, someoneElse]) await superuser.remove(notifications, item.id);
   });
 
+  await t.test("展台跨设备共享顺序，匿名读取不泄露私密字段，只有本人可调整", async () => {
+    const path = "/api/lemo/cabinet/stage";
+    const save = (client, previous, ids) => client.request("PUT", path, { previous, ids });
+    async function create(key, photo = true) {
+      const form = new FormData();
+      form.set("ownerId", idOf(alice));
+      form.set("legacyId", key);
+      form.set("modelName", key);
+      form.set("status", "display");
+      form.set("note", "私人备注");
+      form.set("price", "100");
+      if (photo) form.set("photo", new Blob([photoBytes], { type: "image/png" }), "stage.png");
+      form.set("isPublic","true");
+      return alice.create("owned_models", form);
+    }
+    const a = await create("stage-a");
+    const b = await create("stage-b");
+    const blank = await create("stage-blank", false);
+    const order = [b.legacyId, a.legacyId];
+    rejected(await save(guest, [], order), 401);
+    rejected(await save(bob, [], order), 400);
+    rejected(await save(alice, [], [blank.legacyId]), 400);
+    rejected(await save(alice, [], [a.legacyId, a.legacyId]), 400);
+    rejected(await save(alice, [], ["1", "2", "3", "4", "5", "6"]), 400);
+    const saved = await save(alice, [], order);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    rejected(await save(alice, [], [a.legacyId]), 409);
+    const read = async () => {
+      const { body } = await guest.request("GET", "/api/collections/cabinet_stages/records?expand=items");
+      return body.items.find(row => row.owner === idOf(alice));
+    };
+    const stage = await read();
+    assert.deepEqual(stage.items, [b.id, a.id]);
+    assert.equal(stage.expand.items.length, 2);
+    for (const item of stage.expand.items) {
+      for (const key of ["note", "price", "buildLog"]) assert.equal(key in item, false);
+    }
+    rejected(await bob.tryUpdate("cabinet_stages", stage.id, { items: [] }), 403);
+    await alice.remove("owned_models", b.id);
+    assert.deepEqual((await read()).items, [a.id]);
+    assert.equal((await save(alice, [a.legacyId], [])).status, 200);
+    assert.deepEqual((await read()).items, []);
+    for (const row of [a, blank]) await alice.remove("owned_models", row.id);
+  });
+
   await t.test("公开实体藏品仅返回展示字段，本人可读取和更新私密字段", async () => {
     const collection = "owned_models";
     const original = { price: 125, note: "本人备注", buildLog: ["本人制作日志"] };
     const item = await alice.create(collection, {
-      legacyId: "integration-cabinet-privacy", ownerId: idOf(alice),
+      legacyId: "integration-cabinet-privacy", isPublic: true, ownerId: idOf(alice),
       modelName: "展示藏品", status: "display", craftNote: "公开制作说明", ...original,
     });
     for (const reader of [guest, bob, admin]) {
@@ -255,6 +324,34 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.ok(!authors.has(idOf(draftOwner)), "只有草稿的作者不应进索引");
     await superuser.remove(parts, pub.id);
     await superuser.remove(parts, draft.id);
+  });
+
+  await t.test("论坛同时间翻页不漏帖，等值过滤排除广告及草稿", async () => {
+    const title = "并列翻页夹具";
+    const time = "2026-12-16T08:00:00Z";
+    const rows = [];
+    for (const extra of [{}, {}, {}, { isAd: true }, { status: "draft" }]) {
+      rows.push(await superuser.create("posts", {
+        legacyId: `integration_feed_${++sequence}`, authorId: idOf(author),
+        kind: "text", title, time, lastReplyTime: time, status: "published", ...extra,
+      }));
+    }
+    const expected = rows.slice(0, 3).map(row => row.id).sort();
+    for (const sort of ["-pinned,-lastReplyTime,id", "-pinned,-time,id", "-pinned,-repliesCount,-likes,id", "-time,id"]) {
+      const ids = [];
+      for (const page of ["1", "2"]) {
+        const params = new URLSearchParams({
+          filter: `status="published" && isAd=false && title="${title}"`,
+          sort, page, perPage: "2", fields: "id,title,legacyId,photo",
+        });
+        const res = await guest.request("GET", "/api/collections/posts/records?" + params);
+        assert.equal(res.status, 200);
+        assert.equal(res.body.totalItems, 3);
+        ids.push(...res.body.items.map(row => row.id));
+      }
+      assert.deepEqual(ids, expected);
+    }
+    for (const row of rows) await superuser.remove("posts", row.id);
   });
 
   await t.test("全局搜索只命中已发布笔记的标题/摘要/标签", async () => {
@@ -837,6 +934,55 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     assert.equal(relabel.needsReview, false, "已复核店铺的普通编辑不改复核位");
   });
 
+  await t.test("/me/shops：店主删除自己的店铺，关联作品自动解除", async () => {
+    const shop = await alice.create("shops", {
+      ownerId: idOf(alice), platform: "other", url: "https://example.invalid/delete-me", label: "待删店",
+    });
+    const draft = await alice.create(parts, { title: "删店关联", license: "online", status: "draft", shopIds: [shop.id] });
+    assert.deepEqual(draft.shopIds, [shop.id]);
+
+    /* 非本人删除 → 404（deleteRule 只放行 ownerId=本人，且不泄露存在性） */
+    rejected(await bob.tryRemove("shops", shop.id), 404);
+    assert.equal((await superuser.get("shops", shop.id)).id, shop.id, "他人删除不得生效");
+
+    await alice.remove("shops", shop.id);
+    rejected(await superuser.tryGet("shops", shop.id), 404);
+    /* PB 删除记录会摘除 relation 引用：作品 shopIds 不残留已删店铺 */
+    const after = await alice.get(parts, draft.id);
+    assert.deepEqual(after.shopIds ?? [], []);
+    await alice.remove(parts, draft.id);
+  });
+
+  await t.test("作品单挂商品链接：https 白名单，保存后立即可点（无复核位）", async () => {
+    const base = { title: "单挂链接作品", license: "online", status: "draft" };
+    const withLink = await alice.create(parts, {
+      ...base, buyUrl: " https://example.invalid/item/1 ", buyLabel: " 淘宝现货 ",
+    });
+    assert.equal(withLink.buyUrl, "https://example.invalid/item/1", "链接应 trim 后落库");
+    assert.equal(withLink.buyLabel, "淘宝现货");
+    assert.ok(!("buyNeedsReview" in withLink), "立即可点：不应再有复核位列");
+
+    for (const buyUrl of [
+      "javascript:alert(document.cookie)",
+      "http://example.invalid/item",
+      "https://user:pass@example.invalid/item",
+      "https://example.invalid\\@evil.invalid",
+      "https:///item",
+    ]) {
+      rejected(await alice.tryCreate(parts, { ...base, title: "坏链作品", buyUrl }), 400);
+      rejected(await alice.tryUpdate(parts, withLink.id, { buyUrl }), 400);
+    }
+    assert.equal((await superuser.get(parts, withLink.id)).buyUrl, "https://example.invalid/item/1");
+
+    /* 作者改链合法即放行（详情页直接渲染），清空也放行 */
+    const changed = await alice.update(parts, withLink.id, { buyUrl: "https://example.invalid/item/2" });
+    assert.equal(changed.buyUrl, "https://example.invalid/item/2");
+    const cleared = await alice.update(parts, withLink.id, { buyUrl: "" });
+    assert.equal(cleared.buyUrl, "");
+
+    await alice.remove(parts, withLink.id);
+  });
+
   await t.test("补传票据保留原作品 ID，并在投稿已满时绑定到指定作品", async () => {
     const data = { title: "待补文件", license: "online", status: "draft" };
     const target = await bob.create(parts, data);
@@ -944,6 +1090,29 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await superuser.remove("posts", official.id);
   });
 
+  await t.test("模型讨论隔离楼层、互动和级联删除", async () => {
+    const kit = await superuser.create("kits", { name: "讨论测试模型" });
+    const part = await newPart();
+    const root = await alice.create(comments, commentData(alice, kit.id, "kit"));
+    assert.equal((await guest.get(comments, root.id)).targetType, "kit");
+    rejected(await bob.tryCreate(comments, commentData(bob, part.id, "kit")), 400);
+    rejected(await bob.tryCreate(comments, commentData(bob, part.id, "mod_part", { parentId: root.legacyId })), 400);
+    const reply = await bob.create(comments, commentData(bob, kit.id, "kit", { parentId: root.legacyId }));
+    assert.deepEqual((await notifsFor(alice, kit.id)).map(row => row.targetType), ["kit"]);
+    const reaction = await alice.create("comment_reactions", {
+      ownerId: idOf(alice), postId: kit.id, commentId: reply.legacyId, emoji: "",
+    });
+    const path = "/api/lemo/comment-engagement?postId=" + kit.id;
+    assert.equal((await guest.request("GET", path)).body.counts[reply.legacyId].likes, 1);
+    assert.equal((await guest.get("comment_reactions", reaction.id)).id, reaction.id);
+    await alice.remove(comments, root.id);
+    rejected(await superuser.tryGet(comments, reply.id), 404);
+    rejected(await superuser.tryGet("comment_reactions", reaction.id), 404);
+    const last = await alice.create(comments, commentData(alice, kit.id, "kit"));
+    await superuser.remove("kits", kit.id);
+    rejected(await superuser.tryGet(comments, last.id), 404);
+  });
+
   await t.test("评论校验目标、楼层和不可变字段，帖子兼容空目标类型", async () => {
     const part = await newPart();
     const post = await newPost();
@@ -1040,11 +1209,12 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
       for (const reader of [author, admin]) {
         assert.equal((await reader.get(comments, initial.id)).id, initial.id);
         assert.ok((await commentsFor(reader, key)).some(({ id }) => id === initial.id));
-        await reader.create(comments, commentData(reader, key, type));
+        if (type === "mod_part") rejected(await reader.tryCreate(comments, commentData(reader, key, type)), 400);
+        else await reader.create(comments, commentData(reader, key, type));
       }
-      assert.equal((await commentsFor(superuser, key)).length, 3);
+      assert.equal((await commentsFor(superuser, key)).length, type === "mod_part" ? 1 : 3);
       await superuser.update(collection, row.id, { status: "published" });
-      assert.equal((await commentsFor(guest, key)).length, 3);
+      assert.equal((await commentsFor(guest, key)).length, type === "mod_part" ? 1 : 3);
     }
   });
 

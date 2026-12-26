@@ -14,11 +14,11 @@ WebView → https://lemo67.com  （现有 Next.js 站点）
 | `www/` | 仅本地兜底页：`offline.html` 与极小 `index.html` |
 | `android/` | Capacitor Android 原生工程与壳层 Java 代码 |
 | `assets/` | 1024 图标、启动图源文件 |
-| `scripts/generate-assets.py` | 重新生成图标/启动图（Pillow，可选） |
+| `scripts/generate-assets.mjs` | 以 `public/brand/lemo-m15.svg` 为源生成网站与 App 图标、启动图。先在仓库根目录运行 `npm ci`，再运行 `npm --prefix mobile run assets`。产物随代码提交。 |
 
 ## 环境
 
-- Node.js ≥ 20（CI 使用 22）
+- Node.js ≥ 22（CI 使用 22）
 - JDK 21
 - Android SDK Platform 35 / Build-Tools 35.0.0
 - Android Studio（可选）
@@ -120,3 +120,9 @@ cd android
 ```
 
 详细说明、测试记录与 iOS 计划见 [docs/mobile/](../docs/mobile/)。
+
+## 安卓展柜本地保存
+
+新增藏品时，WebView 将资料和最多九张处理后的照片写入 IndexedDB，事务完成后即可返回展柜。原生 CabinetQueue 按账号接收照片，写入应用私有文件和 SQLite。CabinetUpload 在后台发送，重试时按账号与藏品 ID 核对已有照片。前端确认云端结果、同步改件标签后清理待办。
+
+后台上传依赖当前登录会话。切换账号会暂停原账号任务。系统限制后台活动、强行停止应用或登录过期时，重新打开应用并登录原账号后可继续。同步完成前请勿清除应用数据或卸载。调试包使用独立存储，连接本机服务时需要保留 USB 端口转发。

@@ -1,15 +1,19 @@
 "use client";
 
+import { resumeScroll } from "@/features/feed/homeReturn";
+import { MODPART_CATEGORY_KEYS } from "@/lib/config";
+import { savesSearches } from "@/lib/searchPrivacy";
+
 /**
  * 指南 02 全局搜索容器（/search）
  *
- * 分层：本文件只管状态与取数（防抖 300ms、URL 同步、分区独立分页与竞态），
+ * 分层：本文件只管状态与取数（防抖 65ms、URL 同步、分区独立分页与竞态），
  * 展示拆 SearchTabs / SearchResults；历史读写走 useSearchHistory，
  * URL/历史/客户端过滤的纯函数在 searchUtils（带单测）。
  *
  * 口径：
  * - 搜索范围：改件（名称/简介/适配机体）、笔记（标题/摘要/作者/标签）、
- *   设计师（昵称/乐模号）、模型（名称/系列/品类，静态目录客户端过滤）
+ *   设计师（昵称/乐模号）、模型档案（资料库检索）及预拼装（静态包过滤）
  * - 无输入只显示本机历史（热门词无真实数据 → 不渲染假词）
  *
  * V3.1.5 搜索可靠性：
@@ -24,10 +28,17 @@ import TopBar from "@/components/ui/TopBar";
 import SearchInput from "@/components/ui/SearchInput";
 import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
+import SearchStart from "@/features/search/SearchStart";
+import SearchSuggest from "@/features/search/SearchSuggest";
 import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
+import { useSearchExit } from "./useSearchExit";
+import { KitSearchTools } from "./KitSearchTools";
+import { useKitResults } from "./useKitResults";
 import {
-  filterSearchDesigners,
+  rankSearchDesigners,
+  rankSearchNotes,
+  rankSearchParts,
   filterSearchModels,
   parseSearchUrl,
   SEARCH_STATE_KEY,
@@ -60,13 +71,31 @@ function emptyDesigners(query: string, loading = false): SearchDesignerState {
   return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
 
-export default function SearchView({ models }: { models: BuildModelSummary[] }) {
+export default function SearchView({ models, initialTab = "all" }: { models: BuildModelSummary[]; initialTab?: SearchTab }) {
+  const beforeBack = useSearchExit(initialTab);
+  const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<SearchTab>("all");
+  /* 联想面板只在用户真的打字时展开：带 ?q= 落地时不弹（否则会盖住结果首屏） */
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
+  const [{ query, tab, tabs }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
+  const [literal, setLiteral] = useState(false);
+  function setQuery(next: string) {
+    if (next !== query) setLiteral(false);
+    setSearch(prev => prev.query === next ? prev : { query: next, tab: prev.tab, tabs: [prev.tab] });
+  }
+  function setTab(next: SearchTab) {
+    setSearch(prev => ({ ...prev, tab: next, tabs: prev.tabs.includes(next) ? prev.tabs : [...prev.tabs, next] }));
+  }
+  const visible = (key: SearchTab) => tab === "all" || key === tab;
+  const requested = (key: SearchTab) => tabs.includes("all") || tabs.includes(key);
+  const partsQuery = requested("parts") ? query : "";
+  const notesQuery = requested("notes") ? query : "";
+  const designersQuery = requested("designers") ? query : "";
+  const modelsQuery = requested("models") ? query : "";
   /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
-  const { history, remember, clear } = useSearchHistory();
+  const { history, remember, clear, remove } = useSearchHistory();
 
   const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
   const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
@@ -80,20 +109,36 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
 
   const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
 
+  /* 点页面其它地方收起联想：用 click 而不是 blur/pointerdown。
+     面板在文档流里，一收起下面的内容就整体上移；在按下的那一帧收，
+     鼠标抬起时命中的已经不是同一个元素（tab 会点不动、结果链接会点空）。 */
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".lm-search-page__suggest, .lm-search-page__form")) return;
+      setSuggestOpen(false);
+    };
+    document.addEventListener("click", onDocumentClick);
+    return () => document.removeEventListener("click", onDocumentClick);
+  }, [suggestOpen]);
+
   /* 挂载：URL 优先（?q=&tab=），无 URL 时恢复上次会话的滚动位 */
   useEffect(() => {
     const { q, tab: urlTab } = parseSearchUrl(window.location.search);
-    if (q) {
-      setInput(q);
-      setQuery(q);
-      setTab(urlTab);
-    }
+    setSearch({ query: q, tab: urlTab, tabs: [urlTab] });
+    setInput(q);
     try {
+      if (!savesSearches()) return;
       const raw = window.sessionStorage.getItem(SEARCH_STATE_KEY);
       if (raw) {
-        const saved = JSON.parse(raw) as { scroll?: number };
-        if (typeof saved.scroll === "number" && q) {
-          requestAnimationFrame(() => window.scrollTo(0, saved.scroll ?? 0));
+        const saved = JSON.parse(raw) as { scroll?: number; query?: string; tab?: SearchTab; category?: string };
+        if (typeof saved.scroll === "number" && q && saved.query === q && saved.tab === urlTab) {
+          if (saved.category) {
+            if (!MODPART_CATEGORY_KEYS.includes(saved.category)) return;
+            setPartCategory(saved.category);
+          }
+          if (saved.scroll > 0) return resumeScroll(saved.scroll);
         }
       }
     } catch {
@@ -103,25 +148,35 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
 
   /* 卸载：记住滚动位（返回搜索页可继续浏览） */
   useEffect(() => {
+    if (!query) return;
+    let y = window.scrollY;
+    const track = () => { if (location.pathname === "/search") y = window.scrollY; };
+    window.addEventListener("scroll", track, { passive: true });
     const save = () => {
       try {
-        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, scroll: window.scrollY }));
+        if (!savesSearches()) return;
+        window.sessionStorage.setItem(SEARCH_STATE_KEY, JSON.stringify({ query, tab, category: partCategory, scroll: y }));
       } catch {
         /* 隐私模式忽略 */
       }
     };
     window.addEventListener("pagehide", save);
     return () => {
+      window.removeEventListener("scroll", track);
       window.removeEventListener("pagehide", save);
       save();
     };
-  }, [query, tab]);
+  }, [query, tab, partCategory]);
 
-  /* 输入防抖 300ms → 查询词 */
+  /* 输入防抖 65ms → 查询词 */
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(input.trim()), 300);
+    if (composing) return;
+    const timer = setTimeout(() => {
+      if (input.trim() !== query) setPartCategory("");
+      setQuery(input.trim());
+    }, 65);
     return () => clearTimeout(timer);
-  }, [input]);
+  }, [input, composing, query]);
 
   /* 提交后同步 URL（不新增历史栈：返回键应回上一页，而不是在搜索态里倒退） */
   useEffect(() => {
@@ -129,12 +184,14 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
     if (query) params.set("q", query);
     if (tab !== "all") params.set("tab", tab);
     const next = `/search${params.toString() ? `?${params}` : ""}`;
-    window.history.replaceState(null, "", next);
+    if (location.pathname === "/search" && next !== location.pathname + location.search) {
+      window.history.replaceState({ ...window.history.state }, "", next);
+    }
   }, [query, tab]);
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
-    const q = query;
+    const q = partsQuery;
     const category = partCategory;
     const my = ++seq.current.parts;
     if (!q) {
@@ -146,7 +203,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts({
-          items: res.parts,
+          items: rankSearchParts(res.parts, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -161,11 +218,11 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.parts) return;
         setParts({ ...emptyParts(q, category), error: true });
       });
-  }, [query, partCategory, attempt.parts]);
+  }, [partsQuery, partCategory, attempt.parts]);
 
   /* ---- 笔记 ---- */
   useEffect(() => {
-    const q = query;
+    const q = notesQuery;
     const my = ++seq.current.notes;
     if (!q) {
       setNotes(emptyNotes(""));
@@ -176,7 +233,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes({
-          items: res.posts,
+          items: rankSearchNotes(res.posts, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -190,11 +247,11 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.notes) return;
         setNotes({ ...emptyNotes(q), error: true });
       });
-  }, [query, attempt.notes]);
+  }, [notesQuery, attempt.notes]);
 
   /* ---- 设计师 + 代表作（代表作失败只影响缩略图） ---- */
   useEffect(() => {
-    const q = query;
+    const q = designersQuery;
     const my = ++seq.current.designers;
     seq.current.works += 1;
     if (!q) {
@@ -212,7 +269,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         const byId: Record<string, ModPart[]> = {};
         for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
         setDesigners({
-          items: res.designers,
+          items: rankSearchDesigners(res.designers, q),
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -227,25 +284,43 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
         if (my !== seq.current.designers) return;
         setDesigners({ ...emptyDesigners(q), error: true });
       });
-  }, [query, attempt.designers]);
+  }, [designersQuery, attempt.designers]);
 
-  const filteredModels = useMemo(() => filterSearchModels(models, query), [models, query]);
+  const kits = useKitResults(modelsQuery, literal);
+  const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
+
+  const suggestions = useMemo(() => {
+    const prefix = input.trim().toLowerCase();
+    if (!prefix || composing) return [];
+    const names = filterSearchModels(models, prefix).map(model => model.name);
+    const current = visible("models") && input.trim() === kits.query ? kits.hints : undefined;
+    const completions = current?.filters.map(term => (current.correction || input.trim()) + " " + term) ?? [];
+    return [...new Set([...completions, ...history, ...names])].filter(word =>
+      word.toLowerCase() !== prefix && word.toLowerCase().includes(prefix)).slice(0, 5);
+  }, [input, composing, history, models, kits.hints, kits.query, tab]);
 
   function submit() {
+    if (composing) return;
     const next = input.trim();
     if (!next) return;
+    if (next !== query) setPartCategory("");
     setQuery(next);
     remember(next);
+    setSuggestOpen(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function pickHistory(word: string) {
+    setPartCategory("");
     setInput(word);
     setQuery(word);
     remember(word);
+    setSuggestOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   function clearAll() {
+    setPartCategory("");
     setInput("");
     setQuery("");
   }
@@ -268,7 +343,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...rankSearchParts(res.parts, q).filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -303,7 +378,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((d) => d.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.designers.filter((d) => !seen.has(d.id))],
+            items: [...prev.items, ...rankSearchDesigners(res.designers, q).filter((d) => !seen.has(d.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -342,7 +417,7 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...rankSearchNotes(res.posts, q).filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -358,9 +433,25 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       });
   }
 
+  /* 结果摘要：保留旧口径（只统计当前可见的分组），拆成可对齐的小段而不是一行长句 */
+  const summaryItems = ([
+    ["parts", "改件", parts],
+    ["notes", "笔记", notes],
+    ["designers", "设计师", designers],
+  ] as const)
+    .filter(([key]) => visible(key))
+    .map(([, label, state]) => ({
+      label,
+      value: state.query !== query || state.loading
+        ? "搜索中"
+        : state.error && !state.items.length ? "暂不可用" : String(state.total),
+    }));
+  const kitLabel = kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
+
   return (
     <>
-      <TopBar title="搜索" showBack>
+      {/* 搜索页自带输入框：顶栏的全局搜索在这里是重复控件（桌面端会出现两个搜索框） */}
+      <TopBar className="lm-search-header" title="搜索" showBack onBeforeBack={beforeBack} hideGlobalSearch>
         <button type="button" className="lm-search-page__submit" onClick={submit}>
           搜索
         </button>
@@ -368,50 +459,81 @@ export default function SearchView({ models }: { models: BuildModelSummary[] }) 
       <div className="lm-page lm-search-page">
         <form
           className="lm-search-page__form"
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           onSubmit={(event) => {
             event.preventDefault();
             submit();
           }}
+          onKeyDown={(event) => {
+            /* Esc 收起联想面板，搜索词不动 */
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              setSuggestOpen(false);
+            }
+          }}
         >
           <SearchInput
             value={input}
-            onChange={setInput}
+            onChange={(value) => {
+              setInput(value);
+              setSuggestOpen(true);
+            }}
             placeholder="搜索改件、设计师、笔记、模型"
             ariaLabel="搜索"
             autoFocus
           />
         </form>
-        <SearchTabs tab={tab} onChange={setTab} />
+        {/* 分区 tab 在联想块之上：输入时 tab 行不位移、也不会被遮住（点得到、位置稳定） */}
+        <SearchTabs
+          tab={tab}
+          onChange={(next) => {
+            setSuggestOpen(false);
+            setTab(next);
+          }}
+        />
+        {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
+        {suggestOpen && !composing && input.trim() ? (
+          <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory}
+            kits={visible("models") && kits.query === input.trim() ? kits.items : []} onOpen={() => remember(input.trim())} />
+        ) : null}
 
         {!query ? (
-          <div className="lm-search-page__history">
-            {history.length ? (
-              <>
-                <div className="lm-search-page__history-head">
-                  <h2 className="lm-search-page__section-title">搜索历史</h2>
-                  <button type="button" className="lm-search-page__clear" onClick={clear}>
-                    清空
-                  </button>
-                </div>
-                <div className="lm-search-page__history-list">
-                  {history.map((word) => (
-                    <button key={word} type="button" className="lm-search-page__history-chip" onClick={() => pickHistory(word)}>
-                      {word}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="lm-meta">搜索改件、设计师、笔记与模型</p>
-            )}
-          </div>
+          <SearchStart history={history} onPick={pickHistory} onRemove={remove} onClear={clear} />
         ) : (
           /* 点任一结果 = 完成一次搜索：离开前把当前词写进本机历史（提交按钮之外的第二条入口） */
-          <div onClickCapture={() => remember(query)}>
+          <div onClickCapture={event => {
+            if ((event.target as Element).closest("a[href]")) remember(query);
+          }}>
+            <p className="lm-search-page__summary" role="status">
+              <span className="lm-search-page__summary-item lm-search-page__summary-query">「{query}」</span>
+              {summaryItems.map((item) => (
+                <span key={item.label} className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  {item.label} <b>{item.value}</b>
+                </span>
+              ))}
+              {visible("models") ? (
+                <span className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  {kitLabel} <b>{kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</b>
+                </span>
+              ) : null}
+              {visible("models") && filteredModels.length > 0 ? (
+                <span className="lm-search-page__summary-item">
+                  <span className="lm-search-page__summary-sep" aria-hidden>·</span>
+                  预拼装 <b>{filteredModels.length}</b>
+                </span>
+              ) : null}
+            </p>
+            {visible("models") && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
+              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length}
+              onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             <SearchResults
               tab={tab}
               query={query}
               models={filteredModels}
+              kits={kits}
               parts={parts}
               notes={notes}
               designers={designers}

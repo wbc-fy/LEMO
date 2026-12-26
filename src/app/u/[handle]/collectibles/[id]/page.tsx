@@ -1,3 +1,7 @@
+import { AlbumLeadProvider } from "@/features/cabinet/AlbumLead";
+import ModelAlbum from "@/features/cabinet/ModelAlbum";
+import Guestbook from "@/features/cabinet/Guestbook";
+import { OwnerStageAction } from "@/features/cabinet/StageAction";
 /**
  * 公开展品页（指南 11）——/u/[handle]/collectibles/[id]
  *
@@ -15,8 +19,10 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
-import PageShareButton from "@/components/ui/PageShareButton";
+import { PublicItemShare } from "@/features/cabinet/SharePanel";
+import { coverSource } from "@/features/cabinet/featured";
 import { StatusBadge } from "@/components/ui/Badges";
+import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
 import CollectibleMedia from "@/features/cabinet/CollectibleMedia";
 import CollectibleOwnerEdit from "@/features/cabinet/CollectibleOwnerEdit";
 import { modPartCover } from "@/features/modparts/ModPartCard";
@@ -33,6 +39,8 @@ interface Props {
   params: Promise<{ handle: string; id: string }>;
 }
 
+const itemPath = (handle: string, id: string) => "/u/" + encodeURIComponent(handle) + "/collectibles/" + encodeURIComponent(id);
+
 const loadItem = cache(async (handle: string, id: string) => {
   const user = await getUserByHandle(handle);
   if (!user) return { user: null as null, model: undefined };
@@ -43,9 +51,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, id } = await params;
   const { user, model } = await loadItem(handle, id);
   if (!user || !model) return { title: "展品" };
+  const title = model.modelName + " · " + user.name + " 的展品";
+  const description = user.name + " 在乐模 LEMO 展出的实体藏品" + (model.brand ? "（" + model.brand + "）" : "");
+  const src = coverSource(model);
+  const cover = src && /^(https:\/\/|\/[^/])/.test(src) ? src : "/apple-touch-icon.png";
   return {
-    title: `${model.modelName} · ${user.name} 的展品`,
-    description: `${user.name} 在乐模 LEMO 展出的实体藏品${model.brand ? `（${model.brand}）` : ""}`,
+    title, description,
+    openGraph: { title, description, siteName: "乐模 LEMO", type: "website",
+      url: "https://lemo67.com" + itemPath(handle, id),
+      images: [new URL(cover, "https://lemo67.com").href] },
   };
 }
 
@@ -62,10 +76,10 @@ export default async function CollectiblePage({ params }: Props) {
   const statusLabel = cabinetStatusMeta[model.status]?.label ?? "";
 
   return (
-    <>
+    <AlbumLeadProvider key={model.id}>
       <TopBar title="藏品详情" showBack backHref={`/u/${handle}/cabinet`}>
         <CollectibleOwnerEdit ownerId={user.id} variant="icon" />
-        <PageShareButton title={`${model.modelName} · ${user.name} 的展品`} ariaLabel="分享这件展品" labeled={false} />
+        <PublicItemShare title={model.modelName} path={itemPath(handle, id)} image={coverSource(model)} />
       </TopBar>
       <div className="lm-page lm-page--collectible lm-detail">
         {/* 作者行：概念图在内容最上方，右侧箭头进 TA 的展柜 */}
@@ -88,6 +102,7 @@ export default async function CollectiblePage({ params }: Props) {
 
         <header className="lm-detail__section">
           <h1 className="lm-detail__title">{model.modelName}</h1>
+          <OwnerStageAction model={model} />
           <div className="lm-detail__badges">
             <StatusBadge status={model.status} />
             {model.brand ? <span className="lm-badge lm-badge--neutral">{model.brand}</span> : null}
@@ -98,6 +113,7 @@ export default async function CollectiblePage({ params }: Props) {
         {/* 制作说明：概念图里标题下的说明段位；作者只公开愿意公开的这一段 */}
         {model.craftNote ? <p className="lm-detail__text">{model.craftNote}</p> : null}
 
+        <CollectionTagLinks model={{ ...model, modPartIds: partIds }} />
         {parts.length || noteTags.length ? (
           <section className="lm-detail__section">
             <h2 className="lm-detail__section-title">使用的改件</h2>
@@ -132,7 +148,9 @@ export default async function CollectiblePage({ params }: Props) {
           查看 TA 的展柜
         </Link>
         <p className="lm-detail__meta-foot">入柜 {formatDate(model.addedAt)}</p>
+        <ModelAlbum model={model} editable={false} />
+        <Guestbook modelId={model.id} ownerId={model.ownerId} />
       </div>
-    </>
+    </AlbumLeadProvider>
   );
 }

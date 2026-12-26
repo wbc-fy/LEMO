@@ -185,3 +185,26 @@ adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
 - 应用内更新只做“发现新版本 → 打开下载页”，不做静默安装/差量更新；
 - 未做推送、深链、崩溃上报，均列入后续版本。
 - 版本检测输入是站点静态 `public/app-version.json`；发版时必须同步 `latestVersionCode`。
+
+## 首次启动、版本与协议（2026-12-16）
+
+- 入口为 ConsentActivity。协议随包保存在 mobile/www/policies.json，网站也从这里读取。协议修订时更新 revision，执行 npm run sync 后重新构建。新版包发现本地同意版本不一致时重新展示。旧包不会自动获得原生确认流程。
+- 正式上线前由运营与法务核实运营主体、隐私和注销受理方式、数据保留与删除规则、第三方处理范围及未成年人条款。当前确认只保存在设备上，网页注册为前端勾选，未建立服务端同意记录。
+- 安装包在 User-Agent 中附带 LemoAndroid/构建号/版本名，仅用于展示。版本检测比较构建号。发版时同步 public/app-version.json 的 latestVersionCode 和 latestVersionName。updateUrl 应指向站内 HTTPS 更新页，自 0.1.43 起指向官网签名 APK。
+
+### 官网安装包发布
+
+- 核验签名指纹与上个版本相同、包名为 com.lemo67.app、构建号递增，再把签名 APK 存在服务器 /opt/lemo-releases/android/downloads/lemo-版本名.apk。只放可公开下载的成品。Caddy 只读挂载，仓库不保存安装包。
+- 保留官网版本化下载链接，旧客户端只信任主站。正式包先传到发布目录以外的同盘临时文件，验签后以新文件名原子移入 downloads，禁止覆盖已发布版本。GitHub 构建产物本身不代表发版。
+- 服务器 android-cdn.path 监听该目录，android-cdn.timer 每五分钟重试。脚本核对签名、包名和版本，用 lemo-backup 内的 rclone copy 上传到 lemo-assets-hb2/downloads，再从 assets.lemo67.com 完整下载，逐字节比对成功才写入 cdn/downloads/同名.apk.sha256。主站对带标记版本返回 302，未切换版本仍从本机下载。验证公网下载与旧版覆盖安装后再发布 app-version.json。
+- 安装时确认服务器有 apksigner、aapt、curl、Docker 和可写资源桶的 lemo-backup。独立工具可放在 /opt/lemo-releases/android/tools/bin。把 scripts/ops/android-cdn.sh 安装为 /usr/local/libexec/lemo-android-cdn（0755），同名 service、path、timer 安装到 /etc/systemd/system。执行 systemctl daemon-reload、systemctl enable --now android-cdn.path android-cdn.timer 和 systemctl start android-cdn.service。检查 journalctl -u android-cdn.service 及下游下载，再验证并热加载 Caddyfile。
+- 回滚时先停 android-cdn.path、android-cdn.timer 和 android-cdn.service，再移走对应标记。原下载地址立即恢复本地文件，无需切换清单。修正后重新启动监听、定时器和服务。
+- 已安装用户下次启动可选择更新，最低支持版本保持不变。网站用户在「关于乐模」点击「检查更新」后可获取安装包。
+- 官网可先部署兼容页面，Android 包独立发布。回滚网站时已安装包继续使用随包协议。验证时还要覆盖无网络、系统手势与三键导航、键盘、长列表边缘滑动和横竖屏切换。
+
+## 移动端交互与账号验收（2026-12-16）
+
+- 首页左右划切换频道，顶部短下拉展开频道栏，发现流及改件市场长下拉刷新。二级页从左侧 18–48 CSS 像素处右划触发原返回按钮。系统边缘、横向列表、输入框、抽屉、图片查看器与 3D 工作台保留各自手势。
+- 离线页仅对站内公开阅读路径恢复 GET，丢弃查询与片段。普通记录查询对网络失败或 502/503/504 最多补读一次，尊重取消与 Retry-After。提交、文件上传及私信不重放。
+- 注销需要先部署迁移 1799600000 与 account.pb.js 并重启 PocketBase，再上线网页。未部署接口时客户端不会调用旧删除路径。回退时先撤下页面，保持直接删除关闭，避免放宽访问权限。安装包与站点各自构建，旧壳仍可用站点功能。
+- 仅用新建临时账号测试注销，覆盖取消、错误密码与成功后退出。确认历史内容保留说明与实际一致，完成运营和隐私条款审核后再发版。

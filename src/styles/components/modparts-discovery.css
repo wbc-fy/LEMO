@@ -1,43 +1,21 @@
-/**
- * 改件发现（指南 03）专用样式：结果计数行、失败提示、加载态，
- * 以及「文字 tab + 红下划线」「浅粉品类胶囊」「卡片类型标签」。
- *
- * Batch 01（2026-12-08）改版口径（对齐闲鱼搜索结果的浏览密度，不复制交易属性）：
- * - 全部规则以 `.lm-discovery` / `.lm-page--discovery` / `.lm-discovery__grid` 作用域收口，
- *   卡片本身是跨页复用的 `.lm-note`（搜索/喜欢/收藏/展柜同样在用）——这里只覆盖发现页，
- *   组件侧走 ModPartCard 的 variant="discovery"；default 分支 DOM 未变（单测覆盖），
- *   新增样式也都在 `.lm-discovery` 作用域与 `<960` 媒体查询里。
- * - 移动端：两侧 12px、列间 8px、封面圆角 4px（Batch 02B 收小）、卡底透明（封面即视觉主体）；
- *   桌面端沿用 ≥960 的 B 站式语言（透明卡 + 16:9），仅把列间距放到 24×16。
- * - 顶部：搜索框 44px（触控下限）浅灰胶囊、模块间距 12→8；
- *   tab 保持 44px 实体热区（复审整改撤掉了"40px + 伪元素外扩"的写法）。
- * - 瀑布流：列表接口不返回封面宽高，无法做无损不等高排布 → 保持固定 1:1
- *   （结论见 PR 报告，后续若接口补宽高再评估）。
- */
-
+/* 探索两频道共用 kit-library.css 中的版心和网格，改件筛选只在这里排版。 */
 .lm-discovery {
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
-  gap: var(--lemo-space-3);
 }
-
-/* 移动端版心：两侧 12px（页面本体是 16px gutter，用负 margin 收到 12）。
-   横屏刘海机以安全区为准：目标 - 当前 = max(12, safe) - max(16, safe)，杜绝内容压进刘海 */
+.lm-discovery__head {
+  position: sticky;
+  /* 两层吸顶栏独立合成时可能相差一个物理像素，筛选栏上沿伸入顶栏下方。 */
+  top: calc(var(--lemo-header-h) - 1px);
+  z-index: 25;
+  margin-bottom: var(--lemo-space-2);
+  background: var(--lemo-bg-page);
+}
+.lm-discovery > :is(.lm-discovery__grid, .lm-kit-trigger) {
+  margin-bottom: var(--lemo-space-2);
+}
 @media (max-width: 959px) {
-  .lm-page--discovery {
-    padding-top: var(--lemo-space-3);
-  }
-  .lm-page--discovery > .lm-discovery {
-    margin-left: calc(
-      max(var(--lemo-space-3), env(safe-area-inset-left)) -
-        max(var(--lemo-page-gutter), env(safe-area-inset-left))
-    );
-    margin-right: calc(
-      max(var(--lemo-space-3), env(safe-area-inset-right)) -
-        max(var(--lemo-page-gutter), env(safe-area-inset-right))
-    );
-    gap: var(--lemo-space-2);
-  }
   /* 搜索框：紧凑浅灰胶囊（白底在 #fafafa 页面上几乎看不出边界）。
      **高度守住 --lemo-touch-min（44）**：收紧的是内边距与底色，不是热区——
      40px 会让搜索框与「清空」按钮（.lm-icon-btn 44×44）高度打架，也低于移动端触控下限 */
@@ -148,11 +126,10 @@
   }
 }
 
-/* 类型筛选：四个 tab 等分页面宽度（概念图：文字 tab + 选中红下划线） */
+/* 适配机体选择器的页签 */
 .lm-discovery__tabs {
   display: flex;
   overflow-x: auto;
-  border-bottom: 1px solid var(--lemo-border);
   scrollbar-width: none;
 }
 .lm-discovery__tabs::-webkit-scrollbar { display: none; }
@@ -167,7 +144,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--lemo-fs-body);
+  font-size: var(--lemo-fs-aux);
   font-weight: 600;
   color: var(--lemo-text-secondary);
   white-space: nowrap;
@@ -184,23 +161,26 @@
   content: "";
   position: absolute;
   inset: auto 0 0;
-  height: 2px;
-  border-radius: 2px;
+  width: 1.6em;
+  margin-inline: auto;
+  height: 3px;
+  border-radius: var(--lemo-radius-pill);
   background: var(--lemo-primary);
 }
 
-/* ---------- 排序栏（Batch 02A）：类型导航与品类筛选之间 ----------
+/* ---------- 排序栏（Batch 02A）：作品列表与筛选共用一行 ----------
    紧凑文字布局、无卡片底；每个选项都是 44px 实体按钮（沿用 Batch 01 整改口径：
    不在滚动容器里用伪元素外扩热区）。选中态 = 品牌色 + 加粗双信号，不单靠颜色。 */
 .lm-discovery__sort {
+  gap: var(--lemo-space-2);
   display: flex;
   align-items: center;
-  gap: var(--lemo-space-4);
   min-height: var(--lemo-touch-min);
 }
 .lm-discovery__sort-item {
   min-height: var(--lemo-touch-min);
-  padding: 0 var(--lemo-space-1);
+  min-width: var(--lemo-touch-min);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--lemo-text-secondary);
@@ -208,20 +188,21 @@
   font-weight: 400;
   cursor: pointer;
 }
+.lm-discovery__sort-item:first-child { margin-left: calc(-1 * var(--lemo-space-2)); }
 .lm-discovery__sort-item--active {
-  color: var(--lemo-primary);
-  font-weight: 600;
+  color: var(--lemo-text);
+  font-weight: 700;
 }
 
-/* 排序行 + 右侧筛选入口（Batch 02B）：同一行两端对齐，入口不自带大卡片底 */
+/* 排序、筛选靠左，认证入口与机体选择靠右。 */
 .lm-discovery__sortrow {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(max-content, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--lemo-space-2);
+  white-space: nowrap;
 }
 /* 筛选入口：文字按钮 + 数量角标；44px 实体热区（与排序选项同高，不压缩） */
-.lm-discovery__filter-open {
+.lm-discovery__return, .lm-discovery__filter-open {
   display: inline-flex;
   align-items: center;
   gap: var(--lemo-space-1);
@@ -239,6 +220,9 @@
   font-weight: 600;
 }
 .lm-discovery__filter-count {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--lemo-space-1));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -246,87 +230,39 @@
   height: 18px;
   padding: 0 var(--lemo-space-1);
   border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-primary-soft);
   color: var(--lemo-primary);
   font-size: var(--lemo-fs-meta);
   font-weight: 600;
   line-height: 1;
 }
 
-/* 已选品类的"可移除"兼容类（Batch 02C）：
-   旧 Batch 02B 有一整行独立的「已生效条件」胶囊，与下面的快捷胶囊重复展示同一批品类。
-   02C 把两者合并成一行：已选胶囊直接在快捷行里变成可移除态，但仍带
-   `.lm-discovery__applied-chip` 兼容类（既有 e2e 定位与"已生效 N 项"语义不换名）。
-   因此这里**不再定义整行布局与白底样式**——视觉由 `.lm-discovery__cat--active` 决定，
-   只补一个 × 的内边距。 */
-.lm-discovery__applied-chip {
-  gap: var(--lemo-space-1);
-}
-.lm-discovery__cat-remove {
-  margin-left: 1px;
-  color: var(--lemo-text-muted);
-  font-size: 14px;
-  line-height: 1;
-}
-
-/* 品类：浅底胶囊，选中红字浅红底（概念图样式） */
-.lm-discovery__cats {
-  display: flex;
-  gap: var(--lemo-space-2);
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-.lm-discovery__cats::-webkit-scrollbar { display: none; }
 .lm-discovery__cat {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
-  min-height: 32px;
-  padding: 0 var(--lemo-space-3);
-  border: 1px solid var(--lemo-border);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-surface-soft);
-  font-size: var(--lemo-fs-meta);
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  padding: 0 var(--lemo-space-1);
+  border: 0;
+  background: none;
+  font-size: var(--lemo-fs-aux);
   color: var(--lemo-text-secondary);
   cursor: pointer;
 }
-.lm-discovery__cat--active {
-  border-color: transparent;
-  background: var(--lemo-primary-soft);
+.lm-discovery__cat[aria-pressed="true"] {
   color: var(--lemo-primary);
-  font-weight: 600;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: var(--lemo-space-1);
 }
 
-/* ---------- 作品网格 ----------
-   移动 2 列 / 8px；平板 3 列；桌面 4 列（≥1440 5 列）。
-   与既有 .lm-grid-2col 的列数节奏一致，但间距按发现页密度单独定，不改公共网格。 */
-.lm-discovery__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--lemo-space-2);
-}
-/* 卡片等宽：压掉网格项默认 min-width:auto（省略号文本会撑大 min-content） */
-.lm-discovery__grid > * {
+.lm-discovery .lm-discovery__grid > * {
   min-width: 0;
-}
-@media (min-width: 768px) {
-  .lm-discovery__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--lemo-space-3);
-  }
-}
-@media (min-width: 960px) {
-  .lm-discovery__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: var(--lemo-space-4);
-    row-gap: var(--lemo-space-6);
-  }
-}
-@media (min-width: 1440px) {
-  .lm-discovery__grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+  background: var(--lemo-surface);
+  border-radius: var(--lemo-radius-content-card);
+  overflow: hidden;
 }
 
 /* ---------- 发现页卡片（只覆盖 .lm-discovery 作用域） ---------- */
@@ -368,42 +304,30 @@
   }
 }
 
-/* 桌面端：搜索框只给一字段宽度（版心在 ≥960 被 nav.css 放到 1400，拉满会变成横贯全页的输入条） */
+/* 桌面搜索框与历史记录面板保持等宽。 */
 @media (min-width: 960px) {
   .lm-discovery .lm-discovery__search {
     max-width: 560px;
   }
 }
 
-@media (max-width: 959px) {
-  /* 去卡底/边框/阴影：封面与页面底色直接贴合，靠圆角与留白分层 */
-  .lm-discovery .lm-note {
-    background: transparent;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .lm-discovery .lm-note__body {
-    padding: var(--lemo-space-2) 0 0;
-  }
-  /* 标题固定两行盒：单行标题也占两行高 → 全流卡高全等（与 1:1 封面配套） */
-  .lm-discovery .lm-note__title {
-    line-height: 1.4;
-    min-height: 2.8em;
-  }
-  .lm-discovery .lm-note__author {
-    margin-top: var(--lemo-space-1);
-    gap: var(--lemo-space-1);
-  }
-  /* 创作者昵称=作者行的主信息（比点赞重一档色阶），点赞右对齐只作辅助 */
-  .lm-discovery .lm-note__name {
-    font-size: var(--lemo-fs-meta);
-    color: var(--lemo-text-secondary);
-  }
-  .lm-discovery .lm-note__like {
-    font-size: var(--lemo-fs-meta);
-  }
+.lm-discovery .lm-note__body,
+.lm-discovery__skel-body {
+  padding: var(--lemo-space-2);
 }
-
+.lm-discovery .lm-note__title { min-height: 0; }
+.lm-discovery .lm-note__author {
+  margin-top: auto;
+  padding-top: var(--lemo-space-1);
+  gap: var(--lemo-space-1);
+  flex-wrap: nowrap;
+}
+.lm-discovery .lm-note__name,
+.lm-discovery .lm-note__like {
+  font-size: var(--lemo-fs-meta);
+  color: var(--lemo-text-secondary);
+}
+.lm-discovery .lm-kit-spec { gap: var(--lemo-space-1); }
 /* 作者行与标题的窄屏细节（Batch 02C）：
    360px 两列时作者行只剩 ~164px，「长昵称 + 认证 + 点赞」最容易互相挤压。 */
 .lm-discovery .lm-note__author {
@@ -423,31 +347,25 @@
   overflow-wrap: anywhere;
 }
 
-/* 发现页封面圆角：移动与桌面统一用 --lemo-radius-xs（4px）。
-   **只命中作品封面**：作者行的头像内部也是 .lm-cover，而卡片里封面外层是 `.lm-note` 的直接子 div。
-   用 `> div > .lm-cover` 收口，避免宽泛的 `.lm-note .lm-cover` 把头像一起匹配（头像靠外层圆形裁切，
-   虽然肉眼不易察觉，但选择器越界会让后续改头像样式时踩到"看不见的作用域"）。
-   特异性高于 feed-desktop 的 `.lm-note .lm-cover`（8px），桌面端同样收到 4px；其他页面不受影响。 */
-.lm-discovery .lm-note > div > .lm-cover {
-  border-radius: var(--lemo-radius-xs);
+/* 覆盖桌面信息流横图，圆角统一由整张卡片裁切。 */
+.lm-discovery .lm-part-visual > .lm-cover,
+.lm-discovery .lm-note-paper,
+.lm-discovery .lm-discovery__skel-cover {
+  aspect-ratio: 4 / 5;
+  border-radius: 0;
+}
+.lm-discovery .lm-note-paper {
+  text-align: center;
+  padding: var(--lemo-space-2);
+}
+.lm-discovery .lm-note-paper strong { font-size: var(--lemo-fs-body); }
+.lm-discovery .lm-note-paper small::before { display: none; }
+.lm-discovery .lm-part-sheet {
+  align-items: center;
+  text-align: center;
 }
 
-/* ---------- 发现页骨架屏（响应式，与正式卡同版式） ----------
-   通用 SkeletonCard 固定 1:1，而发现页桌面卡（≥960）是 16:9；骨架若不同比，
-   数据到达时封面高度变化会把下方内容推开（CLS）。所以发现页自带一套骨架：
-   移动 1:1 / 桌面 16:9，圆角、网格间距、标题盒与作者行占位都对齐正式卡。
-   组件见 ModPartDiscoverySkeleton.tsx；其他页面的 SkeletonCard 行为不变。 */
-.lm-discovery__skel {
-  min-width: 0;
-}
-.lm-discovery__skel-cover {
-  aspect-ratio: 1;
-  border-radius: var(--lemo-radius-xs);
-}
-.lm-discovery__skel-body {
-  padding: var(--lemo-space-2) 0 0;
-}
-/* 标题：与正式卡标题盒同高（两行 × 1.4em），数据到达不跳 */
+/* 标题占位预留两行。 */
 .lm-discovery__skel-titles {
   display: flex;
   flex-direction: column;
@@ -482,24 +400,7 @@
   margin-left: auto;
 }
 @media (min-width: 960px) {
-  .lm-discovery__skel-cover {
-    aspect-ratio: 16 / 9;
-  }
-  /* 与 feed-desktop 的 .lm-note__body 同内边距 */
-  .lm-discovery__skel-body {
-    padding: var(--lemo-space-2) 2px 0;
-  }
-  /* 桌面标题盒不强制两行（同 feed-desktop），压到一行高即可 */
-  .lm-discovery__skel-titles {
-    min-height: 1.5em;
-  }
-  /* 桌面正式卡隐藏作者头像（feed-desktop），骨架保持一致 */
-  .lm-discovery__skel-avatar {
-    display: none;
-  }
-  .lm-discovery__skel-meta {
-    margin-top: var(--lemo-space-2);
-  }
+  .lm-discovery__skel-avatar { display: none; }
 }
 
 /* 卡片作者行的轻量类型标签（3D 体验 / 图文展示）——default 变体专用（其他列表仍在作者行） */
@@ -615,18 +516,13 @@
   font-weight: 600;
 }
 .lm-filter-sheet__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lemo-space-2);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-/* 抽屉里的品类是主要操作，热区拉到 44（页面上的快捷胶囊仍保持 32 的横滑密度） */
-.lm-filter-sheet__chips .lm-discovery__cat {
-  min-height: var(--lemo-touch-min);
-  padding: 0 var(--lemo-space-4);
-  font-size: var(--lemo-fs-aux);
-}
+.lm-filter-sheet__chips .lm-discovery__cat { padding: 0; white-space: nowrap; }
 .lm-filter-sheet__hint {
-  margin: 0;
+  margin-left: var(--lemo-space-1);
+  font-weight: 400;
   color: var(--lemo-text-muted);
   font-size: var(--lemo-fs-meta);
 }
@@ -669,24 +565,14 @@
   color: var(--lemo-text-secondary);
   margin-block: var(--lemo-space-1);
 }
-.lm-kit-spec strong {
-  padding-inline: var(--lemo-space-1);
-  background: var(--lemo-primary-soft);
-  color: var(--lemo-text);
-  border-radius: var(--lemo-radius-xs);
-  white-space: nowrap;
-}
 @media (min-width: 960px) {
   .lm-discovery > .lm-kit-trigger { max-width: 50%; }
-  .lm-discovery .lm-note--discovery .lm-cover--1-1 { aspect-ratio: 16 / 9; }
 }
 
-.lm-discovery__sortrow .lm-kit-trigger {
-  margin: 0 0 0 auto; background: transparent; padding: 0; flex: none;
-}
-.lm-discovery__sortrow .lm-kit-open { padding: 0; gap: var(--lemo-space-1); }
 .lm-discovery__sortrow .lm-kit-open span,
 .lm-discovery__sortrow .lm-kit-open svg:last-child { display: none; }
+.lm-discovery__filter-open { position: relative; padding: 0; justify-content: center; min-width: var(--lemo-touch-min); }
+.lm-discovery__filter-open:has(.lm-discovery__filter-count) { color: var(--lemo-primary); }
 .lm-discovery > .lm-kit-trigger { margin-block: 0; }
 .lm-part-sheet {
   position: absolute; inset: 0; overflow: hidden;
@@ -702,14 +588,56 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
 }
 .lm-part-sheet :is(small,span) { font-size: var(--lemo-fs-meta); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 959px) {
-  .lm-page--discovery .lm-discovery { gap: var(--lemo-space-1); }
-  .lm-discovery__sort { gap: var(--lemo-space-2); }
-  .lm-discovery__sortrow { gap: var(--lemo-space-1); }
-  .lm-discovery__cats { padding-bottom: var(--lemo-space-2); }
+.lm-page.lm-page--discovery { padding-top: 0; }
+.lm-discovery__sortrow .lm-kit-trigger { display: contents; }
+.lm-discovery__sortrow .lm-kit-open {
+  padding: 0;
+  justify-content: center;
+  gap: var(--lemo-space-1);
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+.lm-discovery__sortrow .lm-kit-open strong { font-weight: 400; }
+.lm-discovery__sortrow .lm-kit-open svg { width: 16px; height: 16px; }
+.lm-discovery__sortrow .lm-kit-open:has(+ .lm-discovery__clear-kit) { color: var(--lemo-primary); }
+.lm-discovery__clear-kit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  min-height: var(--lemo-touch-min);
+  border: none;
+  background: none;
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+  cursor: pointer;
+}
+.lm-discovery__clear-kit svg { flex: none; }
+.lm-discovery__certified {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  min-height: var(--lemo-touch-min);
+  gap: var(--lemo-space-1);
+  margin-inline: var(--lemo-space-2) var(--lemo-space-4);
+  color: var(--lemo-text);
+  font-size: var(--lemo-fs-aux);
+}
+.lm-discovery__certified svg { color: var(--lemo-designer-gold); }
+@media (max-width: 439px) {
+  .lm-discovery__sort { gap: 0; }
+  .lm-discovery__certified { margin-inline: 0 var(--lemo-space-3); }
+}
+@media (max-width: 389px) {
+  .lm-discovery__sortrow .lm-kit-open svg { display: none; }
 }
 @media (max-width: 359px) {
-  .lm-discovery__sortrow .lm-kit-open svg { display: none; }
+  .lm-discovery__sortrow { margin-right: calc(-1 * var(--lemo-space-2)); }
+  .lm-discovery__sortrow .lm-discovery__sort-item, .lm-discovery__filter-open { min-width: var(--lemo-space-10); }
+  .lm-discovery__certified { font-size: var(--lemo-fs-meta); margin-right: var(--lemo-space-2); }
+  .lm-discovery__sortrow .lm-kit-open { font-size: var(--lemo-fs-meta); }
 }
 
 .lm-part-demo {
@@ -738,8 +666,7 @@
 .lm-discovery .lm-kit-spec { min-width: 0; }
 .lm-discovery .lm-kit-spec .lm-ellipsis-1 { min-width: 0; }
 @media (max-width: 359px) {
-  .lm-discovery .lm-part-byline .lm-note__avatar,
-  .lm-discovery .lm-kit-spec strong { display: none; }
+  .lm-discovery .lm-part-byline .lm-note__avatar { display: none; }
 }
 
 .lm-note__author.lm-part-byline .lm-badge--verify {
@@ -752,3 +679,120 @@
 }
 .lm-note__author.lm-part-byline .lm-note__name { min-width: 0; }
 .lm-note__author.lm-part-byline .lm-note__like { flex-wrap: nowrap; }
+
+/* 同一套标题和信息间距，站内作品显示品类，商品标明来源。 */
+.lm-discovery .lm-note--discovery, .lm-market-part {
+  display: flex;
+  flex-direction: column;
+  color: var(--lemo-text);
+  text-decoration: none;
+}
+.lm-discovery .lm-note__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--lemo-space-1);
+}
+.lm-discovery .lm-note__title {
+  font-size: var(--lemo-fs-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lm-discovery .lm-part-label {
+  display: inline-block;
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  line-height: 1.4;
+  padding-inline: var(--lemo-space-1);
+  margin-right: var(--lemo-space-1);
+  border-radius: var(--lemo-radius-xs);
+  vertical-align: 1px;
+  color: var(--lemo-primary);
+  background: var(--lemo-primary-soft);
+}
+.lm-discovery .lm-kit-spec[data-owned] { color: var(--lemo-success); font-weight: 600; }
+.lm-discovery .lm-kit-spec .lm-part-pieces {
+  color: var(--lemo-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lm-market-more {
+  align-self: center;
+  min-height: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-3);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-aux);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.lm-market-more:active { color: var(--lemo-primary); }
+.lm-market-quote {
+  color: var(--lemo-primary);
+  font-size: var(--lemo-fs-aux);
+  font-weight: 600;
+}
+.lm-discovery .lm-market-part[data-market="taobao"] .lm-part-label {
+  color: var(--lemo-warning);
+  background: color-mix(in srgb, var(--lemo-star) 16%, var(--lemo-surface));
+}
+.lm-discovery .lm-market-part[data-market="xianyu"] .lm-part-label {
+  color: var(--lemo-text);
+  background: color-mix(in srgb, var(--lemo-star) 55%, var(--lemo-surface));
+}
+.lm-market-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--lemo-surface-soft);
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-market-photo img:not([hidden]) + span { display: none; }
+.lm-market-photo img:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lm-market-shop {
+  display: block;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-market-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lemo-space-1);
+  flex-wrap: wrap;
+  color: var(--lemo-text-secondary);
+  font-size: var(--lemo-fs-meta);
+}
+.lm-market-price {
+  color: var(--lemo-primary);
+  font-weight: 700;
+  font-size: var(--lemo-fs-aux);
+  line-height: 1.25;
+}
+.lm-market-price b {
+  font-size: var(--lemo-fs-h1);
+  letter-spacing: -.03em;
+}
+.lm-market-part {
+  transition: scale var(--lemo-press-release);
+}
+.lm-market-part:active { scale: var(--lemo-press-scale); }
+@media (hover: hover) {
+  .lm-market-part:hover .lm-note__title { color: var(--lemo-primary); }
+}
+@media (max-width: 359px) {
+  .lm-market-price b { font-size: var(--lemo-fs-h2); }
+}
+/* 仅有不同比例的商品图时启用瀑布流。无测量能力时仍可使用普通网格。 */
+.lm-discovery .lm-discovery__grid[data-waterfall] {
+  align-items: start;
+  grid-auto-rows: 1px;
+  row-gap: 0;
+}

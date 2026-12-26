@@ -40,10 +40,14 @@
   --lemo-space-10: 40px;
 
   /* ---------- 圆角体系（小红书式轻量圆角） ---------- */
-  --lemo-radius-xs: 4px;    /* 小图卡封面（2026-12-13：发现页图片卡收小到 4px，更精致） */
+  --lemo-card-column-gap: 6px;
+  --lemo-card-row-gap: 8px;
+  --lemo-card-gap: var(--lemo-card-row-gap) var(--lemo-card-column-gap);
+  --lemo-radius-xs: 4px;    /* 紧凑标签 */
   --lemo-radius-sm: 8px;
   --lemo-radius-md: 12px;   /* 输入框 */
-  --lemo-radius-card: 12px; /* 普通卡片（瀑布流卡片同此值） */
+  --lemo-radius-card: 12px; /* 普通面板 */
+  --lemo-radius-content-card: 6px; /* 内容卡片、独立封面及对应骨架 */
   --lemo-radius-lg: 20px;   /* 大模块 */
   --lemo-radius-sheet: 24px;/* 弹层 / 底部抽屉 */
   --lemo-radius-pill: 999px;/* 标签胶囊 */
@@ -52,8 +56,8 @@
   --lemo-shadow-soft: 0 6px 24px rgba(0, 0, 0, 0.08);
   --lemo-shadow-sheet: 0 -6px 32px rgba(0, 0, 0, 0.12);
   --lemo-press-scale: .98;
-  --lemo-press-overlay: rgb(50 50 50 / 14%);
-  --lemo-tap-highlight: rgb(0 0 0 / 10%);
+  --lemo-tap-return: 220ms cubic-bezier(.2, 1.5, .4, 1);
+  --lemo-drawer-overlay: rgb(50 50 50 / 14%);
   --lemo-press-release: 140ms ease-out;
   /* 顶栏第二行（首页渠道条）滑出：整条从顶栏背后被页面拉出来（2026-12-02 用户令，
      照小红书）。比按压缩放长一些，让“拉出”这段位移看得见；与推位占位共用同值，
@@ -88,6 +92,7 @@
     "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --lemo-fs-brand: 28px;  /* 品牌大标题 1.2/700 */
   --lemo-fs-h1: 23px;     /* 页面标题 22–24 1.3/650–700 */
+  --lemo-designer-gold: #bb831f; /* 认证设计师徽章 */
   --lemo-fs-h2: 17px;     /* 卡片标题 17–18 1.35/600 */
   --lemo-fs-body: 15px;   /* 正文 15–16 1.55/400 */
   --lemo-fs-aux: 13px;    /* 辅助信息 13–14 1.45/400 */

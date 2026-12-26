@@ -8,11 +8,11 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
-import MainShell from "@/components/ui/MainShell";
+import MainShell, { YouthBoundary } from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
-import MascotPet from "@/features/mascot/MascotPet";
+import MascotLoader from "@/features/mascot/MascotLoader";
 import { apiConfig, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
@@ -22,8 +22,15 @@ export const metadata: Metadata = {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/brand/lemo-m15.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   description:
-    "乐模 LEMO：以 3D 真实预拼装和个人数字展柜为双核心的模型爱好者社区。买前观察板件与水口，买后管理堆积与完成作品，创作收藏集并与同好交流。",
+    "乐模 LEMO 模型爱好者社区。查找模型档案和适配改件，体验 3D 预拼装，用数字展柜记录收藏和制作进度，与同好分享作品。",
 };
 
 export const viewport: Viewport = {
@@ -51,9 +58,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {/* 封禁实时踢出（批次13 问题2）：全局常驻监听本人 users 行封禁广播，
               命中即 logout+toast+跳登录页；渲染 null 零视觉，离线/未登录 noop */}
           <BanKickListener />
+          <YouthBoundary>
           <MainShell>{children}</MainShell>
           <BottomNav />
-          <MascotPet />
+          <MascotLoader />
+          </YouthBoundary>
         </ToastProvider>
       </body>
     </html>
