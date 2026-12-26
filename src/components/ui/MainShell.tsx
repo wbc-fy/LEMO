@@ -6,7 +6,7 @@
  * - 全屏页面（3D 工作台 / 发布 / 详情 / 私信会话）：不留白，底部导航与页脚同时隐藏（规范 §05.2）
  */
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { installedApp } from "@/lib/appVersion";
 import { isFullscreenRoute } from "@/lib/config";
 import { useKeyboardInset } from "@/lib/useKeyboardInset";
@@ -17,6 +17,8 @@ import dynamic from "next/dynamic";
 import { useTouchPress } from "./useTouchPress";
 import { pb, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
+const FirstAge = dynamic(() => import("@/features/youth/Youth").then(m => m.FirstAge));
+const AgeReminder = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeReminder));
 const Protection = dynamic(() => import("@/features/youth/Youth").then(m => m.Protection));
 
 
@@ -65,6 +67,10 @@ export default function MainShell({ children }: { children: ReactNode }) {
   );
 }
 
+// 弹窗和列表共用外层已核对的账号状态。
+export type AgeProps = { id: string; view: YouthView; update: (v: YouthView) => void };
+export const AgeContext = createContext<AgeProps | null>(null);
+
 export function YouthBoundary({ children }: { children: ReactNode }) {
   useTouchPress();
   const path = usePathname();
@@ -72,9 +78,15 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
   const [view, setView] = useState<YouthView>();
   const [failed, fail] = useState(false);
   const [round, retry] = useState(0);
+  const seq = useRef(0);
+  // 提交成功后丢弃此前发出的状态查询，避免旧响应重新显示年龄提示。
+  const update = useCallback((next: YouthView) => {
+    seq.current++;
+    fail(false);
+    setView(next);
+  }, []);
   useEffect(() => {
-    let seen: string | undefined,
-      seq = 0;
+    let seen: string | undefined;
     function sync(force = false) {
       const id = isDemoSession() ? "" : sessionUserId() || "";
       if (!force && seen === id) return;
@@ -83,16 +95,16 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
         setView(undefined);
       }
       seen = id;
-      const n = ++seq;
+      const n = ++seq.current;
       fail(false);
       if (id)
         void new Promise((resolve) => setTimeout(resolve, 0))
           .then(() => youthRequest(id, "status"))
           .then((r) => {
-            if (n === seq) setView(r);
+            if (n === seq.current) setView(r);
           })
           .catch(() => {
-            if (n === seq) fail(true);
+            if (n === seq.current) fail(true);
           });
     }
     const off = pb().authStore.onChange(() => sync());
@@ -109,7 +121,7 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     window.addEventListener("storage", switched);
     const tick = setInterval(refresh, 60000);
     return () => {
-      seq++;
+      seq.current++;
       off();
       window.removeEventListener("storage", switched);
       clearInterval(tick);
@@ -117,16 +129,23 @@ export function YouthBoundary({ children }: { children: ReactNode }) {
     };
   }, [round]);
   const exempt = !user || ["/help", "/me/blocks", "/me/privacy/rights", "/me/privacy/close", "/login"].includes(path);
-  const restricted = view && (path === "/me/privacy/youth" || (view.band && view.band !== "adult"));
+  if (!exempt && !failed && view?.onboarding) {
+    return <FirstAge key={user} id={user} view={view} update={update} />;
+  }
+  const restricted = view?.band && view.band !== "adult";
   if (!exempt && (failed || restricted)) {
-    return <Protection key={user} user={user} view={failed ? undefined : view} update={setView} retry={() => retry(n => n + 1)} />;
+    return <Protection key={user} user={user} view={failed ? undefined : view} update={update} retry={() => retry(n => n + 1)} />;
   }
   // 水合后等候账号状态时隐藏并禁止交互，保留已由服务端渲染的路由节点。
   const checking = !exempt && !view;
+  // 只在消费年龄信息的页面更新上下文，避免打断其他页面仍在等待脚本的服务端节点。
+  const needsAge = path === "/help" || path === "/me/privacy" || path === "/me/privacy/youth";
   return <div inert={checking} style={{display: checking ? "none" : "contents"}}>
-    {children}
-    {!exempt && view?.required && <aside className="lm-panel lm-flow-row" style={{padding:12}}>
-      <a className="lm-list-item" href="/me/privacy/youth">公开互动前请确认年龄段，私人操作仍可用 →</a>
-    </aside>}
+    {!exempt && view?.required && !path.startsWith("/me/privacy") && (
+      <AgeReminder key={user} id={user} view={view} update={update} />
+    )}
+    <AgeContext.Provider value={needsAge && user && view ? { id: user, view, update } : null}>
+      {children}
+    </AgeContext.Provider>
   </div>;
 }

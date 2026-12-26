@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import Client, { CheckSmsVerifyCodeRequest, SendSmsVerifyCodeRequest } from "@alicloud/dypnsapi20170525";
 import { $OpenApiUtil } from "@alicloud/openapi-core";
 
@@ -67,7 +67,12 @@ export async function POST(req: Request) {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "hex"), iv);
     const data = Buffer.concat([cipher.update(JSON.stringify({ phoneNumber, at: Date.now() })), cipher.final()]);
-    return Response.json({ ok: true, receipt: "v1." + Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url") });
+    const binding = "v1." + Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
+    if (purpose === "phone-login") {
+      const phoneKey = createHmac("sha256", Buffer.from(key, "hex")).update("lemo-phone-login:" + phoneNumber).digest("hex");
+      return Response.json({ ok: true, receipt: binding, phoneKey });
+    }
+    return Response.json({ ok: true, receipt: binding });
   } catch {
     return fail(503);
   }

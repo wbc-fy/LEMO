@@ -78,7 +78,7 @@ it("严格模式临时关闭短信，注册保留私人能力但不公开自填�
   const {app,guard}=setup("0","100","1");
   const record=new MockRecord({data:{handle:"player1",name:"自填昵称",bio:"自填简介",smsReceipt:"fake"}});
   Object.assign(record,{getUnsavedFiles:()=>[]});
-  const {e,nextCount}=makeRecordEvent({collection:"users",record,app,body:{...body,ageBand:"adult",acceptedRevision:"2026-12-26.2"}});
+  const {e,nextCount}=makeRecordEvent({collection:"users",record,app,body:{...body,ageBand:"adult",acceptedRevision:"2026-12-26.3"}});
   e.realIP=()=>"192.0.2.1";
   handlerOf(guard,"onRecordCreateRequest")(e);
   expect(nextCount()).toBe(1);

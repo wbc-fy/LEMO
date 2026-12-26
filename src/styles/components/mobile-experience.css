@@ -1,3 +1,25 @@
+.lm-age-welcome {
+  margin-inline: auto;
+  max-width: 440px;
+  min-height: 65dvh;
+  padding: var(--lemo-space-6);
+  justify-content: center;
+  text-align: center;
+  gap: var(--lemo-space-4);
+}
+.lm-age-sheet {
+  max-width: 520px;
+  margin-inline: auto;
+}
+.lm-age-status {
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface-soft);
+}
+.lm-age-sheet .lm-list-item + .lm-list-item {
+  border-radius: 0;
+  border-top: 1px solid var(--lemo-border);
+}
 .lm-page.lm-settings {
   max-width: 640px;
   display: grid;

@@ -21,6 +21,11 @@ test("值守面板在窄屏与桌面登记巡查，不改变共享实例开关",
   await expect(budget).toContainText("预计费用 0.00 元");
   await expect(budget).toContainText("剩余额度 25.00 元");
   await expect(budget).toContainText("预留 5.00 元");
+  const billing = budget.getByText(/按北京时间每月重置/);
+  await expect(billing).toBeHidden();
+  await budget.getByText("计费规则").click();
+  await expect(billing).toBeVisible();
+  await panel.getByText("调整值守模式与夜审时间").click();
   await panel.getByText(/正常模式下按北京时间/).click();
   await panel.getByRole("button", { name: "查看待审评论、资料与展柜" }).click();
   await expect(panel.getByText(/按提交时间审核/)).toBeVisible();
@@ -71,6 +76,11 @@ test("值守面板在窄屏与桌面登记巡查，不改变共享实例开关",
   await panel.getByRole("button", { name: "登记办结" }).click();
   await expect(panel.locator("summary").filter({ hasText: "测试风险范围" })).toHaveCount(0);
   await panel.getByText("导出履职记录").click();
+  const date = panel.getByLabel("履职日期");
+  const today = await date.inputValue();
+  await date.fill("2026-02-30");
+  await expect(date).toHaveAttribute("aria-invalid", "true");
+  await date.fill(today);
   await panel.getByLabel("导出核验密码").fill(state.accounts.tagReviewer.password);
   const pending = page.waitForEvent("download");
   await panel.getByRole("button", { name: "核验并下载 JSON" }).click();

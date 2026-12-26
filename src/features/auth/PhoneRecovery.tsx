@@ -5,8 +5,12 @@ import Button from "@/components/ui/Button";
 import Turnstile from "@/components/ui/Turnstile";
 import { pb } from "@/lib/pocketbase";
 
-export default function PhoneRecovery({ onEmail, onClose }: { onEmail: () => void; onClose: () => void }) {
-  const [handle, setHandle] = useState("");
+export default function PhoneRecovery({ onEmail, onClose, account }: {
+  onEmail?: () => void;
+  onClose: () => void;
+  account?: { id: string; handle: string };
+}) {
+  const [handle, setHandle] = useState(account?.handle ?? "");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -31,6 +35,7 @@ export default function PhoneRecovery({ onEmail, onClose }: { onEmail: () => voi
   }
   async function submit(reset: boolean) {
     if (pending.current || done) return;
+    if (account && pb().authStore.record?.id !== account.id) return setError("请刷新账号");
     const identity = handle.trim().toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(identity)) return setError("请填写正确的乐模号");
     if (!/^1[3-9]\d{9}$/.test(phone)) return setError("请填写已绑定的中国大陆手机号");
@@ -55,6 +60,10 @@ export default function PhoneRecovery({ onEmail, onClose }: { onEmail: () => voi
       if (!result.ok || (!reset && !result.signName)) throw Error();
       if (reset) {
         clearChallenge(); setPhone(""); setHandle(""); setDone(true);
+        if (account && pb().authStore.record?.id === account.id) {
+          pb().authStore.clear();
+          window.location.replace("/login");
+        }
       } else {
         setCode(""); setSender(result.signName!); setSeconds(60);
       }
@@ -77,10 +86,11 @@ export default function PhoneRecovery({ onEmail, onClose }: { onEmail: () => voi
     <Button block onClick={onClose}>返回登录</Button>
   </div>;
   return <form className="lm-auth__form" noValidate onSubmit={e => { e.preventDefault(); void submit(!!sender); }}>
-    <p className="lm-meta">请输入乐模号和该账号已验证的手机号。验证通过后可设置新密码。</p>
+    {account ? <p className="lm-meta">设置后需要重新登录。</p> :
+      <p className="lm-meta">请输入乐模号和该账号已验证的手机号。验证通过后可设置新密码。</p>}
     <label className="lm-auth__field">乐模号
       <input className="lm-input" autoComplete="username" autoCapitalize="none" maxLength={20}
-        value={handle} disabled={!!busy} onChange={e => { setHandle(e.target.value); clearChallenge(); }} />
+        value={handle} readOnly={!!account} disabled={!!busy} onChange={e => { setHandle(e.target.value); clearChallenge(); }} />
     </label>
     <label className="lm-auth__field">已绑定手机号
       <input className="lm-input" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={11}
@@ -106,7 +116,7 @@ export default function PhoneRecovery({ onEmail, onClose }: { onEmail: () => voi
       <Button type="submit" block loading={busy === "reset"} disabled={!!busy}>重置密码</Button>
     </>}
     {error && <span role="alert" className="lm-field__error">{error}</span>}
-    <Button type="button" variant="soft" disabled={!!busy} onClick={onEmail}>使用邮箱找回</Button>
-    <Button type="button" variant="soft" disabled={!!busy} onClick={onClose}>返回登录</Button>
+    {onEmail && <Button type="button" variant="soft" disabled={!!busy} onClick={onEmail}>使用邮箱找回</Button>}
+    <Button type="button" variant="soft" disabled={!!busy} onClick={onClose}>{account ? "取消" : "返回登录"}</Button>
   </form>;
 }

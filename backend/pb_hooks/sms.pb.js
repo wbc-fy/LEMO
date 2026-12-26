@@ -4,6 +4,13 @@ routerAdd("GET", "/api/lemo/sms/status", (e) => {
   return e.json(200, { enabled: $os.getenv("LEMO_SMS_ENABLED") === "1",
     bound: require(__hooks + "/_phoneGate.js").bound(e.auth) });
 });
+routerAdd("POST", "/api/lemo/sms/phone-send", e => {
+  return require(__hooks + "/_sms.js").phoneSend(e);
+}, $apis.bodyLimit(4096));
+routerAdd("POST", "/api/lemo/sms/phone-auth", e => {
+  e.response.header().set("Cache-Control", "private, no-store");
+  return require(__hooks + "/_sms.js").phoneAuth(e);
+}, $apis.bodyLimit(4096));
 routerAdd("POST", "/api/lemo/sms/send", (e) => {
   return require(__hooks + "/_sms.js").send(e);
 }, $apis.bodyLimit(4096));

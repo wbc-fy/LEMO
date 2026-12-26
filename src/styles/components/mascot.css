@@ -491,3 +491,11 @@
     display: none;
   }
 }
+
+/* Android WebView 可直接缩短布局视口，键盘 inset 此时为零。只在文字输入期间临时避让，
+   保留节点与尺寸，避免影响拖动、贴边和用户保存的位置。 */
+@media (max-width: 959px) {
+  body:has(:is(.lm-publish, .lm-admin-workspace) :is(textarea, input:not([type="file"], [type="checkbox"], [type="radio"])):focus) .lm-mascot {
+    visibility: hidden;
+  }
+}

@@ -194,7 +194,7 @@ function inventory(tx, b) {
     member: " AND accountClass='member'",
     unbound:
       " AND (smsReceipt NOT GLOB 'v1.*' OR substr(smsReceipt,4) GLOB '*[^a-zA-Z0-9_-]*' OR length(smsReceipt) NOT BETWEEN 63 AND 243)",
-    unknown: " AND youthBand=''",
+    unknown: " AND youthBand IN ('','pending')",
     legacy: " AND EXISTS(SELECT 1 FROM posts WHERE authorId=r.id AND status='published')",
   };
   let extra = "";
@@ -238,7 +238,7 @@ function inventory(tx, b) {
   if (b.kind === "users")
     out.stats = rows(
       tx,
-      "SELECT count(*) total,count(CASE WHEN youthBand='' THEN 1 END) unknown,count(CASE WHEN smsReceipt GLOB 'v1.*' AND length(smsReceipt) BETWEEN 63 AND 243 AND substr(smsReceipt,4) NOT GLOB '*[^a-zA-Z0-9_-]*' THEN 1 END) bound,count(CASE WHEN isAdmin=1 THEN 1 END) admins FROM users",
+      "SELECT count(*) total,count(CASE WHEN youthBand IN ('','pending') THEN 1 END) unknown,count(CASE WHEN smsReceipt GLOB 'v1.*' AND length(smsReceipt) BETWEEN 63 AND 243 AND substr(smsReceipt,4) NOT GLOB '*[^a-zA-Z0-9_-]*' THEN 1 END) bound,count(CASE WHEN isAdmin=1 THEN 1 END) admins FROM users",
       {},
       { total: 0, unknown: 0, bound: 0, admins: 0 },
     )[0];
