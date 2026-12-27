@@ -33,6 +33,14 @@ it("只重试失败项，按账号隔离，保留无归属的旧数据",async()=
   expect(api.create.mock.calls.map(([d])=>[d.legacyId,d.ownerId])).toEqual([["a","alice"],["b","alice"],["a","alice"],["c","bob"]]);
   expect(JSON.parse(localStorage.getItem(storageKeys.addedModels)!)).toEqual(rows);
 });
+it("旧藏品按数据库升级规则转换状态，原始副本不改写", async () => {
+  const source = [{ ...rows[0], status: "sealed" }, { ...rows[1], status: "building" }];
+  local(storageKeys.addedModels, source);
+  await remoteBoot(true);
+  expect(api.create.mock.calls.map(([row]) => row.status)).toEqual(["display", "stash"]);
+  expect(JSON.parse(localStorage.getItem(storageKeys.addedModels)!)).toEqual(source);
+});
+
 it("旧完成标记不能触发历史副本重新发布", async()=>{
   local("lemo.migrated.v1",true);
   await remoteBoot(true);
@@ -75,4 +83,61 @@ it("清单损坏时保留现场，不能当成首次迁移", async () => {
   expect(await remoteBoot(true)).toBe(true);
   expect(api.create).not.toHaveBeenCalled();
   expect(localStorage.getItem("lemo.migrated.v2:alice")).toBe("{");
+});
+
+it.each(["null", "false", "0", '["owned_models:a",null]'])("清单 %s 不是待迁移列表，不重放或覆盖旧数据", async raw => {
+  const key = "lemo.migrated.v2:alice";
+  localStorage.setItem(key, raw);
+  await remoteBoot(true);
+  expect(api.create).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe(raw);
+});
+
+it.each([storageKeys.deletedModels, storageKeys.pendingLocalPosts, storageKeys.staleLocalPosts])(
+  "%s 损坏时保留已删除或撤回的判断依据，修复后才继续", async key => {
+    local(storageKeys.deletedModels, ["a", "b"]);
+    local(storageKeys.localPosts, [{ id: "removed", authorId: "alice", status: "published" }]);
+    local(storageKeys.pendingLocalPosts, ["removed"]);
+    local(storageKeys.staleLocalPosts, ["removed"]);
+    const original = localStorage.getItem(key)!;
+    local(key, null);
+    expect(await remoteBoot(true)).toBe(true);
+    expect(localStorage.getItem("lemo.migrated.v2:alice")).toBeNull();
+    expect(localStorage.getItem(key)).toBe("null");
+    expect(api.create).not.toHaveBeenCalled();
+    localStorage.setItem(key, original);
+    await remoteBoot(true);
+    expect(localStorage.getItem("lemo.migrated.v2:alice")).toBe("[]");
+    expect(api.create).not.toHaveBeenCalled();
+  },
+);
+
+it("核对回执中的业务编号，不能因同账号的其他记录而移除待迁移项", async () => {
+  const key = "lemo.migrated.v2:alice";
+  local(storageKeys.addedModels, [rows[0]]);
+  api.create.mockResolvedValueOnce({id:"unexpected",ownerId:"alice",legacyId:"wrong"});
+  await remoteBoot(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["owned_models:a"]);
+  api.getList.mockResolvedValue({items:[{id:"received",ownerId:"alice",legacyId:"a"}]});
+  await remoteBoot(true);
+  expect(api.create).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual([]);
+});
+
+it("待发布帖和预拼装存档同样校验查重结果的归属与业务编号", async () => {
+  local(storageKeys.addedModels, []);
+  local(storageKeys.localPosts,[{id:"p",authorId:"alice",status:"published"}]);
+  local(storageKeys.pendingLocalPosts,["p"]);
+  local(buildConfig.indexStorageKey,[{modelId:"kit",ownerId:"alice"}]);
+  api.getList.mockResolvedValueOnce({items:[{id:"post",authorId:"bob",legacyId:"p"}]})
+    .mockResolvedValueOnce({items:[{id:"session",ownerId:"alice",modelId:"other"}]});
+  await remoteBoot(true);
+  const pending = () => JSON.parse(localStorage.getItem("lemo.migrated.v2:alice")!);
+  expect(pending()).toEqual(["posts:p","build_sessions:kit"]);
+  expect(api.create).not.toHaveBeenCalled();
+  api.getList.mockResolvedValueOnce({items:[{id:"p",authorId:"alice",legacyId:""}]})
+    .mockResolvedValueOnce({items:[{id:"session",ownerId:"alice",modelId:"kit"}]});
+  await remoteBoot(true);
+  expect(pending()).toEqual([]);
+  expect(api.create).not.toHaveBeenCalled();
 });
