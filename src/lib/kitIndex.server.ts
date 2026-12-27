@@ -13,9 +13,10 @@ import { liveNotes } from "@/lib/liveNotes.server";
 import { withKitTitle } from "@/lib/kitTitles";
 import { setImmediate } from "node:timers/promises";
 import { allCovers } from "@/lib/makerCovers";
-import { fields, kitSearchText } from "@/lib/kitMatching";
+import { kitSearchText } from "@/lib/kitMatching";
 import { kitSchema } from "@/lib/schemas";
-import { hash, indexKit, pages, publicBase } from "@/lib/knowledge/public-index";
+import { catalogVersion, hash, publicBase, readMaster } from "./kitData/master.server";
+import { indexKit } from "./kitData/search.server";
 import { details } from "@/lib/knowledge/kit-detail";
 import { extraIndex, flashEntry } from "@/lib/knowledge/kit-enrichment";
 import {
@@ -40,10 +41,6 @@ type Snapshot = {
   results: Map<string, ReturnType<typeof selectKits>>;
 };
 
-function version(rows: Record<string, string>[]) {
-  return JSON.stringify(rows.map((row) => [row.id, row.updated]));
-}
-
 async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
   const reviews = await readReviews();
   const sources = await Promise.all([
@@ -54,8 +51,6 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
     extraIndex("public-covers/kit-search-tags.json"),
   ]);
   const [covers, legacy, flash, specs, sidecar] = sources;
-  const read = (columns: string) =>
-    pages(publicBase(), "kits", columns, "", AbortSignal.timeout(10000));
   // 没有新资料时仅核对公开 ID 和更新时间，避免每分钟重新解析全库标签。
   if (
     previous &&
@@ -67,26 +62,10 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
           !Object.keys(previous.sources[i]).length),
     )
   ) {
-    const revisions = await read("id,updated");
-    if (
-      revisions.every((row) => row.updated) &&
-      previous.version === version(revisions)
-    )
-      return previous;
+    const revisions = await readMaster(publicBase(), "site", AbortSignal.timeout(10000), "revisions");
+    if (previous.version === catalogVersion(revisions)) return previous;
   }
-  const rows = await read(
-    [
-      "id",
-      "updated",
-      "sourceUrl",
-      "releaseDate",
-      "photo",
-      "photoCredit",
-      "collectionId",
-      "collectionName",
-      ...fields,
-    ].join(","),
-  );
+  const rows = await readMaster(publicBase(), "site", AbortSignal.timeout(10000));
   const looks = new Map<string, Appearance>();
   const photos = new Map<string, string[]>();
   const snapshots = new Map<string, KitTagSnapshot>();
@@ -169,7 +148,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
     entries,
     live,
     sources,
-    version: version(rows),
+    version: catalogVersion(rows),
     results: new Map<string, ReturnType<typeof selectKits>>(),
   };
 }

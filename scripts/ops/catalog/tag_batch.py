@@ -10,17 +10,13 @@ import sqlite3
 import subprocess
 import time
 
-from tag_rules import LEXICON, classify
+from kit_projections import current_search, identity, quote_index, search_record, validate_catalog
+from tag_rules import classify
 from notes import DB, LIB, SYNC, TARGET, load, publish, same
 
 WORK = SYNC / "continuous"
 OUTPUT = SYNC / "public-covers/kit-search-tags.json"
-IDENTITY = ("brand", "name", "sourceUrl", "productNo", "version")
 SCRIPT = Path(__file__).with_name("tag-search.mjs")
-
-
-def identity(row):
-    return {k: row.get(k) or "" for k in IDENTITY}
 
 
 def fingerprint(row):
@@ -136,17 +132,23 @@ def enrich(db, rows, cap, limit, host=None):
             break
 
 
-RULES = hashlib.sha256(Path(__file__).with_name("tag_rules.py").read_bytes() + LEXICON.read_bytes()).hexdigest()
+def previous_output(path):
+    # 只有可重建的派生文件允许忽略损坏。主档、账本和人工资料读取失败仍向上报错。
+    try:
+        return load(path)
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
 
 
-def revision(row):
-    fields = (RULES, row["title"], row.get("intro"), row.get("englishName"), row["note"])
-    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:20]
+def publish_quotes(target, rows, records):
+    path = target.with_name("quote-index.json")
+    queue = quote_index(rows, records)
+    if previous_output(path) != queue:
+        publish(path, queue)
 
 
 def materialize(db, rows, target=OUTPUT, work=WORK):
-    if not rows or len(set(r["id"] for r in rows)) != len(rows):
-        raise ValueError("目录为空或 ID 重复")
+    validate_catalog(rows)
     records, evidence, review = {}, {}, []
     totals = Counter()
     for row in rows:
@@ -154,9 +156,7 @@ def materialize(db, rows, target=OUTPUT, work=WORK):
         status, data = result or ("local", "[]")
         groups, web = classify(row, json.loads(data))
         key = row["id"]
-        records[key] = {**identity(row), **groups}
-        # 目录身份不变但简介或词表有修订时可免费重算。
-        records[key]["revision"] = revision(row)
+        records[key] = search_record(row, groups)
         totals["rows"] += 1
         totals[status] += 1
         totals["titleWithChinese"] += bool(re.search("[一-龥]", row["title"].replace("版", "")))
@@ -169,17 +169,14 @@ def materialize(db, rows, target=OUTPUT, work=WORK):
                            url=row["sourceUrl"], status=status, **groups))
     payload = {"version": "search-v1", "rows": records}
     target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.exists() or load(target) != payload:
+    if previous_output(target) != payload:
         publish(target, payload)
-    # 仅发布公开型号与检索线索。采价用户不持有数据库权限。
-    queue = [{"kit": r["id"], "name": r["name"], "brand": r["brand"],
-              "grade": r.get("grade", ""), "scale": r.get("scale", ""),
-              "code": r.get("productNo", ""), "terms": records[r["id"]]["aliases"][:2]}
-             for r in rows]
-    publish(target.with_name("quote-index.json"), queue)
-    # 摘要和证据只留在私有目录。public-covers 仅含短检索词与版本标识。
+    publish_quotes(target, rows, records)
+    # 摘要和证据只留在私有目录。
     for name, obj in [("tag-evidence", evidence), ("tag-report", totals), ("tag-review", review)]:
-        (work / (name + ".json")).write_text(json.dumps(obj, ensure_ascii=False), "utf8")
+        path = work / (name + ".json")
+        if previous_output(path) != obj:
+            path.write_text(json.dumps(obj, ensure_ascii=False), "utf8")
     return dict(totals)
 
 
@@ -214,18 +211,19 @@ def main():
             print(pause.event)
             return
     rows = snapshot(args.rows)
+    validate_catalog(rows)
     prepare(rows, load(args.live) if args.live.exists() else {})
+    if args.automatic:
+        previous = previous_output(OUTPUT)
+        if current_search(rows, previous):
+            # 只改比例、等级或商品类型时，查价目录仍需单独更新。
+            publish_quotes(OUTPUT, rows, previous["rows"])
+            return
     db = ledger(WORK / "tag-search.sqlite")
     try:
-        if args.automatic:
-            previous = load(OUTPUT)["rows"] if OUTPUT.exists() else {}
-            if OUTPUT.with_name("quote-index.json").exists() and len(previous) == len(rows) and all(
-                    identity(r) == identity(previous.get(r["id"], {})) and
-                    previous[r["id"]].get("revision") == revision(r) for r in rows):
-                return
-        elif args.cap:
+        if args.cap:
             enrich(db, rows, args.cap, args.limit, args.ssh)
-        print(materialize(db, rows))
+        print(materialize(db, rows, OUTPUT, WORK))
     finally:
         db.close()
 
