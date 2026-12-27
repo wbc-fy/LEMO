@@ -181,6 +181,8 @@ export interface ModPart {
   /** 改件门类（11-03 王睿令：与型号共用品类轴 高达/机甲、机娘…原创；空=未标，只进「全部」） */
   category?: string;
   license: ModPartLicense;
+  usageGrant?: string;
+  rightsPaused?: boolean;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
   /** 厂商限定的产品线或样式，与单款取并集 */
