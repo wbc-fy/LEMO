@@ -1,5 +1,5 @@
-import { pb, sessionUserId } from "../../pocketbase";
-import { q, rk, type Row } from "./records";
+import { sessionUserId } from "../../pocketbase";
+import { listPreview, q, rk, type Row } from "./records";
 
 // 本地判定失败不能像断网一样自动进入上传队列。
 export class CabinetConflict extends Error {
@@ -23,8 +23,8 @@ export async function ownerRecord(
 ) {
   checkOwner(owner);
   if (!id) throw new CabinetConflict("缺少编号，请刷新后重试");
-  const { items } = await pb().collection(table).getList<Row & { id: string }>(1, 2, {
-    filter: ownerFilter(owner, id), requestKey: rk(), skipTotal: true, cache: "no-store",
+  const items = await listPreview<Row & { id: string }>(table, 2, {
+    filter: ownerFilter(owner, id), cache: "no-store",
   });
   checkOwner(owner);
   if (items.length > 1) throw new CabinetConflict("存在重复编号，已停止保存，请联系管理员");

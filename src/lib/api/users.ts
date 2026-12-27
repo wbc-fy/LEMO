@@ -1,3 +1,4 @@
+import { countRows } from "./core/records";
 /**
  * 用户域（数据访问层拆分模块 2/8）—— Phase 2 已接真实账号体系（批次2），
  * 批次4 接真实服务端统计（getUserStats）。模式详见 ./index.ts 总纲；本域特有：
@@ -37,12 +38,7 @@ export { currentOwnerId } from "./core";
 export async function getUserStats(userId: string): Promise<User["stats"]> {
   const remote = await remoteBoot();
   if (!remote || !userId) return EMPTY_STATS;
-  const count = (collection: string, filter: string): Promise<number> =>
-    pb()
-      .collection(collection)
-      .getList(1, 1, { filter, requestKey: rk() })
-      .then((r) => r.totalItems)
-      .catch(() => 0);
+  const count = (collection: string, filter: string) => countRows(collection, filter).catch(() => 0);
   const [following, followers, posts, collections, virtual, sets] = await Promise.all([
     count("follows", `ownerId=${q(userId)}`),
     count("follows", `targetId=${q(userId)}`),
@@ -86,14 +82,7 @@ function mapRecordToUser(rec: Row): User {
 export async function getFollowerCount(userId: string): Promise<number> {
   const remote = await remoteBoot();
   if (!remote || !userId) return 0;
-  try {
-    const r = await pb()
-      .collection("follows")
-      .getList(1, 1, { filter: `targetId=${q(userId)}`, requestKey: rk() });
-    return r.totalItems;
-  } catch {
-    return 0;
-  }
+  return countRows("follows", "targetId=" + q(userId)).catch(() => 0);
 }
 
 /* ---------- 用户查询（远程优先 + mock 回落） ---------- */

@@ -1,7 +1,7 @@
 import { uploadConfig } from "@/lib/config";
 import { pb, persistedUserId, sessionUserId } from "@/lib/pocketbase";
 import { rk } from "@/lib/api/core";
-import { transaction } from "./offline";
+import { transaction } from "./offline/db";
 import { albumFile } from "./useAlbumPhotos";
 
 type Input = {

@@ -1,3 +1,4 @@
+import { listPage, listPreview } from "../core/records";
 import { apiConfig } from "../../config";
 import { findUserById } from "../../mock/users";
 import { pb } from "../../pocketbase";
@@ -42,10 +43,8 @@ async function readPosts(ids: string[], author?: string): Promise<Post[]> {
     ...(author ? ["authorId=" + q(author)] : []),
     "(" + ids.map((id) => "id=" + q(id)).join(" || ") + ")",
   ].join(" && ");
-  const result = await pb().collection("posts").getList<Row>(1, PAGE_SIZE, {
-    filter, skipTotal: true, requestKey: rk(),
-  });
-  const rows = new Map(result.items.map((row) => [row.id, row]));
+  const posts = await listPreview("posts", PAGE_SIZE, { filter });
+  const rows = new Map(posts.map((row) => [row.id, row]));
   return overlayAuthors(parsePostRows(ids.map((id) => rows.get(id)).filter((row): row is Row => !!row)));
 }
 
@@ -68,9 +67,9 @@ export async function getAuthorPage(author: string, kind: AuthorList, page = 1):
     });
     return { items: await readPosts(ids), total, page };
   }
-  const result = await pb().collection("posts").getList<Row>(page, PAGE_SIZE, {
+  const result = await listPage("posts", page, PAGE_SIZE, {
     filter: "status='published' && authorId=" + q(author),
-    sort: "-created,id", requestKey: rk(),
+    sort: "-created,id",
   });
   return { items: await overlayAuthors(parsePostRows(result.items)), total: result.totalItems, page };
 }
