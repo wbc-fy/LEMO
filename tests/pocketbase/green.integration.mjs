@@ -341,6 +341,98 @@ test("机审仅放行当前公开稿，异常、超支和停写转人工", { tim
   assert.equal(after.reserved, before.reserved + 65);
   assert.ok(!(await visible(early)));
 
+  // 新用户先保存资料、效果图和关联，明确提交后才允许机审。店铺和关联仍单独审核。
+  const shop = await user.create("shops", {
+    ownerId: authorId, platform: "other", url: "https://example.invalid/shop", label: "未核对店铺",
+  });
+  const partDraft = async (extra = {}) => {
+    const part = await user.create("mod_parts", {
+      authorId, status: "draft", license: "online", title: "图文作品", intro: "制作过程",
+      fitText: "适配示例", shopIds: [shop.id], ...extra,
+    });
+    const photos = new FormData();
+    photos.append("effectPhotos", new Blob([bytes], { type: "image/png" }), "front.png");
+    photos.append("effectPhotos", new Blob([bytes], { type: "image/png" }), "back.png");
+    return user.update("mod_parts", part.id, photos);
+  };
+  const publish = (part) => user.update("mod_parts", part.id, { status: "published", rev: part.rev });
+  const draft = await partDraft();
+  const link = await user.create("mod_part_kits", { partId: draft.id, kitId: "testkit" });
+  assert.equal(await claim(), null);
+  const submitted = await publish(draft);
+  assert.equal(submitted.status, "pending");
+  assert.equal(submitted.aiTicket, undefined);
+  const pendingParts = () => admin.list("mod_parts", "status='pending'");
+  assert.ok((await pendingParts()).some((r) => r.id === draft.id));
+  assert.equal((await guest.tryGet("mod_parts", draft.id)).status, 404);
+  const partBefore = await usage();
+  const partJob = await claim();
+  assert.equal(partJob.text, "图文作品\n制作过程\n适配示例");
+  assert.equal(partJob.images, 2);
+  assert.equal(await claim(), null);
+  for (const index of [0, 1])
+    assert.deepEqual(await call({ action: "image", ticket: partJob.ticket, nonce: partJob.nonce, index }), bytes);
+  assert.equal((await finish(partJob, ["none", "none", "none"])).state, "clear");
+  assert.equal((await usage()).reserved - partBefore.reserved, 110);
+  assert.equal((await guest.get("mod_parts", draft.id)).status, "published");
+  assert.ok(!(await pendingParts()).some((r) => r.id === draft.id));
+  assert.equal((await guest.tryGet("shops", shop.id)).status, 404);
+  assert.equal((await guest.tryGet("mod_part_kits", link.id)).status, 404);
+  const expanded = await guest.request("GET", "/api/collections/mod_parts/records/" + draft.id + "?expand=shopIds");
+  assert.equal(expanded.status, 200);
+  assert.ok(!JSON.stringify(expanded.body).includes(shop.url));
+  await assert.rejects(finish(partJob, ["none", "none", "none"]));
+
+  // 模拟旧票残留。管理员暂停展示后只能由人工复核。
+  db.prepare("UPDATE mod_parts SET aiTicket='stale' WHERE id=?").run(draft.id);
+  const audit = (body) => admin.request("POST", "/api/lemo/patrol", {
+    kind: "mod_parts", accountId: admin.user.id, ...body,
+  });
+  const inventory = await audit({ action: "inventory", filter: "all" });
+  const itemVersion = inventory.body.items.find((row) => row.id === draft.id);
+  assert.ok(itemVersion);
+  assert.equal((await audit({
+    action: "attest", id: draft.id, pause: true, confirmed: true, decision: "hold", note: "暂停展示复核",
+    password, version: itemVersion.version, revision: itemVersion.revision,
+  })).status, 200);
+  assert.equal((await admin.get("mod_parts", draft.id)).status, "pending");
+  assert.equal(await claim(), null);
+  const word = await superuser.create("sensitive_words", { word: "适配禁词", category: "other" });
+  const filtered = await partDraft({ fitText: "适配禁词" });
+  assert.equal((await user.tryUpdate("mod_parts", filtered.id, { status: "published" })).status, 400);
+  assert.equal(await claim(), null);
+  await superuser.remove("sensitive_words", word.id);
+
+  const uncertainPart = await publish(await partDraft());
+  assert.equal((await finish(await claim(), ["none", "none"])).state, "risk");
+  assert.ok((await pendingParts()).some((r) => r.id === uncertainPart.id));
+  const manualDecision = (part) => admin.request("POST", "/api/lemo/patrol", {
+    action: "approve", kind: "mod_parts", id: part.id, updated: part.updated, checked: true, note: "人工核验",
+  });
+  assert.equal((await manualDecision(uncertainPart)).status, 200);
+  assert.equal((await guest.get("mod_parts", uncertainPart.id)).status, "published");
+  const changed = await publish(await partDraft());
+  const stalePart = await claim();
+  const revised = await user.update("mod_parts", changed.id, { intro: "待审改稿", aiTicket: stalePart.ticket });
+  await assert.rejects(finish(stalePart, ["none", "none", "none"]));
+  assert.equal((await manualDecision(changed)).status, 409);
+  assert.equal(await claim(), null);
+  assert.equal(revised.status, "pending");
+  assert.equal((await guest.tryGet("mod_parts", changed.id)).status, 404);
+  const manual = await publish(await partDraft({ buyUrl: "https://example.invalid/item" }));
+  const modelDraft = await superuser.create("mod_parts", {
+    authorId, status: "draft", title: "附模型", license: "online", glbKey: "mod-parts/" + authorId + "/sample.glb",
+  });
+  const modelPart = await publish(modelDraft);
+  assert.equal((await manualDecision(modelPart)).status, 400);
+  assert.equal((await config("away", 6)).status, 200);
+  const awayPart = await publish(await partDraft());
+  assert.equal((await config("normal", 7)).status, 200);
+  assert.equal(await claim(), null);
+  const heldParts = await pendingParts();
+  for (const part of [manual, modelPart, awayPart])
+    assert.ok(heldParts.some((r) => r.id === part.id));
+
   // 原有分账本全额结转，其他月份不占本月额度。
   const m = helper.month(Date.now());
   db.prepare("INSERT INTO lemo_green_jobs(ticket,month,cents) VALUES('legacy',?,1),('old','2020-01',3000)").run(m);

@@ -8,7 +8,7 @@ import ChipRow from "@/components/ui/Chips";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { errText } from "./shared";
 import { PublicQueue } from "./PublicQueue";
-import { MediaReview } from "./MediaReview";
+import { PartReviewQueue } from "./PartReviewQueue";
 
 type Settings = { mode: string; night: boolean; start: number; end: number; media: boolean };
 type Entry = {
@@ -114,26 +114,12 @@ function detail(row: Entry) {
 function load(body: Record<string, unknown> = {}) {
   return pb().send<Snapshot>("/api/lemo/patrol", { method: "POST", body, requestKey: null });
 }
-type Part = {
-  id: string;
-  updated: string;
-  title: string;
-  intro: string;
-  fitText: string;
-  effectPhotos: string[];
-  glbKey: string;
-  processedKey: string;
-  buyUrl: string;
-  buyLabel: string;
-};
 export function PatrolControls() {
   const [state, setState] = useState<Snapshot>();
   const [s, set] = useState<Settings>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
-  const [parts, queue] = useState<Part[]>();
-  const [page, go] = useState(1);
-  const [more, hasMore] = useState(false);
+  const [refreshParts, setRefreshParts] = useState(0);
   const [reason, why] = useState("");
   useEffect(() => {
     let live = true;
@@ -194,22 +180,6 @@ export function PatrolControls() {
       note: reason,
     });
   }
-  async function open(p: number) {
-    fail("");
-    lock(true);
-    try {
-      const data = await pb()
-        .collection("mod_parts")
-        .getList<Part>(p, 5, { filter: "status='pending'", sort: "updated,id", requestKey: null });
-      queue(data.items);
-      go(p);
-      hasMore(p < data.totalPages);
-    } catch (e) {
-      fail(errText(e));
-    } finally {
-      lock(false);
-    }
-  }
   return (
     <section
       className="lm-admin-patrol"
@@ -217,7 +187,10 @@ export function PatrolControls() {
     >
       <div className="lm-admin-heading">
         <strong>当前值守 · {state ? modes[state.mode] : "读取中"}</strong>
-        <Button size="sm" variant="soft" disabled={busy} onClick={() => void run()}>
+        <Button size="sm" variant="soft" disabled={busy} onClick={() => {
+          setRefreshParts((value) => value + 1);
+          void run();
+        }}>
           刷新状态
         </Button>
       </div>
@@ -230,47 +203,7 @@ export function PatrolControls() {
             <h3>待审内容</h3>
             <PublicQueue onChange={() => void run()} />
             <p className="lm-meta">笔记在「稿件处置」审核。无法核验的文件请退回。</p>
-            <Button variant="soft" disabled={busy} onClick={() => void open(1)}>
-              查看待审改件与附件
-            </Button>
-            {parts?.length === 0 && <span>本页暂无待审改件</span>}
-            {parts?.map((p) => (
-              <article className="lm-col" key={p.id + p.updated}>
-                <strong>{p.title}</strong>
-                <p>{p.intro}</p>
-                <p>{p.fitText}</p>
-                <span>
-                  {p.buyLabel} {p.buyUrl}
-                </span>
-                <MediaReview
-                  kind="mod_parts"
-                  id={p.id}
-                  updated={p.updated}
-                  title={p.title}
-                  files={p.effectPhotos || []}
-                  processed={!!p.processedKey}
-                  attachment={[p.glbKey, p.processedKey].filter(Boolean).join(" / ")}
-                  done={() => {
-                    void open(1);
-                    void run();
-                  }}
-                />
-              </article>
-            ))}
-            {parts && (
-              <div className="lm-flow-row">
-                {page > 1 && (
-                  <Button disabled={busy} variant="soft" onClick={() => void open(page - 1)}>
-                    上一页
-                  </Button>
-                )}
-                {more && (
-                  <Button disabled={busy} variant="soft" onClick={() => void open(page + 1)}>
-                    下一页
-                  </Button>
-                )}
-              </div>
-            )}
+            <PartReviewQueue refresh={refreshParts} onChange={() => void run({ action: "refreshLog" })} />
           </section>
           <ReviewBudget ai={state.ai} />
           <details className="lm-admin-block lm-duty">
