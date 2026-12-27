@@ -1,0 +1,46 @@
+[Unit]
+Description=LEMO read-only project health
+After=local-fs.target docker.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+InaccessiblePaths=-/run/docker.sock -/opt/lemo
+TemporaryFileSystem=/mnt:ro
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_pb_data/_data/data.db:/mnt/pb/data.db
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_pb_data/_data/data.db-wal:/mnt/pb/data.db-wal
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_pb_data/_data/data.db-shm:/mnt/pb/data.db-shm
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_pb_data/_data/backups:/mnt/pb/backups
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_backup_state/_data/last-success:/mnt/last-success
+BindReadOnlyPaths=-/var/lib/docker/volumes/lemo_caddy_logs/_data/access-api.log:/mnt/access-api.log
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=10%
+MemoryMax=160M
+TasksMax=8
+TimeoutStartSec=60s
+StateDirectory=lemo-project-health
+StateDirectoryMode=0700
+StandardOutput=journal
+StandardError=journal
+ExecStart=/bin/sh -ec 'exec /usr/bin/python3 -IB /usr/local/lib/lemo/project_health.py --pb-data /mnt/pb --last-success /mnt/last-success --api-log /mnt/access-api.log > /var/lib/lemo-project-health/.pending'
+# 1 表示需复核，2 表示证据不足。无有效报告的执行仍视为失败。
+SuccessExitStatus=1 2
+ExecStartPost=/usr/bin/test -s /var/lib/lemo-project-health/.pending
+ExecStartPost=/usr/bin/systemd-cat --identifier=lemo-project-health-result /usr/bin/jq -cse 'if length == 1 and (.[0].at | type == "number") and (.[0].checks | keys == ["cabinetWrite1h","localBackup","offsiteCopy","productionDrill","uploadJobs"]) and all(.[0].checks[]; .state == "ok" or .state == "attention" or .state == "unknown") then .[0] else error("invalid report") end' /var/lib/lemo-project-health/.pending
+ExecStartPost=/usr/bin/mv -fT /var/lib/lemo-project-health/.pending /var/lib/lemo-project-health/latest.json
