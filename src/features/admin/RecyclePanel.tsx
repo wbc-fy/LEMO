@@ -6,8 +6,7 @@
  *     （最早到期的排最前）。可**恢复**（回 published，评论点赞原样回来）或
  *     **彻底删除**（不可逆）。30 天到期由服务端 lifecycle.pb.js 的 cron 自动硬删，
  *     本面板的倒计时只是让人在到期前看得见。
- *   - **待审稿件**（status=pending）：作者把被退回的草稿重新发布后进这里，按 updated
- *     升序（先提交先审）。可**放行**（回 published）或**再退回**（回 draft，原因必填）。
+ *   - **待审稿件**（status=pending）：作品和笔记分开读取，各按更新时间升序审核。
  *
  * 为什么和巡查面板分开：巡查面对的是**线上可见**内容（只有 published），这里面对的是
  * **已下线**内容，两者的处置动作与可逆性完全不同，混在一个列表里迟早误点。
@@ -31,6 +30,7 @@ import {
 import { recycleRetentionDays } from "@/lib/config";
 import { timeAgo } from "@/lib/utils";
 import { MediaReview } from "./MediaReview";
+import { PartReviewQueue } from "./PartReviewQueue";
 import { errText, isNotFound } from "./shared";
 
 const PER_PAGE = 20;
@@ -164,7 +164,7 @@ export default function RecyclePanel() {
       <p className="lm-meta" style={{ margin: 0 }}>
         {queue === "removed"
           ? `回收站保留 ${recycleRetentionDays} 天，到期由服务端自动彻底删除；期间恢复即回到公开可见，评论与点赞原样保留。`
-          : "值守待审、带图预审及退回重投稿件，人工放行后才公开；先提交的排在前面。"}
+          : "作品和笔记分别按提交时间排序。请先核验全部图片和附件。"}
       </p>
       <ChipRow
         items={QUEUES}
@@ -173,16 +173,22 @@ export default function RecyclePanel() {
         ariaLabel="稿件处置队列"
       />
 
+      {queue === "pending" && (
+        <>
+          <PartReviewQueue />
+          <strong>论坛笔记{s && !s.loading && !s.error ? `（${s.totalItems}）` : ""}</strong>
+        </>
+      )}
       {s === null || (s.loading && s.items.length === 0) ? (
         <SkeletonRows count={5} />
       ) : s.error && s.items.length === 0 ? (
         <ErrorBox
-          title={queue === "removed" ? "回收站加载失败" : "待审稿件加载失败"}
+          title={queue === "removed" ? "回收站加载失败" : "待审笔记加载失败"}
           desc={s.error}
           onRetry={() => void load(queue, 1)}
         />
       ) : s.items.length === 0 ? (
-        <EmptyState text={queue === "removed" ? "回收站是空的" : "没有待审稿件"} />
+        <EmptyState text={queue === "removed" ? "回收站是空的" : "暂无待审笔记"} />
       ) : (
         <>
           <ul className="lm-col" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }}>
