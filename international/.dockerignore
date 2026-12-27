@@ -1,0 +1,4 @@
+*
+!*.mjs
+!schema.sql
+!Dockerfile

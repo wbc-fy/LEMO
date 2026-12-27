@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/config")>()),
-  featureFlags: { privateMessages: true },
+  featureFlags: { privateMessages: false, userBlocks: true },
 }));
 
 const MyBlocksPage = (await import("../../src/app/me/blocks/page")).default;

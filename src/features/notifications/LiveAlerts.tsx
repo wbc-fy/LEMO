@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { featureFlags } from "@/lib/config";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { createIsolatedRealtime } from "@/lib/isolatedRealtime";
 import { useToast } from "@/components/ui/Toast";
@@ -23,7 +24,7 @@ export default function LiveAlerts() {
     };
     const { client, stop } = createIsolatedRealtime();
     void Promise.all([
-      client.collection("private_messages").subscribe("*", event => {
+      featureFlags.privateMessages && client.collection("private_messages").subscribe("*", event => {
         if (event.action === "create" && event.record.recipientId === owner &&
             !event.record.read && !event.record.deletedForRecipient) alert("收到新私信");
       }, { filter: 'recipientId="' + owner + '"' }),

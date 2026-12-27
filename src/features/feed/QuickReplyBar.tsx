@@ -1,6 +1,7 @@
 "use client";
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
+import { domesticEdition } from "@/lib/config";
 import { canPublish } from "@/lib/phoneGate";
 import { reactionFeedback } from "@/lib/experience";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -195,7 +196,12 @@ export default function QuickReplyBar({
 
   return (
     <div className={`lm-qreply${open ? " lm-qreply--open" : ""}`}>
-      {loggedOut ? (
+      {domesticEdition ? (
+        <div className="lm-qreply__row">
+          <span className="lm-meta">评论只供浏览</span>
+          {cluster}
+        </div>
+      ) : loggedOut ? (
         <div className="lm-qreply__row">
           <Link className="lm-qreply__collapsed lm-qreply__login" href={"/login?returnTo=" + encodeURIComponent("/posts/" + postId)}>
             <IconEdit size={16} aria-hidden />

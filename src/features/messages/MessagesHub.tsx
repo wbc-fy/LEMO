@@ -10,6 +10,7 @@
  * 深链：`/messages?tab=notif` 直接落到通知分类（旧 /notifications 路由仍保留可用）。
  */
 import { useEffect, useState } from "react";
+import { featureFlags } from "@/lib/config";
 import Tabs from "@/components/ui/Tabs";
 import MessagesLoader from "@/features/messages/MessagesLoader";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
@@ -25,6 +26,8 @@ export default function MessagesHub() {
     const t = new URLSearchParams(window.location.search).get("tab");
     if (t === TAB_NOTIF) setTab(TAB_NOTIF);
   }, []);
+
+  if (!featureFlags.privateMessages) return <NotificationsLoader active />;
 
   return (
     <Tabs

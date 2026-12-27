@@ -77,6 +77,7 @@ export function sanitizeE2EEnv(base, { pbUrl, webUrl, internalSecret, distDir = 
     if (/^(?:npm_(?:config|package_config)_)?(?:PWDEBUG|PW_TEST_CONNECT_WS_ENDPOINT|PLAYWRIGHT_HTML_OPEN|PW_TEST_HTML_REPORT_OPEN)$/i.test(key))
       delete env[key];
   }
+  delete env.E2E_COMMUNITY_URL;
   env.PLAYWRIGHT_HTML_OPEN = "never";
   env.PW_TEST_HTML_REPORT_OPEN = "never";
   for (const key of Object.keys(env)) {
@@ -115,6 +116,9 @@ export function assertE2EIsolation(env) {
   }
   for (const key of ["NEXT_PUBLIC_POCKETBASE_URL", "LEMO_PB_SERVER_URL", "LEMO_VERIFY_URL"]) {
     if (!isLoopbackUrl(env[key])) problems.push(`${key} 必须是回环地址`);
+  }
+  for (const key of ["E2E_COMMUNITY_URL", "NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN"]) {
+    if (env[key] && !isLoopbackUrl(env[key])) problems.push(key + " 只允许回环地址");
   }
   if (!env.LEMO_INTERNAL_SECRET || env.LEMO_INTERNAL_SECRET.length < 24) {
     problems.push("LEMO_INTERNAL_SECRET 必须是本轮随机密钥（≥24）");

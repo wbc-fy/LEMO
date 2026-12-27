@@ -1,0 +1,75 @@
+import { test, expect } from "../support/fixtures";
+import { loginAs, state, settleFrames } from "../support/helpers";
+
+test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔离环境执行");
+
+test("国内消息只留通知，首次授权前不接触境外源，切换和撤回生效", async ({ page, network }) => {
+  test.setTimeout(120000);
+  const origin = process.env.E2E_COMMUNITY_URL!;
+  const broken: string[] = [];
+  page.on("response", r => { if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url()); });
+  await loginAs(page, state.accounts.tagReviewer);
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  await page.goto("/messages");
+  await expect(page.getByRole("tab", { name: "私信" })).toHaveCount(0);
+  await page.goto("/me/settings");
+  const entry = page.getByRole("link", {name:"切换到国际版"});
+  for (const width of [360, 390, 960, 1280]) {
+    await page.setViewportSize({width, height:width === 360 ? 600 : 820});
+    await expect(entry).toBeVisible();
+    await entry.scrollIntoViewIfNeeded();
+    const event = (type: string, clientX = 0) => entry.dispatchEvent(type, { pointerType:"touch", isPrimary:true, pointerId:1, clientX });
+    await event("pointerdown");
+    await expect(entry).toHaveCSS("scale","0.98");
+    await settleFrames(page, 8);
+    await expect(page).toHaveURL(/me\/settings$/);
+    await event("pointermove", 40);
+    await event("pointercancel");
+    await expect(entry).not.toHaveAttribute("data-lm-pressed", "");
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await event("pointerdown");
+    await expect(entry).toHaveCSS("scale","1");
+    await event("pointerup");
+    await page.emulateMedia({reducedMotion:"no-preference"});
+  }
+  await entry.click();
+  const accept = page.getByRole("button", {name:/单独同意/});
+  await expect(accept).toBeVisible();
+  await page.getByRole("link",{name:/暂不同意/}).click();
+  await page.getByRole("link",{name:/国际版/}).first().click();
+  await expect(accept).toBeVisible();
+  expect(network.requests.filter(url => url.startsWith(origin))).toEqual([]);
+  expect(network.requests.some(url => /private_messages|lemo\/inbox/.test(url))).toBe(false);
+  await accept.click();
+  const post = page.getByRole("button",{name:"发帖", exact:true});
+  await expect(post).toBeEnabled();
+  await post.click();
+  await page.getByLabel("帖子标题").fill("新作交流");
+  await page.getByLabel("帖子正文").fill("分享制作经验");
+  await page.getByRole("button",{name:"提交审核"}).click();
+  await expect(page.getByText("待审核",{exact:true})).toBeVisible();
+  await page.getByRole("tab",{name:"审核"}).click();
+  await page.getByRole("button",{name:"通过审核"}).click();
+  await page.locator(".lm-confirm-actions").getByRole("button",{name:"通过审核"}).click();
+  await expect(page.getByRole("button",{name:"通过审核"})).toHaveCount(0);
+  await page.getByRole("link",{name:"切回国内版"}).click();
+  await page.getByRole("link",{name:/国际版/}).first().click();
+  await expect(page.getByText("新作交流",{exact:true})).toBeVisible();
+  await expect(accept).toHaveCount(0);
+  for (const width of [360,390,960,1280]) {
+    await page.setViewportSize({width,height:width === 360 ? 600 : 820});
+    await settleFrames(page);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.getByRole("button",{name:"写评论"}).click();
+  await page.getByLabel("评论内容").fill("底漆用的哪种？");
+  await page.getByRole("button",{name:"提交审核"}).click();
+  await expect(page.getByText("底漆用的哪种？",{exact:true})).toBeVisible();
+  await page.getByRole("link",{name:"管理授权"}).click();
+  await page.getByRole("button",{name:"撤回国际社区授权"}).click();
+  await page.locator(".lm-confirm-actions").getByRole("button",{name:"撤回国际社区授权"}).click();
+  await expect(page.getByText(/授权已撤回/)).toBeVisible();
+  await page.goto("/community");
+  await expect(accept).toBeVisible();
+  expect(broken).toEqual([]);
+});

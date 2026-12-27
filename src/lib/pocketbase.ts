@@ -26,7 +26,7 @@ import { timeoutSignal } from "@/lib/timeoutSignal";
 import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore, type RecordModel } from "pocketbase";
 import { readWithRetry } from "./network";
-import { apiConfig } from "./config";
+import { apiConfig, domesticEdition } from "./config";
 
 let client: PocketBase | null = null;
 let health = false;
@@ -104,6 +104,20 @@ export function pb(): PocketBase {
       });
       client = new PocketBase(apiConfig.pbUrl, store);
       store.onChange((_token, record) => { void releaseDevice(record?.id); });
+      if (domesticEdition) {
+        let previous = store.token;
+        store.onChange(token => {
+          const old = previous;
+          previous = token;
+          if (!old || old === token) return;
+          // 退出、直接换号和更换令牌都要回收旧登录签发的会话。只向国内站发送旧凭证。
+          void fetch(apiConfig.pbUrl + "/api/lemo/international/account", {
+            method: "POST", headers: { Authorization: old, "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "logout" }), keepalive: true, redirect: "error",
+            cache: "no-store", credentials: "omit",
+          }).catch(() => {});
+        });
+      }
       client.beforeSend = (url, options) => {
         if (!options.fetch && (options.method ?? "GET").toUpperCase() === "GET" &&
             url.includes("/api/collections/") && url.includes("/records")) {

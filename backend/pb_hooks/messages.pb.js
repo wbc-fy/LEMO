@@ -57,6 +57,7 @@
 
 /* ---------- ① 未读置位 ---------- */
 routerAdd("POST", "/api/lemo/messages/read", (e) => {
+  require(__hooks + "/_edition.js").guardMessages();
   try {
     if (!e.auth || !e.auth.id) return e.json(401, { ok: false, error: "请先登录" });
     const me = String(e.auth.id);
@@ -257,6 +258,7 @@ routerAdd("GET", "/api/lemo/admin/message-context", (e) => {
  * 旧客户端不带 clientToken 直 create 仍放行（向后兼容），只是无去重保护。
  * ============================================================ */
 routerAdd("POST", "/api/lemo/messages/send", (e) => {
+  require(__hooks + "/_edition.js").guardMessages();
   if (e.auth) {
     require(__hooks + "/_phoneGate.js").check(e.auth);
     require(__hooks + "/_patrol.js").guard(e.app, "reaction");

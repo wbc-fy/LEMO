@@ -82,6 +82,8 @@ jobs:
           printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - name: 双版权限、单点登录与独立国际社区
+        run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
       - run: npm run test:pb
       - run: node scripts/drill-sms.mjs "$PB_BINARY"
 
@@ -191,6 +193,11 @@ jobs:
           path: e2e-artifacts/modparts-evidence/
           retention-days: 14
           if-no-files-found: warn
+      - name: 双版授权和切换（独立构建）
+        if: env.PB_BINARY != ''
+        env:
+          E2E_EDITIONS: "1"
+        run: npm run test:e2e -- editions.spec.ts
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

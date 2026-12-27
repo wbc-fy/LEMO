@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Button from "@/components/ui/Button";
+import { copyText } from "@/lib/utils";
+import { IconEdit, IconMail, IconShield, IconUser } from "@/components/ui/Icons";
+import { EmptyState, ErrorBox } from "@/components/ui/States";
+import Tabs from "@/components/ui/Tabs";
+import { useToast } from "@/components/ui/Toast";
+import BoardComposer, { type Draft, type Write } from "./BoardComposer";
+import { BlockAction, Discussion, Letter, ReviewQueue, type Actions, type Feed } from "./BoardEntries";
+
+type BoardProps = {
+  session: { subject: string; admin: boolean };
+  request: <T>(path: string, body?: unknown) => Promise<T>;
+  onLeave?: () => void;
+};
+
+const tabs = [
+  { key: "forum", label: "论坛" },
+  { key: "mail", label: "私信" },
+  { key: "blocked", label: "黑名单" },
+];
+
+/** 会话切换时销毁整个面板。草稿、私信和审核记录不写入国内缓存。 */
+export default function CommunityBoard(props: BoardProps) {
+  return <Board key={props.session.subject + ":" + props.session.admin} {...props} />;
+}
+
+function Board({ session, request }: BoardProps) {
+  const me = session.subject;
+  const toast = useToast();
+  const [tab, setTab] = useState("forum");
+  const [feed, setFeed] = useState<Feed>();
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState<Draft>();
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const active = useRef(false);
+  const version = useRef(0);
+  const writing = useRef(false);
+
+  const refresh = useCallback(async () => {
+    const current = ++version.current;
+    setRefreshing(true);
+    try {
+      const next = await request<Feed>("/v1/feed");
+      if (version.current !== current) return;
+      setFeed(next);
+      setError("");
+    } catch (reason) {
+      if (version.current !== current) return;
+      setError(reason instanceof Error ? reason.message : "请检查网络连接后再试");
+    } finally {
+      if (version.current === current) setRefreshing(false);
+    }
+  }, [request]);
+
+  useEffect(() => {
+    active.current = true;
+    void refresh();
+    return () => {
+      active.current = false;
+      version.current++;
+    };
+  }, [refresh]);
+
+  const write: Write = async (path, data, success) => {
+    if (writing.current || !active.current) return false;
+    writing.current = true;
+    setBusy(true);
+    try {
+      await request(path, data);
+      if (!active.current) return false;
+      toast.show(success);
+      // 写入已经收到回执。后续刷新失败时只重试读取，避免重复发送。
+      void refresh();
+      return true;
+    } catch (reason) {
+      if (active.current) toast.show(reason instanceof Error ? reason.message : "操作未确认，请刷新核对", "error");
+      return false;
+    } finally {
+      writing.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+
+  async function copyId() {
+    if (await copyText(me)) toast.show("已复制社区号");
+    else toast.show("请选中完整社区号手动复制", "info");
+  }
+
+  const actions: Actions = { me, busy, blocked: feed?.blocked ?? [], compose: setDraft, write };
+  function toolbar(create?: "post" | "message") {
+    return (
+      <>
+        <div className="lm-row--between">
+          <Button variant="secondary" disabled={busy || refreshing} onClick={refresh}>
+            {refreshing ? "刷新中" : "刷新"}
+          </Button>
+          {create && (
+            <Button disabled={busy || !feed} icon={create === "post" ? <IconEdit size={17} /> : <IconMail size={17} />}
+              onClick={() => setDraft({ type: create })}>
+              {create === "post" ? "发帖" : "写私信"}
+            </Button>
+          )}
+        </div>
+        {error ? <ErrorBox title={feed ? "刷新失败，仍显示上次内容" : "暂时无法加载国际社区"}
+          desc={error} onRetry={refreshing ? undefined : refresh} /> :
+          !feed && <p className="lm-meta" role="status">正在加载国际社区…</p>}
+      </>
+    );
+  }
+
+  return (
+    <section aria-label="国际社区" className="lm-board lm-col lm-col--loose">
+      <div className="lm-card lm-card--pad lm-row--between">
+        <div className="lm-col lm-board__identity">
+          <strong className="lm-row"><IconUser size={17} />我的社区号</strong>
+          <span className="lm-board__caption">{me}</span>
+        </div>
+        <Button size="sm" variant="secondary" onClick={copyId}>复制</Button>
+      </div>
+      <Tabs tabs={session.admin ? [...tabs, { key: "review", label: "审核" }] : tabs}
+        activeKey={tab} onChange={setTab} className="lm-board__tabs" panels={{
+          forum: (
+            <div className="lm-col lm-col--loose">
+              {toolbar("post")}
+              {feed?.posts.map(post => <Discussion key={post.id} post={post} actions={actions} />)}
+              {feed && !feed.posts.length && <EmptyState text="还没有帖子，聊聊最近在做的模型吧" />}
+            </div>
+          ),
+          mail: (
+            <div className="lm-col lm-col--loose">
+              {toolbar("message")}
+              {feed?.messages.slice().reverse().map(entry => <Letter key={entry.id} entry={entry} actions={actions} />)}
+              {feed && !feed.messages.length && <EmptyState icon={<IconMail size={40} />}
+                text="还没有私信。可以从帖子联系模友，也可以输入对方的社区号。" />}
+            </div>
+          ),
+          blocked: (
+            <div className="lm-col lm-col--loose">
+              {toolbar()}
+              {feed?.blocked.map(peer => (
+                <div key={peer} className="lm-card lm-card--pad lm-row--between">
+                  <span className="lm-board__caption">{peer}</span>
+                  <BlockAction actions={actions} peer={peer} />
+                </div>
+              ))}
+              {feed && !feed.blocked.length && <EmptyState icon={<IconShield size={40} />}
+                text="黑名单为空。拉黑后，双方将无法互发私信。" />}
+            </div>
+          ),
+          review: session.admin && <div className="lm-col lm-col--loose">
+            {toolbar()}
+            {feed && <ReviewQueue feed={feed} actions={actions} />}
+          </div>,
+        }} />
+      {draft && <BoardComposer draft={draft} subject={me} busy={busy} write={write}
+        onClose={() => setDraft(undefined)} />}
+    </section>
+  );
+}

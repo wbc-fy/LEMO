@@ -14,6 +14,7 @@ import { IconHeart, IconClose } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { apiConfig } from "@/lib/config";
 import { getGuestbookRecord, setGuestbookClosed } from "@/lib/api/cabinet/guestbook";
+import { domesticEdition } from "@/lib/config";
 import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { getCommentEngagement, toggleCommentReaction } from "@/lib/api/posts/commentReactions";
 import type { PostComment } from "@/lib/types";
@@ -78,7 +79,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     return () => { active = false; };
   }, [ownerId, modelId, limit, retry, user?.id]);
 
-  const composing = reply !== undefined && isLoggedIn && !!book && !book.closed;
+  const composing = !domesticEdition && reply !== undefined && isLoggedIn && !!book && !book.closed;
   const sheet = root.current?.closest<HTMLElement>(".lm-sheet");
   const motion = useRef<{ top: number; y: number; restore: boolean; animation?: Animation } | null>(null);
   function compose(target: PostComment | null) {
@@ -191,7 +192,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     setBook(next);
   }
   async function send() {
-    if (!book || !user || !text.trim() || book.closed) return;
+    if (domesticEdition || !book || !user || !text.trim() || book.closed) return;
     const data = { postId: book.id, authorName: user.name, authorAvatar: user.avatar, text: text.trim(),
       parentId: reply?.parentId || reply?.id, replyToHandle: reply?.authorHandle };
     const item = demo ? { ...data, id: uid("preview"), authorId: user.id, authorHandle: user.handle, time: new Date().toISOString() }
@@ -238,9 +239,9 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
       <AvatarLink handle={c.authorHandle} name={c.authorName} cover={c.authorAvatar} size={c.parentId ? 24 : 32} artSize={16} />
       <div className={s.copy}>
         <div className={s.by}><strong>{c.authorName}</strong>{c.authorId === ownerId && <b>柜主</b>}<time>{timeAgo(c.time)}</time></div>
-        <p onClick={isLoggedIn && !book.closed ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}<StickerText text={c.text} /></p>
+        <p onClick={isLoggedIn && !domesticEdition && !book.closed ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}<StickerText text={c.text} /></p>
         <div className={s.actions}>
-          {isLoggedIn && !book.closed && <button type="button" onClick={() => compose(c)}>回复</button>}
+          {isLoggedIn && !domesticEdition && !book.closed && <button type="button" onClick={() => compose(c)}>回复</button>}
           {(owner || mine) && <button type="button" disabled={busy} onClick={() => void act(() => remove(c))}>删除</button>}
           {!demo && !mine && isLoggedIn && <button type="button" onClick={() => setReport(c.id)}>举报</button>}
           <button type="button" disabled={!isLoggedIn || busy} aria-label={current.liked ? "取消点赞" : "点赞"}
@@ -253,12 +254,12 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
   const groups = commentGroups(book?.items ?? [], ownerId, false);
   return <section className={s.book} ref={root} aria-label="藏品留言" id="lm-comments">
     <header><h3>留言{book && <small>{book.total}</small>}</h3>{demo && <small>本机演示</small>}
-      {owner && book && <button type="button" disabled={busy} onClick={() => void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
+      {!domesticEdition && owner && book && <button type="button" disabled={busy} onClick={() => void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
     </header>
     {failed && <button type="button" onClick={() => reload(n => n + 1)}>留言暂时无法加载，点此重试</button>}
     {!book && !failed && <small>加载中…</small>}
     {book && <>
-      {book.closed ? <small>柜主已关闭新留言</small> : isLoggedIn ?
+      {domesticEdition ? <small>国内版留言只供浏览</small> : book.closed ? <small>柜主已关闭新留言</small> : isLoggedIn ?
         <button type="button" className={s.prompt} onClick={() => compose(null)}>说点什么…</button> : <a href={"/login?returnTo=" + encodeURIComponent("/collectibles/" + book.id + "#lm-comments")}>登录后留言</a>}
       {!book.total && !book.closed && <p className={s.empty}>还没有留言</p>}
       {groups.visibleFloors.map(c => <div key={c.id}>{message(c)}{groups.childrenOf(c.id).map(message)}</div>)}

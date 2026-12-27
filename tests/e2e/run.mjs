@@ -124,11 +124,29 @@ async function main() {
   console.log(`[e2e] chromium=${deps.chromium}`);
   console.log(`[e2e] pocketbase=${deps.pbBinary}`);
 
+  let community;
+  const editions = process.env.E2E_EDITIONS === "1";
+  delete env.E2E_COMMUNITY_URL;
   let pocketbase;
   let next;
   let nextExited;
   try {
-    pocketbase = await startPocketBase({ env });
+    let pbEnv = env;
+    if (editions) {
+      const { createCommunityServer } = await import("../../international/server.mjs");
+      const secret = randomBytes(32).toString("hex");
+      community = createCommunityServer({ database: ":memory:", origin: webUrl, issuer: pbUrl(), secret });
+      await new Promise((resolve, reject) => {
+        community.once("error", reject);
+        community.listen(0, host, resolve);
+      });
+      const origin = "http://" + host + ":" + community.address().port;
+      Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
+      pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
+        LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
+        LEMO_COMMUNITY_CONTACT: "test@example.invalid", LEMO_COMMUNITY_RIGHTS: "测试帮助中心" };
+    }
+    pocketbase = await startPocketBase({ env: pbEnv });
     const seeded = await seed(pocketbase.baseUrl, {
       superuser: pocketbase.superuser,
       runId,
@@ -137,6 +155,11 @@ async function main() {
     // 仅在编排器创建的临时库里植入一个虚构账号的粗粒度显示结果。
     const regionDb = new DatabaseSync(join(pocketbase.root, "pb_data", "data.db"));
     try {
+      if (editions) {
+        for (const account of [seeded.state.accounts.alice, seeded.state.accounts.tagReviewer]) {
+          regionDb.prepare("UPDATE users SET youthBand='adult',smsReceipt=? WHERE id=?").run("v1." + "a".repeat(72), account.id);
+        }
+      }
       const id = seeded.state.accounts.raceOld.id;
       regionDb.prepare("UPDATE users SET youthBand='adult' WHERE id=?").run(id);
       regionDb.prepare("INSERT INTO lemo_profile_regions(owner,code,at) VALUES(?,?,?)").run(id, "CN-BJ", Date.now());
@@ -203,6 +226,7 @@ async function main() {
       await Promise.race([nextExited, delay(5_000)]).catch(() => {});
       if (next.exitCode === null) next.kill("SIGKILL");
     }
+    if (community) await new Promise(done => community.close(done));
     if (pocketbase) await pocketbase.stop();
   }
 }

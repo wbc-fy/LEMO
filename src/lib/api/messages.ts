@@ -27,7 +27,7 @@
  */
 import { createIsolatedRealtime } from "../isolatedRealtime";
 import { pb, persistedToken, sessionUserId } from "../pocketbase";
-import { apiConfig } from "../config";
+import { apiConfig, domesticEdition } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
 import type {
   BlockEntry,
@@ -115,6 +115,7 @@ export function newMessageToken(): string {
 }
 
 export async function sendMessage(recipientId: string, text: string, clientToken?: string): Promise<PrivateMessageRow> {
+  if (domesticEdition) throw new Error("国内版未开放用户私信");
   if (!(await remoteBoot())) throw new Error("离线模式无法发送私信，请检查网络后重试");
   const me = sessionUserId();
   if (!me) throw new Error("请先登录后再发送私信");

@@ -32,7 +32,7 @@ vi.mock("@/lib/api", () => ({
   blockUser: mocks.blockUser,
   unblockUser: mocks.unblockUser,
 }));
-vi.mock("@/lib/config", () => ({ featureFlags: { privateMessages: true } }));
+vi.mock("@/lib/config", () => ({ featureFlags: { privateMessages: false, userBlocks: true } }));
 
 const BlockButton = (await import("../../src/features/messages/BlockButton")).default;
 const h = createElement;

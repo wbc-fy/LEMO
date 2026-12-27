@@ -1,4 +1,5 @@
 import { listPage } from "../core/records";
+import { domesticEdition } from "../../config";
 import { requirePhone } from "@/lib/phoneGate";
 import type { CoverStyle, PostComment } from "../../types";
 import {
@@ -168,6 +169,7 @@ export async function addComment(input: {
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
 }): Promise<PostComment & { pendingReview?: boolean }> {
+  if (domesticEdition) throw new Error("国内版评论只供浏览");
   const comment = {
     id: uid("cmt"),
     postId: input.postId,

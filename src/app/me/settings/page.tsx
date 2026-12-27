@@ -4,7 +4,7 @@ import { AppEntry } from "@/features/pwa/WebApp";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { featureFlags } from "@/lib/config";
+import { communityEntry, domesticEdition, featureFlags } from "@/lib/config";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { useFeedback } from "@/features/feed/useFeedback";
 import { emptyFeedback } from "@/features/feed/feedback";
@@ -55,6 +55,17 @@ export default function SettingsPage() {
   return <>
     <TopBar title="设置" showBack backHref="/me" />
     <div className="lm-page lm-settings">
+      {domesticEdition && <section>
+        <h2>网站版本</h2>
+        <div className="lm-panel">
+          {communityEntry && <Link prefetch={false} href="/community" className="lm-list-item">
+            <span className="lm-list-item__main">切换到国际版</span><IconChevronRight size={18} />
+          </Link>}
+          <Link prefetch={false} href="/community?manage=1" className="lm-list-item">
+            <span className="lm-list-item__main">国际社区数据授权</span><IconChevronRight size={18} />
+          </Link>
+        </div>
+      </section>}
       <section>
         <h2>浏览偏好</h2>
         <div className="lm-panel">
@@ -87,7 +98,7 @@ export default function SettingsPage() {
       <section>
         <h2>消息提醒</h2>
         <div className="lm-panel">
-          {toggle("liveAlerts", "应用内实时提醒", "私信和互动不显示正文")}
+          {toggle("liveAlerts", "应用内实时提醒", featureFlags.privateMessages ? "私信和互动不显示正文" : "互动和通知不显示正文")}
         </div>
       </section>
       <PushSettings />

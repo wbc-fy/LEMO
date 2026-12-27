@@ -1,5 +1,7 @@
 "use client";
 
+import { featureFlags } from "@/lib/config";
+
 import { useEffect, useState } from "react";
 import { androidBridge } from "@/lib/nativePush";
 import { changeAndroid, readAndroid } from "./androidSubscription";
@@ -64,6 +66,7 @@ function Device({ owner }: { owner: string }) {
   async function change(field: keyof Channels) {
     if (busy || sessionUserId() !== owner) return;
     const next = { ...channels, [field]: !channels[field] };
+    if (!featureFlags.privateMessages) next.inbox = false;
     const remove = !next.inbox && !next.activity;
     setBusy(true);
     let created: PushSubscription | null = null;
@@ -107,7 +110,7 @@ function Device({ owner }: { owner: string }) {
     {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
       {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
     <div className="lm-panel">
-      {(["inbox", "activity"] as const).map(field =>
+      {(["inbox", "activity"] as const).filter(field => field !== "inbox" || featureFlags.privateMessages).map(field =>
         <button key={field} className="lm-list-item" role="switch" aria-checked={channels[field]}
           disabled={busy || (!channels[field] && (!key || !!hint))}
           onClick={() => void change(field)}>

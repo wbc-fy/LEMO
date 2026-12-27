@@ -2,12 +2,14 @@
 function queue(e) {
   if (String($os.getenv("LEMO_PUSH_SECRET") || "").length < 32) return;
   const inbox = e.record.collection().name === "private_messages";
+  const domestic = require(__hooks + "/_edition.js").domestic();
+  if (domestic && inbox) return;
   const owner = e.record.getString(inbox ? "recipientId" : "ownerId");
   if (!owner || (inbox && (e.record.getBool("read") || e.record.getBool("deletedForRecipient")))) return;
   e.app.db().newQuery("UPDATE push_devices SET queued={:now}, revision={:rev}, attempts=0 " +
     "WHERE owner={:owner} AND expires>{:now} AND " + (inbox ? "inbox" : "activity") + "=1 " +
     "AND EXISTS(SELECT 1 FROM users WHERE id={:owner} AND youthBand NOT IN ('pending','child','14-15','16-17'))")
-    .bind({ now: Date.now(), rev: $security.randomString(18), owner }).execute();
+    .bind({ now: Date.now(), rev: (domestic ? "cn_" : "") + $security.randomString(18), owner }).execute();
 }
 
 function dispatch(app) {
@@ -15,6 +17,10 @@ function dispatch(app) {
   app.db().newQuery("DELETE FROM push_devices WHERE expires<={:now}").bind({ now }).execute();
   const secret = String($os.getenv("LEMO_PUSH_SECRET") || "");
   if (secret.length < 32) return;
+  // 旧队列把私信和系统提醒合在同一信号中，无法拆分。切站时丢弃可能包含私信的旧信号，
+  // 不改用户偏好和站内通知；国内版新入队的系统提醒有专门的版本前缀。
+  if (require(__hooks + "/_edition.js").domestic())
+    app.db().newQuery("UPDATE push_devices SET queued=0 WHERE queued>0 AND inbox=1 AND revision NOT GLOB 'cn_*'").execute();
   // 发出前复核旧版已入队的提醒，按账号主键查询。
   app.db().newQuery("DELETE FROM push_devices WHERE queued>0 AND EXISTS " +
     "(SELECT 1 FROM users WHERE id=push_devices.owner AND youthBand IN ('pending','child','14-15','16-17'))").execute();

@@ -98,6 +98,7 @@ function decide(tx, b, actor, note) {
   const files = r.getStringSlice(part ? "effectPhotos" : "photo");
   const attachment = part && !!(r.getString("glbKey") || r.getString("processedKey"));
   if (b.action === "approve") {
+    require(__hooks + "/_edition.js").guardPublish(b.kind, r);
     guard(tx, "reaction");
     if (b.checked !== true || (attachment && b.attachmentChecked !== true))
       throw new BadRequestError("请先完成人工审核");

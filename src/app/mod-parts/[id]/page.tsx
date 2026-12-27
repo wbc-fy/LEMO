@@ -39,7 +39,7 @@ import { modPartCover } from "@/features/modparts/ModPartCard";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
-import { featureFlags, modPartLicenseMeta } from "@/lib/config";
+import { domesticEdition, featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { PartBuyButton, PartBuyEntry } from "@/features/modparts/PartBuyEntry";
 
@@ -220,7 +220,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           ) : demo ? (
             <Link href="/mod-parts" className="lm-btn lm-btn--primary">更多改件</Link>
           ) : (
-            <a href="#lm-comments" className="lm-btn lm-btn--primary">评论作品</a>
+            <a href="#lm-comments" className="lm-btn lm-btn--primary">{domesticEdition ? "查看评论" : "评论作品"}</a>
           )}
         </div>
       </div>

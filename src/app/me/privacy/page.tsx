@@ -113,7 +113,7 @@ export default function PrivacyPage() {
           </div>
           <Row href={"/u/" + encodeURIComponent(account.handle)} label="查看我的公开主页" />
           <Row href="/me/edit" label="编辑资料" />
-          {featureFlags.privateMessages && <Row href="/me/blocks" label="黑名单" />}
+          {featureFlags.userBlocks && <Row href="/me/blocks" label="黑名单" />}
         </div>
       </section>}
       <section>
