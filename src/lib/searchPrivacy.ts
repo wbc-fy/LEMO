@@ -1,10 +1,9 @@
 import { storageKeys } from "./config";
-import { SEARCH_HISTORY_KEY, SEARCH_STATE_KEY } from "@/features/search/searchUtils";
-import { MODPART_SEARCH_HISTORY_KEY } from "@/features/modparts/modPartSearchHistoryStore";
+import { KIT_FIRST_PAGE_KEY, MODPART_SEARCH_HISTORY_KEY, SEARCH_HISTORY_KEY, SEARCH_STATE_KEY } from "./searchHistory";
 
 export { savesSearches } from "./discovery";
 
-export const KIT_FIRST_PAGE_KEY = "lemo.kits.firstPage.";
+export { KIT_FIRST_PAGE_KEY };
 
 // 清除后，返回旧页面也不能恢复之前的关键词。
 export let searchGeneration = 0;

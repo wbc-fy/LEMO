@@ -39,6 +39,8 @@ test("帖子讨论：根评论、楼中楼、按目标暂存草稿和两端点�
   await send("加了一点白色");
   await child.getByRole("button", { name: "回复", exact: true }).click();
   await expect(editor).toHaveValue("测试草稿");
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveJSProperty("selectionStart", "测试草稿".length);
   await dock.getByRole("button", { name: "表情", exact: true }).click();
   await dock.getByRole("button", { name: "😂" }).click();
   await expect(editor).toHaveValue("测试草稿😂");
@@ -87,6 +89,10 @@ test("帖子讨论：根评论、楼中楼、按目标暂存草稿和两端点�
   await expect(dock.locator(".lm-qreply__quote")).toHaveText("底色用了灰色");
   await page.screenshot({ path: test.info().outputPath("composer.png") });
   await editor.press("Escape");
+  const actions = child.getByRole("button", { name: "评论操作" });
+  await actions.click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+  await expect(actions).toBeFocused();
   await child.getByLabel("点赞", { exact: true }).click();
   await expect(child.getByLabel("取消点赞")).toBeVisible();
   await child.getByLabel("表情回应").click();

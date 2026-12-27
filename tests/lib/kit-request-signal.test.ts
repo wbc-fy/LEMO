@@ -1,6 +1,6 @@
 import PocketBase from "pocketbase";
 import { afterEach, expect, it, vi } from "vitest";
-import { readKitBatch, searchKits } from "@/lib/api/modparts/kitSearch";
+import { readKitBatch, searchKits } from "@/lib/api/kits/search";
 
 vi.mock("@/lib/pocketbase", () => ({ pb: () => new PocketBase("http://127.0.0.1:1") }));
 vi.mock("@/lib/api/core", () => ({ remoteBoot: async () => true, q: JSON.stringify, rk: () => "auto" }));

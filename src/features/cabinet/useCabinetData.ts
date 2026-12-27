@@ -29,7 +29,7 @@
  */
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { cabinetKitImage } from "@/features/kits/KitCovers";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import {

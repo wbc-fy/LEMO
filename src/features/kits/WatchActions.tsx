@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconBell, IconChevronRight, IconHeart } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { watchedKits } from "@/lib/api/modparts/kitSearch";
+import { watchedKits } from "@/lib/api/kits/search";
 import { modelBrands } from "@/lib/modelBrands.mjs";
 import type { Kit } from "@/lib/types";
 import { useKitWatch, useWatchUpdates } from "./useKitWatch";

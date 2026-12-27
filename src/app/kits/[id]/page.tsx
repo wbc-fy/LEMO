@@ -6,7 +6,7 @@ import Link from "next/link";
 import TopBar from "@/components/ui/TopBar";
 import { KitDetail } from "@/features/kits/KitDetail";
 import { apiConfig } from "@/lib/config";
-import { readKitBatch } from "@/lib/api/modparts/kitSearch";
+import { readKitBatch } from "@/lib/api/kits/search";
 import { notFound, redirect } from "next/navigation";
 import { legacyTargets } from "@/lib/kitData/legacy.server";
 

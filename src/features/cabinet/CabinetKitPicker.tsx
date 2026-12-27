@@ -6,7 +6,7 @@ import { IconBuild, IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import KitSelector from "@/features/modparts/KitSelector";
 import { bindCabinetKit } from "@/lib/api/cabinet";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { productTags } from "@/lib/collectionTags";
 import { kitUrl } from "@/lib/kitMarket";
 import type { OwnedModel } from "@/lib/types";

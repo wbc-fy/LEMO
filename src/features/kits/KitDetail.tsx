@@ -22,7 +22,7 @@ import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { SimilarKits, useSimilarKits } from "./SimilarKits";
 import { useVisit } from "@/features/feed/useVisit";
 import { kitFeatures } from "@/lib/discovery";
-import { kitsByIds, searchKits } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds, searchKits } from "@/lib/api/kits/search";
 import { WishButton } from "./WatchActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";

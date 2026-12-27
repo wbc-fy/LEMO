@@ -10,7 +10,9 @@ import {
 } from "react";
 import Link from "next/link";
 import ConfirmActionSheet from "@/components/ui/ConfirmActionSheet";
-import { getCommentsPage, type CommentTarget } from "@/lib/api/posts/comments";
+import { deleteComment, type CommentTarget } from "@/lib/api/posts/comments";
+import { useCommentPages } from "./useCommentPages";
+import { useCommentReply } from "./useCommentReply";
 import { commentGroups } from "./commentGroups";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { EmptyState } from "@/components/ui/States";
@@ -25,13 +27,10 @@ import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import LikersPanel from "@/features/feed/LikersPanel";
-import QuickReplyBar, { type ReplyTarget } from "@/features/feed/QuickReplyBar";
+import QuickReplyBar from "@/features/feed/QuickReplyBar";
 import { StickerText } from "@/components/ui/XiaoleSticker";
 import ReportSheet from "@/features/feed/ReportSheet";
 import {
-  addComment,
-  deleteComment,
-  subscribeComments,
   COMMENT_REACTIONS,
   EMPTY_COMMENT_ENGAGEMENT,
   getCommentEngagement,
@@ -84,8 +83,9 @@ export default function ThreadSection({
   const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
   const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
   const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
-  const [comments, setComments] = useState<PostComment[]>(initialComments ?? []);
-  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const {
+    comments, count, page, loadedPage, pages, loadState, loadNext, retryPage, appendComment, removeComment,
+  } = useCommentPages(postId, target, initialComments);
   const [onlyOp, setOnlyOp] = useState(false);
   const [tab, setTab] = useState<"comments" | "likes">("comments");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -105,9 +105,6 @@ export default function ThreadSection({
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   /** 顶部输入提示和底栏共用回复面板。 */
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [sending, setSending] = useState(false);
-  /** 评论互动：commentId → 快照（点赞数 / 表情计数 / 我的表态） */
   const [engagement, setEngagement] = useState<Record<string, CommentEngagement>>({});
   const [rankingSnapshot, setRankingSnapshot] = useState<{ scope: string; values: Record<string, CommentEngagement> }>();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
@@ -128,38 +125,8 @@ export default function ThreadSection({
   // 点赞和不同表情可以并行，同一评论的写入结束后共享一次权威刷新。
   const inflightRef = useRef(new Map<string, Set<string>>());
 
-  const [page, setPage] = useState(1);
-  const [loadedPage, setLoadedPage] = useState(0);
-  const [pages, setPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const count = loadedPage < pages ? Math.max(total, comments.length) : comments.length;
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
-  const [retry, setRetry] = useState(0);
   const discussion = useRef<HTMLDivElement>(null);
   const [published, setPublished] = useState("");
-  const removed = useRef(new Set<string>());
-
-  // 合并首屏、分页和实时消息，慢请求不能覆盖刚提交的回复或复活已删除的评论。
-  useEffect(() => {
-    let active = true;
-    setLoadState("loading");
-    getCommentsPage(postId, target, page, 200).then(result => {
-      if (!active) return;
-      setComments(previous => {
-        const merged = new Map(previous.map(c => [c.id, c]));
-        for (const c of result.items) {
-          if (c.rowId && removed.current.has(c.rowId)) continue;
-          merged.set(c.id, c);
-        }
-        return Array.from(merged.values());
-      });
-      setLoadedPage(page);
-      setPages(result.totalPages);
-      setTotal(result.totalItems);
-      setLoadState("ready");
-    }).catch(() => { if (active) setLoadState("error"); });
-    return () => { active = false; };
-  }, [postId, target, page, retry]);
 
   useEffect(() => {
     const node = discussion.current;
@@ -180,7 +147,7 @@ export default function ThreadSection({
       if (!id || loadState !== "ready" || loadedPage !== page || located.current === id) return;
       const hit = comments.find(c => c.id === id);
       if (!hit || (hit.parentId && !comments.some(c => c.id === hit.parentId))) {
-        if (page < pages && page < 10) setPage(page + 1);
+        if (page < pages && page < 10) loadNext();
         return;
       }
       if (tab !== "comments") { setTab("comments"); return; }
@@ -195,7 +162,7 @@ export default function ThreadSection({
     locate();
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
-  }, [comments, expanded, loadedPage, loadState, page, pages, tab]);
+  }, [comments, expanded, loadedPage, loadNext, loadState, page, pages, tab]);
 
   const jumpTo = (next: "comments" | "likes") => {
     setTab(next);
@@ -267,51 +234,22 @@ export default function ThreadSection({
     };
   }, [sortOpen]);
 
-  /* realtime：create append（id 去重）+ delete 按 rowId 移除该行及其子行 */
-  useEffect(() => {
-    let active = true;
-    let unsub: (() => void) | undefined;
-    void subscribeComments(
-      postId,
-      (c) => {
-        if (!active) return;
-        setComments((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-      },
-      (rowId) => {
-        if (!active) return;
-        removed.current.add(rowId);
-        setComments((prev) => {
-          const target = prev.find((x) => x.rowId === rowId);
-          if (!target) return prev;
-          return prev.filter((x) => x.id !== target.id && x.parentId !== target.id);
-        });
-      },
-      target
-    ).then((fn) => {
-      if (active) unsub = fn;
-      else fn(); // 组件已卸载：立即解除，防订阅泄漏
-    });
-    return () => {
-      active = false;
-      if (unsub) unsub();
-    };
-  }, [postId, target]);
-
   const { visibleFloors, childrenOf } = useMemo(
     () => commentGroups(comments, postAuthorId, onlyOp),
     [comments, postAuthorId, onlyOp]
   );
 
-  /** 回复按钮保留原文，未登录访客可以从底栏登录后返回。 */
-  const requestComposer = (target: ReplyTarget | null = null) => {
-    if (sending) return;
-    if (loggedOut) {
-      toast.show("登录后参与评论", "info");
-      return;
-    }
-    setReplyTarget(target);
-    setComposerOpen(true);
-  };
+  const { composerOpen, setComposerOpen, replyTarget, clearTarget, sending, requestComposer, submitReply } =
+    useCommentReply({
+      postId, target, user, loggedOut, comments,
+      onPublished(created, parent) {
+        appendComment(created);
+        if (parent) setExpanded(current => ({ ...current, [parent]: true }));
+        setTab("comments");
+        setOnlyOp(false);
+        setPublished(created.id);
+      },
+    });
 
   /* ---------- 评论互动 ---------- */
 
@@ -403,53 +341,12 @@ export default function ThreadSection({
     }
   };
 
-  const submitReply = async (text: string): Promise<string | null> => {
-    if (!user) return "登录后参与评论";
-    if (replyTarget && !comments.some(c => c.id === replyTarget.commentId)) {
-      return "这条评论已删除，请取消回复后重试";
-    }
-    try {
-      setSending(true);
-      const created = await addComment({
-        postId,
-        target,
-        text,
-        authorName: user.name || user.handle,
-        authorAvatar: user.avatar,
-        parentId: replyTarget?.parentId ?? "",
-        replyToHandle: replyTarget?.replyToHandle ?? "",
-      });
-      if (created.pendingReview) {
-        toast.show("评论已提交审核，通过后公开", "success");
-        setReplyTarget(null);
-        setComposerOpen(false);
-        return null;
-      }
-      setComments((prev) => (prev.some((x) => x.id === created.id) ? prev : [...prev, created]));
-      const parent = replyTarget?.parentId;
-      if (parent) setExpanded(current => ({ ...current, [parent]: true }));
-      setTab("comments");
-      setOnlyOp(false);
-      setPublished(created.id);
-      setReplyTarget(null);
-      setComposerOpen(false);
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : "评论失败，请稍后重试";
-    } finally {
-      setSending(false);
-    }
-  };
-
   const onDelete = async (commentId: string) => {
     setDeleteId(null);
     if (!comments.some(c => c.id === commentId && canDelete(c))) return;
     const ok = await deleteComment(commentId);
     if (ok) {
-      for (const c of comments) {
-        if (c.rowId && (c.id === commentId || c.parentId === commentId)) removed.current.add(c.rowId);
-      }
-      setComments((prev) => prev.filter((x) => x.id !== commentId && x.parentId !== commentId));
+      removeComment(commentId);
       toast.show("评论已删除", "info");
     } else {
       toast.show("删除失败：只能删除自己的评论", "error");
@@ -827,8 +724,8 @@ export default function ThreadSection({
                   text={onlyOp ? "作者还没有参与讨论" : "还没有评论，来聊聊吧"} />
               )}
               {loadState === "loading" ? <p className="lm-meta" role="status">正在加载评论…</p>
-                : loadState === "error" ? <button className="lm-cmt__tool" onClick={() => setRetry(v => v + 1)}>加载失败，重试</button>
-                : page < pages && <button className="lm-cmt__tool" onClick={() => setPage(v => v + 1)}>加载更多评论</button>}
+                : loadState === "error" ? <button className="lm-cmt__tool" onClick={retryPage}>加载失败，重试</button>
+                : page < pages && <button className="lm-cmt__tool" onClick={loadNext}>加载更多评论</button>}
             </section>
           )}
         </div>
@@ -847,7 +744,7 @@ export default function ThreadSection({
         open={composerOpen && authReady}
         onOpenChange={setComposerOpen}
         replyTarget={replyTarget}
-        onClearTarget={() => setReplyTarget(null)}
+        onClearTarget={clearTarget}
         onSubmit={submitReply}
         postId={postId}
         initialLikes={initialLikes}
