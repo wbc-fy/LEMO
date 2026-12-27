@@ -234,6 +234,8 @@ function MySubmissions() {
                     <li key={part.id} className="lm-own-parts__item">
                       <Cover cover={modPartCover(part)} height={64} artSize={26} className="lm-own-parts__cover" />
                       <div className="lm-own-parts__details">
+                        {part.rightsReview==="match"&&<p className="lm-meta">文件待复核，请在版权中心查看通知。</p>}
+                        {status==="published"&&part.glbKey&&(!part.usageGrant||part.rightsReview==="legacy")&&<Link className="lm-product-link" href={editHref}>{part.rightsReview==="legacy"?"文件停发中，补签后请等待人工复核":"补充作品来源和用途授权"}</Link>}
                         <h2>{mainHref ? <Link href={mainHref}>{part.title}</Link> : part.title}</h2>
                         <p><span className="lm-own-parts__status" data-status={status}>{statusLabels[status]}</span></p>
                         <p className="lm-meta">{fileLabel(part, job)}</p>

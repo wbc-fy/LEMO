@@ -183,6 +183,7 @@ export interface ModPart {
   license: ModPartLicense;
   usageGrant?: string;
   rightsPaused?: boolean;
+  rightsReview?: string;
   /** 适配机体（mod_part_kits 链接表读取端拼接，§2-12；旧数据兼容轨） */
   kitIds: string[];
   /** 厂商限定的产品线或样式，与单款取并集 */

@@ -233,7 +233,11 @@ export default function ModPartUploadPage() {
           uploadedKey.current = ticket.key;
         }
         setBusy("正在绑定模型…");
-        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev, isDraft?undefined:rightsPayload);
+        // STL 沿用只读 HEAD 的加工流程，浏览器计算的摘要只作辅助证据。
+        const sourceSha = /\.stl$/i.test(glb.name) ? Array.from(new Uint8Array(
+          await crypto.subtle.digest("SHA-256", await glb.arrayBuffer())
+        ), byte => byte.toString(16).padStart(2,"0")).join("") : undefined;
+        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev, isDraft?undefined:rightsPayload, sourceSha);
         if (!linked.ok || !linked.data) throw new Error(linked.error || "模型没有绑定，仍可重试");
         current = { ...current, glbKey: uploadedKey.current, rev: linked.data.rev };
         setWork(current);

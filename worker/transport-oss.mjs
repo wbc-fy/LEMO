@@ -42,7 +42,7 @@ export function makeOssTransport(env, { timeoutMs = 120000 } = {}) {
     async head(key) {
       const r = await fetch(url(key, "HEAD"), { method: "HEAD", signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`OSS HEAD 失败 status=${r.status} key=${key}`);
-      return { size: Number(r.headers.get("content-length") || 0) };
+      return { size: Number(r.headers.get("content-length") || 0), etag: (r.headers.get("etag") || "").replace(/"/g, "").toLowerCase() };
     },
     /** M1-h 清扫用：404 视作已删（幂等），其余非 ok 上抛 */
     async del(key) {
