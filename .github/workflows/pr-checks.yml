@@ -83,6 +83,8 @@ jobs:
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
       - name: 双版权限、单点登录与独立国际社区
+        # 分级流程跳过整个后端作业内容时，检出代码和准备测试实例也会跳过。
+        if: env.PB_BINARY != ''
         run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
       - run: npm run test:pb
       - run: node scripts/drill-sms.mjs "$PB_BINARY"
