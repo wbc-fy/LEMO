@@ -49,7 +49,7 @@ export async function discussionPage(kind: CommentTarget, target: string, page: 
 }
 
 export async function sendReply(kind: CommentTarget, target: string, body: string, parentId: string, replyTo = "") {
-  if (!communitySubject()) throw Error("请先登录国际版");
+  if (!communitySubject()) throw Error("请先登录");
   const parent = parentId.startsWith("net_") ? String(commentNumber(parentId)) : parentId && "old_" + parentId;
   const result = await internationalCall<{ id: number }>("/v1/reply", { kind, target, body, parent, replyTo });
   return "net_" + result.id;

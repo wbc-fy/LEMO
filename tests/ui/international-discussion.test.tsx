@@ -107,6 +107,6 @@ it("国内和原站浏览不访问境外，国内不提交评论", async () => {
     const page = await getCommentsPage("item", "post", 2, 3);
     expect(page.items.map(c => c.id)).toEqual(["cmt_3", "cmt_4", "cmt_5"]);
   }
-  await expect(addComment({ postId: "item", text: "内容", authorName: "用户" })).rejects.toThrow("国内版");
+  await expect(addComment({ postId: "item", text: "内容", authorName: "用户" })).rejects.toThrow("此功能目前还不被支持");
   expect(api.call).not.toHaveBeenCalled();
 });

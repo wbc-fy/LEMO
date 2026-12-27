@@ -59,7 +59,7 @@ function History({ owner, active }: { owner: string; active: boolean }) {
       const subject = await archiveContact(owner, item.peerId);
       if (!valid()) return;
       if (subject) router.push("/messages/" + subject);
-      else toast.show("对方暂未开通国际版，无法发送新私信", "info");
+      else toast.show("对方暂未开通私信，无法发送新消息", "info");
     } catch {
       if (valid()) toast.show("暂时无法联系这位模友，请稍后重试", "error");
     } finally {
@@ -70,12 +70,12 @@ function History({ owner, active }: { owner: string; active: boolean }) {
   if (!items.length) {
     if (loading) return <SkeletonRows count={4} />;
     if (error) return <ErrorBox title="历史私信加载失败" desc="请检查网络连接后重试。" onRetry={() => setQuery({})} />;
-    return <EmptyState text="国内版还没有历史私信" />;
+    return <EmptyState text="还没有历史私信" />;
   }
   const last = items[items.length - 1];
   return (
-    <section className="lm-msg-inbox" aria-label="国内版历史私信">
-      <p className="lm-meta">国内版历史私信仅供查看，最新消息在前。联系对方会打开国际版会话，旧消息不会转发。</p>
+    <section className="lm-msg-inbox" aria-label="历史私信">
+      <p className="lm-meta">历史私信仅供查看，最新消息在前。联系对方会打开会话，旧消息不会转发。</p>
       <ul className="lm-msg-inbox__list">
         {items.map(item => {
           const date = new Date(parsePBDate(item.created));
@@ -89,7 +89,7 @@ function History({ owner, active }: { owner: string; active: boolean }) {
                   </time>
                 </div>
                 <Button variant="soft" size="sm" disabled={!!opening} loading={opening === item.id}
-                  onClick={() => void contact(item)}>在国际版联系</Button>
+                  onClick={() => void contact(item)}>联系对方</Button>
               </div>
               <div className={item.mine ? "lm-msg-row lm-msg-row--mine" : "lm-msg-row lm-msg-row--peer"}>
                 <p className={item.mine ? "lm-msg-bubble lm-msg-bubble--mine" : "lm-msg-bubble lm-msg-bubble--peer"}>

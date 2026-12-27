@@ -1,6 +1,7 @@
 "use client";
 
-import { featureFlags } from "@/lib/config";
+import { domesticEdition, featureFlags } from "@/lib/config";
+import { showUnsupported } from "@/features/mascot/unsupported";
 
 /**
  * 帖子详情作者顶栏（2026-12-03 移动端小红书排版对齐）：
@@ -113,6 +114,12 @@ export default function PostHead({ post }: { post: Post }) {
   };
 
   const onPrivateShare = async () => {
+    if (domesticEdition) {
+      // 先卸下模态遮罩，再让小乐提示。此分支不复制链接、不跳转。
+      setShareOpen(false);
+      requestAnimationFrame(() => showUnsupported());
+      return;
+    }
     const ok = await copyWithToast(pageUrl(), "链接已复制，去私信里粘贴给好友");
     if (!ok) return;
     setShareOpen(false);
@@ -262,7 +269,7 @@ export default function PostHead({ post }: { post: Post }) {
         <div className="lm-sharesheet__divider" />
 
         <div className="lm-sharesheet__grid lm-sharesheet__grid--tools">
-          {featureFlags.privateMessages && <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
+          {(domesticEdition || featureFlags.privateMessages) && <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
             <span className="lm-sharesheet__tool">
               <IconSend size={22} />
             </span>

@@ -121,7 +121,7 @@ export function newMessageToken(): string {
 }
 
 export async function sendMessage(recipientId: string, text: string, clientToken?: string): Promise<PrivateMessageRow> {
-  if (domesticEdition) throw new Error("国内版未开放用户私信");
+  if (domesticEdition) throw new Error("此功能目前还不被支持");
   const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) throw new Error("离线模式无法发送私信，请检查网络后重试");
   const me = sessionUserId();

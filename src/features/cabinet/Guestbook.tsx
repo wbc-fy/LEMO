@@ -6,6 +6,7 @@ import { useBackLayer } from "@/components/ui/useBackLayer";
 import { useStickerPicker } from "@/components/ui/useStickerPicker";
 import { StickerText } from "@/components/ui/XiaoleSticker";
 import { useAuth } from "@/features/auth/useAuth";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { commentGroups } from "@/features/feed/commentGroups";
 import ReportSheet from "@/features/feed/ReportSheet";
 import { confirmAction } from "@/components/ui/ActionDialog";
@@ -83,6 +84,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
   const sheet = root.current?.closest<HTMLElement>(".lm-sheet");
   const motion = useRef<{ top: number; y: number; restore: boolean; animation?: Animation } | null>(null);
   function compose(target: PostComment | null) {
+    if (domesticEdition) return showUnsupported();
     const content = root.current?.parentElement;
     const viewport = content?.closest<HTMLElement>("[data-detail-scroll]");
     if (content && viewport && matchMedia("(width < 960px)").matches) {
@@ -230,7 +232,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     if (!book) return null;
     const current = book.likes[c.id] ?? { likes: 0, liked: false };
     const mine = c.authorId === user?.id && !!user;
-    const canReply = isLoggedIn && !domesticEdition && !book.closed && !c.pendingReview;
+    const canReply = isLoggedIn && !book.closed && !c.pendingReview;
     async function like() {
       if (!book) return;
       const liked = demo ? !current.liked : await toggleCommentReaction({ postId: book.id, commentId: c.id });
@@ -256,13 +258,15 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
   const groups = commentGroups(book?.items ?? [], ownerId, false);
   return <section className={s.book} ref={root} aria-label="藏品留言" id="lm-comments">
     <header><h3>留言{book && <small>{book.total}</small>}</h3>{demo && <small>本机演示</small>}
-      {!domesticEdition && owner && book && <button type="button" disabled={busy} onClick={() => void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
+      {owner && book && <button type="button" disabled={busy} onClick={() => domesticEdition ? showUnsupported() : void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
     </header>
     {failed && <button type="button" onClick={() => reload(n => n + 1)}>留言暂时无法加载，点此重试</button>}
     {!book && !failed && <small>加载中…</small>}
     {book && <>
-      {domesticEdition ? <small>国内版留言只供浏览</small> : book.closed ? <small>柜主已关闭新留言</small> : isLoggedIn ?
-        <button type="button" className={s.prompt} onClick={() => compose(null)}>说点什么…</button> : <a href={"/login?returnTo=" + encodeURIComponent("/collectibles/" + book.id + "#lm-comments")}>登录后留言</a>}
+      {book.closed ? <small>柜主已关闭新留言</small> : isLoggedIn ?
+        <button type="button" className={s.prompt} onClick={() => compose(null)}>说点什么…</button> :
+        domesticEdition ? <button type="button" onClick={() => showUnsupported()}>登录后留言</button> :
+        <a href={"/login?returnTo=" + encodeURIComponent("/collectibles/" + book.id + "#lm-comments")}>登录后留言</a>}
       {!book.total && !book.closed && <p className={s.empty}>还没有留言</p>}
       {groups.visibleFloors.map(c => <div key={c.id}>{message(c)}{groups.childrenOf(c.id).map(message)}</div>)}
       {book.items.length < book.total && <button type="button" onClick={() => setLimit(n => n + 20)}>查看更多留言</button>}
@@ -275,7 +279,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
             {reply && <span>{reply.text}</span>}
             <button type="button" aria-label="收起输入框" onClick={dismiss}><IconClose size={16} /></button>
           </div>
-          <small>{internationalEdition ? "留言将在国际版审核后公开，请勿填写私人信息。" : "公开留言可能送阿里云 AI 审核，请勿填写私人信息。"}</small>
+          <small>{internationalEdition ? "留言将在审核后公开，请勿填写私人信息。" : "公开留言可能送阿里云 AI 审核，请勿填写私人信息。"}</small>
           <div className={s.composer}>
             <textarea ref={input} rows={1} maxLength={300} aria-label="留言内容" placeholder={reply ? "写下回复…" : "说点什么…"}
               value={text} readOnly={busy} onChange={e => change(e.target.value)} />

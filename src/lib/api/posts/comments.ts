@@ -190,7 +190,7 @@ export async function addComment(input: {
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
 }): Promise<PostComment & { pendingReview?: boolean }> {
-  if (domesticEdition) throw new Error("国内版评论只供浏览");
+  if (domesticEdition) throw new Error("此功能目前还不被支持");
   const comment = {
     id: uid("cmt"),
     postId: input.postId,

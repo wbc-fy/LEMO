@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { addComment, type CommentTarget } from "@/lib/api/posts/comments";
+import { domesticEdition } from "@/lib/config";
 import type { DiscussionComment } from "@/lib/edition/discussion";
 import type { PostComment, User } from "@/lib/types";
 import type { ReplyTarget } from "./QuickReplyBar";
@@ -38,6 +40,7 @@ export function useCommentReply({ postId, target, user, loggedOut, comments, onP
 
   /** 回复按钮保留原文，未登录访客可以从底栏登录后返回。 */
   const requestComposer = (target: ReplyTarget | null = null) => {
+    if (domesticEdition) return showUnsupported();
     if (inflight.current) return;
     if (loggedOut) {
       toast.show("登录后参与评论", "info");

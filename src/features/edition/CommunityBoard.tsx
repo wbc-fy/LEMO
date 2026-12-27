@@ -99,22 +99,22 @@ export default function CommunityBoard({ session, request }: BoardProps) {
             </Button>
           )}
         </div>
-        {error ? <ErrorBox title={feed ? "刷新失败，仍显示上次内容" : "暂时无法加载国际社区"}
+        {error ? <ErrorBox title={feed ? "刷新失败，仍显示上次内容" : "暂时无法加载论坛"}
           desc={error} onRetry={refreshing ? undefined : refresh} /> :
-          !feed && <p className="lm-meta" role="status">正在加载国际社区…</p>}
+          !feed && <p className="lm-meta" role="status">正在加载论坛…</p>}
       </>
     );
   }
 
   return (
-    <section aria-label="国际社区" className="lm-board">
+    <section aria-label="论坛" className="lm-board">
       <aside className="lm-card lm-board__identity" aria-label="社区账号">
         <div className="lm-row--between">
           <strong className="lm-row"><IconUser size={17} />我的社区号</strong>
           <Button size="sm" variant="soft" onClick={copyId}>复制</Button>
         </div>
         <span className="lm-board__caption lm-board__number">{me}</span>
-        <p className="lm-board__caption lm-board__help">把社区号分享给模友，对方就能在国际版给你发私信。</p>
+        <p className="lm-board__caption lm-board__help">把社区号分享给模友，对方就能给你发私信。</p>
         <a className="lm-btn lm-btn--soft lm-board__manage" href={domesticUrl("/community?manage=1")}>
           <IconShield size={17} />管理授权
         </a>

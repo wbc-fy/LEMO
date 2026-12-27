@@ -450,7 +450,7 @@ export default function ThreadSection({
   /* 评论元信息与回复操作 */
   const metaRow = (c: DiscussionComment, parentId: string) => (
     <div className="lm-cmt__meta">
-      {!domesticEdition && !c.pendingReview && <button type="button" className="lm-cmt__replybtn"
+      {!c.pendingReview && <button type="button" className="lm-cmt__replybtn"
         onClick={() => requestComposer({
           parentId: c.parentId || parentId, replyToHandle: c.authorHandle ?? "", replyToName: c.authorName,
           excerpt: c.text, commentId: c.id,
@@ -626,10 +626,10 @@ export default function ThreadSection({
               </div>
 
               {/* 顶部入口始终新建顶层评论，底栏保留上次填写的回复目标。 */}
-              {domesticEdition ? <p className="lm-meta">国内版评论只供浏览</p> : <div className="lm-cmt__prompt">
+              <div className="lm-cmt__prompt">
                 {user && <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={28} artSize={13} />}
                 <div className="lm-cmt__promptbox">
-                  {loggedOut ? (
+                  {loggedOut && !domesticEdition ? (
                     <Link className="lm-cmt__prompttext" href={"/login?returnTo=" + encodeURIComponent(returnTo)}>
                       登录后参与讨论
                     </Link>
@@ -638,10 +638,10 @@ export default function ThreadSection({
                     className="lm-cmt__prompttext"
                     onClick={() => requestComposer()}
                   >
-                    说说你的看法…
+                    {loggedOut ? "登录后参与讨论" : "说说你的看法…"}
                   </button>}
                 </div>
-              </div>}
+              </div>
 
               {loadedPage > 0 && loadedPage < pages && <p className="lm-meta">已加载 {comments.length} 条，排序和筛选仅作用于已加载的评论</p>}
               {(onlyOp || sortBy !== "time") && (
@@ -724,7 +724,7 @@ export default function ThreadSection({
                 })
               ) : loadState === "ready" && (
                 <EmptyState icon={<IconComment size={40} strokeWidth={1.5} />}
-                  text={onlyOp ? "作者还没有参与讨论" : domesticEdition ? "还没有评论" : "还没有评论，来聊聊吧"} />
+                  text={onlyOp ? "作者还没有参与讨论" : "还没有评论，来聊聊吧"} />
               )}
               {loadState === "loading" ? <p className="lm-meta" role="status">正在加载评论…</p>
                 : loadState === "error" ? <button className="lm-cmt__tool" onClick={retryPage}>加载失败，重试</button>

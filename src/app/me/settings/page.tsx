@@ -4,7 +4,7 @@ import { AppEntry } from "@/features/pwa/WebApp";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { communityEntry, domesticEdition, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
+import { communityEntry, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { useFeedback } from "@/features/feed/useFeedback";
 import { emptyFeedback } from "@/features/feed/feedback";
@@ -55,24 +55,6 @@ export default function SettingsPage() {
   return <>
     <TopBar title="设置" showBack backHref="/me" />
     <div className="lm-page lm-settings">
-      {internationalEdition && <section>
-        <h2>乐模国际版</h2>
-        <div className="lm-panel">
-          <a className="lm-list-item" href={domesticOrigin + "/me"}><span className="lm-list-item__main">切回国内版</span><IconChevronRight size={18} /></a>
-          <a className="lm-list-item" href={domesticOrigin + "/community?manage=1"}><span className="lm-list-item__main">管理授权</span><IconChevronRight size={18} /></a>
-        </div>
-      </section>}
-      {domesticEdition && <section>
-        <h2>网站版本</h2>
-        <div className="lm-panel">
-          {communityEntry && <Link prefetch={false} href="/community" className="lm-list-item">
-            <span className="lm-list-item__main">切换到国际版</span><IconChevronRight size={18} />
-          </Link>}
-          <Link prefetch={false} href="/community?manage=1" className="lm-list-item">
-            <span className="lm-list-item__main">国际社区数据授权</span><IconChevronRight size={18} />
-          </Link>
-        </div>
-      </section>}
       <section>
         <h2>浏览偏好</h2>
         <div className="lm-panel">
@@ -113,6 +95,17 @@ export default function SettingsPage() {
         <h2>账号与服务</h2>
         <div className="lm-panel">
           <AppEntry />
+          {communityEntry && <Link prefetch={false} href="/community" className="lm-list-item">
+            <span className="lm-list-item__main">国际版</span><IconChevronRight size={16} />
+          </Link>}
+          {internationalEdition && <>
+            <Link prefetch={false} href="/community" className="lm-list-item">
+              <span className="lm-list-item__main">论坛</span><IconChevronRight size={16} />
+            </Link>
+            <a href={domesticOrigin + "/me/settings"} className="lm-list-item">
+              <span className="lm-list-item__main">返回原站</span><IconChevronRight size={16} />
+            </a>
+          </>}
           {[
             ["/me/privacy", "隐私与账号"],
             ["/help", "帮助与反馈"],

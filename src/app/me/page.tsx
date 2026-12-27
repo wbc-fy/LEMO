@@ -59,7 +59,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { getAuthorSummary } from "@/lib/api/posts/authorStats";
 import { getUserStats } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
-import { apiConfig, communityEntry, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
+import { apiConfig, communityEntry, featureFlags, internationalEdition } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
 import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
@@ -90,8 +90,6 @@ const supportRows: Row[] = [
 ];
 
 const accountRows = (isAdmin: boolean): Row[] => [
-  ...(communityEntry ? [{ icon: IconGrid, label: "切换到国际版", href: "/community", extra: "完整网站与社区" }] : []),
-  ...(internationalEdition ? [{ icon: IconGrid, label: "切回国内版", href: domesticOrigin + "/me", extra: "lemo67.com" }] : []),
   ...(featureFlags.userBlocks ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
   ...supportRows,
@@ -192,10 +190,10 @@ export default function MePage() {
   const onLogout = () => {
     setConfirmExit(false);
     const ended = logout();
-    if (ended && communityEntry) {
+    if (ended && (communityEntry || internationalEdition)) {
       void ended.then(ok => {
         if (ok) toast.show("已退出登录", "success");
-        else toast.show("国内版已退出。国际版退出未确认，共用设备请清除 lemo67.net 的网站数据。", "error");
+        else toast.show("本机已退出。未能确认 lemo67.net 的会话已结束，共用设备请清除该站的网站数据。", "error");
       });
     } else toast.show("已退出登录", "success");
     navigateFromLayer("/", router);

@@ -17,16 +17,16 @@ export default function InternationalSite({ children }: { children: ReactNode })
     {renderSite ? <Fragment key={view.session ? view.session.subject + ":" + view.session.admin : "guest"}>{children}</Fragment> :
       <main className="lm-page">
         <section className="lm-card lm-col lm-col--loose lm-international-login">
-          <h1 className="lm-title">乐模国际版</h1>
+          <h1 className="lm-title">乐模账号</h1>
           {view.phase === "checking" ? <p role="status">正在确认乐模账号…</p> :
             view.phase === "offline" ? <>
               <p role="alert">暂时无法核对账号，请检查网络后重试。</p>
               <Button onClick={() => void verify()}>重试</Button>
             </> : <>
-              <p>{view.phase === "failed" ? "切换未完成，请返回国内版确认。" : "使用原来的乐模账号，继续浏览作品、管理展柜和参与讨论。"}</p>
+              <p>{view.phase === "failed" ? "切换未完成，请返回原站确认。" : "使用原来的乐模账号，继续浏览作品、管理展柜和参与讨论。"}</p>
               <a className="lm-btn lm-btn--primary" href={domesticUrl("/community")}>使用乐模账号进入</a>
             </>}
-          <a className="lm-btn lm-btn--secondary" href={domesticUrl("/me")}>切回国内版</a>
+          {view.phase !== "checking" && <a className="lm-btn lm-btn--secondary" href={domesticUrl("/me")}>返回原站</a>}
         </section>
       </main>}
   </>;

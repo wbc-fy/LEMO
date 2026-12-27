@@ -11,37 +11,57 @@
  */
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { featureFlags, internationalEdition } from "@/lib/config";
+import { domesticEdition, featureFlags, internationalEdition } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import Tabs from "@/components/ui/Tabs";
-import MessagesLoader from "@/features/messages/MessagesLoader";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
 
 const TAB_MESSAGES = "messages";
 const TAB_NOTIF = "notif";
 const TAB_ARCHIVE = "archive";
+const basicTabs = [{ key: TAB_MESSAGES, label: "私信" }, { key: TAB_NOTIF, label: "通知" }];
+const MessagesLoader = dynamic(() => import("@/features/messages/MessagesLoader"));
 const Archive = dynamic(() => import("./Archive"), {
   ssr: false,
   loading: () => <p className="lm-meta" role="status">正在加载历史私信…</p>,
 });
 
 export default function MessagesHub() {
-  const [tab, setTab] = useState<string>(TAB_MESSAGES);
+  const [tab, setTab] = useState<string>(domesticEdition ? TAB_NOTIF : TAB_MESSAGES);
   const [archiveOwner, setArchiveOwner] = useState<string | null>();
 
   /* 首帧后读 ?tab=（避免 SSR/CSR 不一致的水合抖动） */
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
+    const url = new URL(window.location.href);
+    const t = url.searchParams.get("tab");
+    if (domesticEdition && (t === TAB_MESSAGES || t === TAB_ARCHIVE)) {
+      // 从私信深链返回通知。消费一次参数，刷新或后退不再重复提示。
+      url.searchParams.delete("tab");
+      window.history.replaceState(window.history.state, "", url);
+      showUnsupported();
+      return;
+    }
     if (t === TAB_NOTIF) setTab(TAB_NOTIF);
   }, []);
 
+  // 轻量标签只在确认点击或键盘激活后触发，不让焦点移动选中私信，也不挂载私信面板。
+  if (domesticEdition) return (
+    <>
+      <Tabs className="lm-msghub__tabs" tabs={basicTabs} activeKey={TAB_NOTIF}
+        onChange={key => { if (key === TAB_MESSAGES) showUnsupported(); }} />
+      <div id="lm-panel-messages" role="tabpanel" aria-labelledby="lm-tab-messages" hidden />
+      <div id="lm-panel-notif" role="tabpanel" aria-labelledby="lm-tab-notif">
+        <NotificationsLoader active />
+      </div>
+    </>
+  );
   if (!featureFlags.privateMessages) return <NotificationsLoader active />;
 
   return (
     <Tabs
       tabs={[
-        { key: TAB_MESSAGES, label: "私信" },
-        { key: TAB_NOTIF, label: "通知" },
+        ...basicTabs,
         ...(internationalEdition ? [{ key: TAB_ARCHIVE, label: "历史私信" }] : []),
       ]}
       activeKey={tab}

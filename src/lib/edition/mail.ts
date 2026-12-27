@@ -16,7 +16,7 @@ const isSubject = (id: string) => /^[a-zA-Z0-9]{32}$/.test(id);
 function check(account: Account) {
   if (!account.owner || sessionUserId() !== account.owner || !isSubject(account.subject) ||
       communitySubject() !== account.subject) {
-    throw Object.assign(new Error("登录状态已变化，请重新进入国际版"), { status: 401 });
+    throw Object.assign(new Error("登录状态已变化，请重新登录"), { status: 401 });
   }
 }
 
@@ -100,7 +100,7 @@ export async function messages(owner: string, peerId: string, before?: string): 
 export async function send(owner: string, peerId: string, body: string, clientToken: string) {
   const account = accountFor(owner);
   const recipient = await toCommunity(account, peerId);
-  if (!recipient) throw new Error("暂时无法联系此用户，请确认对方已开通国际版");
+  if (!recipient) throw new Error("暂时无法联系此用户");
   const result = await call<{ id: number; created: number }>(account, "/v1/messages", { recipient, body, clientToken });
   inbox?.refresh();
   return bubble(account, peerId, recipient, { ...result, sender: account.subject, recipient, body, read: false });

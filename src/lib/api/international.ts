@@ -54,9 +54,9 @@ export async function openCommunity(owner: string, access: Access, agree: boolea
   input.value = code;
   form.append(input);
   document.body.append(form);
-  // 让浏览器后退回到国内个人页，避免重新签发或进入切换循环。
+  // 让浏览器后退回到原站设置页，避免重新签发或进入切换循环。
   try {
-    window.history.replaceState(window.history.state, "", "/me");
+    window.history.replaceState(window.history.state, "", "/me/settings");
     form.submit();
   } finally {
     form.remove();

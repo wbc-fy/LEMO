@@ -14,6 +14,7 @@ import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { isArchivedForumPost } from "@/lib/edition";
 import { deletePost, loadMyPosts, republishDraft, type ManagedPost } from "@/lib/api/posts";
 import { apiConfig, domesticEdition, postStatusMeta, storageKeys } from "@/lib/config";
@@ -231,7 +232,9 @@ function PostList({ authorId }: { authorId: string }) {
             ) : (
               <>
                 {menu.status === "removed" ? <p className="lm-meta">下架笔记可由运营在回收站恢复。</p> :
-                  isArchivedForumPost(menu) ? <p className="lm-meta">原论坛板块已封存，国内版无法编辑这篇笔记。</p> : (
+                  isArchivedForumPost(menu) ? (
+                    <Button variant="soft" onClick={() => { closeMenu(); showUnsupported(); }}>编辑笔记</Button>
+                  ) : (
                   <Link href={editHref(menu.id)} className="lm-btn lm-btn--soft" onNavigate={rememberPosition}>
                     {menu.status === "draft" ? "继续编辑" : "编辑笔记"}
                   </Link>
