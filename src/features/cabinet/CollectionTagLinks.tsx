@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { listModTagsByLegacy } from "@/lib/api/cabinet";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { getPublishedModPartsByIds } from "@/lib/api/modparts";
 import { tagHref } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";

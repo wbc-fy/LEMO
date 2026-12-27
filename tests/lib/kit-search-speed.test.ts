@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { listModPartsPage } from "@/lib/api/modparts/catalog";
 import { kitSchema } from "@/lib/schemas";
 import { GET } from "@/app/api/kit-titles/route";
-import { kitsByIds, searchKits } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds, searchKits } from "@/lib/api/kits/search";
 
 const getList = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/config", async original => ({

@@ -8,7 +8,7 @@ import { SRC } from "../perf/import-graph";
 const features = resolve(SRC, "features") + sep;
 
 // 只检查结构，不把注释、字符串或聊天状态的 send 当作网络请求。
-function violations(file: string, source: string, inApi: boolean) {
+function violations(file: string, source: string, inLib: boolean) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const problems: string[] = [];
   const factories = new Set(["pb"]);
@@ -22,7 +22,7 @@ function violations(file: string, source: string, inApi: boolean) {
     problems.push(relative(SRC, file) + ":" + (line + 1) + " " + node.getText());
   }
   function visit(node: ts.Node) {
-    if (inApi) {
+    if (inLib) {
       const spec = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier
         : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : null;
       if (spec && ts.isStringLiteral(spec)) {
@@ -65,8 +65,8 @@ it("跨行请求、别名、动态反向导入均能检出，允许会话监听�
     'import type { Row } from "../../features/test"; import("@/features/test");', true)).toHaveLength(2);
 });
 
-it.each(["features", "lib/api"])("%s 遵守页面与业务接口之间的依赖方向", (folder) => {
+it.each(["features", "lib"])("%s 遵守页面与共享层之间的依赖方向", (folder) => {
   const files = ts.sys.readDirectory(resolve(SRC, folder), [".ts", ".tsx"]);
   expect(files.length).toBeGreaterThan(0);
-  expect(files.flatMap(file => violations(file, readFileSync(file, "utf8"), folder === "lib/api"))).toEqual([]);
+  expect(files.flatMap(file => violations(file, readFileSync(file, "utf8"), folder === "lib"))).toEqual([]);
 });

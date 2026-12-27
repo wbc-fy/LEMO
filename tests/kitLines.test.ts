@@ -1,6 +1,6 @@
 import { expect,it } from "vitest";
 import { kitLines, lineCounts } from "../src/lib/kitLines";
-import { brandResults } from "../src/lib/api/modparts/kitSearch";
+import { brandResults } from "../src/lib/api/kits/search";
 import { candyCatalog } from "../scripts/lib/official-catalogs.mjs";
 
 it("寿屋按官网系列识别角色名，世界树也计入女神装置",()=>{

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { kitInputSchema } from "../src/lib/formSchemas";
 import { mockKits } from "../src/lib/mock/modparts";
-import { matchesKit } from "../src/lib/api/modparts/kitSearch";
+import { matchesKit } from "../src/lib/api/kits/search";
 import { kitSchema, ownedModelSchema, postSchema } from "../src/lib/schemas";
 
 const products = mockKits.filter(kit => kit.brand === "万代");

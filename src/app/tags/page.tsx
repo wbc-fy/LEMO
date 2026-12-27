@@ -5,7 +5,7 @@ import Cover from "@/components/ui/Cover";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { siteTag, tagHref, type SiteTag } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { getModPartPublic } from "@/lib/api/modparts/catalog";
 import { size, taggedModels, taggedParts, taggedPosts, type Entry } from "@/lib/api/tagHub";
 import type { Kit } from "@/lib/types";

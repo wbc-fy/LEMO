@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { libraryRows } from "@/features/kits/libraryRows";
 
 const state = vi.hoisted(() => ({ generation: 0, enabled: true, read: vi.fn() }));
-vi.mock("@/lib/api/modparts/kitSearch", () => ({ KIT_PAGE_SIZE: 30, kitsByIds: state.read }));
+vi.mock("@/lib/api/kits/search", () => ({ KIT_PAGE_SIZE: 30, kitsByIds: state.read }));
 vi.mock("@/lib/searchPrivacy", () => ({
   get searchGeneration() { return state.generation; }, savesSearches: () => state.enabled,
 }));

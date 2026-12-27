@@ -17,36 +17,9 @@ export const SEARCH_TABS: { key: SearchTab; label: string }[] = [
   { key: "models", label: "模型" },
 ];
 
-export const SEARCH_HISTORY_KEY = "lemo.search.history.v1";
-export const SEARCH_HISTORY_LIMIT = 10;
-export const SEARCH_STATE_KEY = "lemo.search.state.v1";
-
-/** 历史记录是不可信输入：坏 JSON/非字符串/超长项一律丢掉，最多 10 条去重 */
-export function parseSearchHistory(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    const out: string[] = [];
-    for (const item of parsed) {
-      if (typeof item !== "string") continue;
-      const word = item.trim();
-      if (!word || word.length > 40 || out.includes(word)) continue;
-      out.push(word);
-      if (out.length >= SEARCH_HISTORY_LIMIT) break;
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
-/** 新词置顶、去重、截断到上限（提交搜索时调用） */
-export function pushSearchHistory(list: string[], keyword: string): string[] {
-  const word = keyword.trim();
-  if (!word) return list;
-  return [word, ...list.filter((item) => item !== word)].slice(0, SEARCH_HISTORY_LIMIT);
-}
+export {
+  SEARCH_HISTORY_KEY, SEARCH_HISTORY_LIMIT, SEARCH_STATE_KEY, parseSearchHistory, pushSearchHistory,
+} from "@/lib/searchHistory";
 
 export function searchTab(value?: string) {
   return SEARCH_TABS.find(item => item.key === value)?.key ?? "all";
