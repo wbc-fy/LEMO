@@ -30,7 +30,7 @@ import { lookBoosts } from "@/lib/kitLooks";
 import { profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
-import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";

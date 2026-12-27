@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { catalogUrl, packCatalog, unpackCatalog } from "@/lib/kitCatalog";
-import { libraryCandidates, kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { libraryCandidates, kitsByIds } from "@/lib/api/kits/search";
 
 vi.mock("@/lib/config", async importOriginal => {
   const config = await importOriginal<typeof import("@/lib/config")>();

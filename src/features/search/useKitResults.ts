@@ -1,6 +1,6 @@
 import type { KitHints } from "@/lib/kitDiscovery";
 import { useEffect, useRef, useState } from "react";
-import { KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
+import { KIT_PAGE_SIZE, searchKits } from "@/lib/api/kits/search";
 import { rankSearchKits } from "./searchUtils";
 import type { MatchKind } from "@/lib/kitDiscovery";
 import type { Kit } from "@/lib/types";

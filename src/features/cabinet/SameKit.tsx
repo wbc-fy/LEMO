@@ -1,7 +1,7 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { IconBook, IconPlus, IconHeart, IconChevronRight } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import type { Kit } from "@/lib/types";

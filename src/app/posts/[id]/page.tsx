@@ -16,7 +16,7 @@ import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
 import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { readSelection } from "@/lib/siteTags";
 import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";

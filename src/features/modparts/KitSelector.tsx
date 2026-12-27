@@ -12,7 +12,7 @@ import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSlid
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
 import { kitLines } from "@/lib/kitLines";
-import { brandCatalog, brandResults, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/modparts/kitSearch";
+import { brandCatalog, brandResults, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/kits/search";
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };

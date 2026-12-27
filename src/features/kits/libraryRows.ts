@@ -1,4 +1,4 @@
-import { kitsByIds, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { savesSearches, searchGeneration } from "@/lib/searchPrivacy";
 import type { CatalogTitles } from "@/lib/kitCatalog";
 import { withKitTitle } from "@/lib/kitTitles";

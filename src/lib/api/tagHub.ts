@@ -5,7 +5,7 @@ import { pb } from "../pocketbase";
 import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk, type Row } from "./core";
 import { parsePostRows } from "./posts/photos";
 import { getPublishedModPartsByIds, listModPartsPage } from "./modparts/catalog";
-import { kitsByIds } from "./modparts/kitSearch";
+import { kitsByIds } from "./kits/search";
 import type { CoverStyle, Kit, ModPart } from "../types";
 
 export const size = 18;

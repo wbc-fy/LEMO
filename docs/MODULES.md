@@ -40,7 +40,7 @@
 
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
 | --- | --- | --- |
-| [逛模型库](../src/features/kits/)或[全站搜索](../src/features/search/) | [型号查询](../src/lib/api/modparts/kitSearch.ts) → [检索路由](../src/app/api/search/kits/) → [服务端索引](../src/lib/kitIndex.server.ts)。PB 的 `kits` 与[目录任务](../scripts/ops/catalog/)提供档案和补充资料。入柜、帖子、改件按型号 ID 关联 | 条码直达正确版本，取消旧词后不覆盖新结果，失败可重试。[列表与返回](../tests/e2e/specs/kit-library.spec.ts)、[搜索一致性](../tests/e2e/specs/trust.spec.ts)、[取消查询](../tests/lib/kit-search-speed.test.ts) |
+| [逛模型库](../src/features/kits/)或[全站搜索](../src/features/search/) | [型号查询](../src/lib/api/kits/search.ts) → [检索路由](../src/app/api/search/kits/) → [服务端索引](../src/lib/kitIndex.server.ts)。PB 的 `kits` 与[目录任务](../scripts/ops/catalog/)提供档案和补充资料。入柜、帖子、改件按型号 ID 关联。[旧查询入口](../src/lib/api/modparts/kitSearch.ts)复用同一模块，搜索历史的[存储键](../src/lib/searchHistory.ts)与[清理](../src/lib/searchPrivacy.ts)兼容旧版本 | 条码直达正确版本，取消旧词后不覆盖新结果，失败可重试。[列表与返回](../tests/e2e/specs/kit-library.spec.ts)、[搜索一致性](../tests/e2e/specs/trust.spec.ts)、[取消查询](../tests/lib/kit-search-speed.test.ts) |
 | 查看展柜标记、为藏品关联机体 | 列表、详情和想买页只读[关联状态](../src/features/modparts/KitMarket.tsx)。[藏品绑定面板](../src/features/cabinet/CabinetKitPicker.tsx)确认关联后才清理[旧版本机关联](../src/features/cabinet/kitLinks.ts) | 切号后不能显示前一账号的标记，绑定失败保留本机关联。[依赖检查](../tests/perf/cabinet-kit-imports.test.ts)确保浏览时无需加载选择器 |
 | [提交标签](../src/features/kitTags/)或[查看报价](../src/features/kits/KitPrices.tsx) | 标签经[审核台](kit-tag-review.md)决定。行情由[采价任务](KIT_PRICES.md)、[扩展](../extensions/lemo-prices/README.md)和[服务端规则](../backend/pb_hooks/kit-prices.pb.js)协作 | [标签审核](../tests/pocketbase/kit-tags.integration.mjs)区分提案与生效值。[报价核验](../tests/pocketbase/quotes.integration.mjs)区分待审、来源缺失与实际价格 |
 
@@ -54,13 +54,13 @@
 
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
 | --- | --- | --- |
-| [发布笔记](../src/app/publish/)、[看广场](../src/features/feed/)与[读帖](../src/app/posts/) | [草稿](../src/lib/api/posts/drafts.ts)、[本机副本](../src/lib/api/posts/local.ts)、[提交](../src/lib/api/posts/publishing.ts)和[查询](../src/lib/api/posts/queries.ts)分开。`posts` 由[审核钩子](../backend/pb_hooks/moderation.pb.js)控制公开状态 | [发布](../tests/e2e/specs/publish.spec.ts)失败后可继续编辑。本人可见的草稿或待审记录不能从[公开列表](../tests/e2e/specs/patrol.spec.ts)泄露 |
-| 回复、点赞、关注 | [评论与订阅](../src/lib/api/posts/comments.ts)、[互动](../src/lib/api/interactions.ts)、[关注](../src/lib/api/follows.ts)写各自关系。[本机互动](../src/lib/api/interaction-storage.ts)经[会话同步](../src/lib/api/core/interaction-sync.ts)核对，计数由 PB 钩子维护 | [讨论回归](../tests/e2e/specs/post-discussion.spec.ts)和[账号切换](../tests/lib/interaction-account.test.ts)检查目标、重复操作和旧账号状态 |
+| [发布笔记](../src/app/publish/)、[看广场](../src/features/feed/)与[读帖](../src/app/posts/) | [草稿恢复](../src/features/publish/usePublishDraft.ts)与[照片重试](../src/features/publish/usePendingPhotos.ts)独立处理。[草稿接口](../src/lib/api/posts/drafts.ts)、[本机副本](../src/lib/api/posts/local.ts)、[提交](../src/lib/api/posts/publishing.ts)和[查询](../src/lib/api/posts/queries.ts)分开。`posts` 由[审核钩子](../backend/pb_hooks/moderation.pb.js)控制公开状态 | [发布](../tests/e2e/specs/publish.spec.ts)失败后可继续编辑。本人可见的草稿或待审记录不能从[公开列表](../tests/e2e/specs/patrol.spec.ts)泄露 |
+| 回复、点赞、关注 | [分页与订阅合并](../src/features/feed/useCommentPages.ts)和[回复状态](../src/features/feed/useCommentReply.ts)使用[评论接口](../src/lib/api/posts/comments.ts)、[互动](../src/lib/api/interactions.ts)、[关注](../src/lib/api/follows.ts)写各自关系。[本机互动](../src/lib/api/interaction-storage.ts)经[会话同步](../src/lib/api/core/interaction-sync.ts)核对，计数由 PB 钩子维护 | [讨论回归](../tests/e2e/specs/post-discussion.spec.ts)和[账号切换](../tests/lib/interaction-account.test.ts)检查目标、重复操作和旧账号状态 |
 | [收发私信](../src/features/messages/)、[通知](../src/features/notifications/)与[拉黑](../src/features/blocks/) | [私信](../src/lib/api/messages.ts)与[通知接口](../src/lib/api/notifications.ts)依赖 PB 身份和实时事件，设备推送另走[推送接口](../src/app/api/push/) | 离线后取消订阅不反复重连。[订阅回归](../tests/lib/messages-realtime.test.ts)和[社区集成](../tests/pocketbase/community.integration.mjs)核对消息边界 |
 
 ## 小乐与工具
 
-- [对话](../src/features/agent/) → [对话路由](../src/app/api/agent/chat/route.ts) → [模型与工具调度](../src/lib/agent/)。[工具箱](../src/features/toolbox/)和[工具页面](../src/app/tools/)复用[工具计算](../src/lib/tools/)。[站内检索](../src/lib/knowledge/)按配置接入知识服务与精排。
+- [对话](../src/features/agent/) → [对话路由](../src/app/api/agent/chat/route.ts) → [问题与证据](../src/lib/agent/chat/evidence.ts) → [模型与工具调度](../src/lib/agent/)。[工具箱](../src/features/toolbox/)和[工具页面](../src/app/tools/)复用[工具计算](../src/lib/tools/)。[站内检索](../src/lib/knowledge/)按配置接入知识服务与精排。[流式引用](../src/lib/agent/chat/citations.ts)只展示实际使用的来源，[用量结算](../src/lib/agent/chat/usage.ts)完成后才结束事件流。
 - [历史](../src/app/api/agent/history/)按会话查消息，[桌宠](../src/features/mascot/)与[偏好和记忆](../src/app/api/agent/state/)按本人读取。[额度钩子](../backend/pb_hooks/agent.pb.js)按请求预留、结算。删除对话与用量核对分别处理。
 - [引用](../tests/e2e/specs/agent-citations.spec.ts)重开时仍须有权查看。[检索降级](../tests/lib/knowledge-route-integration.test.ts)与[用量幂等](../tests/hooks/agent-usage.test.ts)用隔离数据验证，避免向真实模型发起请求。
 
