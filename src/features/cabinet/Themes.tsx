@@ -10,7 +10,8 @@ import Sheet from "@/components/ui/Sheet";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useToast } from "@/components/ui/Toast";
-import { JournalContext, type Album, type Ctx } from "./Journal";
+import { JournalContext, type Ctx } from "./JournalContext";
+import type { Album } from "./journalTypes";
 import { cabinetName } from "./ExhibitTools";
 import { Poster } from "./CabinetExport";
 import SetsSection from "./SetsSection";
@@ -143,8 +144,8 @@ export function JoinAlbum({ c, m, close }: { c: Ctx; m: OwnedModel; close: () =>
     const next = { ...set, blocks, updatedAt: new Date().toISOString() };
     wait(true);
     try {
-      await saveCollectionSet(next);
-      c.data.onSetSaved(next);
+      const { saved } = await saveCollectionSet(next);
+      c.data.onSetSaved(saved);
       show(included ? "已从收藏集移除" : "已加入收藏集");
     } catch {
       show("更新失败，请刷新后再试", "error");

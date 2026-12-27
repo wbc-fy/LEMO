@@ -232,6 +232,7 @@ describe("R-10 后续：totalItems 语义", () => {
 describe("R-10 后续：离线/本地演示保留原全量本地筛选语义", () => {
   it("远程不可达时返回全量本地结果 paged=false（客户端继续做本地筛选）", async () => {
     flags.remote = false;
+    flags.demo = true;
     const res = await getOwnedModelsPage("u1", 1, 24, { status: "done", q: "不存在的关键词" });
     expect(res.paged).toBe(false);
     expect(res.totalItems).toBe(res.items.length);

@@ -179,6 +179,7 @@ export default function ReportsPanel({ completed = false, overdueOnly = false }:
 
   return (
     <div className="lm-flow-tools">
+      <a href="/copyright?admin=1" className="lm-product-link">版权核验与紧急处置</a>
       <fieldset className="lm-flow-tools lm-admin-block lm-report-filters" disabled={!!busyId}>
         <div className="lm-report-tools">
           <ChipRow items={FILTERS} activeKey={filter} onChange={key => { setFilter(key); setToday(false); setOverdue(false); setPage(1); }} ariaLabel="按处置状态筛选" />

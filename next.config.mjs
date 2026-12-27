@@ -2,10 +2,21 @@
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定
  */
+import { randomUUID } from "node:crypto";
+
+// 同一次构建的浏览器代码、静态版本接口和展柜文档共用一个版本。
+const webBuild = process.env.LEMO_WEB_BUILD ||= randomUUID();
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 严格模式：开发期自动检测副作用与不安全生命周期，提升鲁棒性
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_LEMO_WEB_BUILD: webBuild },
+  async headers() {
+    return ["/web-version", "/lemo-push.js"].map(source => ({
+      source, headers: [{ key: "Cache-Control", value: "no-cache, must-revalidate" }],
+    }));
+  },
   // 生产响应压缩（Next 默认即 true）：首屏 HTML 实测 145KB → 18.6KB（gzip）。
   // 显式写出来是为了让「压缩是否生效」成为可审计的配置事实，而不是隐含默认值。
   compress: true,

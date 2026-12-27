@@ -1,11 +1,13 @@
 /**
  * 改件事件计数路由（backend/pb_hooks/events.pb.js）离线契约测试。
  * 测真实钩子文件本体（harness vm 沙箱跑源码）。覆盖面：
- *   注册面（两路由一 cron 错峰）/ 入参三档 400 / 不可见 404 / 去重首写与复写两分支
+ *   注册面（三路由一 cron 错峰）/ 入参三档 400 / 不可见 404 / 去重首写与复写两分支
  *   （persons 只加一次、total 每次都加、SQL 自增形状）/ authorId 钩子侧盖 /
- *   D3 量级桶（<10 藏、10+/100+/1000+）/ 异常 500 不吞链。
+ *   D3 量级桶（<10 藏、10+/100+/1000+）/ B4 汇总权限与 SQLite 聚合 / 异常 500。
  */
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import type { ModStatsSummary } from "../../src/lib/api/modparts/statistics";
 import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harness";
 
 const f = "events.pb.js";
@@ -196,36 +198,45 @@ describe("GET /api/lemo/mod-magnitude：D3 量级桶", () => {
 
 describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
   const day = (partId: string, kind: string, dayKey: string, persons: number, total: number, authorId = ME) =>
-    new MockRecord({ collection: "mod_event_days", data: { partId, kind, dayKey, persons, total, authorId } });
+    [partId, kind, dayKey, persons, total, authorId] as const;
   const rows = [
     day("mp1", "jump", "2026-11-01", 2, 5),
     day("mp1", "jump", "2026-11-02", 3, 4),
     day("mp2", "download", "2026-11-02", 1, 1),
     day("mp1", "experience", "2026-11-02", 2, 2),
+    day("mp1", "experience_open", "2026-11-02", 3, 6),
+    day("mp2", "jump", "2026-10-31", 100, 200, "other"),
   ];
-  const app = (sample = rows) =>
-    makeApp({
-      byFilter: (coll, filter, sort, limit, offset, params) => {
-        if (coll !== "mod_event_days") return [];
-        let out = sample.filter((r) => r.getString("authorId") === (params as Record<string, string>).a);
-        const f = (params as Record<string, string>).f;
-        const t = (params as Record<string, string>).t;
-        const p = (params as Record<string, string>).p;
-        if (f) out = out.filter((r) => r.getString("dayKey") >= f);
-        if (t) out = out.filter((r) => r.getString("dayKey") <= t);
-        if (p) out = out.filter((r) => r.getString("partId") === p);
-        if (sort === "dayKey" && limit === 1) return out.slice(0, 1);
-        return out;
-      },
-      byId: (coll, id) =>
-        coll === "users"
-          ? new MockRecord({ id, collection: "users", data: { isAdmin: id === "adm0000000001" } })
-          : coll === "mod_parts"
-            ? new MockRecord({ id, collection: "mod_parts", data: { title: "件" + id } })
-            : null,
-    });
-  const call = (body: Record<string, unknown>, auth: MockRecord | null, sample?: MockRecord[]) =>
-    route("POST", "/api/lemo/mod-stats").fn(makeRouteEvent({ app: app(sample), auth, body })) as { status: number; data: Record<string, unknown> };
+  // 用实际 SQLite 执行钩子生成的 SQL，保留日表唯一键。mp2 已转让，mp3 已删除。
+  function call(body: Record<string, unknown>, auth: MockRecord | null, sample = rows) {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE mod_event_days (
+          id INTEGER PRIMARY KEY, partId TEXT, kind TEXT, dayKey TEXT, persons REAL, total REAL, authorId TEXT,
+          UNIQUE(partId, kind, dayKey)
+        );
+        CREATE TABLE mod_parts (id TEXT PRIMARY KEY, title TEXT, authorId TEXT);
+        INSERT INTO mod_parts VALUES ('mp1', '自己的作品', '${ME}'), ('mp2', '转让后的标题', 'other');
+      `);
+      const add = db.prepare("INSERT INTO mod_event_days(partId, kind, dayKey, persons, total, authorId) VALUES (?, ?, ?, ?, ?, ?)");
+      for (const row of sample) add.run(...row);
+      const lookups: string[] = [];
+      const app = makeApp({
+        queryAll: (sql, args) => db.prepare(sql.replace(/\{:(\w+)\}/g, ":$1")).all(args as Record<string, SQLInputValue>),
+        byId: (coll, id) => {
+          lookups.push(coll);
+          return coll === "users" ? new MockRecord({ id, collection: coll, data: { isAdmin: id === "adm0000000001" } }) : null;
+        },
+      });
+      const response = route("POST", "/api/lemo/mod-stats").fn(makeRouteEvent({ app, auth, body })) as {
+        status: number; data: ModStatsSummary;
+      };
+      return { ...response, lookups, queries: app.queries };
+    } finally {
+      db.close();
+    }
+  }
 
   it("匿名 401", () => {
     expect(call({}, null).status).toBe(401);
@@ -234,40 +245,66 @@ describe("POST /api/lemo/mod-stats：B4 服务端汇总权限与口径", () => {
   it("本人读自己：跨日 persons 求和=累计日人次，total 求和=次数", () => {
     const r = call({}, authOf({}, { id: ME }));
     expect(r.status).toBe(200);
-    const kinds = r.data.kinds as Record<string, { persons: number; total: number }>;
+    const kinds = r.data.kinds;
     expect(kinds.jump).toEqual({ persons: 5, total: 9 });
     expect(kinds.download).toEqual({ persons: 1, total: 1 });
     expect(kinds.experience).toEqual({ persons: 2, total: 2 });
+    expect(kinds.experience_open).toEqual({ persons: 3, total: 6 });
     expect(r.data.earliestDay).toBe("2026-11-01");
+    expect(r.data.parts).toEqual([
+      { partId: "mp1", title: "自己的作品", jumpPersons: 5, jumpTotal: 9, dlPersons: 0, dlTotal: 0, expOpenPersons: 3, expDonePersons: 2 },
+      { partId: "mp2", title: "（历史作品）", jumpPersons: 0, jumpTotal: 0, dlPersons: 1, dlTotal: 1, expOpenPersons: 0, expDonePersons: 0 },
+    ]);
   });
 
   it("普通用户代读他人 403", () => {
     expect(call({ authorId: "oth0000000001" }, authOf({}, { id: ME })).status).toBe(403);
   });
 
-  it("只有超过上限才提示截断，同一批记录同时用于日趋势和总览", () => {
-    const actor = authOf({}, { id: ME });
-    const sample = Array<MockRecord>(5000).fill(day("mp1", "jump", "2026-11-01", 1, 2));
-    expect(call({}, actor, sample).data.truncated).toBe(false);
+  it("5001 行仍包含最新一天，总览、日趋势、作品明细对账且不逐件查标题", () => {
+    const sample = Array.from({ length: 5000 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 50))).toISOString().slice(0, 10);
+      return day("mp" + (i % 50 + 1), "jump", date, 1, 2);
+    });
     sample.push(day("mp1", "jump", "2026-11-02", 10, 30));
-    const { data } = call({}, actor, sample);
-    expect(data.truncated).toBe(true);
-    expect(data.daily).toEqual([{ dayKey: "2026-11-01", kinds: { jump: { persons: 5000, total: 10000 } } }]);
-    expect(data.kinds).toMatchObject({ jump: { persons: 5000, total: 10000 } });
+    const { data, lookups, queries } = call({}, authOf({}, { id: ME }), sample);
+    expect(queries).toHaveLength(1);
+    expect(lookups).toEqual(["users"]);
+    expect(data.truncated).toBe(false);
+    expect(data.kinds.jump).toEqual({ persons: 5010, total: 10030 });
+    expect(data.daily).toHaveLength(101);
+    expect(data.daily?.[100]).toEqual({ dayKey: "2026-11-02", kinds: { jump: { persons: 10, total: 30 } } });
+    expect(data.daily?.reduce((sum, d) => sum + (d.kinds.jump?.persons ?? 0), 0)).toBe(data.kinds.jump.persons);
+    expect(data.daily?.reduce((sum, d) => sum + (d.kinds.jump?.total ?? 0), 0)).toBe(data.kinds.jump.total);
+    expect(data.parts).toHaveLength(50);
+    expect(data.parts.reduce((sum, p) => sum + p.jumpPersons, 0)).toBe(data.kinds.jump.persons);
+    expect(data.parts.reduce((sum, p) => sum + p.jumpTotal, 0)).toBe(data.kinds.jump.total);
+    expect(data.parts.find(p => p.partId === "mp3")).toMatchObject({ title: "（历史作品）", jumpPersons: 100 });
   });
 
   it("isAdmin 可代读；区间闭区间过滤生效", () => {
     const r = call({ authorId: ME, from: "2026-11-02", to: "2026-11-02" }, authOf({}, { id: "adm0000000001" }));
     expect(r.status).toBe(200);
-    const kinds = r.data.kinds as Record<string, { persons: number; total: number }>;
-    expect(kinds.jump).toEqual({ persons: 3, total: 4 });
-    expect((r.data.parts as unknown[]).length).toBe(2);
+    expect(r.data.kinds.jump).toEqual({ persons: 3, total: 4 });
+    expect(r.data.parts).toHaveLength(2);
+    expect(r.data.earliestDay).toBe("2026-11-01");
+  });
+
+  it("超管代读按原作者分组，范围内无记录时仍返回其全局最早日", () => {
+    const admin = authOf({}, { superuser: true });
+    const empty = call({ authorId: ME, partId: "mp2", to: "2026-11-01" }, admin);
+    expect(empty.status).toBe(200);
+    expect(empty.data).toMatchObject({
+      earliestDay: "2026-11-01", daily: [], parts: [], kinds: { jump: { persons: 0, total: 0 } },
+    });
+    expect(call({ authorId: "never" }, admin).data.earliestDay).toBe("");
   });
 
   it("partId 过滤 + 坏日期 400 + 起晚于止 400", () => {
     const r = call({ partId: "mp2" }, authOf({}, { id: ME }));
-    expect((r.data.kinds as Record<string, { persons: number }>).download.persons).toBe(1);
-    expect((r.data.parts as Array<{ partId: string }>).map((x) => x.partId)).toEqual(["mp2"]);
+    expect(r.data.kinds.download.persons).toBe(1);
+    expect(r.data.parts.map((x) => x.partId)).toEqual(["mp2"]);
+    expect(r.data.earliestDay).toBe("2026-11-01");
     expect(call({ from: "2026/11/01" }, authOf({}, { id: ME })).status).toBe(400);
     expect(call({ from: "2026-11-03", to: "2026-11-01" }, authOf({}, { id: ME })).status).toBe(400);
   });

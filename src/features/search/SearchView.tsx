@@ -13,7 +13,7 @@ import { savesSearches } from "@/lib/searchPrivacy";
  *
  * 口径：
  * - 搜索范围：改件（名称/简介/适配机体）、笔记（标题/摘要/作者/标签）、
- *   设计师（昵称/乐模号）、模型档案（资料库检索）及预拼装（静态包过滤）
+ *   用户（昵称/乐模号）、模型档案（资料库检索）及预拼装（静态包过滤）
  * - 无输入只显示本机历史（热门词无真实数据 → 不渲染假词）
  *
  * V3.1.5 搜索可靠性：
@@ -30,26 +30,25 @@ import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
 import SearchStart from "@/features/search/SearchStart";
 import SearchSuggest from "@/features/search/SearchSuggest";
-import type { SearchDesignerState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
+import type { SearchUserState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
 import { useKitResults } from "./useKitResults";
+import { usePartTarget } from "./usePartTarget";
+import PartTarget from "./PartTarget";
 import {
-  rankSearchDesigners,
-  rankSearchNotes,
-  rankSearchParts,
   filterSearchModels,
   parseSearchUrl,
   SEARCH_STATE_KEY,
   type SearchTab,
 } from "@/features/search/searchUtils";
-import { listDesignersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
-import type { BuildModelSummary, ModPart, Post } from "@/lib/types";
+import { searchUsersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
+import type { BuildModelSummary, Post } from "@/lib/types";
 
 const PARTS_PER_PAGE = 24;
 const NOTES_PER_PAGE = 10;
-const DESIGNERS_PER_PAGE = 20;
+const USERS_PER_PAGE = 20;
 
 function emptyParts(query: string, category: string, loading = false): SearchPartState {
   return {
@@ -67,7 +66,7 @@ function emptyParts(query: string, category: string, loading = false): SearchPar
 function emptyNotes(query: string, loading = false): SearchNoteState {
   return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
-function emptyDesigners(query: string, loading = false): SearchDesignerState {
+function emptyUsers(query: string, loading = false): SearchUserState {
   return { items: [], total: 0, page: 0, totalPages: 0, loading, loadingMore: false, error: false, query };
 }
 
@@ -91,23 +90,31 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const requested = (key: SearchTab) => tabs.includes("all") || tabs.includes(key);
   const partsQuery = requested("parts") ? query : "";
   const notesQuery = requested("notes") ? query : "";
-  const designersQuery = requested("designers") ? query : "";
+  const usersQuery = requested("users") ? query : "";
   const modelsQuery = requested("models") ? query : "";
   /* 分组各自的重试轮次：只有被点的那一路会重新取数 */
-  const [attempt, setAttempt] = useState({ parts: 0, notes: 0, designers: 0 });
+  const [attempt, setAttempt] = useState({ parts: 0, notes: 0, users: 0 });
   const { history, remember, clear, remove } = useSearchHistory();
 
-  const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  const kits = useKitResults(modelsQuery || partsQuery, literal);
+  const target = usePartTarget(partsQuery || modelsQuery, kits);
+  const kitId = target.selected?.id;
+  const partKeyword = kitId ? target.accessory : partsQuery;
+  const partKey = partsQuery && kitId ? JSON.stringify([partsQuery, kitId]) : partsQuery;
+  const [partState, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  // 选择版本也会改变翻页归属。展示层仍使用搜索框原词，避免关联结果串到其他版本。
+  const parts = useMemo(() => partState.query !== partKey ? emptyParts("", "", true) : {
+    ...partState, query: partsQuery,
+    items: !target.candidates.length ? partState.items : partState.items.map(part => ({
+      ...part, searchFit: !kitId ? "关键词匹配" : part.kitIds.includes(kitId) ? "指定型号" : "系列通用",
+    })),
+  }, [partKey, partState, partsQuery, target.candidates.length, kitId]);
   const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
-  const [designers, setDesigners] = useState<SearchDesignerState>(() => emptyDesigners(""));
-  const [designerWorks, setDesignerWorks] = useState<{ query: string; byId: Record<string, ModPart[]> }>({
-    query: "",
-    byId: {},
-  });
+  const [users, setUsers] = useState<SearchUserState>(() => emptyUsers(""));
   /* 改件作品的小筛选（概念图「筛选 ⌄」）：只作用于改件结果，不打断其它分组 */
   const [partCategory, setPartCategory] = useState("");
 
-  const seq = useRef({ parts: 0, notes: 0, designers: 0, works: 0 });
+  const seq = useRef({ parts: 0, notes: 0, users: 0 });
 
   /* 点页面其它地方收起联想：用 click 而不是 blur/pointerdown。
      面板在文档流里，一收起下面的内容就整体上移；在按下的那一帧收，
@@ -191,7 +198,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
-    const q = partsQuery;
+    const q = partKey;
     const category = partCategory;
     const my = ++seq.current.parts;
     if (!q) {
@@ -199,11 +206,11 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       return;
     }
     setParts(emptyParts(q, category, true));
-    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
+    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: partKeyword, kitId, category, relevance: true, strict: true })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts({
-          items: rankSearchParts(res.parts, q),
+          items: res.parts,
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -218,7 +225,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
         if (my !== seq.current.parts) return;
         setParts({ ...emptyParts(q, category), error: true });
       });
-  }, [partsQuery, partCategory, attempt.parts]);
+  }, [partKey, partKeyword, kitId, partCategory, attempt.parts]);
 
   /* ---- 笔记 ---- */
   useEffect(() => {
@@ -233,7 +240,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes({
-          items: rankSearchNotes(res.posts, q),
+          items: res.posts,
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -249,27 +256,22 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }, [notesQuery, attempt.notes]);
 
-  /* ---- 设计师 + 代表作（代表作失败只影响缩略图） ---- */
+  /* ---- 用户 + 代表作（代表作失败只影响缩略图） ---- */
   useEffect(() => {
-    const q = designersQuery;
-    const my = ++seq.current.designers;
-    seq.current.works += 1;
+    const q = usersQuery;
+    const my = ++seq.current.users;
     if (!q) {
-      setDesigners(emptyDesigners(""));
-      setDesignerWorks({ query: "", byId: {} });
+      setUsers(emptyUsers(""));
       return;
     }
-    setDesigners(emptyDesigners(q, true));
-    setDesignerWorks({ query: q, byId: {} });
-    /* V3.1.6：设计师分组走服务端聚合（关键词/排序/分页在 SQL 完成），
+    setUsers(emptyUsers(q, true));
+    /* V3.1.6：用户分组走服务端聚合（关键词/排序/分页在 SQL 完成），
        第一页只取 20 条，其余按需翻页；代表作随响应带回，无 N+1。 */
-    void listDesignersPage({ page: 1, perPage: DESIGNERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+    void searchUsersPage({ page: 1, perPage: USERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
       .then((res) => {
-        if (my !== seq.current.designers) return;
-        const byId: Record<string, ModPart[]> = {};
-        for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
-        setDesigners({
-          items: rankSearchDesigners(res.designers, q),
+        if (my !== seq.current.users) return;
+        setUsers({
+          items: res.users,
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -278,15 +280,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           error: false,
           query: q,
         });
-        setDesignerWorks({ query: q, byId });
       })
       .catch(() => {
-        if (my !== seq.current.designers) return;
-        setDesigners({ ...emptyDesigners(q), error: true });
+        if (my !== seq.current.users) return;
+        setUsers({ ...emptyUsers(q), error: true });
       });
-  }, [designersQuery, attempt.designers]);
+  }, [usersQuery, attempt.users]);
 
-  const kits = useKitResults(modelsQuery, literal);
   const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
 
   const suggestions = useMemo(() => {
@@ -329,13 +329,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     /* 统一有效性校验：首次加载中、翻页中、条件已变都不允许再发翻页请求 */
     if (!query || parts.loading || parts.loadingMore) return;
     if (parts.query !== query || parts.category !== partCategory) return;
-    const q = query;
+    const q = partKey;
     const category = partCategory;
     const nextPage = parts.page + 1;
     if (nextPage > parts.totalPages) return;
     const my = ++seq.current.parts;
     setParts((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
+    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: partKeyword, kitId, category, relevance: true, strict: true })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts((prev) => {
@@ -343,7 +343,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...rankSearchParts(res.parts, q).filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -362,23 +362,23 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }
 
-  function loadMoreDesigners() {
-    if (!query || designers.loading || designers.loadingMore) return;
-    if (designers.query !== query) return;
-    const nextPage = designers.page + 1;
-    if (nextPage > designers.totalPages) return;
+  function loadMoreUsers() {
+    if (!query || users.loading || users.loadingMore) return;
+    if (users.query !== query) return;
+    const nextPage = users.page + 1;
+    if (nextPage > users.totalPages) return;
     const q = query;
-    const my = ++seq.current.designers;
-    setDesigners((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void listDesignersPage({ page: nextPage, perPage: DESIGNERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+    const my = ++seq.current.users;
+    setUsers((prev) => ({ ...prev, loadingMore: true, error: false }));
+    void searchUsersPage({ page: nextPage, perPage: USERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
       .then((res) => {
-        if (my !== seq.current.designers) return;
-        setDesigners((prev) => {
+        if (my !== seq.current.users) return;
+        setUsers((prev) => {
           if (prev.query !== q) return prev;
           const seen = new Set(prev.items.map((d) => d.id));
           return {
             ...prev,
-            items: [...prev.items, ...rankSearchDesigners(res.designers, q).filter((d) => !seen.has(d.id))],
+            items: [...prev.items, ...res.users.filter((d) => !seen.has(d.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -387,17 +387,11 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             error: false,
           };
         });
-        setDesignerWorks((prev) => {
-          if (prev.query !== q) return prev;
-          const byId = { ...prev.byId };
-          for (const entry of res.designers) byId[entry.id] = entry.works.slice(0, 4);
-          return { query: q, byId };
-        });
       })
       .catch(() => {
-        if (my !== seq.current.designers) return;
+        if (my !== seq.current.users) return;
         /* 失败不推进页码：保留已加载结果，重试仍读同一页 */
-        setDesigners((prev) => (prev.query === q ? { ...prev, loadingMore: false, error: true } : prev));
+        setUsers((prev) => (prev.query === q ? { ...prev, loadingMore: false, error: true } : prev));
       });
   }
 
@@ -417,7 +411,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...rankSearchNotes(res.posts, q).filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -437,7 +431,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const summaryItems = ([
     ["parts", "改件", parts],
     ["notes", "笔记", notes],
-    ["designers", "设计师", designers],
+    ["users", "用户", users],
   ] as const)
     .filter(([key]) => visible(key))
     .map(([, label, state]) => ({
@@ -479,7 +473,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               setInput(value);
               setSuggestOpen(true);
             }}
-            placeholder="搜索改件、设计师、笔记、模型"
+            placeholder="搜索改件、用户、笔记、模型"
             ariaLabel="搜索"
             autoFocus
           />
@@ -527,8 +521,14 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               ) : null}
             </p>
             {visible("models") && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
-              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length}
+              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
+            {(visible("models") || visible("parts")) && <PartTarget target={target} modelsOnly={tab === "models"}
+              onPick={id => {
+                target.pick(id);
+                setSuggestOpen(false);
+                if (tab === "models") setTab("parts");
+              }} />}
             <SearchResults
               tab={tab}
               query={query}
@@ -536,8 +536,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               kits={kits}
               parts={parts}
               notes={notes}
-              designers={designers}
-              designerWorks={designerWorks.query === query ? designerWorks.byId : {}}
+              users={users}
               partCategory={partCategory}
               onPartCategory={setPartCategory}
               onSeeMore={setTab}
@@ -545,8 +544,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               onLoadMoreNotes={loadMoreNotes}
               onRetryParts={() => setAttempt((prev) => ({ ...prev, parts: prev.parts + 1 }))}
               onRetryNotes={() => setAttempt((prev) => ({ ...prev, notes: prev.notes + 1 }))}
-              onLoadMoreDesigners={loadMoreDesigners}
-              onRetryDesigners={() => setAttempt((prev) => ({ ...prev, designers: prev.designers + 1 }))}
+              onLoadMoreUsers={loadMoreUsers}
+              onRetryUsers={() => setAttempt((prev) => ({ ...prev, users: prev.users + 1 }))}
               onClear={clearAll}
             />
           </div>

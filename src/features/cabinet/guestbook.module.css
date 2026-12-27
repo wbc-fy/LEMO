@@ -17,6 +17,9 @@
 .book .prompt { width: 100%; background: var(--lemo-bg); border-radius: 22px; padding: 0 16px; font-size: 14px; }
 .mask { position: fixed; inset: 0; z-index: 108; background: rgb(20 25 36 / 14%); touch-action: none; }
 .panel {
+  max-height: calc(100dvh - var(--lemo-keyboard-inset) - var(--lemo-space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   position: fixed;
   inset: auto 0 var(--lemo-keyboard-inset, 0px);
   z-index: 109;
@@ -51,7 +54,7 @@
   max-height: 110px;
 }
 .composer textarea:focus { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lemo-primary) 22%, transparent); }
-.composer button { color: var(--lemo-primary); font-size: 15px; font-weight: 600; }
+.composer button[type="submit"] { color: var(--lemo-primary); font-size: 15px; font-weight: 600; }
 .composer button:disabled { color: var(--lemo-text-secondary); }
 .message { display: flex; gap: 12px; padding-top: 16px; }
 .message[data-child=true] { margin-left: 44px; padding-top: 0; }

@@ -1,6 +1,7 @@
 "use client";
 
 import Cover from "@/components/ui/Cover";
+import { StickerText } from "@/components/ui/XiaoleSticker";
 import { IconMore } from "@/components/ui/Icons";
 import type { CoverStyle, PrivateMessageRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ export default function MessageBubble({ message, mine, avatar, onActions }: Mess
         </span>
       )}
       <div className={cn("lm-msg-bubble", mine ? "lm-msg-bubble--mine" : "lm-msg-bubble--peer")}>
-        {message.text}
+        <StickerText text={message.text} />
       </div>
       {!mine ? actions : null}
     </div>

@@ -6,7 +6,7 @@ import Cover from "@/components/ui/Cover";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { modPartCover } from "@/features/modparts/ModPartCard";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { listModPartsPage } from "@/lib/api/modparts/catalog";
 import { kitPosts } from "@/lib/api/posts/queries";
 import type { CoverStyle } from "@/lib/types";

@@ -5,9 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OwnedModel } from "@/lib/types";
 import { useAuth } from "@/features/auth/useAuth";
 import { apiConfig, uploadConfig } from "@/lib/config";
-import { pb } from "@/lib/pocketbase";
+import {
+  type Album, albumPhotoUrl as photoUrl, getAlbumRecord, listAlbums, removeAlbum,
+  setAlbumLead, updateAlbumPhotos,
+} from "@/lib/api/cabinet/albums";
 import { formatDate } from "@/lib/utils";
-import { q, rk } from "@/lib/api/core";
 import { albumEvent, albumStatuses, enqueueAlbum, flushAlbums, type AlbumStatus } from "./albumQueue";
 import { useAlbumPhotos } from "./useAlbumPhotos";
 import { confirmAction } from "@/components/ui/ActionDialog";
@@ -18,17 +20,9 @@ import AlbumTiles from "./AlbumTiles";
 import { useAlbumLead } from "./AlbumLead";
 import s from "./album.module.css";
 
-type Album = { id: string; collectionId: string; title: string; lead: string; photo: string[]; published: boolean; created: string };
-const collection = "owned_albums";
 const limit = uploadConfig.maxPhotos;
 const label = (row: Album) => row.title || "随拍 · " + formatDate(row.created);
 const refs = (row: Album) => row.photo.map((_,i) => row.id + ":" + i);
-
-// 本人查看图集时，文件凭证在真正读取照片时获取，避免长时间停留后失效。
-function photoUrl(b: Album, name: string, owner: boolean, thumb = false) {
-  const url = pb().files.getURL({ collectionName: collection, id: b.id }, name, thumb ? { thumb: "320x320" } : {});
-  return owner ? url + "#lemo-review" : url;
-}
 
 export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedModel; editable: boolean; onEdit?: (model: OwnedModel) => void }) {
   const { user } = useAuth();
@@ -61,14 +55,10 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     if (apiConfig.backend === "mock") return;
     let active = true;
     async function read() {
-      const row = await pb().collection("owned_models").getFirstListItem(
-        "ownerId=" + q(ownerId) + " && legacyId=" + q(id), { fields: "id", requestKey: rk() });
+      const row = await getAlbumRecord(ownerId, id);
       if (!active) return;
       setRecord(row.id);
-      const list = await pb().collection(collection).getFullList<Album>({
-        filter: "model=" + q(row.id) + (owner ? "" : " && published=true"),
-        sort: "-created,-id", requestKey: rk(),
-      });
+      const list = await listAlbums(row.id, owner);
       if (!active) return;
       setRows(list);
     }
@@ -141,7 +131,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     if (!owner || !record || busy) return;
     report("正在保存…");
     try {
-      await pb().send("/api/lemo/cabinet/album-lead",{method:"POST",body:{model:record,picks,whole},requestKey:rk()});
+      await setAlbumLead(ownerId, record, picks, whole);
       setRows(old => old.map(b => ({...b, lead: b.id === whole ? "all" : refs(b).map((ref,i) => {
         const n = picks.indexOf(ref);
         return n === -1 ? "" : i + ":" + n + ",";
@@ -156,9 +146,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
     const removing = photoOrder.length < b.photo.length;
     report("正在保存…");
     try {
-      const saved = await pb().collection(collection).update<Album>(b.id, {
-        basePhotos: b.photo, photoOrder,
-      }, { requestKey: rk() });
+      const saved = await updateAlbumPhotos(ownerId, b, photoOrder);
       setRows(old => old.map(r => r.id === saved.id ? saved : r));
       if (removing) toast.show("照片已删除", "success");
     } catch {
@@ -176,7 +164,7 @@ export default function ModelAlbum({ model, editable, onEdit }: { model: OwnedMo
   async function remove(b: Album) {
     if (!await confirmAction("删除图集", "将删除「" + label(b) + "」的 " + b.photo.length + " 张照片，并从首图集移除。")) return;
     try {
-      await pb().collection(collection).delete(b.id);
+      await removeAlbum(ownerId, b.id);
       setRows(old => old.filter(item => item.id !== b.id));
       expand("");
     } catch { fail("未能删除图集，请稍后重试"); }

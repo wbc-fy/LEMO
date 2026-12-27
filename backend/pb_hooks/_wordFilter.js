@@ -21,7 +21,7 @@ function match(app, text) {
 function checkPart(e) {
   let hit;
   try {
-    hit = match(e.app, [e.record.getString("title"), e.record.getString("intro"), e.record.getString("buyLabel")]);
+    hit = match(e.app, ["title", "intro", "fitText", "buyLabel"].map((field) => e.record.getString(field)));
   } catch {
     throw new ApiError(503, "暂时无法审核，请稍后重试");
   }

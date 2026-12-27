@@ -1,4 +1,5 @@
 import "../fixtures/emptyKitReviews";
+import * as thumbnails from "@/lib/knowledge/kit-thumbnails";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -29,7 +30,7 @@ vi.mock("@/lib/agent/orchestrator", () => ({ runAgent: mocks.run }));
 vi.mock("@/lib/agent/providers/zhipu", () => ({ zhipuProvider: {} }));
 vi.mock("@/lib/agent/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
 vi.mock("@/lib/agent/style", () => ({
-  createReplyStyler: () => ({ push: (t: string) => t, finish: () => "" }),
+  createReplyStyler: () => ({ push: (t: string) => t, pending: () => "", finish: () => "" }),
   stripEmoji: (s: string) => s,
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
@@ -309,6 +310,47 @@ describe("P2-D 协议：引用与预算", () => {
     expect(text).toContain("[S1]");
     // 不允许出现任何悬空/被切开的引用片段
     expect(text.replace("[S1]", "")).not.toMatch(/\[S\d*\]?/);
+  });
+
+  it("加载缩略图失败也发送已校验的引用，落库并结算后释放并发槽", async () => {
+    process.env.LEMO_KNOWLEDGE_ENABLED = "true";
+    process.env.LEMO_KNOWLEDGE_MODE = "answer";
+    mocks.knowledgeTurn.mockResolvedValue(knowledgeOk("answer"));
+    mocks.report.mockClear();
+    const enrich = vi.spyOn(thumbnails, "addKitThumbnail").mockRejectedValueOnce(new Error("offline"));
+    try {
+      const { events, text } = await invoke();
+      expect(enrich).toHaveBeenCalledOnce();
+      expect(events.slice(-2).map(item => item.event)).toEqual(["citations", "done"]);
+      expect(JSON.stringify(events)).not.toContain("indexVersion");
+      expect(mocks.collections.agent_messages.create).toHaveBeenCalledWith(
+        expect.objectContaining({ content: text, role: "assistant" }),
+      );
+      expect(mocks.report).toHaveBeenCalledOnce();
+      expect((await invoke({ requestId: "req-follow-up" })).response.status).toBe(200);
+    } finally {
+      enrich.mockRestore();
+    }
+  });
+
+  it("迟到的结算完成前不发 done，同一请求重试不能再扣额度", async () => {
+    let finish!: (ok: boolean) => void;
+    const pending = new Promise<boolean>(resolve => { finish = resolve; });
+    mocks.consume.mockClear();
+    mocks.report.mockClear().mockReturnValueOnce(pending);
+    const response = await POST(request());
+    let closed = false;
+    const body = response.text().then(raw => { closed = true; return parseSse(raw); });
+    try {
+      await vi.waitFor(() => expect(mocks.report).toHaveBeenCalledOnce());
+      expect(closed).toBe(false);
+      expect((await POST(request())).status).toBe(409);
+      expect(mocks.consume).toHaveBeenCalledOnce();
+    } finally {
+      finish(true);
+    }
+    expect((await body).events.at(-1)?.event).toBe("done");
+    expect(mocks.report).toHaveBeenCalledOnce();
   });
 
   it("落库正文与用户收到的正文一致", async () => {

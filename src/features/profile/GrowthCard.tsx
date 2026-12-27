@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { pb, sessionUserId } from "@/lib/pocketbase";
-import { growth, type GrowthCounts } from "@/lib/growth";
+import { sessionUserId } from "@/lib/pocketbase";
+import { growth } from "@/lib/growth";
+import { getGrowthCounts } from "@/lib/api/growth";
 
 export default function GrowthCard({ owner }: { owner: string }) {
   const [data, setData] = useState<ReturnType<typeof growth>>();
@@ -12,7 +13,7 @@ export default function GrowthCard({ owner }: { owner: string }) {
   useEffect(() => {
     let active = true;
     setError(false);
-    void pb().send<GrowthCounts>("/api/lemo/growth", { method: "GET", requestKey: null })
+    void getGrowthCounts()
       .then(result => {
         if (active && sessionUserId() === owner) setData(growth(result));
       })

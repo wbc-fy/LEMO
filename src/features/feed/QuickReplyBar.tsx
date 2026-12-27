@@ -10,11 +10,12 @@ import {
   IconComment,
   IconEdit,
   IconHeart,
-  IconSmile,
   IconStar,
 } from "@/components/ui/Icons";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 import { useToast } from "@/components/ui/Toast";
+import { useStickerPicker } from "@/components/ui/useStickerPicker";
+import { useBackLayer } from "@/components/ui/useBackLayer";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount } from "@/lib/utils";
 
@@ -27,9 +28,6 @@ export interface ReplyTarget {
   commentId: string;
   excerpt: string;
 }
-
-/** 输入框的快捷表情以文本方式插入，与评论上的表情回应分开 */
-const QUICK_EMOJIS = ["😋", "😂", "😢", "😭", "😘", "🥰", "🐶"];
 
 export default function QuickReplyBar({
   busy,
@@ -71,42 +69,19 @@ export default function QuickReplyBar({
     else next.delete(draftKey);
     return next;
   });
-  const [emojis, setEmojis] = useState(false);
   const [error, setError] = useState("");
   /** 收藏数增量：只累计本次会话的切换，避免把「本地已收藏」重复加进服务端基线 */
   const [favDelta, setFavDelta] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const insertedCaret = useRef<number | null>(null);
   const toast = useToast();
+  const change = (value: string) => { setText(value); setError(""); };
+  const picker = useStickerPicker(inputRef, change, busy);
+  useBackLayer(picker.open && open, picker.close);
 
   useEffect(() => {
     setError("");
-    setEmojis(false);
-  }, [draftKey]);
-
-  const insertText = (value: string) => {
-    const el = inputRef.current;
-    const start = el?.selectionStart ?? text.length;
-    const end = el?.selectionEnd ?? start;
-    if (text.length - (end - start) + value.length > 500) {
-      setError("字数已达上限，请先删减内容");
-      return;
-    }
-    setError("");
-    const next = text.slice(0, start) + value + text.slice(end);
-    insertedCaret.current = start + value.length;
-    setText(next);
-  };
-
-  // 受控输入更新后立即恢复光标，避免下一帧改写用户刚刚选中的文本。
-  useLayoutEffect(() => {
-    const caret = insertedCaret.current;
-    if (caret === null) return;
-    insertedCaret.current = null;
-    const input = inputRef.current;
-    input?.focus({ preventScroll: true });
-    input?.setSelectionRange(caret, caret);
-  }, [drafts]);
+    picker.close();
+  }, [draftKey, open]);
 
   const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
   const liked = isLiked(postId);
@@ -132,8 +107,7 @@ export default function QuickReplyBar({
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing) return;
-      if (emojis) setEmojis(false);
-      else onOpenChange(false);
+      onOpenChange(false);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -141,7 +115,7 @@ export default function QuickReplyBar({
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onOpenChange, busy, emojis]);
+  }, [open, onOpenChange, busy]);
 
   const submit = async () => {
     const trimmed = text.trim();
@@ -152,7 +126,7 @@ export default function QuickReplyBar({
       setError(err);
     } else {
       setText("");
-      setEmojis(false);
+      picker.close();
     }
   };
 
@@ -239,6 +213,7 @@ export default function QuickReplyBar({
         </div>
       ) : (
         <form className="lm-qreply__form" onSubmit={onSubmitForm}>
+          {picker.panel}
           {replyTarget ? (
             <div className="lm-qreply__target">
               <span>回复 {targetLabel}<span className="lm-qreply__quote">{replyTarget.excerpt}</span></span>
@@ -257,20 +232,17 @@ export default function QuickReplyBar({
             maxLength={500}
             aria-label="评论输入框"
             enterKeyHint="send"
-            onChange={(e) => { setText(e.target.value); setError(""); }}
+            onChange={(e) => change(e.target.value)}
             onKeyDown={onKeyDown}
           />
           {error ? <span role="alert" className="lm-field__error">{error}</span> : null}
 
           <div className="lm-qreply__tools">
             <button type="button" className="lm-qreply__tool" aria-label="提及用户"
-              disabled={busy} onClick={() => insertText("@")}>
+              disabled={busy} onClick={() => picker.insert("@")}>
               <IconAt size={21} />
             </button>
-            <button type="button" className="lm-qreply__tool" aria-label="表情"
-              disabled={busy} aria-expanded={emojis} onClick={() => setEmojis(v => !v)}>
-              <IconSmile size={21} />
-            </button>
+            {picker.button}
             <span className="lm-meta">{text.length}/500</span>
             <button type="button" className="lm-qreply__cancel" disabled={busy} onClick={() => onOpenChange(false)}>
               收起
@@ -279,15 +251,6 @@ export default function QuickReplyBar({
               {busy ? "发送中…" : "发送"}
             </button>
           </div>
-          {emojis && (
-            <div className="lm-qreply__emojis" role="group" aria-label="快捷表情">
-              {QUICK_EMOJIS.map(emoji => (
-                <button key={emoji} type="button" disabled={busy} onClick={() => insertText(emoji)}>
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
         </form>
       )}
     </div>

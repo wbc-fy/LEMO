@@ -6,6 +6,7 @@
  * 手机通栏阅读，桌面居中阅读并保留吸顶的评论与赞导航。作者头像统一在顶部展示。
  * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
+import ClaimLink from "@/features/copyright/ClaimLink";
 import { findCommunityPost } from "@/lib/communityLinks";
 import CommunityArticle from "@/components/post/CommunityArticle";
 import type { Metadata } from "next";
@@ -15,7 +16,7 @@ import Cover from "@/components/ui/Cover";
 import { AdBadge } from "@/components/ui/Badges";
 import { IconChevronRight, IconSearch } from "@/components/ui/Icons";
 import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { readSelection } from "@/lib/siteTags";
 import NoteBody from "@/components/post/NoteBody";
 import PostGallery from "@/features/feed/PostGallery";
@@ -134,6 +135,7 @@ export default async function PostPage({ params }: Props) {
         </ThreadSection>
 
         {/* 浏览上报（批次4：views 服务端计数，无渲染输出；mock 帖/未登录自动跳过） */}
+        {post.board==="广场"&&<ClaimLink kind="posts" target={post.id}/>}
         <PostViewTracker postId={post.id} features={post.isAd ? [] : postFeatures(post)} />
       </div>
     </>

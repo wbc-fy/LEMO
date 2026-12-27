@@ -27,14 +27,20 @@ it("缺日、缺样本、换店不跨期计算涨跌",()=>{
 
 it("公开行情限制型号路径、隐藏来源、拒绝错款及伪造样本量",()=>{
   const kit="a".repeat(15);
+  let listed=true;
   let data:unknown={kit,days:[{...rows[0],shop:"private"}]};
   let handler!:(e:unknown)=>unknown;
   runInNewContext(readFileSync("backend/pb_hooks/kit-market.pb.js","utf8"),{
     routerAdd:(_:string,_url:string,fn:typeof handler)=>{handler=fn;},
+    $app:{findRecordsByFilter:(_collection:string,_filter:string,_sort:string,_limit:number,_offset:number,params:{id:string})=>
+      listed && params.id===kit ? [{getString:()=>""}] : []},
     $os:{getenv:()=>"dir",readFile:()=>JSON.stringify(data)},toString:String,
   });
   const request=(id:string)=>handler({requestInfo:()=>({query:{kit:id}}),json:(status:number,body:unknown)=>({status,body})});
   expect(request(kit)).toEqual({status:200,body:{days:[rows[0]]}});
+  listed=false;
+  expect(request(kit)).toEqual({status:200,body:{days:[]}});
+  listed=true;
   expect(request("../")).toMatchObject({status:400});
   expect(request("b".repeat(15))).toMatchObject({status:503});
   data={kit,days:[{...rows[0],count:2}]};

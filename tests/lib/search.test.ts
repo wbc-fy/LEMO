@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
   rankSearchKits,
   rankSearchNotes,
-  rankSearchDesigners,
-  filterSearchDesigners,
+  rankSearchUsers,
+  filterSearchUsers,
   filterSearchModels,
   parseSearchHistory,
   parseSearchUrl,
@@ -64,7 +64,8 @@ describe("搜索历史（本机保存）", () => {
 
 describe("URL 解析", () => {
   it("取 q 去空白、未知 tab 兜底综合", () => {
-    expect(parseSearchUrl("?q=%20%E9%AB%98%E8%BE%BE%20&tab=designers")).toEqual({ q: "高达", tab: "designers" });
+    expect(parseSearchUrl("?tab=users")).toEqual({ q: "", tab: "users" });
+    expect(parseSearchUrl("?q=%20%E9%AB%98%E8%BE%BE%20&tab=designers")).toEqual({ q: "高达", tab: "users" });
     expect(parseSearchUrl("?tab=unknown")).toEqual({ q: "", tab: "all" });
     expect(parseSearchUrl("")).toEqual({ q: "", tab: "all" });
   });
@@ -106,8 +107,8 @@ describe("客户端过滤（模型 / 设计师）", () => {
 
   it("设计师按昵称/乐模号匹配", () => {
     const list = [designer({}), designer({ id: "u2", name: "月见模型工坊", handle: "moon" })];
-    expect(filterSearchDesigners(list, "suzaku").map((d) => d.id)).toEqual(["u1"]);
-    expect(filterSearchDesigners(list, "月见").map((d) => d.id)).toEqual(["u2"]);
+    expect(filterSearchUsers(list, "suzaku").map((d) => d.id)).toEqual(["u1"]);
+    expect(filterSearchUsers(list, "月见").map((d) => d.id)).toEqual(["u2"]);
   });
 });
 
@@ -184,6 +185,6 @@ describe("笔记搜索口径", () => {
     expect(rankSearchNotes(items, "打磨")).toEqual([items[3], items[2], items[1], items[4], items[0], items[5]]);
     expect(filterSearchModels([model({})], "机甲 ＬＭ-０１")).toHaveLength(1);
     const exact = designer({ handle: "su" });
-    expect(rankSearchDesigners([designer({}), exact], "SU")[0]).toBe(exact);
+    expect(rankSearchUsers([designer({}), exact], "SU")[0]).toBe(exact);
   });
 });

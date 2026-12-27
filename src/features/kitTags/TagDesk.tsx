@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Sheet from "@/components/ui/Sheet";
 import { checkAdmin } from "@/lib/api/admin/overview";
-import { pb } from "@/lib/pocketbase";
+import { listProposals, listTagAudits, type Proposal, type History } from "@/lib/api/kits/tags";
 import { scopes, type Change, type Scope } from "@/lib/kitTags/model";
 import {
   Picker,
@@ -18,23 +18,6 @@ import {
   type Row,
 } from "./shared";
 import css from "./tags.module.css";
-type Proposal = {
-  id: string;
-  kit: string;
-  edition: string;
-  note: string;
-  image: string;
-  payload: string;
-};
-type History = {
-  id: string;
-  action: string;
-  created: string;
-  reason: string;
-  before: string;
-  after: string;
-  actor: string;
-};
 const modes = {
   all: "全部",
   pending: "AI 待核验",
@@ -96,13 +79,7 @@ function Desk() {
     [total, tally] = useState(0);
   useEffect(() => {
     let active = true;
-    pb()
-      .collection("kit_tag_proposals")
-      .getList<Proposal>(queuePage, 10, {
-        filter: 'status="pending"',
-        sort: "created,id",
-        requestKey: null,
-      })
+    listProposals(queuePage)
       .then((r) => {
         if (active) {
           list(r.items);
@@ -413,16 +390,7 @@ function Editor({
     Math.max(0, row.images.indexOf(proposal?.image || "")),
   );
   useEffect(() => {
-    pb()
-      .collection("kit_tag_audits")
-      .getList<History>(1, 30, {
-        sort: "-created,-id",
-        filter: pb().filter("kit={:id} && edition={:ed}", {
-          id: row.kitId,
-          ed: row.editionKey,
-        }),
-        requestKey: null,
-      })
+    listTagAudits(row.kitId, row.editionKey)
       .then((r) => list(r.items))
       .catch(() => list([]));
   }, [row]);

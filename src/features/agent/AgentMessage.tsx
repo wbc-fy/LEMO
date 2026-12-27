@@ -3,6 +3,7 @@
 /** 对话消息：用户=右侧主色气泡；小乐=头像 + 白底气泡 + 模型资料 + 引用来源 + 复制/重新生成。 */
 import { useState } from "react";
 import { copyText } from "@/lib/utils";
+import { StickerText } from "@/components/ui/XiaoleSticker";
 import AgentCitations, { citationDomId } from "./AgentCitations";
 import Link from "next/link";
 import CitationText from "./CitationText";
@@ -18,7 +19,7 @@ export default function AgentMessage({ msg, canRegenerate }: { msg: UiMessage; c
   if (msg.role === "user") {
     return (
       <div className="lm-agentmsg lm-agentmsg--user">
-        <p className="lm-agentmsg__bubble lm-agentmsg__bubble--user">{msg.content}</p>
+        <p className="lm-agentmsg__bubble lm-agentmsg__bubble--user"><StickerText text={msg.content} /></p>
       </div>
     );
   }

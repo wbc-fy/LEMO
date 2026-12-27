@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { brandResults, kitFilter, kitTerms, kitsByIds, matchesKit, searchKits } from "../src/lib/api/modparts/kitSearch";
+import { brandResults, kitFilter, kitTerms, kitsByIds, matchesKit, searchKits } from "../src/lib/api/kits/search";
 
 const { getList } = vi.hoisted(() => ({ getList: vi.fn() }));
 vi.mock("../src/lib/pocketbase", () => ({ pb: () => ({ collection: () => ({ getList }) }) }));

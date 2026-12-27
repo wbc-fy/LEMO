@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { pb } from "@/lib/pocketbase";
+import { getDesignerCodes, type Honor } from "@/lib/api/designerHonors";
+export type { Honor } from "@/lib/api/designerHonors";
 import styles from "./Honors.module.css";
 
 export const titles = {
@@ -11,8 +12,7 @@ export const titles = {
   painting: "涂装达人",
   mentor: "教程导师",
   community: "社区贡献者",
-};
-export type Honor = keyof typeof titles;
+} satisfies Record<Honor, string>;
 export const honors = Object.keys(titles) as Honor[];
 
 export function Seal({ size = 16, certified = true }) {
@@ -33,7 +33,7 @@ export default function DesignerBadges({ owner, compact }: { owner: string; comp
   useEffect(() => {
     if (!owner) return;
     let live = true;
-    pb().send<{codes: string[]}>("/api/lemo/designer-honors", { method: "GET", query: { owner }, requestKey: null })
+    getDesignerCodes(owner)
       .then(({codes}) => { if (live) setResult({owner, codes}); }).catch(() => {});
     return () => { live = false; };
   }, [owner]);

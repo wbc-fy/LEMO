@@ -19,6 +19,53 @@ ID = re.compile("[a-z0-9]{15}")
 SKIP = re.compile("定制|对比|适用|适配|专用|脸雕|代做|补色|部分|维修|单款可选|改套|预售|非正品|混售|适合|散卖|说明书|配件|替换|台座|专属|赠品|挂件|盒损|福利品|散装")
 
 
+# 仅消费查价白名单。搜索别名可帮助发现商品，但不参与型号认定、历史绑定或行情输出。
+EDITION = ("brand", "name", "productNo", "version", "grade", "scale", "productType")
+QUOTE_FIELDS = {"kit", "name", "brand", "code", "version", "grade", "scale", "productType"}
+
+
+def editions(index):
+    if not isinstance(index, list) or not index:
+        raise ValueError("查价目录为空或格式无效")
+    result = {}
+    for row in index:
+        if not isinstance(row, dict) or row.keys() != QUOTE_FIELDS | {"terms"}:
+            raise ValueError("查价目录字段不匹配，请从型号主档重建")
+        if any(not isinstance(row[k], str) or re.search(r"://|www\.", row[k], re.I) for k in QUOTE_FIELDS):
+            raise ValueError("查价目录含无效字段")
+        key = row["kit"]
+        terms = row["terms"]
+        if not ID.fullmatch(key) or key in result or not row["name"].strip():
+            raise ValueError("型号编号重复或档案无效")
+        if not isinstance(terms, list) or len(terms) > 2 or not all(
+                isinstance(word, str) and re.fullmatch(r"[\w ·☆-]{2,32}", word) for word in terms):
+            raise ValueError("查价线索无效")
+        result[key] = {k: row["code" if k == "productNo" else k] for k in EDITION}
+    return result
+
+
+def bind_editions(db, catalog):
+    # 既有账本按原 kits.id 延续。首次记录当前版别，后续冲突只暂停该编号，不重写原有日线。
+    bound = dict(db.execute("select kit,edition from kit_editions"))
+    active = {}
+    new = []
+    for key, edition in catalog.items():
+        if key in bound and json.loads(bound[key]) == edition:
+            active[key] = edition
+            continue
+        if key in bound and db.execute("""
+                select 1 from days where kit=? union all select 1 from samples where kit=?
+                union all select 1 from review where kit=? limit 1""", (key, key, key)).fetchone():
+            continue
+        # 从未留下样本或日线的型号允许直接更正规格。
+        new.append((key, json.dumps(edition, ensure_ascii=False)))
+        active[key] = edition
+    with db:
+        db.executemany("""insert into kit_editions(kit,edition) values(?,?)
+                          on conflict(kit) do update set edition=excluded.edition""", new)
+    return active
+
+
 def model(row):
     name, brand = (row[k].strip() for k in ("name", "brand"))
     if len(dq["normalized"](name)) < 4 or not brand or "|" in name+brand:
@@ -28,11 +75,35 @@ def model(row):
     term = code if re.fullmatch(r"[A-Za-z]{1,5}-?\d{3,7}[A-Za-z]?", code) else name[:58]
     if not re.search("[一-龥]", term) and row["terms"]:
         term += " " + row["terms"][0][:10]
-    item = dict(kit=row["kit"], name=name, keyword=brand+" "+term,
-                require=[brand, name], low=25, high=30000)
+    required = [brand, name]
+    version = row.get("version", "").strip()
+    if version:
+        if "|" in version or not dq["normalized"](version):
+            return None
+        required.append(version)
+    item = dict(kit=row["kit"], name=name if version in name else name+" "+version,
+                version=version, keyword=brand+" "+term, require=required, low=25, high=30000)
     if row["grade"] in ("HG", "RG", "PG", "MG", "MGEX") and row["scale"]:
         item.update(grade=row["grade"], scale=row["scale"])
     return item
+
+
+def replay_plan(plan, active):
+    # 日采清单有自己的同款条件。历史回放还要核对现行版别，不能给旧报价换新标签。
+    result = []
+    for item in plan:
+        current = active.get(item["kit"])
+        if not current or any(item[key] != current[key] for key in
+                              ("grade", "scale", "version", "productNo") if item.get(key)):
+            continue
+        version = current["version"].strip()
+        if version and ("|" in version or not dq["normalized"](version)):
+            continue
+        required = list(item["require"])
+        if version and version not in required:
+            required.append(version)
+        result.append({**item, "require": required})
+    return result
 
 
 def due(hour, last, tier):
@@ -109,15 +180,19 @@ def ingest(db, hour, items, samples):
         db.execute("insert or ignore into days values(?,?,?,?)", (k, hour, amount, len(prices)))
 
 
-def publish(db, directory, valid):
+def publish(db, directory, active):
     grouped = defaultdict(list)
     for kit, hour, cents, count in db.execute("select * from days order by hour"):
-        if kit in valid and ID.fullmatch(kit):
+        if kit in active and ID.fullmatch(kit):
             grouped[kit].append(dict(hour=hour, cents=cents, count=count, comparable=False))
     for kit, days in grouped.items():
         path = directory / ("reference-"+kit+".json")
-        payload = dict(kit=kit, days=days)
-        if not path.exists() or read(path) != payload:
+        payload = dict(kit=kit, edition=active[kit], days=days)
+        try:
+            previous = read(path)
+        except (FileNotFoundError, ValueError):
+            previous = None
+        if previous != payload:
             tmp = path.with_suffix(".pending")
             write(tmp, payload)
             tmp.chmod(0o644)
@@ -142,18 +217,27 @@ def quiet():
 
 
 def process(root, directory, index, offline):
-    now = day()
+    catalog = editions(index)
     plan = dq["load_plan"](root)
-    valid = {r["kit"] for r in index}
-    plan = [r for r in plan if r["kit"] in valid]
     db = sqlite3.connect(root/"reference.sqlite3")
+    try:
+        process_catalog(db, root, directory, index, catalog, plan, offline)
+    finally:
+        db.close()
+
+
+def process_catalog(db, root, directory, index, catalog, plan, offline):
+    now = day()
     db.executescript("""
+        create table if not exists kit_editions(kit text primary key,edition text not null);
         create table if not exists days(kit text,hour integer,cents integer,n integer,primary key(kit,hour));
         create table if not exists review(kit text,hour integer,cents integer,reason text,primary key(kit,hour));
         create table if not exists attempts(kit text,hour integer,result text,primary key(kit,hour));
         create table if not exists samples(kit text,hour integer,data text,primary key(kit,hour));
         create table if not exists cooldown(until integer);
     """)
+    active = bind_editions(db, catalog)
+    replay = replay_plan(plan, active)
     for path in sorted(root.glob("samples-*.json")):
         if not (m := re.fullmatch(r"samples-(\d+)\.json", path.name)):
             continue
@@ -161,13 +245,14 @@ def process(root, directory, index, offline):
         if 0 < hour <= now and (hour+8)%24 == 0:
             data = {k:v for k,v in read(path).items() if hour*3600 <= v["at"] < (hour+24)*3600}
             with db:
-                ingest(db, hour, plan, data)
+                ingest(db, hour, replay, data)
     seen = dict(db.execute("select kit,max(hour) from attempts group by kit"))
     tiers = read(root/"tiers.json") if (root/"tiers.json").exists() else {}
     unique = defaultdict(set)
     for row in index:
         unique[(row["brand"], dq["normalized"](row["name"]))].add(row["kit"])
-    eligible = [row for row in index if len(unique[(row["brand"],dq["normalized"](row["name"]))]) == 1]
+    eligible = [row for row in index if row["kit"] in active and
+                len(unique[(row["brand"], dq["normalized"](row["name"]))]) == 1]
     jobs = queue(eligible, plan, tiers, seen, now)
     count = errors = 0
     for item in jobs:
@@ -198,9 +283,9 @@ def process(root, directory, index, offline):
         time.sleep(12)
     with db:
         db.execute("delete from samples where hour<?", (now-24*30,))
-    print(dict(index=len(index), queued=len(jobs), tried=count, published=publish(db, directory, valid),
+    print(dict(index=len(index), queued=len(jobs), tried=count, published=publish(db, directory, active),
+               edition_conflicts=len(catalog)-len(active),
                review=db.execute("select count(*) from review").fetchone()[0]), flush=True)
-    db.close()
 
 
 if __name__ == "__main__":

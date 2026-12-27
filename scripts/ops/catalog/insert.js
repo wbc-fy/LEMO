@@ -8,6 +8,19 @@ migrate((app) => {
       "id={:id} || name={:name} || sourceUrl={:url} || manualUrl={:url} || (jan!='' && jan={:jan}) || (brand={:brand} && productNo!='' && productNo={:sku})",
       "", 1, 0, {id:item.id,name:item.name,url:item.sourceUrl,jan:item.jan || "",brand:item.brand,sku:item.productNo || ""});
     if (existing.length) throw Error("入库前发生冲突");
+    // 快照后管理员可能补录包装条码。事务内再次核对整码，避免把较长条码的子串当成同款。
+    if (item.jan) {
+      const barcode = String(item.jan);
+      if (!/^\d{12,13}$/.test(barcode)) throw Error("包装条码格式无效");
+      const full = barcode.padStart(13, "0");
+      const short = full.startsWith("0") ? full.slice(1) : full;
+      const matches = app.findRecordsByFilter(kits,
+        "jan={:full} || jan={:short} || extraBarcodes~{:short}", "", 0, 0, {full,short});
+      for (const match of matches) {
+        const codes = [match.getString("jan"), ...match.getString("extraBarcodes").split(/\s+/)];
+        if (codes.includes(full) || codes.includes(short)) throw Error("包装条码已收录，请核对版本");
+      }
+    }
     const row = new Record(kits);
     for (const key of ["id","name","brand","sourceUrl","productType","grade","scale","jan","productNo"]) {
       if (item[key]) row.set(key,item[key]);

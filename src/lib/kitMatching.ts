@@ -43,7 +43,24 @@ export function kitSearchText(kit: Kit, tags: string[] = []) {
     .map(value => normalizeSearchTerm(value ?? "")).join("\0");
 }
 
-// 型号、等级、比例、版本按独立字段或完整词匹配，不能从简介、相邻编号里凑出一款。
+// 正选和排除共用字段与词界，避免排除 MG 时误删 MGEX，或漏掉不同写法的同一机体。
+type KitCondition = (kit: Kit, text: string) => boolean;
+function fieldCondition(term: string): KitCondition | undefined {
+  if (/^\d{13}$/.test(term)) return kit => kitCodes(kit).includes(term);
+  if (regularTerm.test(term)) return kit => !specialEdition.test(kit.name + " " + displayKitTitle(kit) + " " + (kit.version ?? ""));
+  if (gradeTerm.test(term)) {
+    const grade = new RegExp("\\b" + term + "(?:uc|ce|ac|fc|aw|ibo)?\\b", "i");
+    return kit => kit.grade && kit.grade !== "other" ? kit.grade.toLowerCase() === term : grade.test(kit.name);
+  }
+  const version = versionTerm.test(term);
+  const code = codeTerm.test(term);
+  if (!version && !code && !/^1\/\d+$/.test(term)) return;
+  const boundary = version ? "(?:^|[^0-9.])" : "(?:^|[^a-z0-9])";
+  const exact = new RegExp(boundary + term.replace(".", "\\.") + "(?![a-z0-9])", "i");
+  return (kit, text) => text.includes(term) && exact.test(normalizeCodes([kit.name, kit.englishName, kit.machineCode, kit.productNo,
+    kit.version, kit.scale, kit.aliases, kit.localizedName, code && !kit.machineCode ? kit.intro : ""].join("\0")).replace(/ver\.(?=\d)/gi, "ver "));
+}
+
 export function kitConditions(keyword: string) {
   // 完整商品名可能含有排除符、等级或版本。仅当整段等于名称时按字面匹配。
   const raw = normalizeSearchTerm(keyword);
@@ -57,27 +74,19 @@ export function kitConditions(keyword: string) {
   }
   const { positive, excluded } = kitIntent(keyword);
   const groups = kitGroups(positive).map(group => group.map(normalizeSearchTerm));
-  const required: ((kit: Kit, text: string) => boolean)[] = [];
+  const required: KitCondition[] = [];
+  const blocked = excluded.map<KitCondition>(term =>
+    fieldCondition(normalizeSearchTerm(normalizeCodes(term))) ?? ((_, text) => text.includes(term)));
   const words: string[][] = [];
   for (const group of groups) {
-    const term = group[0];
-    if (/^\d{13}$/.test(term)) required.push(kit => kitCodes(kit).includes(term));
-    else if (regularTerm.test(term)) required.push(kit => !specialEdition.test(kit.name + " " + displayKitTitle(kit) + " " + (kit.version ?? "")));
-    else if (gradeTerm.test(term)) {
-      const grade = new RegExp("\\b" + term + "(?:uc|ce|ac|fc|aw|ibo)?\\b", "i");
-      required.push(kit => kit.grade && kit.grade !== "other" ? kit.grade.toLowerCase() === term : grade.test(kit.name));
-    } else if (versionTerm.test(term) || codeTerm.test(term) || /^1\/\d+$/.test(term)) {
-      const version = versionTerm.test(term);
-      const boundary = version ? "(?:^|[^0-9.])" : "(?:^|[^a-z0-9])";
-      const exact = new RegExp(boundary + term.replace(".", "\\.") + "(?![a-z0-9])", "i");
-      required.push((kit, text) => text.includes(term) && exact.test(normalizeCodes([kit.name, kit.englishName, kit.machineCode, kit.productNo,
-        kit.version, kit.scale, kit.aliases, kit.localizedName, codeTerm.test(term) && !kit.machineCode ? kit.intro : ""].join("\0")).replace(/ver\.(?=\d)/gi, "ver ")));
-    } else words.push(group);
+    const test = fieldCondition(group[0]);
+    if (test) required.push(test);
+    else words.push(group);
   }
   return {
     groups, words, fullTitle,
     allowed: (kit: Kit, text: string) => (!keyword.trim() || !!positive) &&
-      required.every(test => test(kit, text)) && excluded.every(term => !text.includes(term)),
+      required.every(test => test(kit, text)) && !blocked.some(test => test(kit, text)),
   };
 }
 

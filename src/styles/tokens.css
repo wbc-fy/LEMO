@@ -86,6 +86,14 @@
   --lemo-mascot-w-desktop: 112px;
   /* 角色粉：仅小乐形象与轻量强调，不做全站主题色 */
   --lemo-mascot-pink: #f49ac1;
+  /* 小乐表情字贴与装饰 */
+  --lemo-sticker-ink: #492338;
+  --lemo-sticker-gold: #ffe260;
+  --lemo-sticker-rose: #ff8dae;
+  --lemo-sticker-ice: #9ae5ff;
+  --lemo-sticker-inline: 68px;
+  --lemo-sticker-solo: 120px;
+  --lemo-sticker-tile: 84px;
 
   /* ---------- 字体（规范 §03.1：系统字体栈，避免下载大型中文字库） ---------- */
   --lemo-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",

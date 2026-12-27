@@ -14,7 +14,8 @@ import PageShareButton from "@/components/ui/PageShareButton";
 import OrgHeader from "@/features/official/OrgHeader";
 import OfficialFeed from "@/features/official/OfficialFeed";
 import ClaimButton from "@/features/official/ClaimButton";
-import { getOrgBySlug, getPostsByAuthor } from "@/lib/api";
+import { getAuthorPage } from "@/lib/api/posts/authorStats";
+import { getOrgBySlug } from "@/lib/api";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -31,7 +32,7 @@ export default async function OfficialPage({ params }: Props) {
   const org = await getOrgBySlug(slug);
   if (!org) notFound();
 
-  const posts = await getPostsByAuthor(org.id);
+  const posts = await getAuthorPage(org.id, "notes").catch(() => null);
 
   return (
     <>
@@ -39,8 +40,8 @@ export default async function OfficialPage({ params }: Props) {
         <PageShareButton title={org.name} ariaLabel="分享官方主页" labeled={false} />
       </TopBar>
       <div className="lm-page lm-official">
-        <OrgHeader org={org} postCount={posts.length} />
-        <OfficialFeed posts={posts} announcements={org.announcements ?? []} />
+        <OrgHeader org={org} postCount={posts?.total} />
+        <OfficialFeed key={org.id} author={org.id} posts={posts?.items ?? []} total={posts?.total ?? null} announcements={org.announcements ?? []} />
         {/* 认领是低频运营动作，按概念图收在内容之后，不打断机构头到内容区的主视线 */}
         <div className="lm-official__actions">
           <ClaimButton orgId={org.id} claimedBy={org.claimedBy} />
