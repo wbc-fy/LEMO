@@ -42,25 +42,31 @@ routerAdd("POST", "/api/lemo/designers/query", (e) => {
     const rawKeyword = String(body.keyword || "").trim();
     /* 超长关键词截断而不是 400：搜索框粘贴长文本属常见误操作，整页报错比收敛更难用 */
     const keyword = rawKeyword.length > MAX_KEYWORD ? rawKeyword.slice(0, MAX_KEYWORD) : rawKeyword;
-    const kwParam = keyword ? "%" + escapeLike(keyword) + "%" : "";
+    const escaped = escapeLike(keyword);
+    const kwParam = "%" + escaped + "%";
     const sort = String(body.sort || "recommend");
     const page = Math.min(MAX_PAGE, Math.max(1, parseInt(body.page, 10) || 1));
     const perPage = Math.min(100, Math.max(1, parseInt(body.perPage, 10) || 20));
     const offset = (page - 1) * perPage;
 
     /* ESCAPE '\\' 让 % / _ / \ 按字面量匹配（否则 "100%" 会命中整个库） */
-    const kwFilter = keyword
-      ? " AND (u.name LIKE {:kw} ESCAPE '\\' OR u.handle LIKE {:kw} ESCAPE '\\')"
-      : "";
+    const matchesAuthor = (param) =>
+      "(u.name LIKE " + param + " ESCAPE '\\' OR u.handle LIKE " + param + " ESCAPE '\\')";
+    const kwFilter = keyword ? " AND " + matchesAuthor("{:kw}") : "";
     const base = " FROM mod_parts p JOIN users u ON u.id = p.authorId " +
       "WHERE p.status = 'published' AND p.authorId != ''" + kwFilter + " GROUP BY p.authorId";
 
+    /* 在分页前区分全名、前缀和包含。只调整搜索推荐，同级仍按认证、作品数和稳定顺序排列。 */
+    const rankSearch = keyword && sort === "recommend";
+    const relevance = rankSearch
+      ? "CASE WHEN " + matchesAuthor("{:exact}") + " THEN 0 WHEN " + matchesAuthor("{:prefix}") + " THEN 1 ELSE 2 END, "
+      : "";
     const order =
       sort === "latest"
         ? " ORDER BY lastWorkAt DESC, worksCount DESC, name ASC, id ASC"
         : sort === "works"
           ? " ORDER BY worksCount DESC, name ASC, id ASC"
-          : " ORDER BY official DESC, worksCount DESC, name ASC, id ASC";
+          : " ORDER BY " + relevance + "official DESC, worksCount DESC, name ASC, id ASC";
 
     /* 故障注入（仅测试用）：author=作者资料故障（应 500）；reps=代表作故障（应降级） */
     const fault = String($os.getenv("LEMO_FAULT_DESIGNERS") || "");
@@ -85,7 +91,8 @@ routerAdd("POST", "/api/lemo/designers/query", (e) => {
         name: "",
         official: false,
       }));
-      if (keyword) listQuery.bind({ kw: kwParam }).all(rows);
+      if (rankSearch) listQuery.bind({ kw: kwParam, exact: escaped, prefix: escaped + "%" }).all(rows);
+      else if (keyword) listQuery.bind({ kw: kwParam }).all(rows);
       else listQuery.all(rows);
       pageRows = rows;
 
