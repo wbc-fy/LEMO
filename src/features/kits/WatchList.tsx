@@ -6,7 +6,7 @@ import { IconBell, IconChevronRight } from "@/components/ui/Icons";
 import { acknowledge, releaseDays, releaseLabel } from "@/lib/kitWatch";
 import { modelBrands } from "@/lib/modelSync";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { Card } from "./Library";
+import { Card } from "./KitCard";
 import { FollowBrand } from "./WatchActions";
 import { useWatchUpdates } from "./useKitWatch";
 import s from "./watch.module.css";

@@ -11,16 +11,17 @@ import { kitPosts } from "@/lib/api/posts/queries";
 import { kitUrl } from "@/lib/kitMarket";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { formatCount } from "@/lib/utils";
-import type { CoverStyle } from "@/lib/types";
+import type { CoverStyle, Kit } from "@/lib/types";
 
 const sections = ["玩家作品", "制作教程", "适配改件"] as const;
 type Section = typeof sections[number];
 type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
 const pageSize = 4;
 
-async function loadPage(kitId: string, section: Section, page: number) {
+async function loadPage(kit: Kit, section: Section, page: number) {
+  const kitId = kit.id;
   if (section === "适配改件") {
-    const result = await listModPartsPage({ kitId, page, perPage: pageSize, strict: true });
+    const result = await listModPartsPage({ kitId, currentKit: kit, page, perPage: pageSize, strict: true });
     return {
       totalItems: result.totalItems,
       totalPages: result.totalPages,
@@ -45,7 +46,7 @@ async function loadPage(kitId: string, section: Section, page: number) {
   };
 }
 
-function Results({ id, section, report, visible }: { visible: boolean; id: string; section: Section; report: (section: Section, count: number) => void }) {
+function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit; section: Section; report: (section: Section, count: number) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -54,7 +55,7 @@ function Results({ id, section, report, visible }: { visible: boolean; id: strin
 
   useEffect(() => {
     let active = true;
-    loadPage(id, section, page).then(result => {
+    loadPage(kit, section, page).then(result => {
       if (!active) return;
       setEntries(prev => {
         const unique = new Map(prev.map(item => [item.href, item]));
@@ -70,7 +71,8 @@ function Results({ id, section, report, visible }: { visible: boolean; id: strin
       setStatus("failed");
     });
     return () => { active = false; };
-  }, [id, section, page, attempt, report]);
+  }, [kit, section, page, attempt, report]);
+  const id = kit.id;
 
   if (!visible) return null;
   const parts = section === "适配改件";
@@ -113,7 +115,8 @@ function Results({ id, section, report, visible }: { visible: boolean; id: strin
   </>;
 }
 
-export default function KitCommunity({ id }: { id: string }) {
+export default function KitCommunity({ kit }: { kit: Kit }) {
+  const id = kit.id;
   const [selected, setSection] = useState<Section>();
   const [counts, setCounts] = useState<Partial<Record<Section, number>>>({});
   const report = useCallback((key: Section, count: number) => {
@@ -132,7 +135,7 @@ export default function KitCommunity({ id }: { id: string }) {
         ))}
       </div>
       {sections.map(label => (
-        <Results key={label} id={id} section={label} report={report} visible={section === label} />
+        <Results key={label} kit={kit} section={label} report={report} visible={section === label} />
       ))}
     </section></>
   );

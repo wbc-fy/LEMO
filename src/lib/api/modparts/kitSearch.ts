@@ -54,13 +54,24 @@ type SearchPage = { hints?: KitHints; items: Kit[]; total: number; kind?: MatchK
 // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
 type LibraryPage = { bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
-async function requestIndex(query: KitQuery, page: number, view: "summary" | "library") {
-  const response = await fetch("/api/search/kits", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...query, page, view }), signal: timeoutSignal(6000),
-  });
-  if (!response.ok) throw Error("模型索引不可用");
-  return response.json();
+async function requestIndex(query: KitQuery, page: number, view: "summary" | "library", signal?: AbortSignal) {
+  // 兼容没有 AbortSignal.any 的 WebView。用户换词和索引超时走不同的回退路径。
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, 6000);
+  try {
+    const response = await fetch("/api/search/kits", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...query, page, view }), signal: controller.signal,
+    });
+    if (!response.ok) throw Error("模型索引不可用");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 
 // 只在浏览器短暂保留最近一份公开目录。排序和偏好在本机应用，搜索和走势始终重新查询。
@@ -105,16 +116,18 @@ export async function libraryCandidates(query: KitQuery & { trend: boolean }, tr
   return { hints: query.keyword ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
 }
 
-export async function searchKits(query: KitQuery, page: number): Promise<SearchPage> {
+export async function searchKits(query: KitQuery, page: number, signal?: AbortSignal): Promise<SearchPage> {
   // 搜索页一次往返返回可展示的公开摘要，跳过健康探针、译名和详情的串行等待。
   if (query.catalog && query.keyword && apiConfig.backend !== "mock" && !/^\d{13}$/.test(query.keyword)) {
     try {
-      const result = await requestIndex(query, page, "summary");
+      const result = await requestIndex(query, page, "summary", signal);
       if (Array.isArray(result.items) && Number.isSafeInteger(result.total)) return result;
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) throw error;
       // 兼容旧服务和未配置索引的部署，沿用 PB 文字检索。
     }
   }
+  if (signal?.aborted) throw new Error("搜索已取消");
   if (query.catalog && query.keyword && !/^\d{13}$/.test(query.keyword) && apiConfig.backend === "mock") {
     const result = await libraryCandidates({ ...query, trend: false });
     return { items: (result.catalogRows ?? []).slice((page-1)*KIT_PAGE_SIZE, page*KIT_PAGE_SIZE),
@@ -131,26 +144,55 @@ export async function searchKits(query: KitQuery, page: number): Promise<SearchP
     return { items: rows.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: rows.length };
   }
   const live = query.catalog ? await kitTitles() : {};
+  if (signal?.aborted) throw new Error("搜索已取消");
   const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
-    filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: rk(),
+    signal,
+    filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: signal ? null : rk(),
     fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version,aliases,englishName,jan,extraBarcodes",
   });
   return { items: parseRows(kitSchema, result.items.map(row => row.photo ? { ...row, imageUrl: derivePhotoUrl(row,"640x0") } : row)).map(kit => withKitTitle(kit, live)), total: result.totalItems };
 }
 
+// 每页译名与档案同时获取。旧服务即使忽略 ids，仍只按型号身份核对。
+async function pageTitles(ids: string[]): Promise<KitTitles> {
+  if (typeof window === "undefined") return {};
+  try {
+    const response = await fetch("/api/kit-titles?ids=" + encodeURIComponent(ids.join(",")), { signal: timeoutSignal(2500) });
+    return response.ok ? await response.json() ?? {} : {};
+  } catch { return {}; }
+}
+
+// 公开页面在服务端直接读一批匿名记录，不经过登录、迁移或额外的健康探测。
+// 指定外部信号时禁用 SDK 的自动取消，否则 SDK 会用自己的信号覆盖请求期限。
+export async function readKitBatch(ids: string[], signal?: AbortSignal) {
+  if (!ids.length || ids.length > KIT_PAGE_SIZE) throw Error("模型查询数量超限");
+  const filter = ids.map(id => "id=" + q(id)).join(" || ");
+  const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, {
+    filter, skipTotal: true, signal, requestKey: signal ? null : rk(),
+  });
+  return parseRows(kitSchema, batch.items.map(row => row.photo
+    ? { ...row, photos: derivePhotoList(row), imageUrl: derivePhotoUrl(row, "640x0") } : row));
+}
+
 /** 列表只富化当前页涉及的机体，按调用方顺序返回，最近使用也复用该顺序。 */
-export async function kitsByIds(ids: string[]): Promise<Kit[]> {
+export async function kitsByIds(ids: string[], options: { titles?: "none" | "page" } = {}): Promise<Kit[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (!unique.length) return [];
   const rows: Kit[] = [];
+  const titles: KitTitles = {};
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("机体库暂不可用");
     rows.push(...await localCatalog());
+    if (options.titles === "page") Object.assign(titles, await kitTitles());
   } else {
     async function loadBatch(i: number) {
-      const filter = unique.slice(i, i + KIT_PAGE_SIZE).map(id => "id=" + q(id)).join(" || ");
-      const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, { filter, requestKey: rk(), skipTotal: true });
-      rows.push(...parseRows(kitSchema, batch.items.map(row => row.photo ? { ...row, photos:derivePhotoList(row), imageUrl: derivePhotoUrl(row,"640x0") } : row)));
+      const page = unique.slice(i, i + KIT_PAGE_SIZE);
+      const [batch, live] = await Promise.all([
+        readKitBatch(page),
+        options.titles === "page" ? pageTitles(page) : undefined,
+      ]);
+      if (live) Object.assign(titles, live);
+      rows.push(...batch);
     }
     // 从详情返回时可能要恢复多页。每轮最多三页，最终按 unique 的顺序组装。
     for (let start = 0; start < unique.length; start += 3 * KIT_PAGE_SIZE) {
@@ -161,7 +203,7 @@ export async function kitsByIds(ids: string[]): Promise<Kit[]> {
       await Promise.all(tasks);
     }
   }
-  const live = rows.some(row => row.sourceUrl) ? await kitTitles() : {};
+  const live = options.titles || !rows.some(row => row.sourceUrl) ? titles : await kitTitles();
   const index = new Map(rows.map(row => [row.id, withKitTitle(row, live)]));
   return unique.flatMap(id => index.get(id) ?? []);
 }
