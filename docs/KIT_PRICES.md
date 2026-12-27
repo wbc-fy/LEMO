@@ -10,6 +10,14 @@
 
 部署先备份服务与快照，再更新后端和前端，核对公开接口没有商品标题及私有链接。检查 journalctl -u lemo-market.service 和实际定时器。回滚先停用 lemo-market.timer，等待运行结束，恢复旧单元、脚本和镜像。私有账本留存，不覆盖已有同日报价。
 
+### 查价目录和版别核对
+
+- `kits` 是型号事实来源。`kit-search-tags.json` 只负责检索，`quote-index.json` 只含编号、厂商、原名、品番、版本、等级、比例、商品类型与至多两条检索线索。修改比例或等级时，即便检索词未变也要刷新查价目录。两份文件缺失或损坏均可在本机重建，不从日志、报价或标题推断主键。
+- 首次切换前暂停分层任务，备份私有 `reference.sqlite3`、采样文件和现有快照，核对既有日线的型号 ID 与主档。旧日线只有编号，不能从金额还原历史版本。若曾复用编号，先人工核实该项，避免把旧日线归入新版本。
+- 将 [kit_projections.py](../scripts/ops/catalog/kit_projections.py) 和 [tag_batch.py](../scripts/ops/catalog/tag_batch.py) 同目录更新。先用上面的默认离线命令生成两份索引，再更新 [market_chain.py](../scripts/market_chain.py) 与 [行情钩子](../backend/pb_hooks/kit-market.pb.js)，重启后端。新采价脚本遇到旧字段、重复编号或无效目录会在写库前退出。旧采价脚本可忽略新增字段。
+- 首轮按服务参数加 `--offline`，不调用在线查询。脚本在私有库新增 `kit_editions`，首次按原编号记录当前发行版。后续按品牌、原名、品番、版本、等级、比例和商品类型核对。旧采样回放须同时满足原计划条件和当前版本。仅检索线索变化不影响日线，尚无样本、审核或日线时可直接更正规格。已有记录发生冲突时检查输出的 `edition_conflicts`，对照 `kit_editions` 和查价目录逐项复核。恢复正确主档后重建目录和快照即可恢复展示，确属另一版则分配独立编号。
+- 核对无错版、无私有信息后再按原有授权恢复任务。回退时恢复成套脚本、钩子和快照。新增表可保留，旧脚本忽略它。固定店铺和平台最低价原有账本不受影响。
+
 ## 本地全库分层试采
 
 使用 Node 24 和仓库锁定依赖。运行 `node scripts/price-tiers.mjs 数据目录 固定导购目录 run`。两个目录均在仓库外，第二个目录需有下节的 watch.json 和按日导购文件。首轮从乐模公开接口取型号、展柜型号关联、帖子关联与历史报价，之后每日同步一次，失败保留对应集合旧快照。也可预置同结构的 kits.json、owned_models.json、posts.json、kit_prices.json。可选 stock.json 仅放人工核实的人民币现货记录数组，observed 为 Unix 秒。可选 deals.json 只导入人工核对的什么值得买历史促销数组，含 kit、title、url、shop、currency、amount、date（带时区）、at（发布日期毫秒）。report 只离线重建报表，trial 另试查最多 25 款国内导购。

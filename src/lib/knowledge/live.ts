@@ -1,5 +1,6 @@
 import {visualCatalog} from "./visual-index";
 import "server-only";
+import { legacyTargets } from "../kitData/legacy.server";
 import { readFileSync } from "node:fs";
 import manifest from "../../../services/knowledge/corpus/authorizations.json";
 import { featureFlags, modGlbConfig, uploadConfig } from "../config";
@@ -44,11 +45,22 @@ export async function historySources(ids: string[]) {
     if (ids.includes(catalog.sourceId)) map.set(catalog.sourceId, catalog);
     if (ids.includes(partList.sourceId)) map.set(partList.sourceId, partList);
     try {
-      if (ids.some((id) => id.startsWith("kits/")))
-        for (const kit of (await refreshCatalog()).kits.values()) {
-          const source = kitSource(kit);
-          map.set(source.sourceId, source);
+      const kitIds = ids.filter(id => id.startsWith("kits/")).map(id => id.slice(5));
+      if (kitIds.length) {
+        const { kits } = await refreshCatalog();
+        const missing: string[] = [];
+        for (const id of kitIds) {
+          const kit = kits.get(id);
+          if (kit) map.set("kits/" + id, kitSource(kit));
+          else missing.push(id);
         }
+        // 只恢复本次仍有公开来源且未换版的目标。历史键不写进索引，避免重复统计。
+        const targets = await legacyTargets(missing, AbortSignal.timeout(1500)).catch(() => []);
+        for (const [oldId, target] of targets) {
+          const kit = kits.get(target.id);
+          if (kit && kit.updated === target.updated) map.set("kits/" + oldId, kitSource(kit));
+        }
+      }
       if (ids.some((id) => id.startsWith("mod_parts/")))
         for (const part of await publishedParts()) {
           const source = partSource(part);

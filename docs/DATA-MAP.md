@@ -43,6 +43,19 @@
 - [调度](../src/features/cabinet/offline/sync.ts) 按账号合并自动请求，手动重试排在当前任务之后。新增队列通过 `lemo:cabinet-sync` 广播等待、上传中、冲突、失败或已同步状态。进度只在当前页面有效，重新打开时以队列和远端回执为准。
 - [原生传输](../src/features/cabinet/offline/native.ts) 完成后仍需[确认远端藏品和改件标签](../src/features/cabinet/offline/upload.ts)。核对账号、藏品和任务批次后，在同一事务里更新已有快照、清除对应任务。旧任务允许缺少 `queueId`。同编号仍在排队时拒绝覆盖，已出队后再次入队会分配新批次号，旧回执不能清掉新稿。
 
+## 型号主档、检索和行情
+
+| 数据层 | 以什么为准 | 下游使用方式 |
+| --- | --- | --- |
+| 型号主档 | PocketBase 的 `kits.id` 标识一个发行版本。[导入快照](../scripts/ops/catalog/publish.py)和[入库复查](../scripts/ops/catalog/insert.js)同时核对品番、主条码与额外包装条码 | 展柜、改件和作品沿用真实编号。同机体、同页或同名不能证明是同版。异页包装条码冲突留待核，禁止自动合并 |
+| 公开检索 | [匿名主档读取](../src/lib/kitData/master.server.ts)提供固定字段和按 ID 排序的修订清单。[检索文档](../src/lib/kitData/search.server.ts)将厂商原名、中文检索词、别名和编号分开处理 | [站内搜索](../src/lib/kitIndex.server.ts)可展示无出处的在库条目。[小乐索引](../src/lib/knowledge/public-index.ts)只读有出处的公开行。两者独立刷新，分页不完整时不发布部分结果 |
+| 标签与证据 | 人工结论在 `kit_tag_decisions` 和审计记录中，自动分类是[可重建的检索词](../scripts/ops/catalog/kit_projections.py)，原始证据保存在私有目录 | 检索词可帮助发现型号，不能修改厂商事实或增加人工投票。换版使人工标签失效，图库沿用单独的身份核对规则 |
+| 历史行情 | 私有 SQLite 保存采样、审核、版别绑定与日线。[分层采价](../scripts/market_chain.py)只消费从主档生成的查价目录 | [公开接口](../backend/pb_hooks/kit-market.pb.js)核对型号与快照，按原优先级只返回日汇总。版本不符时保留账本，暂停该型号的参考行情，见[升级与回退](KIT_PRICES.md) |
+
+### 旧编号如何处理
+
+确认两个编号属于同一发行版后，可在保留的型号上登记一个 `legacyId`。先核查真实关联，登记本身不会迁移任何记录。[旧号解析](../src/lib/kitData/legacy.server.ts)只在真实主键缺失且恰有一条登记时生效，重号不跳转。型号详情跳到当前档案，小乐还要核对本轮可引用的目标及其修订。索引只统计真实编号。已有藏品、改件、图片、报价和标签不会随链接跳转而改写或转移。
+
 ## 关联和核对顺序
 
 | 从哪里查 | 关联路径 | 容易混淆的边界 |
