@@ -6,7 +6,7 @@ import GalleryTile from "./GalleryTile";
 import s from "./gallery.module.css";
 import Button from "@/components/ui/Button";
 import { IconCabinet } from "@/components/ui/Icons";
-import { EmptyState } from "@/components/ui/States";
+import { EmptyState, ErrorBox } from "@/components/ui/States";
 import type { OwnedModel } from "@/lib/types";
 import type { CabinetDataApi } from "./useCabinetData";
 import { emptyFilters } from "./browse";
@@ -75,6 +75,7 @@ export default function PhysicalSection({
   }, [layout]);
 
   if (refreshing) return <p role="status">正在加载藏品…</p>;
+  if (data.queryFailed) return <ErrorBox desc="藏品加载失败，请重试" onRetry={data.retryQuery} />;
   if (!filteredModels.length) {
     if (!totalBoxes && mode === "own") return null;
     return (

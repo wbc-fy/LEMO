@@ -8,23 +8,28 @@ import {
   derivePhotoList,
   derivePhotoUrl,
   isUniqueConflict,
-  listRows,
-  q,
   rk,
   uploadPhoto,
 } from "../core";
 import type { PhotoEdit, Row } from "../core";
-import { pb } from "../../pocketbase";
+import { listAllRows, listRowsByIds } from "../core/records";
+import { pb, sessionUserId } from "../../pocketbase";
 
 /* ---------- 内容编辑：机体索引 / 改件 / 预拼装型号（「内容」页签） ----------
    写权限服务端兜底：kits=isAdmin（迁移 1796400000）；mod_parts=本人||isAdmin
    （1793770001）；build_models=isAdmin（1796400001）。错误语义同本域总纲：
    远程 only 抛真错，面板 toast 真因；400/404 一并当拒绝（红线10）。 */
 
+/** 翻页或补查期间换号时，不能把前一个账号读取的管理数据交给新会话。 */
+function checkDirectoryOwner(owner: string): void {
+  if (sessionUserId() !== owner) throw new Error("登录状态已变化，请重新加载");
+}
+
 /** 机体列表（名称升序，录入/编辑共用） */
 export async function listKitsAdmin(): Promise<Kit[]> {
-  await requireRemote();
-  const rows = await listRows("kits", "", "name");
+  const owner = await requireRemote();
+  const rows = await listAllRows("kits", "", "name");
+  checkDirectoryOwner(owner);
   return parseRows(kitSchema, rows.map(row => ({ ...row, photos:derivePhotoList(row) })));
 }
 
@@ -115,17 +120,16 @@ export interface AdminModPartRow {
 }
 
 export async function listModPartsAdmin(): Promise<AdminModPartRow[]> {
-  await requireRemote();
-  const rows = await listRows("mod_parts", "", "-created");
+  const owner = await requireRemote();
+  const rows = await listAllRows("mod_parts", "", "-created");
+  checkDirectoryOwner(owner);
   const parsed = [];
   for (const raw of rows) {
     const p = parseRow(modPartRowSchema, raw);
     if (p) parsed.push({ raw, p });
   }
-  const authorIds = [...new Set(parsed.map((x) => x.p.authorId))];
-  const authors = authorIds.length
-    ? await listRows("users", authorIds.map((id) => `id=${q(id)}`).join(" || "), "")
-    : [];
+  const authors = await listRowsByIds("users", parsed.map(({ p }) => p.authorId), "id,name");
+  checkDirectoryOwner(owner);
   const nameById = new Map(authors.map((a) => [String(a.id), String(a.name ?? "")]));
   return parsed.map(({ raw, p }) => ({
     id: String(raw.id),
@@ -187,8 +191,9 @@ export interface AdminBuildModelRow extends BuildModelCms {
 }
 
 export async function listBuildModelsAdmin(): Promise<AdminBuildModelRow[]> {
-  await requireRemote();
-  const rows = await listRows("build_models", "", "modelId");
+  const owner = await requireRemote();
+  const rows = await listAllRows("build_models", "", "modelId");
+  checkDirectoryOwner(owner);
   const out: AdminBuildModelRow[] = [];
   for (const raw of rows) {
     const p = parseRow(buildModelCmsSchema, raw);

@@ -12,7 +12,8 @@
 import { pb, sessionUserId } from "../pocketbase";
 import { followSchema, parseRow } from "../schemas";
 import type { User } from "../types";
-import { currentOwnerId, isUniqueConflict, listRows, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
+import { currentOwnerId, isUniqueConflict, mapUserRow, mockReturn, q, remoteBoot, rk } from "./core";
+import { listAllRows, listRowsByIds } from "./core/records";
 import type { Row } from "./core";
 
 /* ---------- 关注状态 ---------- */
@@ -109,15 +110,12 @@ export async function getFollowUsers(
   try {
     const ownerKey = direction === "following" ? "ownerId" : "targetId";
     const otherKey = direction === "following" ? "targetId" : "ownerId";
-    const rows = await listRows("follows", `${ownerKey}=${q(userId)}`, "-created");
+    const rows = await listAllRows("follows", `${ownerKey}=${q(userId)}`, "-created");
     const follows = rows
       .map((r) => parseRow(followSchema, r))
       .filter((f): f is { id: string; ownerId: string; targetId: string } => f !== null);
-    const ids = follows.map((f) => f[otherKey as "ownerId" | "targetId"]).filter(Boolean);
-    if (!ids.length) return [];
-    const userRows = await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`);
-    const byId = new Map(userRows.map((r) => [String(r.id), mapUserRow(r)]));
-    return ids.map((id) => byId.get(id)).filter((u): u is User => Boolean(u));
+    const userRows = await listRowsByIds("users", follows.map((f) => f[otherKey]));
+    return userRows.map(mapUserRow);
   } catch {
     return []; // 查询失败：空列表（页面显示空态，不崩）
   }
