@@ -95,7 +95,7 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
       backY.current=0;
     }
   },[preview]);
-  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
+  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, pendingIds, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   const captureLayout = useRef<(() => void) | null>(null);
   const virtualVisited = useVisited(data.section === "virtual");

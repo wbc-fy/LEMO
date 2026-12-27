@@ -40,7 +40,7 @@ import {
   getVirtualCollectiblesPage,
 } from "@/lib/api";
 import { emptyFilters, matches, type Filters } from "./browse";
-import { syncEvent } from "./offline";
+import { pendingRows, syncEvent } from "./offline";
 import { apiConfig, cabinetSections, cabinetSorts, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
@@ -63,6 +63,7 @@ type PagingState = { page: number; totalItems: number; totalPages: number; perPa
 type CabinetKind = "models" | "virtual" | "sets";
 
 interface UseCabinetDataOptions {
+  pendingIds?: string[];
   tags?: Record<string,string[]>;
   archives?: Record<string, {status:OwnedModel["status"]}[]>;
   mode: "own" | "public";
@@ -149,7 +150,7 @@ export interface CabinetDataApi {
 }
 
 export default function useCabinetData({
-  tags, archives,
+  tags, archives, pendingIds,
   mode,
   owner,
   initialModels,
@@ -437,10 +438,27 @@ export default function useCabinetData({
     setDetailModel(null);
   }, []);
 
+  // 详情和快捷菜单共用写入保护。待上传项尚无可靠的云端版本，删除空行也不会取消原队列。
+  const canChange = useCallback(async (model: OwnedModel, action: "编辑" | "删除") => {
+    if (mode !== "own" || model.ownerId !== owner.id) return false;
+    if (!pendingIds?.includes(model.id)) {
+      if (model.baseUpdated || apiConfig.backend === "mock") return true;
+      // 刚入队时列表可能先于队列角标刷新。仅对没有云端版本的条目再核对一次。
+      try {
+        if (!(await pendingRows(owner.id)).some(job => job.item.id === model.id)) return true;
+      } catch {
+        toast.show("暂时无法核对待上传队列，请刷新后重试", "error");
+        return false;
+      }
+    }
+    toast.show("藏品还在待上传队列中，请同步后再" + action, "info");
+    return false;
+  }, [mode, owner.id, pendingIds, toast]);
+
   /* 批次3：删除——调 api（本地落墓碑 + 删远程行），成功后移除列表项 + toast */
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
-      if (!pinKey || model.ownerId !== owner.id) return;
+      if (!pinKey || !await canChange(model, "删除")) return;
       if (!await confirmAction("删除藏品", `删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id, owner.id);
@@ -456,15 +474,16 @@ export default function useCabinetData({
         toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
       }
     },
-    [toast, pinKey, owner.id]
+    [toast, pinKey, owner.id, canChange]
   );
 
   /* 批次3：详情 → 编辑（置顶 editModel、开添加抽屉、关详情） */
-  const onEditModel = useCallback((model: OwnedModel) => {
+  const onEditModel = useCallback(async (model: OwnedModel) => {
+    if (!await canChange(model, "编辑")) return;
     setEditingModel(model);
     setDetailModel(null);
     setAddOpen(true);
-  }, []);
+  }, [canChange]);
 
   /* 批次3：新建入口——先清编辑态，避免抽屉复用上次编辑的预填值 */
   const openAddNew = useCallback(() => {
