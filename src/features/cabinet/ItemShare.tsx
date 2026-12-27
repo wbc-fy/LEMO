@@ -4,7 +4,7 @@ import { useContext, useEffect, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import { getPublicOwnedModel } from "@/lib/api";
 import type { OwnedModel } from "@/lib/types";
-import { JournalContext } from "./Journal";
+import { JournalContext } from "./JournalContext";
 import { coverSource } from "./featured";
 import { SharePanel } from "./SharePanel";
 

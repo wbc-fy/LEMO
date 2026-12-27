@@ -16,7 +16,7 @@ import RetryShelf from "./RetryShelf";
 import CabinetView from "@/features/cabinet/CabinetView";
 import { apiConfig } from "@/lib/config";
 import { pb } from "@/lib/pocketbase";
-import type { Journal } from "@/features/cabinet/Journal";
+import type { Journal } from "@/features/cabinet/journalTypes";
 import { getAuthorSummary } from "@/lib/api/posts/authorStats";
 import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
 
