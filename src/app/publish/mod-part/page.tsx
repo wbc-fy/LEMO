@@ -462,6 +462,12 @@ export default function ModPartUploadPage() {
           ) : (
             <Link className="lm-publish__part-link" href="/me/shops">添加店铺</Link>
           )}
+          {isDraft && (
+            <p className="lm-publish__policy">
+              请隐去个人信息。公开图文可能由阿里云 AI 审核，存疑时转人工。模型附件和商品链接由人工核验。
+              <Link href="/about">隐私政策</Link>
+            </p>
+          )}
         </fieldset>
 
         <div className="lm-publish__bar">
