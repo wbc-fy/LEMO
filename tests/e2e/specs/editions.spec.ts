@@ -15,9 +15,15 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.goto("/messages");
   await expect(page.getByRole("tab", { name: "私信" })).toHaveCount(0);
   await page.goto("/posts/" + state.posts.search.legacyId);
-  const discussion = page.locator("#lm-comments");
-  await expect(discussion.getByText("国内版评论只供浏览")).toBeVisible();
-  await expect(discussion.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
+  await page.waitForFunction(() => "next" in window);
+  // 首屏加载时可能同时保留隐藏的预渲染副本。确认与原版讨论回归相同的稳定状态。
+  const discussion = page.getByRole("region", { name: "评论", exact: true });
+  await expect(discussion).toHaveCount(1);
+  await expect(discussion.getByText("正在加载评论…")).toHaveCount(0);
+  await expect(page.locator("#lm-comments")).toHaveCount(1);
+  await expect(discussion.getByText("国内版评论只供浏览", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
+  await expect(page.locator(".lm-cmt__replybtn, .lm-cmt__prompt")).toHaveCount(0);
   await expect(page.getByLabel("评论输入框")).toHaveCount(0);
   await page.goto("/me/settings");
   const entry = page.getByRole("link", {name:"切换到国际版"});
