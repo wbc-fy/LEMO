@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
-import { watchedKits } from "@/lib/api/modparts/kitSearch";
+import { watchedKits } from "@/lib/api/kits/search";
 import { parseWatch, today, watchUpdates, type Watch } from "@/lib/kitWatch";
 import type { Kit } from "@/lib/types";
 

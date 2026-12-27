@@ -5,7 +5,7 @@ import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import { IconCheck, IconClose } from "@/components/ui/Icons";
 import { listModPartsPage } from "@/lib/api/modparts";
-import { brandCatalog, brandResults, KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
+import { brandCatalog, brandResults, KIT_PAGE_SIZE, searchKits } from "@/lib/api/kits/search";
 import { changeBrand, changeLine, productTags, type ProductTags } from "@/lib/collectionTags";
 import { collectionPartLimit } from "@/lib/config";
 import { modelBrands } from "@/lib/modelBrands.mjs";

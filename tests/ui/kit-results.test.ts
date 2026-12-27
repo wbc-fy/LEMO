@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { useKitResults } from "@/features/search/useKitResults";
 
 const search = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api/modparts/kitSearch", () => ({ KIT_PAGE_SIZE: 2, searchKits: search }));
+vi.mock("@/lib/api/kits/search", () => ({ KIT_PAGE_SIZE: 2, searchKits: search }));
 afterEach(() => { cleanup(); search.mockReset(); });
 
 it("换词、清空后丢弃迟到的档案结果", async () => {
