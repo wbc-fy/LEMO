@@ -3,7 +3,7 @@ import { pb, sessionUserId, ensureSession } from "@/lib/pocketbase";
 import { featuredKey } from "./featured";
 import { storageGet } from "@/lib/utils";
 import { apiConfig } from "@/lib/config";
-import type { Journal } from "./Journal";
+import type { Journal } from "./journalTypes";
 
 type Snapshot = { state: Journal; version: number; dirty: boolean };
 type Wire = { owner: string; version: number; payload: string };

@@ -93,6 +93,12 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   }
   await page.getByRole("button", { name: "核对清单" }).click();
   const ids: string[] = [];
+  const changes: string[] = [];
+  page.on("request", (req) => {
+    if (/\/collections\/owned_models\/records\//.test(req.url()) && ["PATCH", "DELETE"].includes(req.method())) {
+      changes.push(req.method());
+    }
+  });
   let queuedName = "";
   await page.route("**/collections/owned_models/records*", async route => {
     const req = route.request();
@@ -114,11 +120,15 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   const menu = page.getByRole("dialog", { name: "藏品操作" });
   await pending.press("Shift+F10");
   await menu.getByRole("button", { name: "删除藏品" }).click();
-  await expect(page.getByText("藏品还在待上传队列中，请同步后再删除")).toBeVisible();
+  // Radix 另有一份读屏播报。只检查提示条，重复的可见提示仍应使断言失败。
+  const toast = page.locator(".lm-toast");
+  await expect(toast.filter({ hasText: "藏品还在待上传队列中，请同步后再删除" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "删除藏品？" })).toHaveCount(0);
   await pending.click({ button: "right" });
   await menu.getByRole("button", { name: "编辑藏品" }).click();
-  await expect(page.getByText("藏品还在待上传队列中，请同步后再编辑")).toBeVisible();
+  await expect(toast.filter({ hasText: "藏品还在待上传队列中，请同步后再编辑" })).toBeVisible();
+  await expect(page.locator("#item-name")).toBeHidden();
+  expect(changes).toEqual([]);
   await expect(page.getByText(/1 件待上传/)).toBeVisible();
   await page.getByRole("button", { name: "立即同步" }).click();
   await expect(page.getByText(/1 件待上传/)).toHaveCount(0);
@@ -129,6 +139,7 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   await pending.press("Shift+F10");
   await menu.getByRole("button", { name: "删除藏品" }).click();
   await page.getByRole("dialog", { name: "删除藏品？" }).getByRole("button", { name: "取消" }).click();
+  expect(changes).toEqual([]);
   await page.reload();
   for (const name of names) await expect(page.getByRole("button", { name: "藏品 " + name, exact: true })).toHaveCount(1);
   await pending.press("Shift+F10");
@@ -139,6 +150,7 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   await expect(page.getByRole("button", { name: "藏品 " + names.find(n => n !== queuedName), exact: true })).toBeVisible();
   await expect(pending).toHaveCount(0);
   expect(ids).toHaveLength(3);
+  expect(changes).toEqual(["DELETE"]);
 });
 
 test("待上传入柜重开后仍归原账号，切号不代传，回到本人只确认一次", async ({ page }) => {

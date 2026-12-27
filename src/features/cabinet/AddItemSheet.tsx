@@ -54,7 +54,7 @@ import useDraftForm from "@/lib/useDraftForm";
 import { clamp, uid } from "@/lib/utils";
 import { remember, type Settings } from "./poster";
 import { Showcase } from "./Showcase";
-import {JournalContext} from "./Journal";
+import {JournalContext} from "./JournalContext";
 import {BatchEntry} from "./Series";
 import MultiPhotoPicker from "./MultiPhotoPicker";
 import { PRESET_COVERS } from "./collectionPresets";
