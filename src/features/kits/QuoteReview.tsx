@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
-import { pb } from "@/lib/pocketbase";
+import { submitQuoteReview } from "@/lib/api/kits/prices";
 import { isUniqueConflict } from "@/lib/api/core";
 import { currentHour, dayStart, markets } from "@/lib/kitPrices";
 import { useAuth } from "@/features/auth/useAuth";
@@ -59,8 +59,7 @@ export default function QuoteReview({ id, name }: { id: string; name: string }) 
     if (!fresh(draft)) { clear(); setMessage("报价已跨日，请重新采集。"); return; }
     setBusy(true);
     try {
-      const record = { ...draft, captured:undefined, ownerId:user.id, status:"pending" };
-      await pb().collection("kit_quote_reviews").create(record,{ requestKey:null });
+      await submitQuoteReview(user.id, draft);
       clear();
       setMessage("已提交审核。只有审核通过的整盒现货价会计入走势。");
     } catch (error) {

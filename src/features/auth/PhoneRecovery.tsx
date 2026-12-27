@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Turnstile from "@/components/ui/Turnstile";
 import { pb } from "@/lib/pocketbase";
+import { requestPasswordReset, resetPassword } from "@/lib/api/sms";
 
 export default function PhoneRecovery({ onEmail, onClose, account }: {
   onEmail?: () => void;
@@ -51,11 +52,9 @@ export default function PhoneRecovery({ onEmail, onClose, account }: {
     setError("");
     try {
       const fields = { handle: identity, smsPhone: phone };
-      const result = await pb().send<{ ok: boolean; signName?: string }>(
-        reset ? "/api/lemo/sms/reset" : "/api/lemo/sms/request-reset",
-        { method: "POST", signal, requestKey: null, body: reset
-          ? { ...fields, smsCode: code, password, passwordConfirm: confirm }
-          : { ...fields, turnstileToken: token } });
+      const result = reset
+        ? await resetPassword({ ...fields, smsCode: code, password, passwordConfirm: confirm }, signal)
+        : await requestPasswordReset({ ...fields, turnstileToken: token }, signal);
       if (signal.aborted) return;
       if (!result.ok || (!reset && !result.signName)) throw Error();
       if (reset) {

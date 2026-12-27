@@ -1,13 +1,9 @@
 import { uploadConfig } from "@/lib/config";
-import { pb, persistedUserId, sessionUserId } from "@/lib/pocketbase";
-import { rk } from "@/lib/api/core";
+import { persistedUserId } from "@/lib/pocketbase";
+import { isAlbumOwner as sameUser, uploadAlbum, type AlbumInput as Input } from "@/lib/api/cabinet/albums";
 import { transaction } from "./offline/db";
 import { albumFile } from "./useAlbumPhotos";
 
-type Input = {
-  owner: string; model: string; title: string; published: boolean; files: File[];
-  append?: string; base?: string[];
-};
 type Job = Input & { id: string; error?: string; retryable?: boolean };
 export type AlbumStatus = Pick<Job, "id" | "title" | "append" | "error"> & { count: number };
 export const albumEvent = "lemo:album-sync";
@@ -16,7 +12,6 @@ const prefix = (owner: string) => "album:" + owner + ":";
 const key = (job: Job) => prefix(job.owner) + job.model + ":" + (job.append || job.id);
 const range = (start: string) => IDBKeyRange.bound(start, start + "\uffff");
 const live = new Map<string, File[]>();
-const sameUser = (owner: string) => sessionUserId() === owner && persistedUserId() === owner;
 const notify = (job: Job, saved = false) => window.dispatchEvent(new CustomEvent(albumEvent, {
   detail: { owner: job.owner, model: job.model, saved },
 }));
@@ -44,7 +39,6 @@ export async function enqueueAlbum(input: Input) {
 }
 
 async function send(job: Job) {
-  const albums = pb().collection("owned_albums");
   const data = new FormData();
   const files = live.get(job.id) ?? job.files;
   for (const [i, source] of files.entries()) {
@@ -54,30 +48,7 @@ async function send(job: Job) {
     // 上传回包丢失时可认出已追加的批次，不再重复添加。
     data.append("photo", file, "a" + job.id + "_" + i + "." + file.type.split("/")[1]);
   }
-  if (!sameUser(job.owner)) return false;
-  if (job.append) {
-    const row = await albums.getOne(job.append, { requestKey: rk() });
-    if (row.model !== job.model || row.ownerId !== job.owner || row.published !== job.published) throw Error("changed");
-    if (row.photo.some((name: string) => name.startsWith("a" + job.id))) return true;
-    if (JSON.stringify(row.photo) !== JSON.stringify(job.base)) throw Error("changed");
-    if (!sameUser(job.owner)) return false;
-    await albums.update(job.append, data, { requestKey: rk() });
-  } else {
-    // 固定记录 ID。刷新或网络中断后重放同一笔任务不会再创建第二个图集。
-    data.set("id", job.id);
-    data.set("model", job.model);
-    data.set("ownerId", job.owner);
-    data.set("title", job.title);
-    data.set("published", String(job.published));
-    try {
-      await albums.create(data, { requestKey: rk() });
-    } catch (error) {
-      if ((error as {status?: number}).status !== 400 || !sameUser(job.owner)) throw error;
-      const existing = await albums.getOne(job.id, { requestKey: rk() }).catch(() => null);
-      if (existing?.ownerId !== job.owner || existing.model !== job.model) throw error;
-    }
-  }
-  return true;
+  return uploadAlbum(job, data);
 }
 
 async function sync(owner: string, retry?: string, discard = false) {

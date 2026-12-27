@@ -1,19 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { pb } from "@/lib/pocketbase";
+import { listKitDealers, type Dealer } from "@/lib/api/kits/prices";
 import { dateLabel, markets } from "@/lib/kitPrices";
-
-type Dealer = {
-  platform: keyof typeof markets;
-  shop: string;
-  guide: boolean;
-  variant?: string;
-  label: string;
-  url: string;
-  referenceCents: number;
-  preorder: null | { total: number; deposit: number; balance: number; ship: string };
-};
 
 const price = (cents: number) => "¥" + (cents / 100).toFixed(2);
 
@@ -42,9 +31,7 @@ export default function DealerPrices({ id, today, stamp }: { id: string; today: 
   useEffect(() => {
     let active = true;
     setRows([]);
-    void pb().send<{ hour: number; rows: Dealer[] }>("/api/lemo/kit-dealers", {
-      method: "GET", query: { kit: id }, requestKey: null,
-    }).then(data => {
+    void listKitDealers(id).then(data => {
       if (active && data.hour === today && Array.isArray(data.rows)) setRows(data.rows);
     }).catch(() => { if (active) setRows([]); });
     return () => { active = false; };

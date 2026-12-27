@@ -5,7 +5,7 @@ import Button from "@/components/ui/Button";
 import Turnstile from "@/components/ui/Turnstile";
 import Sheet from "@/components/ui/Sheet";
 import PhoneRecovery from "./PhoneRecovery";
-import { pb } from "@/lib/pocketbase";
+import { bindPhone, getSmsStatus, requestVerificationCode } from "@/lib/api/sms";
 import { authErrorMessage } from "./authFlow";
 
 export type SmsInput = { smsPhone: string; smsCode: string };
@@ -33,7 +33,7 @@ export function SmsVerification({ register, account, resetOnly }: {
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     let active = true;
-    pb().send<{ enabled: boolean; bound: boolean }>("/api/lemo/sms/status", { method: "GET", requestKey: null })
+    getSmsStatus()
       .then(value => {
         if (!active) return;
         setStatus(value);
@@ -70,12 +70,14 @@ export function SmsVerification({ register, account, resetOnly }: {
     setError("");
     try {
       if (bind) {
-        await pb().send("/api/lemo/sms/bind", { method: "POST", signal, requestKey: null, body: { smsPhone, smsCode, password } });
+        await bindPhone({ smsPhone, smsCode, password }, signal);
         if (signal.aborted) return;
         setPassword(""); phone(""); code(""); setStatus({ enabled: true, bound: true });
       } else {
         setSentBy(""); code(""); register?.change({ smsPhone, smsCode: "" });
-        const result = await pb().send<{ ok: boolean; signName: string }>("/api/lemo/sms/send", { method: "POST", signal, requestKey: null, body: { smsPhone, turnstileToken, bindAccount: !register, ageBand: register?.ageBand } });
+        const result = await requestVerificationCode({
+          smsPhone, turnstileToken, bindAccount: !register, ageBand: register?.ageBand,
+        }, signal);
         if (signal.aborted) return;
         if (!result.ok || !result.signName) return setError("未确认短信发送成功，请稍后重试");
         wait(60); setSentBy(result.signName);

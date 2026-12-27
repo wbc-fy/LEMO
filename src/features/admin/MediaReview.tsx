@@ -4,6 +4,7 @@ import { confirmAction } from "@/components/ui/ActionDialog";
 import { privatePicture } from "@/lib/api/privatePictures";
 import { fetchModPlayUrl } from "@/lib/api/modparts/delivery";
 import { pb } from "@/lib/pocketbase";
+import { decideMedia } from "@/lib/api/admin/patrol";
 import { askReason, errText } from "./shared";
 
 type Props = {
@@ -111,18 +112,9 @@ export function MediaReview({
     lock(true);
     fail("");
     try {
-      await pb().send("/api/lemo/patrol", {
-        method: "POST",
-        requestKey: null,
-        body: {
-          kind,
-          id,
-          updated,
-          action,
-          note,
-          checked: true,
-          attachmentChecked: checked || (kind !== "mod_parts" && !blocked),
-        },
+      await decideMedia({
+        kind, id, updated, action, note,
+        attachmentChecked: checked || (kind !== "mod_parts" && !blocked),
       });
       done();
     } catch (e) {
