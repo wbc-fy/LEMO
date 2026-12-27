@@ -100,7 +100,7 @@ class OfflineShelfTest {
                 assertEquals(2, photos.length())
                 for (n in 0..1) assertNotNull(decodePhoto(repo.photo(active.owner, photos.getString(n)), 120))
                 ui.onNodeWithText("赛道之星").performClick()
-                ui.onNodeWithText("下一张").performClick()
+                ui.onNodeWithText("下一张").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
                 ui.onNodeWithText("2 / 2").assertIsDisplayed()
                 ui.onNodeWithText("‹  返回展柜").performClick()
                 ui.onNodeWithText("虚拟收藏").performClick()
@@ -120,13 +120,18 @@ class OfflineShelfTest {
 
     @Test fun restartDisconnected() {
         lab("offline")
-        ActivityScenario.launch(NativeActivity::class.java).use {
+        ActivityScenario.launch(NativeActivity::class.java).use { activity ->
             waitText("打开我的展柜")
             ui.onNodeWithText("打开我的展柜").performClick()
             waitText("赛道之星")
             ui.onNodeWithText("赛道之星").performClick()
-            ui.onNodeWithText("下一张").performClick()
+            ui.onNodeWithText("下一张").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             waitText("2 / 2")
+            // 回到前台会重新查询 Room。同一相册仍应停在当前照片。
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ui.waitForIdle()
+            ui.onNodeWithText("2 / 2").assertIsDisplayed()
             ui.onNodeWithText("‹  返回展柜").performClick()
             ui.onNodeWithText("刷新").performClick()
             waitText("保留上次保存")

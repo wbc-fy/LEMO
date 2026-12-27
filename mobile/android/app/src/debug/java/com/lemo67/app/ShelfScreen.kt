@@ -101,7 +101,9 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
         }
         Label(status, 13, muted)
         if (model.notice.isNotBlank()) Label(model.notice, 14)
-        if (offline) Label("离线可入柜和编辑，联网后自动同步。", 14)
+        if (model.jobs.any { it.state in retryStates }) {
+            Label("待同步内容已保存在本机。若手机重启后仍未同步，请联网打开原账号展柜，无需重复入柜。", 14)
+        } else if (offline) Label("离线可入柜和编辑，联网后自动同步。", 14)
         Tabs(sections.values.toList(), tab) { state.tab = it }
         LazyVerticalGrid(GridCells.Adaptive(148.dp), state = grid, modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -230,7 +232,8 @@ private fun Detail(row: ShelfDatabase.Piece, model: ShelfModel, back: () -> Unit
     val owned = row.section == "owned_models"
     val job = if (owned) model.jobs.find { it.itemId == row.itemId } else null
     BackHandler { back() }
-    var current by remember(row) { mutableIntStateOf(0) }
+    // Room 刷新可能重建同一行对象。只有切换账号、藏品或相册内容时才回到首张。
+    var current by remember(row.owner, row.section, row.itemId, row.photos) { mutableIntStateOf(0) }
     val count = JSONArray(row.photos).length()
     val detail = JSONObject(row.detail)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

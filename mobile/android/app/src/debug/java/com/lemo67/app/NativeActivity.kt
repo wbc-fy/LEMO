@@ -117,11 +117,11 @@ private fun Inventory.summary() = buildString {
 
 private data class Page(val label: String, val icon: ImageVector, val title: String, val links: List<Pair<String, String>>)
 private val pages = listOf(
-    Page("首页", Icons.Default.Home, "乐模", listOf("浏览社区" to "", "搜索作品" to "search", "消息中心" to "messages")),
+    Page("首页", Icons.Default.Home, "乐模国际版", listOf("搜索作品" to "search")),
     Page("探索", Icons.Default.Search, "探索模型", listOf("模型资料库" to "kits", "改件作品" to "mod-parts")),
     Page("发布", Icons.Default.Add, "发布作品", listOf("投稿与草稿" to "publish", "管理藏品" to "cabinet")),
     Page("展柜", Icons.AutoMirrored.Filled.List, "我的展柜", listOf("查看完整展柜" to "cabinet")),
-    Page("我", Icons.Default.Person, "个人中心", listOf("账号与设置" to "me", "消息中心" to "messages", "帮助与反馈" to "help"))
+    Page("我", Icons.Default.Person, "个人中心", listOf("账号与设置" to "me", "帮助与反馈" to "help"))
 )
 
 @Composable
@@ -207,7 +207,10 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                         }
                     }
                 }
-                Label("在线版", 13, muted, true)
+                if (index == 0 || index == 4) key(account?.owner, index) {
+                    InternationalCommunity(model, manage = index == 4, signIn = { login = true })
+                }
+                Label("共享服务", 13, muted, true)
                 if (offline) Label("当前离线，联网后请重新点选。仍可检查本机展柜。", 13, muted)
                 Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
                     page.links.forEachIndexed { position, (label, path) ->

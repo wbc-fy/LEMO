@@ -25,7 +25,12 @@ it("重启和电源故障只在已核验的临时模拟器生效，联网后先�
   }
   const observation = source.slice(source.indexOf("await stress(t, report)"), source.indexOf('state = await step("inspect")'));
   expect(observation).toContain("assert.ok(complete(rows)");
-  expect(observation).not.toContain("step(");
+  const timeout = observation.indexOf("if (timedOut && usb && manual && cold)");
+  expect(timeout).toBeGreaterThan(observation.indexOf("while (Date.now() - start < 240000)"));
+  expect(observation.slice(0, timeout)).not.toContain("step(");
+  expect(observation.slice(timeout)).toMatch(/assert\.ok\(Date\.now\(\) - start >= 240000\);[^{}]+await step\("inspect"\)/);
+  expect(observation.match(/step\(/g)).toHaveLength(1);
+  expect(source).toContain('assert.ok(!timedOut, "补传通过，自动唤醒未通过")');
   expect(source).toContain("state.events.bootOrUpdate, before.events.bootOrUpdate");
   expect(source).toContain("state.events.link, before.events.link");
   expect(source).toContain("await verifyDisabled()");

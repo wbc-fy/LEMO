@@ -191,7 +191,7 @@ public class MainActivity extends BridgeActivity {
         if (bridge == null || bridge.getWebView() == null) return;
         String section = getIntent().getStringExtra("nativeSection");
         if (!("kits".equals(section) || "mod-parts".equals(section) || "publish".equals(section)
-                || "cabinet".equals(section) || "me".equals(section) || "messages".equals(section)
+                || "cabinet".equals(section) || "me".equals(section)
                 || "help".equals(section) || "search".equals(section) || "login".equals(section))) return;
         WebView view = bridge.getWebView();
         view.stopLoading();
@@ -200,7 +200,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void openInbox() {
-        if (!LemoMessages.OPEN.equals(getIntent().getAction()) || bridge == null) return;
+        if (BuildConfig.DEBUG || !LemoMessages.OPEN.equals(getIntent().getAction()) || bridge == null) return;
         WebView view = bridge.getWebView();
         if (view == null || !LemoSecurityPolicy.isBridgeOrigin(view.getUrl())) return;
         getIntent().setAction(null);

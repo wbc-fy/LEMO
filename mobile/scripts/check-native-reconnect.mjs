@@ -416,10 +416,27 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
     await delay(2500);
   } while (Date.now() - start < 240000);
   report("云端写入次数 " + JSON.stringify(proxy.counts));
+  // 保留临时后端以检验超时后的资料完整性。读取本机可能启动应用，后续结果只算补传。
+  const timedOut = !complete(rows);
+  if (timedOut && usb && manual && cold) {
+    assert.ok(Date.now() - start >= 240000);
+    report("自动同步已超时，开始读取本机；后续仅记录外部唤醒后的补传");
+    const pending = await step("inspect");
+    assert.deepEqual(pending.files, before.files);
+    assert.deepEqual(pending.drafts, before.drafts);
+    report("超时后两组照片哈希、顺序和草稿一致，待办 " + JSON.stringify(pending.states));
+    const until = Date.now() + 120000;
+    do {
+      await delay(2500);
+      proxy.check();
+      rows = await list();
+    } while (!complete(rows) && Date.now() < until);
+    report("包含外部唤醒后的写入次数 " + JSON.stringify(proxy.counts));
+  }
   if (profile === "lock") assert.ok(await sleeping(), "写入完成前已解除锁定");
   if (profile === "saver") assert.ok(await saving(), "写入完成前已退出省电模式");
   assert.ok(complete(rows), "自动同步未完成");
-  if (cold) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
+  if (cold && !timedOut) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
   const elapsed = Math.round((Date.now() - start) / 1000);
   assert.equal(rows.find(row => row.legacyId === "om_existing")?.id, original.id);
   assert.equal(new Set(rows.map(row => row.legacyId)).size, 2);
@@ -446,7 +463,7 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
     await delay(4000);
     state = await step("inspect");
     if (!state.states.length && state.tasks.every(s => s === "SUCCEEDED")) break;
-  } while (Date.now() - start < 340000);
+  } while (Date.now() - start < (timedOut ? 460000 : 340000));
   assert.deepEqual(state.states, []);
   assert.ok(state.tasks.length && state.tasks.every(s => s === "SUCCEEDED"));
   assert.equal(state.count, 2);
@@ -472,4 +489,5 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   assert.deepEqual(proxy.counts, { create: 1, edit: 1, album: 2, cover: 2, lost: 2, unavailable: usb ? 0 : 1 });
   report("后台任务结束，草稿未变，待办归零，无重复创建、相册或封面写入");
   await detach();
+  assert.ok(!timedOut, "补传通过，自动唤醒未通过");
 });

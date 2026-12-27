@@ -319,6 +319,16 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
 
     fun refresh() = task { refreshNow() }
 
+    // 仅向账号服务查询是否开通。社区授权、换票和撤回由独立浏览器页面处理。
+    suspend fun communityAvailable(current: Account, manage: Boolean): Boolean {
+        if (account !== current || busy) return false
+        val status = withContext(Dispatchers.IO) {
+            if (vault.restore()?.owner != current.owner) return@withContext null
+            api.json("/api/lemo/international/account", current.token, JSONObject().put("action", "status"))
+        }
+        return account === current && status != null && communityAllowed(status, manage)
+    }
+
     fun openWeb(start: () -> Unit) = task {
         val current = account
         if (current != null) {
