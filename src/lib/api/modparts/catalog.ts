@@ -1,4 +1,6 @@
 import { contentGroups } from "../../kitQuery";
+import { rankMatches } from "../../searchRank";
+import { searchPage } from "../searchPage";
 import { matchesGroups, pbGroups } from "../../searchTerms";
 import type { CoverStyle, DesignerShop, Kit, ModPart } from "../../types";
 import {
@@ -278,6 +280,8 @@ export async function listModPartsPage(
     page?: number;
     perPage?: number;
     keyword?: string;
+    /** 全站搜索按相关度分页，发现页的显式排序保持原样。 */
+    relevance?: boolean;
     category?: string;
     /** Batch 02B：多品类（同维度 OR）；与 category 二选一，给了就以它为准 */
     categories?: string[];
@@ -310,6 +314,7 @@ export async function listModPartsPage(
   /* 品类先规范化（白名单 + 去重 + 码点排序）：mock 与远程共用同一份条件 */
   const cats = normalizeModPartCategories(opts.categories ?? (category ? [category] : []));
   const kw = keyword.trim();
+  const relevant = !!(opts.relevance && kw);
   const remote = await remoteBoot();
   if (!remote) {
     /* 严格模式：只有"主动 mock / 本地演示"才允许回落 mock；真实网络故障必须抛出 */
@@ -327,7 +332,10 @@ export async function listModPartsPage(
         p.authorName?.toLowerCase().includes(kw.toLowerCase());
     });
     /* mock 与远程同口径排序（否则离线演示与真实站点的顺序会分叉） */
-    const ordered = sortModPartRows(hit, sortKey);
+    const sorted = sortModPartRows(hit, sortKey);
+    const ordered = relevant ? rankMatches(sorted, kw, p => ({
+      primary: [p.title], secondary: [p.category, p.authorName, p.fitText], description: p.intro,
+    })) : sorted;
     return {
       parts: ordered.slice((page - 1) * perPage, page * perPage),
       totalItems: ordered.length,
@@ -352,12 +360,17 @@ export async function listModPartsPage(
     }
     const query = { keyword: kw, categories: cats, authorId, kind, partIds, authorIds, fitScopes: targets };
     const filter = buildPartsFilter(query);
-    const list = (filter: string) => pb().collection("mod_parts").getList<Row>(page, perPage, {
+    const read = (filter: string, current: number, size: number) => pb().collection("mod_parts").getList<Row>(current, size, {
       filter,
       sort: sortExpr,
       fields: CARD_FIELDS,
       requestKey: rk(),
     });
+    const list = (where: string) => relevant
+      ? searchPage(where, kw, page, perPage, read, rows => rankMatches(rows, kw, row => ({
+          primary: [String(row.title)], secondary: [String(row.category ?? ""), String(row.fitText ?? "")],
+        })))
+      : read(where, page, perPage);
     // 旧版服务端还没有多选字段，保留原有的单款和关键词查询。
     const res = await list(filter).catch(error => {
       if (error?.status !== 400 || !filter.includes("fitScopes")) throw error;
@@ -698,7 +711,9 @@ export async function listDesignersPage(
         };
       })
       .filter((d) => d.worksCount > 0 && matchDesignerKeyword(d, kw));
-    const sorted = sortDesigners(all, sort);
+    const ordered = sortDesigners(all, sort);
+    const sorted = kw && sort === "recommend"
+      ? rankMatches(ordered, kw, d => ({ primary: [d.name, d.handle] })) : ordered;
     return {
       designers: sorted.slice((page - 1) * perPage, page * perPage),
       totalItems: sorted.length,
