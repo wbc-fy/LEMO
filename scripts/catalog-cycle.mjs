@@ -136,8 +136,12 @@ while(queue.length) {
   try {
     r.code=detailCode(r,JSON.parse(await get(r.page+".js")));
     if(kits.has(r)) {
-      remove.run(r.page);
-      summary.outcomes["已收录"]=(summary.outcomes["已收录"]??0)+1;
+      // 不同单品页的包装条码相同，可能是再版或渠道误填，保留候选供人工核对。
+      const review=kits.needsBarcodeReview(r);
+      const outcome=review?"包装条码待核":"已收录";
+      if(review)db.prepare("UPDATE queue SET reason=?,next=? WHERE page=?").run(outcome,Number.MAX_SAFE_INTEGER,r.page);
+      else remove.run(r.page);
+      summary.outcomes[outcome]=(summary.outcomes[outcome]??0)+1;
       continue;
     }
     const result=await prepare(r,get,saveFor(r));
