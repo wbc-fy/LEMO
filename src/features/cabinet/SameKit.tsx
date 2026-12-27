@@ -5,7 +5,7 @@ import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { IconBook, IconPlus, IconHeart, IconChevronRight } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import type { Kit } from "@/lib/types";
-import { JournalContext } from "./Journal";
+import { JournalContext } from "./JournalContext";
 import AddItemSheet from "./AddItemSheet";
 import s from "./journal.module.css";
 
@@ -69,17 +69,19 @@ export function CollectIntent() {
   const [intent, set] = useState<{ id: string; wish: boolean }>();
   const [adding, add] = useState(false);
   useEffect(() => {
-    const p = new URLSearchParams(window.location.search);
-    const id = p.get("collectKit") || p.get("wishKit");
-    if (id && id.length <= 128) set({ id, wish: !p.get("collectKit") });
+    const url = new URL(location.href);
+    const collect = url.searchParams.get("collectKit");
+    const id = collect || url.searchParams.get("wishKit");
+    if (!id || id.length > 128) return;
+    // 抽屉会新增一条历史记录。先清掉展柜原页的一次性参数，否则关闭回退后刷新会重开。
+    url.searchParams.delete("collectKit");
+    url.searchParams.delete("wishKit");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    set({ id, wish: !collect });
   }, []);
   const kit = useExact(intent?.id ?? "");
   function close() {
     set(undefined);
-    const url = new URL(location.href);
-    url.searchParams.delete("collectKit");
-    url.searchParams.delete("wishKit");
-    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
   }
   if (!intent) return null;
   const existing = c.data.models.find((m) => m.kitId === intent.id);

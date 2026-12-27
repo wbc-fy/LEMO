@@ -26,6 +26,7 @@
 | 在[我的展柜](../src/app/cabinet/)单件或批量入柜 | [入柜表单](../src/features/cabinet/AddItemSheet.tsx) → [新建队列](../src/features/cabinet/offline.ts) → [展柜接口](../src/lib/api/cabinet.ts) → PB 的 `owned_models`。本机按账号保留未确认任务 | [保存与重试](../tests/e2e/specs/cabinet-save.spec.ts)应区分已确认与待上传，落盘失败不报成功。待上传时详情和快捷菜单都不能编辑或删除，切号不代传，同步完成后正常操作 |
 | 编辑已有藏品，追加相册或改封面 | [编辑草稿](../src/features/cabinet/editDraft.ts)按账号和藏品保存，用户确认后提交。[图集队列](../src/features/cabinet/albumQueue.ts)处理图集任务。云端凭[版本校验](../backend/pb_hooks/cabinetrev.pb.js)和[图集规则](../backend/pb_hooks/ownedalbums.pb.js)约束写入 | [断网恢复](../tests/e2e/specs/cabinet-cold.spec.ts)核对文字、九图顺序、第七张封面。冲突保留输入，已确认照片不重传。[图集回归](../tests/e2e/specs/cabinet-albums.spec.ts)另验追加与主图集切换 |
 | 看个人或公开展柜，查找、翻页、撤回 | [本人加载](../src/features/cabinet/CabinetLoader.tsx)合并云端结果、离线快照和待上传项。[列表](../src/features/cabinet/useCabinetData.ts)区分实物、虚拟收藏和收藏集。[日志同步](../src/features/cabinet/useCloudJournal.ts)独立核版本 | [续页失败](../tests/ui/cabinet-search.test.tsx)保留已有列表并重试原页。[访客及撤回](../tests/e2e/specs/cabinet-cloud.spec.ts)核对公开字段和跨账号隔离 |
+| 同款入柜、制作日志与主题收藏集 | [同款入口](../src/features/cabinet/SameKit.tsx)只传型号 ID。[展柜视图](../src/features/cabinet/CabinetView.tsx)通过[日志上下文](../src/features/cabinet/JournalContext.ts)共享[日志状态](../src/features/cabinet/useJournal.ts)，入柜和主题组件无需加载日志界面 | [同款与私密主题](../tests/e2e/specs/cabinet-cloud.spec.ts)核对新藏品归属、刷新后恢复和访客可见范围。[依赖检查](../tests/perf/cabinet-kit-imports.test.ts)防止展柜组件彼此循环引用 |
 | 换设备或从旧版升级 | [会话启动](../src/lib/api/core/session.ts) → [本机迁移](../src/lib/api/core/legacy-migration.ts)。按账号、集合和业务编号核对。PB 表结构升级另走[数据库迁移](../backend/pb_migrations/) | [历史兼容](../tests/lib/cabinet-migration.test.ts)核对旧状态转换、失败项续传、损坏清单保留和已完成项不重放。[写入一致性](../tests/lib/cabinet-consistency.test.ts)核对拒绝、重号和设备间冲突 |
 | [预拼装](../src/app/build/)与进度恢复 | [三维交互](../src/features/build/) → [模型与进度接口](../src/lib/api/build.ts)。`build_models` 是模型配置，`build_sessions` 按账号和模型保存进度 | [零件筛选与可见性](../tests/build/)和[进度拉取](../tests/lib/background-build-sessions.test.ts)分别验证。模型、坐标或渲染变动另按[预拼装说明](BUILD.md)做三维验收 |
 
@@ -36,6 +37,7 @@
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
 | --- | --- | --- |
 | [逛模型库](../src/features/kits/)或[全站搜索](../src/features/search/) | [型号查询](../src/lib/api/modparts/kitSearch.ts) → [检索路由](../src/app/api/search/kits/) → [服务端索引](../src/lib/kitIndex.server.ts)。PB 的 `kits` 与[目录任务](../scripts/ops/catalog/)提供档案和补充资料。入柜、帖子、改件按型号 ID 关联 | 条码直达正确版本，取消旧词后不覆盖新结果，失败可重试。[列表与返回](../tests/e2e/specs/kit-library.spec.ts)、[搜索一致性](../tests/e2e/specs/trust.spec.ts)、[取消查询](../tests/lib/kit-search-speed.test.ts) |
+| 查看展柜标记、为藏品关联机体 | 列表、详情和想买页只读[关联状态](../src/features/modparts/KitMarket.tsx)。[藏品绑定面板](../src/features/cabinet/CabinetKitPicker.tsx)确认关联后才清理[旧版本机关联](../src/features/cabinet/kitLinks.ts) | 切号后不能显示前一账号的标记，绑定失败保留本机关联。[依赖检查](../tests/perf/cabinet-kit-imports.test.ts)确保浏览时无需加载选择器 |
 | [提交标签](../src/features/kitTags/)或[查看报价](../src/features/kits/KitPrices.tsx) | 标签经[审核台](kit-tag-review.md)决定。行情由[采价任务](KIT_PRICES.md)、[扩展](../extensions/lemo-prices/README.md)和[服务端规则](../backend/pb_hooks/kit-prices.pb.js)协作 | [标签审核](../tests/pocketbase/kit-tags.integration.mjs)区分提案与生效值。[报价核验](../tests/pocketbase/quotes.integration.mjs)区分待审、来源缺失与实际价格 |
 
 ## 改件与加工

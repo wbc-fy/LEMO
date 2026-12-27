@@ -14,86 +14,10 @@
  * 这是结构性断言，不依赖构建产物：CI 的 `npm test` 在 `npm run build` 之前就能拦住
  * 回归。真正的字节数由 scripts/perf/home-bundle.mjs 与 home-first-paint.mjs 量。
  */
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const SRC = resolve(__dirname, "../../src");
-
-/** 模块说明符 → 源文件绝对路径（只解析 @/ 别名与相对路径；包名返回 null） */
-function resolveSpecifier(fromFile: string, spec: string): string | null {
-  let base: string;
-  if (spec.startsWith("@/")) base = resolve(SRC, spec.slice(2));
-  else if (spec.startsWith("./") || spec.startsWith("../")) base = resolve(dirname(fromFile), spec);
-  else return null;
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}.js`,
-    `${base}.mjs`,
-    resolve(base, "index.ts"),
-    resolve(base, "index.tsx"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate) && !candidate.endsWith(".d.ts")) {
-      // 目录命中的是 index 文件，base 本身可能是目录
-      if (extname(candidate)) return candidate;
-    }
-  }
-  return null;
-}
-
-/** 静态 import / 静态再导出（`import type` 是类型擦除，不算运行时依赖） */
-function staticImports(source: string): string[] {
-  const specs: string[] = [];
-  const importRe = /(^|[\n;])\s*import\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
-  let match: RegExpExecArray | null;
-  while ((match = importRe.exec(source))) {
-    if (/^\s*type\s/.test(match[2])) continue;
-    specs.push(match[3]);
-  }
-  // 副作用 import（import "x"）
-  const sideEffectRe = /(^|[\n;])\s*import\s+["']([^"']+)["']/g;
-  while ((match = sideEffectRe.exec(source))) specs.push(match[2]);
-  // 静态再导出（export ... from "x"），`export type ... from` 同样擦除
-  const reExportRe = /(^|[\n;])\s*export\s+([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
-  while ((match = reExportRe.exec(source))) {
-    if (/^\s*type\s/.test(match[2])) continue;
-    specs.push(match[3]);
-  }
-  return specs;
-}
-
-type Graph = {
-  files: Set<string>;
-  packages: Set<string>;
-};
-
-/** 从若干入口做 BFS；动态 import() 是刻意允许的边界，不跟进 */
-function walk(entries: string[]): Graph {
-  const files = new Set<string>();
-  const packages = new Set<string>();
-  const queue = entries.map((entry) => resolve(SRC, entry));
-  while (queue.length) {
-    const file = queue.pop()!;
-    if (files.has(file)) continue;
-    if (!existsSync(file)) continue;
-    files.add(file);
-    const source = readFileSync(file, "utf8");
-    for (const spec of staticImports(source)) {
-      if (spec.endsWith(".css")) continue;
-      const resolved = resolveSpecifier(file, spec);
-      if (resolved) queue.push(resolved);
-      else if (!spec.startsWith(".") && !spec.startsWith("@/") && !spec.startsWith("node:")) {
-        // 包名（含子路径）只保留顶层包名
-        const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
-        packages.add(name);
-      }
-    }
-  }
-  return { files, packages };
-}
+import { SRC, walk } from "./import-graph";
 
 const HOME_ENTRIES = [
   "app/layout.tsx",
