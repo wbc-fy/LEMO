@@ -220,6 +220,8 @@ export function mapPartRow(
     intro: p.intro,
     category: p.category,
     license: p.license,
+    usageGrant: String(raw.usageGrant ?? ''),
+    rightsPaused: raw.rightsPaused === true,
     status: p.status,
     shopIds: p.shopIds,
     buyUrl: p.buyUrl,

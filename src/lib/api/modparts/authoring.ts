@@ -238,10 +238,10 @@ export async function listMyModParts(): Promise<ModPart[]> {
 }
 
 /** 草稿发布 / 撤回草稿（作者本人；规则=迁移 1793770001） */
-export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number): Promise<StepResult<{ rev: number; pending?: boolean }>> {
+export async function setModPartStatus(partId: string, status: "draft" | "published", expectedRev?: number,rightsPayload?:string): Promise<StepResult<{ rev: number; pending?: boolean }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，状态没改成");
   try {
-    const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev }, { requestKey: rk() });
+    const updated = await pb().collection("mod_parts").update<Row>(partId, { status, rev: expectedRev,...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
     return { ok: true, data: { rev: Number(updated.rev ?? 0), pending: updated.status === "pending" } };
   } catch (e) {
     const saved = expectedRev !== undefined ? (await getMyModPart(partId).catch(() => null))?.data : undefined;
@@ -307,10 +307,10 @@ export async function saveModPartPlacement(
 }
 
 /** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
-export async function attachModPartModel(partId: string, key: string, rev: number): Promise<StepResult<{ rev: number }>> {
+export async function attachModPartModel(partId: string, key: string, rev: number,rightsPayload?:string): Promise<StepResult<{ rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
   try {
-    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev }, { requestKey: rk() });
+    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev,...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
     return { ok: true, data: { rev: Number(row.rev ?? 0) } };
   } catch (error) {
     const saved = await getMyModPart(partId).catch(() => null);

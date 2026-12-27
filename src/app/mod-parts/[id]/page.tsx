@@ -15,6 +15,7 @@
  * 3D 入口用 canPreviewModPart 判「真能预览」，票据路径没加工完的作品不挂空入口。
  * 店铺：展示作品关联的作者店铺，停用渠道不展示。
  */
+import ClaimLink from "@/features/copyright/ClaimLink";
 import DesignerBadges from "@/features/modparts/DesignerBadges";
 import Link from "next/link";
 import { cache } from "react";
@@ -79,7 +80,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   ]);
 
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
-  const hasModel = canPreviewModPart(part);
+  const hasModel = !part.rightsPaused && canPreviewModPart(part);
   const buyLink = (part.buyUrl ?? "").trim();
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
   const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
@@ -156,9 +157,10 @@ export default async function ModPartDetailPage({ params }: Props) {
         ) : null}
 
         {/* ⑤ 授权档 / 店铺 / 装机实例：都在「作品本身」之后 */}
-        {hasModel || shops.length || instances.length ? (
+        <ClaimLink kind="mod_parts" target={part.id}/>
+        {hasModel || part.rightsPaused || shops.length || instances.length ? (
           <div className="lm-work__extras lm-col lm-col--loose">
-            {hasModel ? (
+            {hasModel || part.rightsPaused ? (
               <section className="lm-work__section lm-work__license" aria-label="授权档">
                 <h2 className="lm-section-title">授权档</h2>
                 <p className="lm-work__license-line">
@@ -167,7 +169,9 @@ export default async function ModPartDetailPage({ params }: Props) {
                     {awaitingDisplayFile ? "展示档暂不可下载。" : modPartLicenseMeta[part.license].desc}
                   </span>
                 </p>
-                <ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />
+                <p className="lm-meta">{part.license==="online"?"仅限在线查看。":part.usageGrant==="remix"?"可个人打印和非商用改作。":part.usageGrant==="print"?"仅允许个人打印。":"作者尚未补充用途授权，请先征得许可。"}未经另行授权不得商用、转售或再分发。</p>
+                {part.rightsPaused?<p role="status">版权复核中，已暂停预览和下载。</p>:<ModPartDownload partId={part.id} license={part.license} processedKey={part.processedKey} />}
+
               </section>
             ) : null}
             {shops.length ? (

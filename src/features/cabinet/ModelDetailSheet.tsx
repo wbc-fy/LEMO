@@ -18,6 +18,7 @@
  * - 数据面：photos（getOwnedModels 三档派生）优先；本地副本/mock 行无 photos 但
  *   cover.url 有值 → 合成单图（urlFull=cover.url，dataURL/原图直链通吃）。
  */
+import ClaimLink from "@/features/copyright/ClaimLink";
 import ReviewImage from "@/components/ui/ReviewImage";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { cardPhoto } from "@/lib/cardPhoto";
@@ -222,6 +223,7 @@ function Detail({
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
           <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
+          {model.isPublic&&!model.reviewKey&&<ClaimLink kind="owned_models" target={model.id} owner={model.ownerId}/>}
           <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} onEdit={onEdit} />
           {model.isPublic && !model.reviewKey && <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />}
           </div>
