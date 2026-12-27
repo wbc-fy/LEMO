@@ -11,7 +11,7 @@
 | 账号与偏好 | `users`、`user_prefs`、`user_sanctions` | users.ts、account.ts | [身份客户端](../src/lib/pocketbase.ts)、guard.pb.js、account.pb.js 和后台。特权字段、处罚和本人可见字段按服务端规则处理 |
 | 社区 | `posts`、`comments`、`comment_reactions`、`user_interactions`、`post_views` | posts/queries.ts、posts/comments.ts、interactions.ts、[作者列表与统计](../src/lib/api/posts/authorStats.ts) | posts/publishing.ts、moderation.pb.js、interactions.pb.js、counters.pb.js。区分公开发布、本人草稿、待审、移除。authorstats.pb.js 仅汇总已发布笔记，按公开的点赞关系分页 |
 | 关注与通信 | `follows`、`user_blocks`、`private_messages`、`notifications`、`push_devices` | follows.ts、messages.ts、notifications.ts | 消息与关注接口、messages.pb.js、notifier.pb.js、push.pb.js。单侧隐藏与双端处置分开核对，推送订阅按账号与设备隔离 |
-| 展柜 | `owned_models`、`virtual_collectibles`、`collection_sets`、`owned_model_parts`、`cabinet_stages`、`cabinet_journals`、`owned_albums` | cabinet.ts、[展柜模块](../src/features/cabinet/) | cabinet.ts、cabinetrev.pb.js、cabinetprivacy.pb.js、ownedalbums.pb.js。核对归属、修改基线、公开范围与照片绑定 |
+| 展柜 | `owned_models`、`virtual_collectibles`、`collection_sets`、`owned_model_parts`、`cabinet_stages`、`cabinet_journals`、`owned_albums` | [展柜入口](../src/lib/api/cabinet.ts)、[公开分享](../src/lib/api/cabinet/showcase.ts) | [写入](../src/lib/api/cabinet/commands.ts)、cabinetrev.pb.js、cabinetprivacy.pb.js、ownedalbums.pb.js。核对归属、修改基线、公开范围与照片绑定 |
 | 预拼装 | `build_models`、`build_sessions` | build.ts | admin/content.ts 维护配置，个人进度由 build.ts 和 core/session.ts 处理。模型标识与个人会话分开 |
 | 机构与运营 | `orgs`、`org_claims`、`announcements`、`ad_slots`、`ops_snapshots` | orgs.ts、admin/ | 认领、公告、广告和运行快照分别经授权接口维护 |
 | 治理 | `reports`、`report_audit`、`sensitive_words`、`rate_counters`、`media_usage` | reports.ts、admin/governance.ts、admin/users.ts | reportsaudit.pb.js、ratecounters.pb.js、_mediaquota.js。审计、限额与短期限流有不同保留周期 |
@@ -22,6 +22,26 @@
 | 设计师统计 | `mod_event_seen`、`mod_event_days` | modparts/statistics.ts | events.pb.js 维护去重记录与每日计数，按 UTC 日期、作品和事件汇总，保留已删除作品的历史。短期去重记录清理后无法据此还原长期统计 |
 | 小乐 | `agent_conversations`、`agent_messages`、`agent_memories`、`agent_preferences`、`agent_pet_rewards` | [会话与状态接口](../src/app/api/agent/) | 用户身份下的对话、偏好、记忆与桌宠操作，agent-citations.pb.js 校验引用。历史引用还须按当前授权重新解析 |
 | 额度 | `agent_quotas`、`agent_usage_requests`、`agent_usage_daily` | admin/users.ts、[用量核对](../scripts/ai-reserved-sweep.mjs) | agent.pb.js 以请求为单位预留和结算。会话内容删除与额度结算分别处理 |
+
+## 选择读取方式
+
+共用实现见 [core/records.ts](../src/lib/api/core/records.ts)。页面通过业务 API 访问数据。业务模块负责身份、可见范围、筛选排序和异常策略，读操作默认使用独立请求键，允许显式传入匿名客户端。
+
+| 需要的数据 | 入口 | 使用约束 |
+| --- | --- | --- |
+| 单条详情 | `getById` | 使用 PB 真实行号。业务编号可能重号，修改展柜前用 [ownerRecord](../src/lib/api/core/owner-record.ts) 同时核对归属与版本 |
+| 可翻页列表 | `listPage` | 保留服务端页号、页大小、总数和总页数，先筛选再分页。展柜排序以行号打破并列 |
+| 限量预览 | `listPreview` | 指定上限，只取首批并跳过计数。旧 `listRows` 保留 200 条上限 |
+| 计数或汇总 | `countRows` 或业务统计接口 | 计数只投影一条记录的 id 并读取总数。求和、分组、代表作走专用接口 |
+| 完整目录与关联 | `listAllRows`、`listRowsByIds` | 完整目录使用稳定排序和行号去重，后页失败时中止。已知主键时分批查询并恢复输入顺序 |
+
+## 展柜与离线补传
+
+[展柜入口](../src/lib/api/cabinet.ts) 保留原有导出。查列表看 [查询](../src/lib/api/cabinet/queries.ts)、[分页](../src/lib/api/cabinet/pages.ts)和[过滤条件](../src/lib/api/cabinet/filters.ts)。查写入看 [保存和删除](../src/lib/api/cabinet/commands.ts)、[相册与封面](../src/lib/api/cabinet/photos.ts)和[改件标签](../src/lib/api/cabinet/modTags.ts)。[远端仓库](../src/lib/api/cabinet/repository.ts) 选择客户端并读写 PB，[映射](../src/lib/api/cabinet/mapper.ts) 解析行与图片，[本机副本](../src/lib/api/cabinet/local.ts) 处理原有本地缓存。
+
+- 新增藏品的暂存、编辑稿和相册任务沿用 IndexedDB 的 `lemo.cabinet.offline` 第 1 版和 `records` 存储区。[队列和快照](../src/features/cabinet/offline/store.ts) 按账号隔离，`localStorage` 的 outbox 标记只提示启动检查。
+- [调度](../src/features/cabinet/offline/sync.ts) 按账号合并自动请求，手动重试排在当前任务之后。新增队列通过 `lemo:cabinet-sync` 广播等待、上传中、冲突、失败或已同步状态。进度只在当前页面有效，重新打开时以队列和远端回执为准。
+- [原生传输](../src/features/cabinet/offline/native.ts) 完成后仍需[确认远端藏品和改件标签](../src/features/cabinet/offline/upload.ts)。核对账号、藏品和任务批次后，在同一事务里更新已有快照、清除对应任务。旧任务允许缺少 `queueId`。同编号仍在排队时拒绝覆盖，已出队后再次入队会分配新批次号，旧回执不能清掉新稿。
 
 ## 关联和核对顺序
 

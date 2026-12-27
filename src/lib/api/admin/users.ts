@@ -1,10 +1,10 @@
+import { listPage } from "../core/records";
 import type { BanDuration, SensitiveWord, SensitiveWordCategory, User } from "../../types";
 import { fmtPB, FOREVER, requireRemote } from "./shared";
 import { isUniqueConflict, listRows, mapUserRow, q, rk } from "../core";
 import { parseRows, sensitiveWordSchema } from "../../schemas";
 import { pb } from "../../pocketbase";
 import type { Paged, UserFlag } from "./types";
-import type { Row } from "../core";
 import { fetchUserFlags } from "../users";
 import { apiConfig, banDurations } from "../../config";
 
@@ -59,13 +59,10 @@ export async function listUsersPaged(
 ): Promise<Paged<User>> {
   await requireRemote();
   const qw = query.trim();
-  const res = await pb()
-    .collection("users")
-    .getList<Row>(page, perPage, {
-      filter: qw ? `handle~${q(qw)} || name~${q(qw)}` : "",
-      sort: "-created",
-      requestKey: rk(),
-    });
+  const res = await listPage("users", page, perPage, {
+    filter: qw ? `handle~${q(qw)} || name~${q(qw)}` : "",
+    sort: "-created",
+  });
   const items = res.items.map(mapUserRow);
   // hidden 迁移后列表返回体不含特权位 → 管理员批量通道 overlay（非管理员 403 空表不合并）
   const flags = await fetchUserFlags(items.map((u) => u.id));

@@ -1,3 +1,4 @@
+import type { RecordListOptions } from "pocketbase";
 import { apiConfig } from "../../config";
 import { pb } from "../../pocketbase";
 
@@ -69,18 +70,45 @@ export function rk(): string {
   return `lemo_${Math.random().toString(36).slice(2)}`;
 }
 
-/** 限量读取首批，最多 200 条。完整目录请用 listAllRows，信息流按业务分页。 */
-export async function listRows(collection: string, filter?: string, sort?: string, fields?: string): Promise<Row[]> {
-  const res = await pb()
-    .collection(collection)
-    .getList<Row>(1, 200, {
-      filter: filter ?? "",
-      sort: sort ?? "",
-      skipTotal: true, // 该辅助函数只返回 items，调用方不消费总数。
-      requestKey: rk(),
-      ...(fields ? { fields } : {}),
-    });
-  return res.items;
+/** 读操作只接收查询参数；可见范围、分页尺寸与异常降级由业务调用方决定。 */
+type ReadOptions = Pick<RecordListOptions, "fields" | "expand" | "cache" | "signal" | "requestKey">;
+type ListOptions = ReadOptions & Pick<RecordListOptions, "filter" | "sort">;
+
+function readOptions<T extends ReadOptions>(options: T) {
+  return { ...options, requestKey: options.requestKey === undefined ? rk() : options.requestKey };
+}
+
+/** 真实主键读取。404 和其他失败交给调用方，业务编号另走明确的归属与重号校验。 */
+export async function getById<T = Row>(collection: string, id: string, options: ReadOptions = {}, client = pb()) {
+  return client.collection(collection).getOne<T>(id, readOptions(options));
+}
+
+/** 需要总数的页面保留服务端实际页号、页大小和总页数。 */
+export async function listPage<T = Row>(
+  collection: string, page: number, perPage: number, options: ListOptions = {}, client = pb(),
+) {
+  return client.collection(collection).getList<T>(page, perPage, readOptions(options));
+}
+
+/** 只取前 limit 条，不查总数。适合预览和仅需两条的重号探测。 */
+export async function listPreview<T = Row>(
+  collection: string, limit: number, options: ListOptions = {}, client = pb(),
+): Promise<T[]> {
+  const result = await client.collection(collection).getList<T>(1, limit, {
+    ...readOptions(options), skipTotal: true,
+  });
+  return result.items;
+}
+
+/** 只请求最小投影。查询失败必须上抛，以便调用方区分无数据和不可用。 */
+export async function countRows(collection: string, filter = "", client = pb()): Promise<number> {
+  const page = await listPage(collection, 1, 1, { filter, fields: "id" }, client);
+  return page.totalItems;
+}
+
+/** 兼容原有首批 200 条的调用。新代码显式选择预览、分页或完整目录。 */
+export function listRows(collection: string, filter = "", sort = "", fields?: string): Promise<Row[]> {
+  return listPreview(collection, 200, { filter, sort, ...(fields ? { fields } : {}) });
 }
 
 /** 完整目录按真实行 id 决胜并去重。任何一页失败都向上传递，避免把残缺目录当作全量。 */
