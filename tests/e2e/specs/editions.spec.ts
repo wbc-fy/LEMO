@@ -1,17 +1,24 @@
 import { test, expect } from "../support/fixtures";
-import { loginAs, state, settleFrames } from "../support/helpers";
+import { loginAs, logout, state, settleFrames } from "../support/helpers";
 
 test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔离环境执行");
 
 test("国内消息只留通知，首次授权前不接触境外源，切换和撤回生效", async ({ page, network }) => {
   test.setTimeout(120000);
   const origin = process.env.E2E_COMMUNITY_URL!;
+  // 抽屉提交后异步返回到原历史项。等 popstate 生效再跳转，避免上一层返回取消下一次导航。
+  const layerClosed = () => page.waitForFunction(() => !history.state?.lemoLayer);
   const broken: string[] = [];
   page.on("response", r => { if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url()); });
   await loginAs(page, state.accounts.tagReviewer);
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
   await page.goto("/messages");
   await expect(page.getByRole("tab", { name: "私信" })).toHaveCount(0);
+  await page.goto("/posts/" + state.posts.search.legacyId);
+  const discussion = page.locator("#lm-comments");
+  await expect(discussion.getByText("国内版评论只供浏览")).toBeVisible();
+  await expect(discussion.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("评论输入框")).toHaveCount(0);
   await page.goto("/me/settings");
   const entry = page.getByRole("link", {name:"切换到国际版"});
   for (const width of [360, 390, 960, 1280]) {
@@ -47,10 +54,12 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.getByLabel("帖子标题").fill("新作交流");
   await page.getByLabel("帖子正文").fill("分享制作经验");
   await page.getByRole("button",{name:"提交审核"}).click();
+  await layerClosed();
   await expect(page.getByText("待审核",{exact:true})).toBeVisible();
   await page.getByRole("tab",{name:"审核"}).click();
   await page.getByRole("button",{name:"通过审核"}).click();
   await page.locator(".lm-confirm-actions").getByRole("button",{name:"通过审核"}).click();
+  await layerClosed();
   await expect(page.getByRole("button",{name:"通过审核"})).toHaveCount(0);
   await page.getByRole("link",{name:"切回国内版"}).click();
   await page.getByRole("link",{name:/国际版/}).first().click();
@@ -64,11 +73,39 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.getByRole("button",{name:"写评论"}).click();
   await page.getByLabel("评论内容").fill("底漆用的哪种？");
   await page.getByRole("button",{name:"提交审核"}).click();
+  await layerClosed();
   await expect(page.getByText("底漆用的哪种？",{exact:true})).toBeVisible();
+
+  // 用同一个浏览器依次切换两个真实测试账号。新账号必须独立授权，且不能读取前一账号的待审评论。
+  await page.getByRole("link",{name:"切回国内版"}).click();
+  await expect(page).toHaveURL(/\/me$/);
+  await logout(page);
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/community");
+  await expect(accept).toBeVisible();
+  await accept.click();
+  await expect(page.getByText("新作交流",{exact:true})).toBeVisible();
+  await expect(page.getByText("底漆用的哪种？",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("tab",{name:"审核"})).toHaveCount(0);
+  await page.locator(".lm-board__actions").getByRole("button",{name:"私信", exact:true}).first().click();
+  await page.getByLabel("私信内容").fill("方便分享一下材料清单吗？");
+  await page.getByRole("button",{name:"发送私信"}).click();
+  await layerClosed();
+  await page.getByRole("tab",{name:"私信", exact:true}).click();
+  await expect(page.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
+
+  await page.getByRole("link",{name:"切回国内版"}).click();
+  await expect(page).toHaveURL(/\/me$/);
+  await logout(page);
+  await loginAs(page, state.accounts.tagReviewer);
+  await page.goto("/community");
+  await page.getByRole("tab",{name:"私信", exact:true}).click();
+  await expect(page.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"管理授权"}).click();
   await page.getByRole("button",{name:"撤回国际社区授权"}).click();
   await page.locator(".lm-confirm-actions").getByRole("button",{name:"撤回国际社区授权"}).click();
   await expect(page.getByText(/授权已撤回/)).toBeVisible();
+  await layerClosed();
   await page.goto("/community");
   await expect(accept).toBeVisible();
   expect(broken).toEqual([]);
