@@ -8,7 +8,7 @@ import { listModPartsPage } from "@/lib/api/modparts";
 import { brandCatalog, brandResults, KIT_PAGE_SIZE, searchKits } from "@/lib/api/modparts/kitSearch";
 import { changeBrand, changeLine, productTags, type ProductTags } from "@/lib/collectionTags";
 import { collectionPartLimit } from "@/lib/config";
-import { modelBrands } from "@/lib/modelSync";
+import { modelBrands } from "@/lib/modelBrands.mjs";
 import { brandCategories } from "@/lib/brandCategories";
 import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";

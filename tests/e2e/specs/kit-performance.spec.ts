@@ -75,3 +75,35 @@ test("模型库两页往返复用公开档案，搜索后仍可打开正确详�
   expect(reads.length).toBe(before);
   console.log("模型搜索", { searchMs: found-query, detailMs: Date.now()-found });
 });
+
+test("模型库在页面脚本执行前加载公开目录，首屏只读一次且无需再等译名", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", req => {
+    const url = new URL(req.url());
+    if (url.pathname === "/api/search/kits" || url.pathname === "/api/kit-titles") {
+      calls.push(req.method() + " " + url.pathname + url.search);
+    }
+  });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let scripts = 0;
+  await page.route(/\/chunks\/app\/kits\/page-[^/]+\.js(?:\?|$)/, async route => {
+    scripts++;
+    await held;
+    await route.fallback();
+  });
+  try {
+    await page.goto("/kits", { waitUntil: "commit" });
+    await expect.poll(() => scripts).toBeGreaterThan(0);
+    await expect.poll(() => calls).toEqual(["GET /api/search/kits?catalog=1"]);
+    await expect(page.locator(".lm-library-open")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".lm-library-open")).toHaveCount(30);
+  expect(calls).toEqual(["GET /api/search/kits?catalog=1"]);
+  calls.length = 0;
+  await page.goto("/kits?trend=1");
+  await expect(page.locator(".lm-library-open")).toHaveCount(1);
+  expect(calls).not.toContain("GET /api/search/kits?catalog=1");
+});

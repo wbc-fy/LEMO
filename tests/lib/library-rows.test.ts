@@ -69,3 +69,31 @@ it("切号前的慢响应不会覆盖新账号的档案", async () => {
   expect(await libraryRows(["1"], "乙", state.generation)).toEqual([row("1")]);
   expect(state.read).toHaveBeenCalledTimes(2);
 });
+
+it("目录自带译名时免请求，命中缓存也要重新核对原名、厂商和来源", async () => {
+  const kit = { ...row("1"), brand: "甲" };
+  const entry = { ...kit, title: "译名" };
+  state.read.mockResolvedValue([kit]);
+  const read = (overrides: Partial<typeof entry>) =>
+    libraryRows(["1"], "甲", state.generation, { until: Date.now() + 30_000, entries: { 1: { ...entry, ...overrides } } });
+  expect((await read({}))[0].localizedName).toBe("译名");
+  expect(state.read).toHaveBeenCalledWith(["1"], { titles: "none" });
+  for (const key of ["name", "brand", "sourceUrl"]) expect(await read({ [key]: "已变" })).toEqual([kit]);
+  expect(await libraryRows(["1"], "甲", state.generation, { until: Date.now() + 30_000, entries: {} })).toEqual([kit]);
+  expect((await read({ title: "新译名" }))[0].localizedName).toBe("新译名");
+  expect(state.read).toHaveBeenCalledTimes(1);
+});
+
+it("长时间停留后翻页不沿用已过期的译名", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const a = { ...row("1"), brand: "甲" };
+  const b = { ...row("2"), brand: "乙" };
+  const snapshot = { until: 31000, entries: {
+    1: { ...a, title: "甲款" }, 2: { ...b, title: "旧译名" },
+  } };
+  state.read.mockResolvedValueOnce([a]).mockResolvedValueOnce([{ ...b, localizedName: "新译名" }]);
+  expect((await libraryRows(["1"], "甲", state.generation, snapshot))[0].localizedName).toBe("甲款");
+  now.mockReturnValue(31000);
+  expect((await libraryRows(["2"], "甲", state.generation, snapshot))[0].localizedName).toBe("新译名");
+  expect(state.read).toHaveBeenLastCalledWith(["2"], { titles: "page" });
+});

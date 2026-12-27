@@ -1,5 +1,6 @@
 "use client";
 
+import type { CatalogTitles } from "@/lib/kitCatalog";
 import type { Kit } from "@/lib/types";
 import type { KitHints } from "@/lib/kitDiscovery";
 import ExploreHeader from "@/components/ui/ExploreHeader";
@@ -11,7 +12,7 @@ import { useKitExposure } from "./useKitExposure";
 import { usePriceOrder, useLatestPrices, usePriceWindow } from "./KitPrices";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
-import { modelBrands } from "@/lib/modelSync";
+import { modelBrands } from "@/lib/modelBrands.mjs";
 import { warmKitCovers } from "./KitCovers";
 import Link from "next/link";
 import { restoreKitPosition, type KitPosition } from "./kitPosition";
@@ -106,7 +107,7 @@ export function Library({ request }: { request?: string }) {
     trends?: string[] | null;
     retry: number;
     stamp: number;
-    task: Promise<{ hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
+    task: Promise<{ titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
   useLayoutEffect(() => {
     if (!owner) return;
@@ -233,7 +234,7 @@ export function Library({ request }: { request?: string }) {
       if (pinned && pinned.length === result.facets.length) {
         const current = new Set(result.facets.map(row => row.id));
         if (pinned.every(id => current.delete(id))) {
-          return { hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
+          return { titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
         }
       }
       const saving = generation === searchGeneration && savesSearches();
@@ -256,20 +257,20 @@ export function Library({ request }: { request?: string }) {
         const available = new Set(ids);
         ids = pinned.filter(id => available.delete(id)).concat([...available]);
       }
-      return { hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
+      return { titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
       const generation = searchGeneration;
       if (query.trend && filteredIds === undefined) return;
       if (query.trend && !filteredIds) throw Error("热门趋势暂不可用");
       if (refresh || !cache.current) cache.current = { query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
-      const { ids, kind, lines, labels, hints } = await cache.current.task;
+      const { ids, kind, lines, labels, hints, titles } = await cache.current.task;
       if (!active) return;
       setLines(lines);
       const pageIds = ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
       // 推荐顺序取决于本机偏好和随机种子。与机体资料并行取本页封面，不阻塞文字。
       warmKitCovers(pageIds.slice(-KIT_PAGE_SIZE));
-      const items = await libraryRows(pageIds, owner, generation);
+      const items = await libraryRows(pageIds, owner, generation, titles);
       if (!active) return;
       order.current = !query.sort && !query.keyword ? ids : undefined;
       if (lastLibrary?.seed === seed.current) lastLibrary.order = order.current;
