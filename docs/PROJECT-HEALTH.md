@@ -1,6 +1,6 @@
 # 项目健康检查
 
-发布负责人在每次 PR 上检查代码与产物，值守人员每天及发版后核对现有运维记录。检查结果分别记录，任何缺失的数据源都要标明。巡检没有定时安装步骤，不创建外部告警或付费任务。
+发布负责人在每次 PR 上检查代码与产物。生产宿主机每 15 分钟汇总一次现有记录，值守人员每天及发版后核对报告时间与各项结果。缺少证据时标为未知。巡检只写本机报告和系统日志，不发送外部告警，不自动修复或调用付费服务。
 
 ## 每次 PR
 
@@ -15,7 +15,59 @@
 
 [体积基线](../scripts/perf/page-budget.mjs)取自 #392 的隔离生产构建。合并共享脚本、所有父布局和页面的 JS 路径，按路径去重，每个文件独立 gzip 后相加。上限为基线增加 10% 后向上取整到 KiB。结果不含 CSS、图片、按需模块和服务端响应，实际加载速度另用[首屏测量](../scripts/perf/README.md)核对。调整基线须随 PR 列出同口径前后值、引入原因和受影响路由，禁止用跳过测试代替。
 
-## 每日与上线后
+## 生产定时巡检
+
+[定时器](../scripts/ops/lemo-project-health.timer)按宿主机北京时间在每小时 04、19、34、49 分触发，允许 15 秒调度偏差。关机错过的窗口在定时器重新启动时补一次。同一个[单次服务](../scripts/ops/lemo-project-health.service)不会重叠执行，每次最多 60 秒，CPU 上限为单核的 10%，内存上限为 160 MiB。
+
+服务使用动态账号和独立网络空间。只读挂载数据库及其 WAL、SHM、备份目录、复制成功标记和 API 日志。屏蔽部署目录与 Docker 套接字，无需注入业务凭据。输入不可读时先查挂载和文件权限，禁止放宽生产数据权限或改用特权运行来消除未知项。
+
+### 每日与上线后复核
+
+在有权查看运维报告的宿主机上执行。先看最近和下次触发时间、执行结果，再核对报告。服务执行完毕后处于 `inactive` 属于正常现象，定时器应保持 `active`。
+
+```sh
+systemctl list-timers --all lemo-project-health.timer
+systemctl show lemo-project-health.service -p Result -p ExecMainStatus
+sudo journalctl -t lemo-project-health-result -n 2 -o cat --no-pager
+sudo cat /var/lib/lemo-project-health/latest.json
+```
+
+在含[报告检查工具](../scripts/ops/health_status.py)的工作树根目录，可通过标准输入复核最新报告。工具按运行机器的系统时间判定时效，先确认时钟同步。
+
+```sh
+sudo cat /var/lib/lemo-project-health/latest.json | python3 -IB scripts/ops/health_status.py -
+```
+
+退出码 0 表示五项正常，1 表示有项目需复核，2 表示没有已知异常但有证据不足的项目。工具会同时列出需复核和未知项。退出码 3 表示报告缺失、不可读、格式无效、时间在未来或距采集已达 20 分钟。此时先查看 `sudo journalctl -u lemo-project-health.service -n 30 --no-pager`，再按下文临时复查。旧报告不能证明当前正常。
+
+巡检进程返回 1 或 2 仍可产生有效报告。服务在私有目录内写入 `.pending`，校验单份 JSON 的时间字段、五个项目名和状态枚举，记入本机日志后再原子替换权限为 `0600` 的 `latest.json`。没有输出、校验失败或超时会保留上一份报告。日志历史按宿主机的 journal 保留策略管理。
+
+### 新宿主机安装与停用
+
+生产已启用 #394 的脚本副本，Web 发版不会更新副本或定时器。新机先确认使用 systemd、北京时间、Python 3.10+、jq 和 systemd-cat。按实际 Compose 卷逐项核对服务中的来源路径。以下步骤仅用于首次安装，从已评审的发布版本执行，目标目录须由管理员控制。已有同名文件或定时任务时先核对归属和差异，保留原件。
+
+```sh
+set -eu
+for file in /usr/local/lib/lemo/project_health.py /etc/systemd/system/lemo-project-health.service /etc/systemd/system/lemo-project-health.timer
+do
+  sudo test ! -e "$file" && sudo test ! -L "$file" || exit 1
+done
+systemd-analyze verify scripts/ops/lemo-project-health.service scripts/ops/lemo-project-health.timer
+if ! sudo test -d /usr/local/lib/lemo
+then
+  sudo install -d -o root -g root -m 0755 /usr/local/lib/lemo
+fi
+sudo install -o root -g root -m 0644 scripts/ops/project_health.py /usr/local/lib/lemo/
+sudo install -o root -g root -m 0644 scripts/ops/lemo-project-health.service scripts/ops/lemo-project-health.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start lemo-project-health.service
+```
+
+先按上文核对本次报告时间、权限和五项结果。确认采集成功后执行 `sudo systemctl enable --now lemo-project-health.timer`，等下一个定时窗口，确认自动触发时间、日志、最新报告同步推进。
+
+停用时执行 `sudo systemctl disable --now lemo-project-health.timer`，等待当次服务完成，保留报告和日志。更新或回退时先停用，对照发布版本恢复配套的脚本及两个单元，执行 `sudo systemctl daemon-reload`，重新试跑验收后再启用。整个过程无需重启业务容器或恢复数据库。
+
+## 临时复查与结果判读
 
 [只读巡检](../scripts/ops/project_health.py)在有权读取卷的 Linux 宿主机运行，需 Python 3.10+。以下命令在仓库根目录执行。先核对 Compose 的实际挂载，替换自定义卷名。脚本只读取本机文件，不加载环境密钥，不登录或写入服务，不下载云端备份。
 
