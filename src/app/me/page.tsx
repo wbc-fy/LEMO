@@ -190,8 +190,13 @@ export default function MePage() {
 
   const onLogout = () => {
     setConfirmExit(false);
-    logout();
-    toast.show("已退出登录", "success");
+    const ended = logout();
+    if (ended && communityEntry) {
+      void ended.then(ok => {
+        if (ok) toast.show("已退出登录", "success");
+        else toast.show("国内版已退出。国际版退出未确认，共用设备请清除 lemo67.net 的网站数据。", "error");
+      });
+    } else toast.show("已退出登录", "success");
     navigateFromLayer("/", router);
   };
 

@@ -2,3 +2,5 @@
 *.db*
 .env*
 data/
+/public/
+/.e2e-public/

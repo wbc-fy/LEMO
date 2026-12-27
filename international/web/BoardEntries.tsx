@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Button from "@/components/ui/Button";

@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { createCommunityServer } from "../../international/server.mjs";
 
-const origin = "https://web.example.invalid";
+const origin = "http://127.0.0.1:12001";
+const communityOrigin = "http://localhost:12002";
+const formType = "application/x-www-form-urlencoded";
+const cookieName = "__Host-lemo_community";
 const alice = "a".repeat(32);
 const bob = "b".repeat(32);
 const admin = "c".repeat(32);
@@ -21,7 +27,7 @@ async function listen(t, server) {
   return "http://127.0.0.1:" + server.address().port;
 }
 
-async function fixture(t) {
+async function fixture(t, publicDir) {
   const secret = randomBytes(32).toString("hex");
   const codes = new Map();
   const sessions = new Map();
@@ -52,62 +58,180 @@ async function fixture(t) {
     }
     res.writeHead(401).end();
   }));
-  const base = await listen(t, createCommunityServer({ issuer, secret, origin, database: ":memory:" }));
+  const base = await listen(t, createCommunityServer({ issuer, secret, origin, communityOrigin, publicDir, database: ":memory:" }));
+  const cookies = new Map();
 
-  async function call(subject, route, body, expected = 200) {
+  async function call(subject, route, body, expected = 200, headers = {}) {
     const res = await fetch(base + "/v1/" + route, {
       method: body ? "POST" : "GET",
       headers: {
-        Origin: origin, "Content-Type": "application/json",
-        ...(subject ? { Authorization: "Bearer " + token(subject) } : {}),
+        ...(body ? { Origin: communityOrigin, "Content-Type": "application/json" } : {}),
+        ...(subject ? { Cookie: cookies.get(subject), "X-Lemo-Subject": subject } : {}),
+        ...headers,
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    assert.equal(res.headers.get("access-control-allow-origin"), origin);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+    assert.equal(res.headers.get("set-cookie"), null);
     assert.equal(res.headers.get("cache-control"), "no-store");
     const data = await res.json();
     assert.equal(res.status, expected, route + " " + (data.message ?? ""));
     if (expected >= 400) assert.deepEqual(Object.keys(data), ["message"]);
     return data;
   }
+  async function submit(body, subject, headers = {}) {
+    const res = await fetch(base + "/sso", {
+      method: "POST", body, headers: { Origin: origin, "Content-Type": formType, ...headers },
+      redirect: "manual",
+    });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("location"), subject ? "/" : "/?entry=failed");
+    assert.equal(await res.text(), "");
+    const value = cookieName + "=" + (subject ? token(subject) : "");
+    assert.deepEqual(res.headers.getSetCookie(), [
+      value + "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=" + (subject ? 1800 : 0),
+    ]);
+    if (subject) cookies.set(subject, value);
+  }
   async function enter(subject) {
     const code = randomBytes(24).toString("hex");
     codes.set(code, subject);
-    const data = await call(null, "exchange", { code });
-    assert.deepEqual(data, { subject, token: token(subject), admin: subject === admin });
+    await submit(new URLSearchParams({ code }), subject, { "Sec-Fetch-Dest": "document" });
+    assert.deepEqual(relay.last, { code });
+    const data = await call(null, "session", {}, 200, { Cookie: cookies.get(subject) });
+    assert.deepEqual(data, { subject, admin: subject === admin });
     return code;
   }
-  return { call, enter, base, relay, sessions, feed: who => call(who, "feed") };
+  return { call, enter, base, relay, sessions, submit, cookies, feed: who => call(who, "feed") };
 }
 
 test("拒绝不安全的服务源和无效密钥，测试只允许回环 HTTP", () => {
-  const options = { database: ":memory:", origin, issuer: "http://127.0.0.1", secret: "s".repeat(32) };
-  for (const bad of ["http://outside.invalid", "https://example.invalid/path", "https://user@host.invalid"]) {
+  const options = { database: ":memory:", origin, communityOrigin, issuer: "http://127.0.0.1:12003", secret: "s".repeat(32) };
+  const production = { ...options, origin: "https://lemo67.com", communityOrigin: "https://lemo67.net", issuer: "https://api.lemo67.com" };
+  createCommunityServer(production).close();
+  for (const bad of ["http://outside.invalid", "https://unrelated.invalid", "https://example.invalid/path", "https://user@host.invalid"]) {
     assert.throws(() => createCommunityServer({ ...options, issuer: bad }));
-    assert.throws(() => createCommunityServer({ ...options, origin: bad }));
+    assert.throws(() => createCommunityServer({ ...production, issuer: bad }));
   }
+  for (const field of ["origin", "communityOrigin", "issuer"]) {
+    assert.throws(() => createCommunityServer({ ...production, [field]: options[field] }));
+    assert.throws(() => createCommunityServer({ ...options, [field]: production[field] }));
+  }
+  assert.throws(() => createCommunityServer({ ...production, origin: "https://other.invalid" }));
+  assert.throws(() => createCommunityServer({ ...production, communityOrigin: "https://other.invalid" }));
+  assert.throws(() => createCommunityServer({ ...options, communityOrigin: origin }));
   assert.throws(() => createCommunityServer({ ...options, secret: "short" }));
 });
 
-test("校验来源、凭证、请求体和权限变化；联络失败不读取、不写入", async t => {
-  const { base, call, enter, relay, sessions } = await fixture(t);
-  for (const headers of [{}, { Origin: "https://other.invalid" }]) {
-    const res = await fetch(base + "/v1/feed", { headers });
-    assert.equal(res.status, 403);
-    assert.equal(res.headers.get("access-control-allow-origin"), null);
+test("静态站点只响应页面与构建资源，访问不兑换票据也不改动会话", async t => {
+  const publicDir = await mkdtemp(join(tmpdir(), "lemo-community-"));
+  t.after(() => rm(publicDir, { recursive: true, force: true }));
+  await mkdir(join(publicDir, "assets"));
+  await writeFile(join(publicDir, "index.html"), "国际社区首页");
+  await writeFile(join(publicDir, "secret.js"), "私有");
+  await writeFile(join(publicDir, "assets", "app.js"), "脚本");
+  await writeFile(join(publicDir, "assets", "app.css"), "样式");
+  await writeFile(join(publicDir, "assets", "app.js.map"), "调试文件");
+  const { base, relay } = await fixture(t, publicDir);
+  for (const [path, content, type] of [
+    ["/", "国际社区首页", "text/html"], ["/?entry=failed", "国际社区首页", "text/html"],
+    ["/?code=" + token(alice), "国际社区首页", "text/html"],
+    ["/assets/app.js", "脚本", "text/javascript"], ["/assets/app.css", "样式", "text/css"],
+  ]) {
+    const res = await fetch(base + path);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), type + "; charset=utf-8");
+    assert.equal(res.headers.get("set-cookie"), null);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("x-frame-options"), "DENY");
+    assert.match(res.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    assert.match(res.headers.get("content-security-policy"), /connect-src 'self'/);
+    assert.equal(await res.text(), content);
+  }
+  for (const path of ["/secret.js", "/assets/..%2fsecret.js", "/assets/..%5csecret.js",
+    "/assets/app.js.map", "/index.html", "/sso?code=" + token(alice)]) {
+    const res = await fetch(base + path);
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("set-cookie"), null);
     await res.json();
   }
-  const preflight = await fetch(base + "/v1/posts", { method: "OPTIONS", headers: { Origin: origin } });
-  assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
-  assert.equal(preflight.headers.get("access-control-allow-methods"), "POST");
-  await preflight.json();
-  await call(null, "feed", undefined, 401);
-  await call(null, "exchange", { code: "无效" }, 401);
-  await call(null, "exchange", { code: "d".repeat(48), admin: true }, 400);
-  await call(alice, "posts", { title: "大", body: "字".repeat(6000) }, 413);
+  assert.equal((await fetch(base + "/", { method: "POST" })).status, 404);
+  assert.equal((await fetch(base + "/sso")).status, 405);
+  assert.equal(relay.count, 0);
+});
+
+test("仅国内页面表单可兑换，失败清空旧会话并跳转，凭证不进响应正文和跳转地址", async t => {
+  const { base, call, enter, relay, submit, cookies } = await fixture(t);
+  for (const headers of [{}, { Origin: communityOrigin }, { Origin: "null" },
+    { Origin: "https://other.invalid" }, { Origin: origin, "Sec-Fetch-Dest": "iframe" }]) {
+    const res = await fetch(base + "/sso", {
+      method: "POST", body: new URLSearchParams({ code: token(alice) }), headers, redirect: "manual",
+    });
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+    assert.equal(res.headers.get("set-cookie"), null);
+    await res.json();
+  }
+  const valid = "code=" + token(alice);
+  for (const form of ["", "code=invalid", valid + "&admin=true", valid + "&" + valid, "x".repeat(600)]) {
+    await submit(form, null);
+  }
+  await submit(valid, null, { "Content-Type": "application/json" });
+  await call(null, "exchange", { code: token(alice) }, 404);
   assert.equal(relay.count, 0);
   const code = await enter(alice);
-  await call(null, "exchange", { code }, 401);
+  await submit("code=" + code, null, { Cookie: cookies.get(alice) });
+  assert.deepEqual(relay.last, { code });
+  relay.failure = 503;
+  await submit(valid, null, { Cookie: cookies.get(alice) });
+});
+
+test("接口拒绝跨站、旧凭证、缺少或不匹配的社区号，换号后旧页面不得代发", async t => {
+  const { base, call, cookies, enter, relay, feed } = await fixture(t);
+  const preflight = await fetch(base + "/v1/posts", { method: "OPTIONS", headers: { Origin: origin } });
+  assert.equal(preflight.status, 405);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), null);
+  assert.equal(preflight.headers.get("access-control-allow-methods"), null);
+  await preflight.json();
+  await call(null, "feed", undefined, 401);
+  await call(null, "session", {}, 401);
+  await call(null, "session", {}, 401, { Authorization: "Bearer " + token(alice) });
+  assert.equal(relay.count, 0);
+  await enter(alice);
+  await enter(bob);
+  const before = relay.count;
+  const draft = { title: "旧账号", body: "不应提交" };
+  const cookie = { Cookie: cookies.get(alice) };
+  await call(alice, "session", {}, 403, { Origin: origin });
+  const missing = await fetch(base + "/v1/session", {
+    method: "POST", headers: { ...cookie, "Content-Type": "application/json" }, body: "{}",
+  });
+  assert.equal(missing.status, 403);
+  await missing.json();
+  await call(alice, "posts", draft, 415, { "Content-Type": "text/plain" });
+  await call(alice, "session", { admin: true }, 400);
+  await call(null, "posts", draft, 401, cookie);
+  await call(null, "feed", undefined, 401, cookie);
+  await call(alice, "feed", undefined, 401, { Authorization: "Bearer " + token(alice) });
+  await call(alice, "feed", undefined, 401, { Cookie: cookie.Cookie + "; " + cookies.get(bob) });
+  for (const headers of [{ Origin: origin }, { Origin: "null" }, { "Sec-Fetch-Site": "same-site" },
+    { "Sec-Fetch-Site": "cross-site" }]) {
+    await call(alice, "feed", undefined, 403, headers);
+    await call(alice, "posts", draft, 403, headers);
+  }
+  assert.equal(relay.count, before);
+  await call(alice, "feed", undefined, 401, { Cookie: cookies.get(bob) });
+  await call(alice, "posts", draft, 401, { Cookie: cookies.get(bob) });
+  await call(alice, "feed", undefined, 200, { Origin: communityOrigin, "Sec-Fetch-Site": "same-origin" });
+  assert.deepEqual((await feed(bob)).posts, []);
+});
+
+test("校验请求体与权限变化，联络失败不读取、不写入", async t => {
+  const { call, enter, relay, sessions } = await fixture(t);
+  await enter(alice);
+  await call(alice, "posts", { title: "大", body: "字".repeat(6000) }, 413);
   await call(alice, "posts", { title: "无效", body: " " }, 400);
   await call(alice, "posts", { title: "身份", body: "拒绝附带身份", author: admin }, 400);
   relay.failure = 503;
@@ -117,6 +241,7 @@ test("校验来源、凭证、请求体和权限变化；联络失败不读取�
   assert.deepEqual((await call(alice, "feed")).posts, []);
   sessions.delete(token(alice));
   await call(alice, "feed", undefined, 401);
+  await call(alice, "session", {}, 401);
 });
 
 test("论坛稿件与评论均先审后发，撤下后不可恢复或继续评论", async t => {

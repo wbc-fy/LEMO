@@ -118,7 +118,9 @@ export function assertE2EIsolation(env) {
     if (!isLoopbackUrl(env[key])) problems.push(`${key} 必须是回环地址`);
   }
   for (const key of ["E2E_COMMUNITY_URL", "NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN"]) {
-    if (env[key] && !isLoopbackUrl(env[key])) problems.push(key + " 只允许回环地址");
+    if (env[key] && (!isLoopbackUrl(env[key]) || !/^http:\/\/localhost:\d{1,5}$/.test(env[key]) ||
+        env.E2E_EDITIONS !== "1" || env[key] !== env.E2E_COMMUNITY_URL ||
+        env[key] !== env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN)) problems.push(key + " 只允许本轮国际站回环地址");
   }
   if (!env.LEMO_INTERNAL_SECRET || env.LEMO_INTERNAL_SECRET.length < 24) {
     problems.push("LEMO_INTERNAL_SECRET 必须是本轮随机密钥（≥24）");

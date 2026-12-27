@@ -10,7 +10,7 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
   t.after(() => db?.close());
   const secret = randomBytes(32).toString("hex");
   const { api, dataDir, baseUrl } = await startPocketBase(t, {
-    LEMO_EDITION: "cn", LEMO_BRIDGE_SECRET: secret, LEMO_COMMUNITY_ORIGIN: "https://community.example.invalid",
+    LEMO_EDITION: "cn", LEMO_BRIDGE_SECRET: secret, LEMO_COMMUNITY_ORIGIN: "https://lemo67.net",
     LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "测试接收方", LEMO_COMMUNITY_CONTACT: "support@example.invalid",
     LEMO_COMMUNITY_RIGHTS: "站内申请", LEMO_COMMUNITY_VERSION: "1",
   });
@@ -18,7 +18,7 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
   const { body: user } = await api.request("POST", "/api/collections/users/records", {
     handle: "edition_user", name: "演练", password, passwordConfirm: password, ageBand: "adult",
   });
-  const client = await api.signIn("users", "edition_user", password);
+  let client = await api.signIn("users", "edition_user", password);
   const path = "/api/lemo/international/";
   const account = (action,revision) => client.request("POST", path + "account", { action, revision });
   const call = async (route, data, key = secret) => {
@@ -56,7 +56,18 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
   }
   assert.equal((await account("logout")).status,200);
   assert.equal((await check()).status,403);
+  assert.equal((await account("issue",revision)).status,403);
+  assert.equal((await account("accept",revision)).status,403);
+  // PocketBase 同一秒内可能再次返回同一个令牌。只有新令牌才属于新的登录。
+  const previous = client.token;
+  client = await api.signIn("users", "edition_user", password);
+  if (client.token === previous) {
+    await new Promise(resolve => setTimeout(resolve, 1010 - Date.now() % 1000));
+    client = await api.signIn("users", "edition_user", password);
+  }
+  assert.ok(client.token !== previous);
   const renewal = await account("issue",revision);
+  assert.equal(renewal.status,200);
   const active = await call("exchange",renewal.body);
   assert.equal(active.subject, session.subject);
   const waiting = await account("issue",revision);

@@ -1,26 +1,33 @@
-# 国际社区文字服务
+# 乐模国际版
 
-仅处理国际社区帖子、评论、私信及处置记录。国内站管理身份、绑定、授权、年龄和封禁，境外服务只接受社区专用凭据，不直接读取国内用户表和展柜库。国内接口见[双版站点说明](../docs/WEB-EDITIONS.md)。
+`https://lemo67.net` 独立提供社区网页、同源 API 和 SQLite 文字存储。国内站管理身份、绑定、授权、年龄和封禁。国际站没有登录密码、国内用户表或展柜的访问接口。两站开关与回退步骤见[双版站点说明](../docs/WEB-EDITIONS.md)。
 
-## 运行与隔离
+## 构建与运行
 
-使用 Node.js 24 内置 HTTP 和 SQLite。镜像构建上下文为 `international/`。单个服务实例独占一个可写持久卷，容器内由 node 用户运行。提供以下运行时变量。
+在受信任的构建机从仓库根目录执行 `npm ci` 和 `node international/build.mjs`。产物位于 `international/public/`，仅供本站服务使用。构建时复用乐模控件、样式与标志，不载入国内环境文件。构建检查阻止 Next、PocketBase 和国内业务代码进入社区网页。直接运行可在注入配置后执行 `node international/start.mjs`。
+
+生产使用 Node.js 24。容器从仓库根目录构建，采用 [Dockerfile 专用白名单](Dockerfile.dockerignore)。可在受信任的构建机执行 `docker build -f international/Dockerfile -t lemo-international:local .`，仅交付运行镜像。运行层仅保留服务代码、建表脚本和网页产物。单实例使用独立可写持久卷，容器内由 node 用户运行。
 
 | 配置 | 值 |
 | --- | --- |
-| WEB_ORIGIN | 唯一允许的国内网页源，包含协议及非默认端口，不带路径 |
-| LEMO_PB_ORIGIN | 国内签发服务的 HTTPS 源，开发时两端均可使用回环 HTTP |
-| LEMO_BRIDGE_SECRET | 仅供两个服务端换票、验票的 32–256 位随机密钥，用密钥管理注入，禁止下发到网页或进入日志 |
-| DB_PATH | 容器默认 /data/community.sqlite，挂载整个 /data 目录，禁止指向国内数据库。直接运行需显式指定独立持久路径 |
-| HOST、PORT | 容器监听 0.0.0.0:8787，直接运行 `node international/start.mjs` 默认仅监听回环 |
+| WEB_ORIGIN | 国内网页源固定为 `https://lemo67.com` |
+| LEMO_COMMUNITY_ORIGIN | 独立国际站源固定为 `https://lemo67.net` |
+| LEMO_PB_ORIGIN | 国内签发源固定为 `https://api.lemo67.com` |
+| LEMO_BRIDGE_SECRET | 服务端共享的 32 至 256 个字符的随机密钥，由密钥管理注入，禁止进入浏览器、镜像及日志 |
+| DB_PATH | 容器默认 `/data/community.sqlite`，挂载整个 `/data` 目录。直接运行需指定独立持久路径 |
+| HOST、PORT | 容器监听 `0.0.0.0:8787`，直接运行默认仅监听回环 |
 
-已提供[独立编排文件](compose.yml)。只把本目录内的服务源文件和容器配置放到社区主机。注入表中两项源地址和随机密钥后，在该目录运行 `docker compose config --quiet` 核验，再按发版流程构建并启动。不要输出包含密钥的完整解析结果。独立卷持久化数据库，宿主机仅在 127.0.0.1:8787 监听，入口代理与服务部署在同一台机器。
+[独立编排文件](compose.yml)固定两站和签发源地址。注入随机密钥后，在仓库根目录执行 `docker compose -f international/compose.yml config --quiet` 核验。不要输出包含密钥的完整解析结果。该文件默认使用本地源码构建，使用预构建镜像时将 `build` 段替换为对应的 `image`。按发版流程更新服务，勿在社区主机保存国内站的账号资料、配置或数据库。
 
-入口由 HTTPS 反向代理终止 TLS。只暴露 /v1/，容器端口仅绑定私网或回环。在代理侧设置请求体上限、按来源的限频、超时及连接数上限。关闭凭据、正文、原始查询参数的日志，限制对数据库、备份及代理日志的访问。下线时先禁用国内签发和验票；待在途请求结束，停止服务再备份数据卷（含 WAL）。请勿在社区目录下放生产资料。
+## 入口与登录
+
+- 仅在确认域名归属和 HTTPS 后开启国内入口。反向代理只接受 `lemo67.net`，转发到宿主机 `127.0.0.1:8787`。开放首页、`/assets/`、`POST /sso` 和 `/v1/`。保留 Origin、Cookie 和 Set-Cookie，不启用跨域 API，不缓存登录及业务响应。配置请求体上限、按来源限频、超时及连接数上限。禁止记录凭据、请求体、Cookie、原始查询参数。限制数据库、备份与代理日志访问权限。
+- 国内站向 `/sso` 进行顶层表单 POST。服务端核对国内来源与一次性码，成功时设置 `__Host-lemo_community`，仅本站可用，带 Secure、HttpOnly 和 SameSite=Lax，30 分钟后失效。有效来源换票失败会清除旧会话。页面经 303 返回干净的首页或失败提示。国内密码和登录令牌不参与换票。
+- 网页通过同源 `POST /v1/session` 核验身份。所有后续业务请求携带当前社区编号 `X-Lemo-Subject` 防止跨标签换号错发。服务端每次向国内复核，无法核验时拒绝访问。服务端只对接国内 `/api/lemo/international/exchange` 与 `/api/lemo/international/check`。旧的浏览器跨站兑换接口不再提供。
+- 下线时先禁用国内签发和验票。待在途请求结束，停止服务并备份完整数据卷（含 WAL）。
 
 ## 调用与处置
 
-- 浏览器携带匹配的 Origin。POST 使用 JSON。首次用 `POST /v1/exchange` 提交一次性 code；后续所有请求用 `Authorization: Bearer <社区短期凭证>`。每次请求均回国内验票，签发端异常时拒绝。凭证与国内登录信息不入库。
 - `GET /v1/feed` 返回最多 30 帖、每帖 30 条评论、本人最近 80 条私信、最多 200 个已拉黑编号及管理员最早 50 件未处理举报。首版提供有限的近期列表，不提供全量历史导出。
 - `POST /v1/posts`、`/v1/comments` 先审后发。作者可用 `/v1/remove` 撤下自己的帖子或评论。管理员在 `/v1/moderate` 发布或隐藏，已隐藏的记录无法再次放行。
 - 审核放行时，先确认管理员身份，再取待审记录的作者社区号回国内核对。作者已撤回授权、账号不再符合条件、状态不明或核对期间内容被撤下时均拒绝放行。审核原文不会随核对请求传回。

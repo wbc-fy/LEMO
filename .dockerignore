@@ -41,6 +41,10 @@ proxy/
 #  且顶部的 `node_modules` 只匹配根级，worker/node_modules 不会被排除）
 worker/
 
+# 独立国际站和引用它的双端联测只在各自的构建及 CI 中使用。
+international/
+tests/ui/international.test.tsx
+
 # Java 备选后端使用独立上下文
 experiments/
 _lab-archive/

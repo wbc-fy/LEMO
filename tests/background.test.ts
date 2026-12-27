@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { spawnTestPocketBase } from "../scripts/lib/test-pocketbase.mjs";
-import { sanitizeE2EEnv } from "./e2e/support/env.mjs";
+import { assertE2EIsolation, sanitizeE2EEnv } from "./e2e/support/env.mjs";
 
 it("分层报价由无登录用户限额运行，不能读取生产数据库或付费密钥", () => {
   const service = readFileSync("scripts/ops/lemo-market.service","utf8");
@@ -39,6 +39,20 @@ it("E2E 不继承前台调试、浏览器连接和报告自启设置", () => {
   for (const key of ["PWDEBUG", "npm_config_pwdebug", "PW_TEST_CONNECT_WS_ENDPOINT"]) expect(env).not.toHaveProperty(key);
   expect(env.PLAYWRIGHT_HTML_OPEN).toBe("never");
   expect(env.PW_TEST_HTML_REPORT_OPEN).toBe("never");
+});
+
+it("国际站只允许本轮两个不同回环主机，不继承部署目的地或服务密钥", () => {
+  const env = sanitizeE2EEnv({
+    E2E_EDITIONS: "1", E2E_COMMUNITY_URL: "https://lemo67.net",
+    NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: "https://lemo67.net", LEMO_BRIDGE_SECRET: "private",
+  }, { pbUrl: "http://127.0.0.1:18123", webUrl: "http://127.0.0.1:13100", internalSecret: "fixture".repeat(6) });
+  expect(env).not.toHaveProperty("E2E_COMMUNITY_URL");
+  expect(env).not.toHaveProperty("NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN");
+  expect(env).not.toHaveProperty("LEMO_BRIDGE_SECRET");
+  const withOrigin = (origin: string) => ({ ...env, E2E_COMMUNITY_URL: origin, NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin });
+  for (const url of ["https://lemo67.net", "http://127.0.0.1:13100", "http://localhost:8123/path"])
+    expect(() => assertE2EIsolation(withOrigin(url))).toThrow();
+  expect(assertE2EIsolation(withOrigin("http://localhost:8123"))).toBe(true);
 });
 
 it("照片压测只用临时库、回环对象服务和独立无头浏览器", () => {

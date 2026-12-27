@@ -134,13 +134,19 @@ async function main() {
     let pbEnv = env;
     if (editions) {
       const { createCommunityServer } = await import("../../international/server.mjs");
+      const { buildCommunityWeb } = await import("../../international/build.mjs");
+      const publicDir = await buildCommunityWeb(webUrl);
       const secret = randomBytes(32).toString("hex");
-      community = createCommunityServer({ database: ":memory:", origin: webUrl, issuer: pbUrl(), secret });
+      // localhost 和 127.0.0.1 是不同站点，能真实检查 Cookie、授权跳转和本地存储隔离。
+      let port;
+      do { port = await getFreePort(); } while (port === webPort || port === Number(new URL(pbUrl()).port));
+      const origin = "http://localhost:" + port;
+      community = createCommunityServer({ database: ":memory:", origin: webUrl,
+        communityOrigin: origin, publicDir, issuer: pbUrl(), secret });
       await new Promise((resolve, reject) => {
         community.once("error", reject);
-        community.listen(0, host, resolve);
+        community.listen(port, host, resolve);
       });
-      const origin = "http://" + host + ":" + community.address().port;
       Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
       pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",

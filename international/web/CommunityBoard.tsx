@@ -1,19 +1,17 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { copyText } from "@/lib/utils";
 import { IconEdit, IconMail, IconShield, IconUser } from "@/components/ui/Icons";
 import { EmptyState, ErrorBox } from "@/components/ui/States";
-import Tabs from "@/components/ui/Tabs";
+import TabsPanels from "@/components/ui/TabsPanels";
 import { useToast } from "@/components/ui/Toast";
 import BoardComposer, { type Draft, type Write } from "./BoardComposer";
 import { BlockAction, Discussion, Letter, ReviewQueue, type Actions, type Feed } from "./BoardEntries";
+import { domesticUrl, type Session } from "./session";
 
 type BoardProps = {
-  session: { subject: string; admin: boolean };
+  session: Session;
   request: <T>(path: string, body?: unknown) => Promise<T>;
-  onLeave?: () => void;
 };
 
 const tabs = [
@@ -22,12 +20,8 @@ const tabs = [
   { key: "blocked", label: "黑名单" },
 ];
 
-/** 会话切换时销毁整个面板。草稿、私信和审核记录不写入国内缓存。 */
-export default function CommunityBoard(props: BoardProps) {
-  return <Board key={props.session.subject + ":" + props.session.admin} {...props} />;
-}
-
-function Board({ session, request }: BoardProps) {
+/** 切号时由上层连同抽屉一起销毁，草稿、私信和审核记录只保存在当前页面。 */
+export default function CommunityBoard({ session, request }: BoardProps) {
   const me = session.subject;
   const toast = useToast();
   const [tab, setTab] = useState("forum");
@@ -94,7 +88,7 @@ function Board({ session, request }: BoardProps) {
   function toolbar(create?: "post" | "message") {
     return (
       <>
-        <div className="lm-row--between">
+        <div className="lm-row--between lm-board__toolbar">
           <Button variant="secondary" disabled={busy || refreshing} onClick={refresh}>
             {refreshing ? "刷新中" : "刷新"}
           </Button>
@@ -113,15 +107,19 @@ function Board({ session, request }: BoardProps) {
   }
 
   return (
-    <section aria-label="国际社区" className="lm-board lm-col lm-col--loose">
-      <div className="lm-card lm-card--pad lm-row--between">
-        <div className="lm-col lm-board__identity">
+    <section aria-label="国际社区" className="lm-board">
+      <aside className="lm-card lm-board__identity" aria-label="社区账号">
+        <div className="lm-row--between">
           <strong className="lm-row"><IconUser size={17} />我的社区号</strong>
-          <span className="lm-board__caption">{me}</span>
+          <Button size="sm" variant="soft" onClick={copyId}>复制</Button>
         </div>
-        <Button size="sm" variant="secondary" onClick={copyId}>复制</Button>
-      </div>
-      <Tabs tabs={session.admin ? [...tabs, { key: "review", label: "审核" }] : tabs}
+        <span className="lm-board__caption lm-board__number">{me}</span>
+        <p className="lm-board__caption lm-board__help">把社区号分享给模友，对方就能在国际版给你发私信。</p>
+        <a className="lm-btn lm-btn--soft lm-board__manage" href={domesticUrl("/community?manage=1")}>
+          <IconShield size={17} />管理授权
+        </a>
+      </aside>
+      <TabsPanels tabs={session.admin ? [...tabs, { key: "review", label: "审核" }] : tabs}
         activeKey={tab} onChange={setTab} className="lm-board__tabs" panels={{
           forum: (
             <div className="lm-col lm-col--loose">

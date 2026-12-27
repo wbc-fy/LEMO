@@ -17,7 +17,7 @@ const ALLOWED = new Set([WEB_ORIGIN, PB_ORIGIN]);
 // 双版用例仅允许编排器实际启动的第三个回环源。
 if (process.env.E2E_EDITIONS === "1" && process.env.E2E_COMMUNITY_URL) {
   const url = new URL(process.env.E2E_COMMUNITY_URL);
-  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port)
+  if (url.protocol !== "http:" || url.hostname !== "localhost" || !url.port || url.origin !== process.env.E2E_COMMUNITY_URL)
     throw Error("国际社区测试只能访问当前回环实例");
   ALLOWED.add(url.origin);
 }
@@ -92,7 +92,7 @@ export const test = base.extend<{ network: NetworkGuard }>({
 
       await use(guard);
 
-      expect(guard.offenders, `E2E 禁止访问本轮 PB/Next 之外的地址：\n${guard.offenders.join("\n")}`).toEqual([]);
+      expect(guard.offenders, `E2E 禁止访问本轮隔离服务之外的地址：\n${guard.offenders.join("\n")}`).toEqual([]);
     },
     { auto: true },
   ],

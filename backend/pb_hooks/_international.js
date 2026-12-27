@@ -10,8 +10,9 @@ function setup() {
     version: $os.getenv("LEMO_COMMUNITY_VERSION"),
   };
   const secret = $os.getenv("LEMO_BRIDGE_SECRET");
-  if ($os.getenv("LEMO_EDITION") !== "cn" || !secret || secret.trim().length < 32 ||
-      !/^(https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?|http:\/\/127\.0\.0\.1:[0-9]{1,5})$/.test(origin) ||
+  const local = $os.getenv("LEMO_INTERNAL_ALLOW_OPEN") === "1" && /^http:\/\/localhost:\d{1,5}$/.test(origin);
+  if ($os.getenv("LEMO_EDITION") !== "cn" || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret) ||
+      (origin !== "https://lemo67.net" && !local) ||
       Object.values(notice).some(v => !v || !v.trim() || v.includes("<") || v.length > 500)) return null;
   return { secret, notice, revision: $security.sha256(JSON.stringify(notice)) };
 }
@@ -36,7 +37,7 @@ function readConsent(app, owner) {
 function account(e) {
   const { action, revision } = e.requestInfo().body || {};
   const owner = e.auth.id;
-  const login = $security.sha256(e.request.header.get("Authorization"));
+  const login = $security.sha256(e.request.header.get("Authorization").replace(/^Bearer\s+/i, ""));
   const now = Date.now();
   const settings = setup();
   if (action === "status") {
@@ -54,12 +55,22 @@ function account(e) {
   e.app.runInTransaction(tx => {
     const exec = (s, values) => tx.db().newQuery(s).bind(values).execute();
     if (action === "logout") {
-      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND login={:login}", { owner, login });
+      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND login={:login} AND stage!='closed'", { owner, login });
+      // 同一登录的旧标签可能还有内存令牌。退出后拒绝它再次领票，其他设备和新登录不受影响。
+      if (readConsent(tx, owner)) {
+        const expires = now + e.auth.collection().authToken.duration * 1000;
+        exec("INSERT OR IGNORE INTO lemo_community_tickets(digest,owner,login,credential,revision,stage,expires) " +
+          "VALUES({:login},{:owner},{:login},'','','closed',{:expires})", { owner, login, expires });
+      }
       return;
     }
+    const closed = new DynamicModel({ n: 0 });
+    tx.db().newQuery("SELECT count(*) n FROM lemo_community_tickets WHERE digest={:login} AND stage='closed' AND expires>{:now}")
+      .bind({ login, now }).one(closed);
+    if (closed.n) throw new ForbiddenError("登录状态已变化，请重新进入");
     if (action === "revoke") {
       exec("UPDATE lemo_community_consent SET revoked={:now} WHERE owner={:owner} AND revoked=0", { owner, now });
-      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner}", { owner });
+      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND stage!='closed'", { owner });
       return;
     }
     if (!settings || revision !== settings.revision) throw new ForbiddenError("请重新查看国际社区说明");
@@ -67,14 +78,14 @@ function account(e) {
     const reason = eligibility(user);
     if (reason) throw new ForbiddenError(reason);
     if (action === "accept") {
-      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner}", { owner });
+      exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND stage!='closed'", { owner });
       exec("INSERT INTO lemo_community_consent(owner,subject,revision,accepted) VALUES({:owner},{:subject},{:revision},{:now}) " +
         "ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision,accepted=excluded.accepted,revoked=0",
         { owner, subject: $security.randomString(32), revision, now });
     } else if (readConsent(tx, owner) !== revision) throw new ForbiddenError("请先确认国际社区数据处理说明");
     // 每次签发只替换本次登录的待兑换码。清理过期登录，限制存活票据数。
     exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND (expires<={:now} OR (login={:login} AND stage='code'))", { owner, now, login });
-    exec("DELETE FROM lemo_community_tickets WHERE digest IN (SELECT digest FROM lemo_community_tickets WHERE owner={:owner} ORDER BY expires DESC LIMIT -1 OFFSET 15)", { owner });
+    exec("DELETE FROM lemo_community_tickets WHERE digest IN (SELECT digest FROM lemo_community_tickets WHERE owner={:owner} AND stage!='closed' ORDER BY expires DESC LIMIT -1 OFFSET 15)", { owner });
     const code = $security.randomString(48);
     exec("INSERT INTO lemo_community_tickets(digest,owner,login,credential,revision,stage,expires) " +
       "VALUES({:digest},{:owner},{:login},{:credential},{:revision},'code',{:expires})",

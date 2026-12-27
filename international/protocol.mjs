@@ -10,14 +10,25 @@ export function requireValue(ok, status = 400, message = "请检查提交的内�
   if (!ok) throw new Failure(status, message);
 }
 
-export function serviceOrigin(value) {
+function serviceOrigin(value) {
   const url = new URL(value);
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.href !== url.origin + "/" ||
-      !(url.protocol === "https:" || (url.protocol === "http:" && loopback))) {
+  if (value !== url.origin || !(loopback ? url.protocol === "http:" && url.port : url.protocol === "https:")) {
     throw new Error("站点和签发端必须为 HTTPS 源地址，回环调试可用 HTTP");
   }
-  return url.origin;
+  return url;
+}
+
+export function checkOrigins(origin, communityOrigin, issuer) {
+  const web = serviceOrigin(origin);
+  const community = serviceOrigin(communityOrigin);
+  const pb = serviceOrigin(issuer);
+  // 回环调试也要跨主机，避免两个站点共享 Cookie。不可用测试端替代生产链中的任一端。
+  const production = origin === "https://lemo67.com" && communityOrigin === "https://lemo67.net" &&
+    issuer === "https://api.lemo67.com";
+  const local = web.protocol === "http:" && web.hostname === "127.0.0.1" &&
+    community.protocol === "http:" && community.hostname === "localhost" && pb.protocol === "http:";
+  if (!production && !local) throw new Error("国内站、国际站和签发端配置不匹配");
 }
 
 export function isSubject(value) {
@@ -29,7 +40,7 @@ function isTicket(value) {
 }
 
 export function makeBridge(issuer, secret) {
-  const base = serviceOrigin(issuer);
+  const base = serviceOrigin(issuer).origin;
   if (typeof secret !== "string" || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret)) {
     throw new Error("请配置仅用于社区换票和验票的随机密钥");
   }
@@ -78,18 +89,33 @@ export function makeBridge(issuer, secret) {
   };
 }
 
-export async function readJson(req) {
-  requireValue(req.headers["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json",
-    415, "请使用 JSON");
+async function readText(req, contentType, limit) {
+  requireValue(req.headers["content-type"]?.split(";")[0].trim().toLowerCase() === contentType,
+    415, "不支持该提交格式");
   const chunks = [];
   let size = 0;
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     size += part.length;
-    requireValue(size <= 16384, 413, "提交内容过长");
+    requireValue(size <= limit, 413, "提交内容过长");
     chunks.push(part);
   }
   try {
-    const body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new Failure(400, "请使用 UTF-8");
+  }
+}
+
+export async function readCode(req) {
+  const form = new URLSearchParams(await readText(req, "application/x-www-form-urlencoded", 512));
+  requireValue(form.size === 1 && isTicket(form.get("code")));
+  return form.get("code");
+}
+
+export async function readJson(req) {
+  const text = await readText(req, "application/json", 16384);
+  try {
+    const body = JSON.parse(text);
     if (body && typeof body === "object" && !Array.isArray(body)) return body;
   } catch {
     // 使用统一的参数错误响应，不回显用户提交的原文。

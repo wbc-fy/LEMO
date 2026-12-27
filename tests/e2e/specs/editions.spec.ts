@@ -6,9 +6,25 @@ test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔�
 test("国内消息只留通知，首次授权前不接触境外源，切换和撤回生效", async ({ page, network }) => {
   test.setTimeout(120000);
   const origin = process.env.E2E_COMMUNITY_URL!;
+  const domestic = process.env.E2E_BASE_URL!;
+  const handoffs: boolean[] = [];
+  const leaked: string[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.origin !== origin) return;
+    const path = url.pathname;
+    if (request.headers().authorization || url.search || url.hash) leaked.push(path);
+    if (path === "/sso") {
+      handoffs.push(request.method() === "POST" && request.isNavigationRequest() &&
+        /^code=[A-Za-z0-9]{48}$/.test(request.postData() ?? ""));
+    }
+  });
   // 抽屉提交后异步返回到原历史项。等 popstate 生效再跳转，避免上一层返回取消下一次导航。
   const layerClosed = () => page.waitForFunction(() => !history.state?.lemoLayer);
   const broken: string[] = [];
+  page.on("response", response => {
+    if (response.url().startsWith(origin + "/assets/") && !response.ok()) broken.push(response.url());
+  });
   page.on("response", r => { if (r.url().includes("/_next/static/") && r.status() >= 400) broken.push(r.url()); });
   await loginAs(page, state.accounts.tagReviewer);
   await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
@@ -58,8 +74,21 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   const mailbox = page.getByRole("tabpanel", { name: "私信" });
   const post = forum.getByRole("button",{name:"发帖", exact:true});
   await expect(post).toBeEnabled();
+  await expect(page).toHaveURL(origin + "/");
+  expect(handoffs).toEqual([true]);
+  expect(await page.evaluate(() => "next" in window || !!localStorage.getItem("lemo.pb.auth"))).toBe(false);
+  const cookie = (await page.context().cookies(origin)).find(item => item.name === "__Host-lemo_community");
+  expect(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Lax" && cookie.path === "/").toBe(true);
+  expect(await page.evaluate(() => document.cookie.includes("lemo_community"))).toBe(false);
+  expect((await page.context().cookies(domestic)).some(item => item.name === "__Host-lemo_community")).toBe(false);
+  await expect(page.getByRole("link", { name: "展柜", exact: true })).toHaveAttribute("href", domestic + "/cabinet");
+  await page.reload();
+  await expect(post).toBeEnabled();
+  expect(handoffs).toEqual([true]);
   await post.click();
   await page.getByLabel("帖子标题").fill("新作交流");
+  await page.getByLabel("帖子标题").press("Tab");
+  await expect(page.getByLabel("帖子标题")).toHaveValue("新作交流");
   await page.getByLabel("帖子正文").fill("分享制作经验");
   await page.getByRole("button",{name:"提交审核"}).click();
   await layerClosed();
@@ -76,7 +105,22 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   for (const width of [360,390,960,1280]) {
     await page.setViewportSize({width,height:width === 360 ? 600 : 820});
     await settleFrames(page);
+    const back = page.getByRole("link", {name:"切回国内版"});
+    await expect(back).toBeVisible();
+    await back.dispatchEvent("pointerdown", { pointerType:"touch", isPrimary:true, pointerId:3 });
+    await expect(back).toHaveCSS("scale", "0.98");
+    await back.dispatchEvent("pointercancel", { pointerType:"touch", isPrimary:true, pointerId:3 });
+    await expect(back).not.toHaveAttribute("data-lm-pressed", "");
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await back.dispatchEvent("pointerdown", { pointerType:"touch", isPrimary:true, pointerId:4 });
+    await expect(back).toHaveCSS("scale","1");
+    await back.dispatchEvent("pointerup", { pointerType:"touch", isPrimary:true, pointerId:4 });
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await expect(page).toHaveURL(origin + "/");
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 390 || width === 1280) {
+      await page.screenshot({ path: test.info().outputPath("community-" + width + ".png"), animations: "disabled" });
+    }
   }
   await page.getByRole("button",{name:"写评论"}).click();
   await page.getByLabel("评论内容").fill("底漆用的哪种？");
@@ -87,7 +131,20 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   // 用同一个浏览器依次切换两个真实测试账号。新账号必须独立授权，且不能读取前一账号的待审评论。
   await page.getByRole("link",{name:"切回国内版"}).click();
   await expect(page).toHaveURL(/\/me$/);
+  // 国内退出时模拟一次网络中断，重试完成后旧社区 Cookie 必须失效。
+  const accountEndpoint = process.env.E2E_PB_URL + "/api/lemo/international/account";
+  let exits = 0;
+  await page.route(accountEndpoint, route => {
+    if (route.request().postDataJSON()?.action === "logout" && ++exits === 1) return route.abort("failed");
+    return route.fallback();
+  });
   await logout(page);
+  await expect.poll(() => exits).toBe(2);
+  await expect(page.getByText("已退出登录", { exact: true }).first()).toBeVisible();
+  await page.unroute(accountEndpoint);
+  await page.goto(origin + "/");
+  await expect(page.getByRole("link", { name: "使用乐模账号进入" })).toBeVisible();
+  await expect(page.getByText("新作交流", { exact: true })).toHaveCount(0);
   await loginAs(page, state.accounts.alice);
   await page.goto("/community");
   await expect(accept).toBeVisible();
@@ -114,7 +171,20 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.locator(".lm-confirm-actions").getByRole("button",{name:"撤回国际社区授权"}).click();
   await expect(page.getByText(/授权已撤回/)).toBeVisible();
   await layerClosed();
-  await page.goto("/community");
+  await page.goto(origin + "/");
+  const enter = page.getByRole("link", { name: "使用乐模账号进入" });
+  await expect(enter).toHaveAttribute("href", domestic + "/community");
+  await expect(page.getByText("方便分享一下材料清单吗？", {exact:true})).toHaveCount(0);
+  await enter.click();
   await expect(accept).toBeVisible();
+  expect(handoffs).toEqual([true, true, true, true]);
+  expect(leaked).toEqual([]);
   expect(broken).toEqual([]);
+
+  // 持续断网时先退出国内账号，不能把国际站也说成已退出。
+  await page.route(accountEndpoint, route => route.request().postDataJSON()?.action === "logout"
+    ? route.abort("failed") : route.fallback());
+  await logout(page);
+  await expect(page.getByText(/国际版退出未确认/).first()).toBeVisible();
+  await page.unroute(accountEndpoint);
 });

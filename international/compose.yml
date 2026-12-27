@@ -1,9 +1,10 @@
-# 仅在独立社区主机使用。运行时注入三个必要配置，不读取国内站的部署目录或卷。
+# 仅在独立社区主机使用。运行时注入服务端密钥，不读取国内站的部署目录或卷。
 name: lemo-international
 services:
   community:
     build:
-      context: .
+      context: ..
+      dockerfile: international/Dockerfile
     restart: unless-stopped
     init: true
     read_only: true
@@ -12,8 +13,9 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      WEB_ORIGIN: ${WEB_ORIGIN:?请配置国内网页源}
-      LEMO_PB_ORIGIN: ${LEMO_PB_ORIGIN:?请配置国内签发源}
+      WEB_ORIGIN: https://lemo67.com
+      LEMO_COMMUNITY_ORIGIN: https://lemo67.net
+      LEMO_PB_ORIGIN: https://api.lemo67.com
       LEMO_BRIDGE_SECRET: ${LEMO_BRIDGE_SECRET:?请通过密钥管理配置服务端密钥}
     ports:
       - "127.0.0.1:8787:8787"

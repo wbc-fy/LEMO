@@ -30,6 +30,24 @@ import { apiConfig, domesticEdition } from "./config";
 
 let client: PocketBase | null = null;
 let health = false;
+let communityLogout: Promise<boolean> | undefined;
+
+// 换号和退出都立即清理本机登录。国内签发端确认后，旧社区 Cookie 才会失效。
+// 短时失败只重试一次，不把旧登录令牌存到离线队列。
+async function endCommunitySession(token: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await fetch(apiConfig.pbUrl + "/api/lemo/international/account", {
+        method: "POST", headers: { Authorization: token, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }), keepalive: true, redirect: "error",
+        cache: "no-store", credentials: "omit", signal: timeoutSignal(3000),
+      });
+      if (result.ok) return true;
+      if (result.status < 500) return false;
+    } catch { /* 网络故障时仍须完成国内退出 */ }
+  }
+  return false;
+}
 
 /** 客户端会话持久化键（AsyncAuthStore 序列化到此 localStorage 键） */
 const AUTH_STORE_KEY = "lemo.pb.auth";
@@ -111,11 +129,7 @@ export function pb(): PocketBase {
           previous = token;
           if (!old || old === token) return;
           // 退出、直接换号和更换令牌都要回收旧登录签发的会话。只向国内站发送旧凭证。
-          void fetch(apiConfig.pbUrl + "/api/lemo/international/account", {
-            method: "POST", headers: { Authorization: old, "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "logout" }), keepalive: true, redirect: "error",
-            cache: "no-store", credentials: "omit",
-          }).catch(() => {});
+          communityLogout = endCommunitySession(old);
         });
       }
       client.beforeSend = (url, options) => {
@@ -243,9 +257,11 @@ export async function register(input: {
 }
 
 /** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */
-export function logout(): void {
+export function logout(): Promise<boolean> | undefined {
+  communityLogout = undefined;
   pb().authStore.clear();
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "out");
+  return communityLogout;
 }
 
 /** 当前登录用户 ID（未登录/未初始化返回 null） */
