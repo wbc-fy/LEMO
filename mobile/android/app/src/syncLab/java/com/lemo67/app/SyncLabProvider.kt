@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Binder
 import android.os.Bundle
 import android.graphics.Bitmap
@@ -90,7 +92,13 @@ class SyncLabProvider : ContentProvider() {
             }))
         }
         val tasks = WorkManager.getInstance(context).getWorkInfosForUniqueWork("shelf-$owner").get()
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        val active = network?.activeNetwork?.let { network.getNetworkCapabilities(it) }
         return JSONObject().put("online", context.online()).put("files", files).put("count", rows.size)
+            .put("advertised", active?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+            .put("vpn", active?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+            .put("persisted", ShelfWakeJob.registered(context))
+            .put("events", JSONObject(context.getSharedPreferences("wake-check", Context.MODE_PRIVATE).all))
             .put("drafts", JSONArray(dao.changes(owner, "draft").map { it.title }))
             .put("states", JSONArray(jobs.map { it.state })).put("tasks", JSONArray(tasks.map { it.state.name }))
     }

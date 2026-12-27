@@ -17,8 +17,10 @@ const serial = process.env.LEMO_TEST_SERIAL;
 const usb = process.env.LEMO_SYNC_TARGET === "usb";
 const cold = process.env.LEMO_SYNC_MODE === "cold";
 const manual = usb && process.env.LEMO_SYNC_RADIO === "manual";
+const usbCase = process.env.LEMO_SYNC_USB_CASE || "normal";
 const target = usb ? ["-t", transport] : ["-s", serial];
 const profile = process.env.LEMO_SYNC_PROFILE || "normal";
+const silentBoot = profile === "reboot-no-broadcast";
 const hold = profile === "lock" ? Number(process.env.LEMO_SYNC_LOCK_SECONDS || "900") : 0;
 
 async function adb(...args) {
@@ -38,8 +40,10 @@ async function step(name) {
 }
 
 async function device() {
+  assert.ok(["normal", "vpn", "reboot"].includes(usbCase));
+  if (usbCase !== "normal") assert.ok(manual && cold, "真机专项必须由本人操作网络和重启");
   assert.ok(["background", "cold"].includes(process.env.LEMO_SYNC_MODE));
-  assert.ok(["normal", "lock", "saver", "reboot", "lost-job", "idle"].includes(profile));
+  assert.ok(["normal", "lock", "saver", "reboot", "reboot-no-broadcast", "lost-job", "idle"].includes(profile));
   if (profile !== "normal") assert.ok(!usb && cold, "电量、进程和重启故障注入只允许在隔离模拟器进行");
   if (profile === "lock") assert.ok(Number.isInteger(hold) && hold >= 600 && hold <= 7200);
   assert.match(port || "", /^[1-9][0-9]{3,4}$/);
@@ -72,13 +76,47 @@ async function radio(offline) {
 // 真机由本人操作。仅检查默认网络是否存在，不记录网络名称、地址、卡号等资料。
 async function waitForUserNetwork(offline) {
   assert.ok(manual);
-  const deadline = Date.now() + 120000;
+  const deadline = Date.now() + 600000;
   do {
     const line = await adb("shell", "dumpsys connectivity | grep 'Active default network:'");
-    if (/Active default network: (none|[0-9]+)/.test(line) && line.includes("none") === offline) return;
+    if (/Active default network: (none|[0-9]+)/.test(line) && line.includes("none") === offline) {
+      if (!offline) return;
+      await delay(4500);
+      if ((await adb("shell", "dumpsys connectivity | grep 'Active default network:'")).includes("none")) return;
+    }
     await delay(1800);
   } while (Date.now() < deadline);
   assert.fail("真机没有在约定时间切换网络");
+}
+
+// 只等本人重启。序列号仅在内存中用于重新定位同一台设备，不输出到验收日志。
+async function waitForHandset(report) {
+  assert.ok(usb && manual && cold && usbCase === "reboot");
+  const identity = await adb("get-serialno");
+  assert.ok(identity && identity !== "unknown");
+  const bootId = () => adb("shell", "cat", "/proc/sys/kernel/random/boot_id");
+  const old = await bootId();
+  assert.equal(old.length, 36);
+  const count = Number(await adb("shell", "settings", "get", "global", "boot_count"));
+  report("等待本人重启、授权和首次解锁，保持断网");
+  await waitUntil(async () => {
+    try {
+      const { stdout } = await run("adb", ["-P", port, "devices", "-l"], { windowsHide: true, timeout: 5000 });
+      const match = stdout.split("\n").find(row => row.split(/\s+/)[0] === identity && /\sdevice\s/.test(row));
+      const id = match?.match(/transport_id:(\d+)/)?.[1];
+      if (!id) return false;
+      target[1] = id;
+      if (await adb("get-serialno") !== identity) return false;
+      const current = await bootId();
+      return current.length === 36 && current !== old &&
+        await adb("shell", "getprop", "sys.boot_completed") === "1" &&
+        await adb("shell", "am", "get-started-user-state", "0") === "RUNNING_UNLOCKED";
+    } catch { return false; }
+  }, "等待同一台手机重启超时", 720);
+  assert.ok(Number(await adb("shell", "settings", "get", "global", "boot_count")) > count);
+  await device();
+  assert.ok((await adb("shell", "dumpsys connectivity | grep 'Active default network:'")).includes("none"));
+  report("同机启动标识改变、启动计数增加、首次解锁后仍处于断网状态");
 }
 
 // 这些操作仅限独立 adb 服务上的一次性模拟器，禁止在 USB 真机上自动执行。
@@ -119,7 +157,29 @@ async function stress(t, report) {
     await adb("shell", "cmd", "jobscheduler", "cancel", "-u", "0", app);
     assert.equal((await registered()).length, 0);
     report("已确认仅移除验收包的系统任务登记，进程仍未启动");
-  } else if (profile === "reboot") {
+  } else if (profile === "reboot" || silentBoot) {
+    const receivers = ["com.lemo67.app.ShelfRecovery", "androidx.work.impl.background.systemalarm.RescheduleReceiver"];
+    async function verifyDisabled() {
+      const dump = await adb("shell", "dumpsys", "package", app);
+      const disabled = dump.match(/disabledComponents:\s*\n((?:[ \t]+[\w.$]+\s*\n)+)/)?.[1] || "";
+      for (const name of receivers) assert.ok(disabled.includes(name), "未确认开机接收器保持禁用 " + name);
+    }
+    if (silentBoot) {
+      // 仅临时模拟器、仅验收包自己的 UID。保留系统跨重启任务，单独验证无广播恢复。
+      for (const receiver of receivers) {
+        const component = app + "/" + receiver;
+        const result = await adb("shell", "run-as", app, "pm", "disable", component);
+        assert.match(result, /new state: disabled/);
+        t.after(async () => {
+          await assertAvd();
+          await adb("shell", "run-as", app, "pm", "enable", component);
+        });
+      }
+      // 系统异步持久化组件状态，立即重启可能丢失本次故障注入。
+      await delay(20000);
+      await verifyDisabled();
+      report("已禁用验收包的两个开机接收器，未触发执行任务");
+    }
     const bootId = () => adb("shell", "cat", "/proc/sys/kernel/random/boot_id");
     const old = await bootId();
     assert.ok(old.length >= 32);
@@ -134,6 +194,10 @@ async function stress(t, report) {
       await adb("shell", "am", "get-started-user-state", "0") === "RUNNING_UNLOCKED",
     "用户存储在重启后仍未解锁", 120);
     assert.match(await adb("shell", "dumpsys", "connectivity"), /Active default network: none/);
+    if (silentBoot) {
+      await verifyDisabled();
+      report("重启后已复核两个接收器仍停用");
+    }
     report("已确认内核重新启动、用户存储已解锁，系统仍离线");
   } else {
     const disabled = await adb("shell", "locksettings", "get-disabled");
@@ -246,7 +310,7 @@ async function gateway(baseUrl, password, t) {
   };
 }
 
-test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { timeout: 1100000 + hold * 1000 }, async t => {
+test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { timeout: (manual ? 2700000 : 1100000) + hold * 1000 }, async t => {
   await device();
   const version = await adb("shell", "getprop", "ro.build.version.sdk");
   const report = message => console.log(new Date().toISOString(), message);
@@ -288,12 +352,20 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   assert.equal(before.count, 2);
   assert.deepEqual(before.drafts, ["另存的草稿"]);
   assert.equal(new Set(Object.values(before.files).flat()).size, 18);
+  report("网络能力 " + JSON.stringify({ vpn: before.vpn, advertised: before.advertised,
+    online: before.online, persisted: before.persisted, watch: !!before.events.watch }));
+  assert.ok(before.persisted, "缺少系统跨重启任务");
   if (!usb || manual) {
+    if (usbCase === "vpn") {
+      assert.ok(before.vpn && before.advertised, "未复现 VPN 仍宣告有网络的条件");
+    }
     assert.equal(before.online, false);
+    assert.ok(before.persisted && before.events.watch, "离线恢复任务登记不完整");
     report("已核对 Android 无默认网络且应用离线");
   }
   report("断路提交完成，2 件待办、18 张不同图片、1 份独立草稿");
-  await delay(3000);
+  // 仅切断本机代理时，系统仍判为联网。先让首轮短重试进入退避，再回收进程。
+  await delay(usb && !manual && cold ? 11000 : 3000);
   if (cold) await adb("shell", "am", "kill", "--user", "current", app);
   await delay(2500);
   const alive = await adb("shell", "pidof", app).catch(e => {
@@ -304,15 +376,17 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   if (cold) assert.ok(gone, "未能确认进程回收，不能计为冷启动");
   report(gone ? "已确认验收进程退出" : "系统保留了验收进程");
   await stress(t, report);
+  if (usbCase === "reboot") await waitForHandset(report);
   const offline = await actor.list("owned_models", "");
   assert.equal(offline.length, 1);
   assert.equal(offline[0].modelName, "已有模型");
   assert.equal(proxy.counts.create + proxy.counts.edit + proxy.counts.album, 0);
   proxy.connected();
-  await attach();
+  if (usbCase !== "vpn") await attach();
   if (manual) {
     report("离线写入和隔离核对完成，等待本人手动联网");
     await waitForUserNetwork(false);
+    if (!attached) await attach();
   }
   if (!usb) await radio(false);
   const start = Date.now();
@@ -374,11 +448,24 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
     if (!state.states.length && state.tasks.every(s => s === "SUCCEEDED")) break;
   } while (Date.now() - start < 340000);
   assert.deepEqual(state.states, []);
-  assert.ok(state.tasks.every(s => s === "SUCCEEDED"));
+  assert.ok(state.tasks.length && state.tasks.every(s => s === "SUCCEEDED"));
   assert.equal(state.count, 2);
   assert.deepEqual(state.files, before.files);
   assert.deepEqual(state.drafts, before.drafts);
-  if (gone) assert.notEqual(state.pid, before.pid);
+  if (gone && !silentBoot && profile !== "reboot" && usbCase !== "reboot") assert.notEqual(state.pid, before.pid);
+  report("实际任务 " + JSON.stringify(state.tasks) + " 系统触发记录 " + JSON.stringify(state.events));
+  if (usbCase === "vpn") {
+    assert.ok(state.vpn && state.online, "恢复网络后需确认 VPN 仍连接且应用已识别联网");
+  }
+  if (silentBoot) {
+    // 安装时系统也可能派发广播，只比较本次离线提交之后产生的事件。
+    assert.equal(state.events.bootOrUpdate, before.events.bootOrUpdate);
+    assert.equal(state.events.link, before.events.link);
+    assert.ok(state.events.persisted && state.events.checked >= state.events.persisted &&
+      state.events.persisted !== before.events.persisted, "未证明持久化系统任务执行过核对");
+  }
+  assert.equal(state.persisted, false, "同步完成后仍有额外的系统恢复任务");
+  assert.ok(state.events.worker);
   assert.equal((await list()).length, 2);
   proxy.check();
   assert.deepEqual([...proxy.albums.values()], [1, 1]);

@@ -19,12 +19,17 @@ it("重启和电源故障只在已核验的临时模拟器生效，联网后先�
   const guard = source.indexOf("await assertAvd()", start);
   expect(guard).toBeGreaterThan(start);
   expect(source).toContain('if (profile !== "normal") assert.ok(!usb && cold');
-  for (const injection of ['adb("reboot")', '"cmd", "battery"', '"KEYCODE_SLEEP"', '"jobscheduler", "cancel"']) {
+  for (const injection of ['adb("reboot")', '"cmd", "battery"', '"KEYCODE_SLEEP"', '"jobscheduler", "cancel"',
+    '"run-as", app, "pm", "disable"', '"run-as", app, "pm", "enable"']) {
     expect(source.indexOf(injection)).toBeGreaterThan(guard);
   }
   const observation = source.slice(source.indexOf("await stress(t, report)"), source.indexOf('state = await step("inspect")'));
   expect(observation).toContain("assert.ok(complete(rows)");
   expect(observation).not.toContain("step(");
+  expect(source).toContain("state.events.bootOrUpdate, before.events.bootOrUpdate");
+  expect(source).toContain("state.events.link, before.events.link");
+  expect(source).toContain("await verifyDisabled()");
+  expect(source).toContain("state.events.persisted && state.events.checked");
   const startTime = observation.indexOf("const start = Date.now()");
   expect(startTime).toBeGreaterThan(observation.indexOf("await radio(false)"));
   expect(startTime).toBeLessThan(observation.indexOf("await delay(30000)"));
@@ -61,4 +66,34 @@ it("真机驱动仅在专项验收包启用，禁止前台界面和测试调度�
   for (const target of ["debug", "main"]) {
     expect(readFileSync(root + target + "/AndroidManifest.xml", "utf8")).not.toContain("SyncLabProvider");
   }
+});
+
+it("跨重启任务仅做补排并遵守用户解锁、系统退避和停止信号", () => {
+  const root = "mobile/android/app/src/";
+  const pkg = root + "debug/java/com/lemo67/app/";
+  const service = readFileSync(pkg + "ShelfWakeJob.kt", "utf8");
+  const recovery = readFileSync(pkg + "ShelfRecovery.kt", "utf8");
+  for (const variant of ["debug", "syncLab"]) {
+    const manifest = readFileSync(root + variant + "/AndroidManifest.xml", "utf8");
+    expect(manifest).toMatch(/android:name="\.ShelfWakeJob"[^>]*android:permission="android.permission.BIND_JOB_SERVICE"/);
+  }
+  expect(readFileSync(root + "main/AndroidManifest.xml", "utf8")).not.toContain("ShelfWakeJob");
+  for (const part of ["setPersisted(true)", "NETWORK_TYPE_ANY", "BACKOFF_POLICY_EXPONENTIAL",
+    "isUserUnlocked", "ShelfRecovery.reconcile(", "jobFinished(params,", "running?.cancel()"]) {
+    expect(service).toContain(part);
+  }
+  expect(service).not.toMatch(/setExtras|setPeriodic|doWork\(|drain\(|NativeApi|\.patch\(/);
+  expect(recovery).toContain("cancel(ShelfWakeJob.ID)");
+  expect(recovery).toContain("PendingIntent.FLAG_ONE_SHOT");
+  expect(recovery).toContain("first && context.online()");
+  expect(recovery).toContain("alarm.cancel(current)");
+  expect(recovery).toContain("ShelfOutcome.DENIED");
+  expect(recovery).not.toMatch(/setExact|AllowWhileIdle|setRepeating|setInexactRepeating/);
+  expect(readFileSync(pkg + "ShelfSync.kt", "utf8")).toContain("runAttemptCount == 0");
+  expect(recovery).toContain("NET_CAPABILITY_NOT_VPN");
+  const network = readFileSync(pkg + "ShelfNetwork.kt", "utf8");
+  expect(network).not.toMatch(/bindProcessToNetwork|openConnection|requestNetwork\(/);
+  for (const part of ["before.persisted && before.events.watch", "before.vpn && before.advertised",
+    "state.vpn && state.online", "await waitForHandset(report)", "current !== old", "state.persisted, false"])
+    expect(source).toContain(part);
 });

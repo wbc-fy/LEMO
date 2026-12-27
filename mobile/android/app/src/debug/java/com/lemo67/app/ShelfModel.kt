@@ -4,8 +4,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,12 +13,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-
-internal fun Context.online(): Boolean {
-    val network = getSystemService(ConnectivityManager::class.java)
-    return network?.activeNetwork?.let { network.getNetworkCapabilities(it) }
-        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-}
 
 internal class ShelfModel(private val app: Application) : AndroidViewModel(app) {
     private val api = createApi()
@@ -92,7 +84,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         if (activeOwner == owner) return
         activeOwner?.let {
             WorkManager.getInstance(app).cancelUniqueWork("shelf-$it")
-            ShelfRecovery.watch(app, false)
+            ShelfRecovery.disarm(app)
         }
         activeOwner = owner
         form = null
@@ -185,7 +177,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
                 if (job.state == "blocked") repo.dao.progress(job.owner, job.itemId, job.version, "retry", job.receipt)
             }
             if (account?.owner == job.owner) {
-                if (!app.online()) ShelfRecovery.watch(app, true)
+                ShelfRecovery.arm(app)
                 scheduleShelf(app, job.owner)
             }
         }

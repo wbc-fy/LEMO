@@ -1,6 +1,36 @@
 # 安卓原生第四阶段 · 断网、弱网与后台同步
 
-**华为真机在应用进程保留时，恢复网络后自动完成了新增和编辑。进程被回收后，自主唤醒仍待通过。** 如果待同步标记长期不消失，请联网重新打开应用，保持原账号并等待同步。无需重新入柜。不要通过卸载预览包或清除应用数据排障，尚未上传的本机资料可能丢失。
+**离线提交会保留在本机。** 华为 ADY-AL00 在 0.5.1 的普通进程回收、普通省电和连续锁屏 15 分钟三轮中，恢复移动网络后约 10、13、15 秒自动完成。离线重启、断网时 VPN 仍宣告有网络的两轮在 240 秒内没有自主写入，外部拉起后约 10 秒补齐。因此需要单独验证这两条恢复路径。
+
+如果待同步标记长期不消失，请联网重新打开应用，保持原账号并等待同步。无需重新入柜。不要卸载预览包或清除应用数据，尚未上传的本机资料可能丢失。
+
+## 0.5.2 跨重启调度和 VPN
+
+- 每次提交成功落库后，为本包登记一个[跨重启系统任务](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean))。编号 67510，与网页旧队列和 WorkManager 分开。不携带账号、凭据和文件。首次解锁后核对当前会话和 Room，只补排缺失的工作链，已有链保留退避。运行中系统要求停止时取消本次核对。待办清空、退出或拒绝访问时撤销对应恢复登记。
+- VPN 仍显示有互联网能力时，另外检查系统可见的可用非 VPN 链路。暂停、门户认证或只有 VPN 接口时保留联网通知。此判断只用于状态和调度，业务请求继续使用系统默认路由，不绑定底层网络。系统隐藏底层链路时可能保守显示离线，已提交任务仍由 WorkManager 处理。
+- 系统显示在线但首轮短重试仍失败，或开机核对发现已联网且有待办时，合并登记一次[非精确定时检查](https://developer.android.com/develop/background-work/services/alarms/schedule)，最早约一分钟后核对。系统可延迟执行。检查不循环、不重置上传退避，不申请精确闹钟、后台常驻或关闭电池优化的权限。
+- 在 `syncLab` 内单独记录联网通知、开机广播、系统任务、延后检查和 Worker 的时间，不记录账号和网络标识。只在服务端已验证两条完整记录后读取这些事件。服务端成功后还要确认备用任务已撤销，原记录 ID、照片顺序、封面和独立草稿不变。
+
+### 新版复测方法
+
+预览版构建参数为 `LEMO_APP_VERSION_CODE=7`、`LEMO_APP_VERSION_NAME=0.5.2-preview`。沿用下方独立验收包、隔离模拟器与临时后端。所有专项使用 `LEMO_SYNC_MODE=cold`。
+
+- 隔离模拟器用 `LEMO_SYNC_PROFILE=reboot-no-broadcast`。只在验收包内停用两个开机接收器，再重启模拟器。核对开机、联网回调均未触发，持久任务执行了核对，写入完成后恢复两个组件。如需普通开机对照用 `reboot`。
+- 真机用 `LEMO_SYNC_PROFILE=normal`、`LEMO_SYNC_RADIO=manual`。设置 `LEMO_SYNC_USB_CASE=reboot` 时，离线提交并确认进程退出后，按提示由持有人重启、首次解锁。脚本校验同机、内核启动标识、启动计数和网络状态后才恢复测试转发。设置 `LEMO_SYNC_USB_CASE=vpn` 时，由持有人保持 VPN、断开 Wi-Fi 和移动网络，须复现接口仍宣告联网而应用识别离线，并在恢复系统网络后才接回代理。两个场景都不允许脚本自动操作真机网络或重启。
+
+## 0.5.2 验收记录
+
+各轮均使用独立测试包和临时 PocketBase，新建、编辑各一件，分别设置 9 张不同照片与第 7 张封面。离线另存一份草稿。恢复通道后先仅观察服务端 240 秒，确认全部写入才读取应用状态。结果按实际测试条件区分。
+
+| 环境 | 条件与观察 |
+| --- | --- |
+| 华为 ADY-AL00，API 31 | 手机全程保持联网，仅断开验收后端。在进程回收后，系统曾无法绑定调度服务。只依赖系统任务的中间版本超时。加入一次延后检查后，系统广播在后台启动进程，恢复通道约 100 秒后全部同步。没有操作个人 VPN 或重启手机。 |
+| 隔离 API 35 模拟器，VPN | 独立虚拟接口仅作用于验收包。断网后 VPN 仍宣告有互联网能力，应用判为离线并登记联网通知。底层网络恢复后 VPN 仍在，应用判为在线，约 50 秒完成。 |
+| 隔离 API 35 模拟器，开机广播停用 | 核实两个接收器在重启前后均停用，未收到新的开机或联网广播，持久任务执行了核对。网络恢复约 60 秒后完成，包括中途暂停后的自动续传。 |
+
+成功轮每轮仅创建一次、编辑一次，相册和封面分别写入两次。已校验原记录 ID、文字、盒数、价格、18 张照片的 SHA-256 与顺序、两件的第 7 张封面、草稿以及最终队列。手机在两个相册提交成功后截断回执，模拟器注入一次 503 并截断创建和一次封面回执。
+
+**已知限制**　一次故障注入重启后未保持组件停用，已增加开机前后检查。另一次停用开机广播后遇到模拟器 DNS 失败，切换模拟网络后系统恢复任务已启动，随后工作中断并等待系统配额。240 秒时仍未完成。超时后核实两条待办、18 张照片和草稿都在本机，保留后续重试登记。该轮未证明最终一致性。华为真实离线重启和个人 VPN 仍需持有人配合复测。
 
 ## 0.5.1 进程回收后的恢复
 
@@ -8,7 +38,7 @@
 
 联网通知、系统正常开机广播和应用更新广播进入同一个非公开接收器。接收器从本机凭据和 Room 重新确定当前账号，仅检查已提交、可重试的任务。已有任务仍由系统调度，缺失时按账号用 KEEP 补排。上传只通过原有 Worker 执行，继续校验登录、分龄权限、提交版本和云端回执。草稿、他端冲突、需要本人处理的记录留在本机。未使用常驻服务、精确闹钟、强制拉起界面或请求关闭电池优化。
 
-系统首次解锁前不读取凭据。厂商的[后台限制](https://developer.android.com/develop/background-work/background-tasks/bg-work-restrictions)和[深度休眠](https://developer.android.com/training/monitoring-device-state/doze-standby)可能推迟任务，不能承诺固定时间内唤醒。上轮华为真机进程回收后的限制仍须用新版复测。
+系统首次解锁前不读取凭据。厂商的[后台限制](https://developer.android.com/develop/background-work/background-tasks/bg-work-restrictions)和[深度休眠](https://developer.android.com/training/monitoring-device-state/doze-standby)可能推迟任务，不能承诺固定时间内唤醒。
 
 ### 专项复测
 
@@ -67,11 +97,11 @@
 
 - 先按[移动端说明](../../mobile/README.md)准备工程。安装与仓库后端版本相符的 PocketBase，必要时设置 `PB_BINARY`。把 adb 加入 PATH。在 `mobile/android` 构建 `gradlew.bat :app:assembleSyncLab`。只给指定测试设备安装新建的 `app/build/outputs/apk/syncLab/app-syncLab.apk`。每轮使用全新验收包数据。
 - 本地预览包的构建参数为 `LEMO_APP_VERSION_CODE=5`、`LEMO_APP_VERSION_NAME=0.5.0-preview`，构建任务为 `:app:assembleDebug`。不要用该包执行故障注入。
-- 真机须经持有人授权，用 `adb devices -l` 核对当次 USB transport_id。设置 `ANDROID_ADB_SERVER_PORT` 为该 adb 服务端口、`LEMO_SYNC_TARGET=usb`、`LEMO_SYNC_TRANSPORT` 为该编号、`LEMO_SYNC_RADIO=manual`。等待断网、联网两次提示，分别在 120 秒内手动操作。省略 manual 只能验证测试服务断路，不能计为真机断网。
+- 真机须经持有人授权，用 `adb devices -l` 核对当次 USB transport_id。设置 `ANDROID_ADB_SERVER_PORT` 为该 adb 服务端口、`LEMO_SYNC_TARGET=usb`、`LEMO_SYNC_TRANSPORT` 为该编号、`LEMO_SYNC_RADIO=manual`。等待断网、联网两次提示，分别在 600 秒内手动操作。省略 manual 只能验证测试服务断路，不能计为真机断网。
 - 模拟器仅使用一次性的 `phase2` AVD，专用 adb 端口必须与 5037 不同，设置 `ANDROID_ADB_SERVER_PORT`、`LEMO_SYNC_TARGET=avd` 和 `LEMO_TEST_SERIAL=emulator-实际端口`。脚本只对这类模拟器操作飞行模式和 Wi-Fi。
 - 设置 `LEMO_SYNC_MODE=background` 或 `cold`。在仓库根目录执行 `node --experimental-eventsource --test mobile/scripts/check-native-reconnect.mjs`。[脚本](../../mobile/scripts/check-native-reconnect.mjs)通过设备回环端口 18725 访问本机临时代理，服务端观察窗口 240 秒。期间不要另行调用验收接口、打开进程或强制调度。超时应记录失败，再单独验证启动后续传。结束后核对专用转发已移除，仅卸载独立验收包。
 - [验收接口](../../mobile/android/app/src/syncLab/java/com/lemo67/app/SyncLabProvider.kt)只编入独立包，仅限 shell 调用。正常预览包使用正式 API，勿用真实账号做故障注入。未改正式包启动入口或网页读写逻辑。
 
 ## 尚未覆盖
 
-真机此次验证的是后台保存和同步链路。实际拍照、前台完整操作、长时间锁屏与深度省电、重启手机、低版本真机、正式签名覆盖安装、生产网络和旧版网页草稿迁移仍需各自验收。本轮没有使用真实用户资料，没有清理或代传旧版草稿。
+真机端仍需在新版实测真实离线重启、个人 VPN 残留接口、拔线过夜与深度省电。实际拍照、前台完整操作、低版本真机、正式签名覆盖安装、生产网络和旧版网页草稿迁移仍需各自验收。未使用真实用户资料，未清理或代传旧版草稿。

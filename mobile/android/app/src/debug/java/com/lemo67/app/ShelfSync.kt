@@ -54,16 +54,24 @@ internal fun ShelfRepository.saveLocal(context: Context, form: ShelfForm, submit
     if (!dao.submit(next.change(false), draft.version, next.parentVersion)) return LocalSave.BUSY
     return try {
         // 已落库后即使系统拒绝调度也不能再次新建。重新登录或回到前台会从 Room 补排。
-        if (!context.online()) ShelfRecovery.watch(context, true)
+        ShelfRecovery.arm(context)
         scheduleShelf(context, form.owner).result.get(8, TimeUnit.SECONDS)
         LocalSave.SAVED
     } catch (_: Exception) { LocalSave.NEEDS_SCHEDULING }
 }
 
+internal enum class ShelfOutcome { COMPLETE, RETRY, DENIED }
+
 class ShelfWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val owner = inputData.getString("owner") ?: return@withContext Result.failure()
-        if (applicationContext.online()) ShelfRecovery.watch(applicationContext, false)
+        ShelfRecovery.trace(applicationContext, "worker")
+        val outcome = sync(owner)
+        runCatching { ShelfRecovery.workerFinished(applicationContext, owner, outcome, runAttemptCount == 0) }
+        if (outcome == ShelfOutcome.RETRY) Result.retry() else Result.success()
+    }
+
+    private suspend fun sync(owner: String): ShelfOutcome {
         val api = ShelfModel.createApi()
         val repo = ShelfRepository(applicationContext, api)
         val vault = SessionVault(applicationContext)
@@ -71,26 +79,25 @@ class ShelfWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
         // 不持有展柜写锁等待。持续失败交给系统退避，撤销授权或切号立即结束。
         for (pause in listOf(0L, 2000L, 5000L)) {
             delay(pause)
-            if (isStopped) return@withContext Result.retry()
-            val saved = vault.restore()?.takeIf { it.owner == owner } ?: return@withContext Result.success()
-            if (repo.dao.changes(owner, "job").none { it.state in retryStates }) return@withContext Result.success()
+            if (isStopped) return ShelfOutcome.RETRY
+            val saved = vault.restore()?.takeIf { it.owner == owner } ?: return ShelfOutcome.COMPLETE
+            if (repo.dao.changes(owner, "job").none { it.state in retryStates }) return ShelfOutcome.COMPLETE
             try {
                 val verified = api.refresh(saved)
                 val access = api.check(verified)
-                if (access.getBoolean("required") || access.getString("band") !in listOf("", "adult"))
-                    return@withContext Result.success()
+                if (access.getBoolean("required") || access.getString("band") !in listOf("", "adult")) return ShelfOutcome.DENIED
                 val writer = ShelfSync(applicationContext, repo, api, verified) {
                     !isStopped && vault.restore()?.owner == owner
                 }
-                if (!writer.drain()) return@withContext Result.success()
-                if (writer.throttled) return@withContext Result.retry()
+                if (!writer.drain()) return ShelfOutcome.COMPLETE
+                if (writer.throttled) return ShelfOutcome.RETRY
             } catch (e: CancellationException) { throw e }
-            catch (_: AccessDenied) { return@withContext Result.success() }
+            catch (_: AccessDenied) { return ShelfOutcome.DENIED }
             catch (e: ApiFailure) {
-                if (e.status < 500) return@withContext Result.retry()
-            } catch (_: Exception) { return@withContext Result.retry() }
+                if (e.status < 500) return ShelfOutcome.RETRY
+            } catch (_: Exception) { return ShelfOutcome.RETRY }
         }
-        Result.retry()
+        return ShelfOutcome.RETRY
     }
 }
 

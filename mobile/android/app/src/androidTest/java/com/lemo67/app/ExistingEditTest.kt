@@ -82,8 +82,14 @@ class ExistingEditTest {
                 assertFalse(form.isNew)
                 model.change(form.copy(note = "只改已有藏品", frames = photos))
             }
-            ui.onNodeWithContentDescription("照片7").performScrollTo().performClick()
-            click("设为封面")
+            // 照片位于横向滚动区。先把外层表单滚到相册下方，再横向滚到第七张。
+            ui.onNodeWithText("设为封面").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithContentDescription("照片7").performScrollTo().assertIsDisplayed().performClick()
+            ui.onNodeWithText("设为封面").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+            ui.waitForIdle()
+            activity.onActivity {
+                assertEquals(6, requireNotNull(ViewModelProvider(it)[ShelfModel::class.java].form).cover)
+            }
             click("存草稿")
             waitText("草稿 1")
         }

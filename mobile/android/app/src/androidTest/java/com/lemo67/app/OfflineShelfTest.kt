@@ -64,13 +64,14 @@ class OfflineShelfTest {
                     ui.onNodeWithText("登录乐模").performClick()
                     ui.onNodeWithTag("identity").performTextInput(name)
                     ui.onNodeWithTag("secret").performTextInput(password)
-                    ui.onNodeWithText("登录").performClick()
+                    // 小屏输入密码后，软键盘可能将按钮挤出可见区域。
+                    ui.onNodeWithText("登录").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
                     waitText("已保存到本机")
                     waitText("刷新")
                 }
                 fun signOut() {
                     ui.onNodeWithText("我").performClick()
-                    ui.onNodeWithText("退出并切换账号").performClick()
+                    ui.onNodeWithText("退出并切换账号").performScrollTo().assertIsDisplayed().performClick()
                     waitText("已退出登录")
                     assertNull(SessionVault(context).restore())
                     assertNull(runBlocking { LegacyProbe.webAccount(context) })
