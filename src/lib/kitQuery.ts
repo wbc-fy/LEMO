@@ -1,4 +1,5 @@
 import { normalizeSearchTerm, searchGroups } from "./searchTerms";
+import lexicon from "./kitSearchTerms.json" with { type: "json" };
 
 // 统一查询端和档案端的型号分隔符。保留分段边界，不能把 RX-178 当成 RX-78。
 const machine = /\b(rx|msn|ms|rgm|zgmf|gnw|gn|xxxg|gnt|asw|rz|ez|gp)[\s-]*(\d{2,4}|[a-z]\d{2,4})(?:[- ]([a-z]?\d[a-z]?))?([a-z]?)\b/gi;
@@ -14,13 +15,35 @@ export function normalizeCodes(value: string) {
 
 const chineseDigits = "零一二三四五六七八九";
 const nicknames: Record<string, string> = {
-  "强自": "强袭自由", "掉毛": "飞翼零式", "飞零": "飞翼零式", "山楂饼": "沙扎比",
+  "强自": "强袭自由", "强自高达": "强自", "掉毛": "飞翼零式", "飞零": "飞翼零式", "山楂饼": "沙扎比",
   "渣古": "扎古", "元祖": "元祖高达", "处刑人": "处刑者", "独角兽": "独角兽高达",
 };
 const shortcuts: Record<string, string> = {
   sf: "强袭自由", md: "女神装置", "k社": "寿屋", bandai: "万代", kotobukiya: "寿屋",
   yz: "元祖", qz: "强自", cxz: "处刑者",
 };
+
+// 全站搜索和适配查询共用配件词。教程只参与分词，不触发配件查询。
+export const partSearchTerms = new Set([
+  "水贴", "改件", "手型", "手形", "背包", "翅膀", "武器", "特效件",
+  "支架", "头雕", "大翅膀", "装备", "配件",
+]);
+const suffixes = [...partSearchTerms, "教程"].sort((a, b) => b.length - a.length);
+const knownNames = new Set([
+  ...Object.entries(lexicon).flatMap(([word, aliases]) => [word, ...aliases]),
+  ...Object.keys(nicknames), ...Object.values(nicknames),
+  "强袭自由高达", "全能强袭自由高达", "海牛", "海牛高达", "风灵", "巴巴托斯高达",
+]);
+
+// 前半段必须是已知名称或完整编号。保留「未知品牌背包」等商品名的原始字距。
+function splitKitSuffix(word: string) {
+  for (const suffix of suffixes) {
+    if (!word.endsWith(suffix)) continue;
+    const name = word.slice(0, -suffix.length).replace(/(?:的|适配)$/, "");
+    if (knownNames.has(name) || codeTerm.test(name)) return [name, suffix];
+  }
+  return [word];
+}
 
 export function kitTerms(keyword: string) {
   const input = keyword.normalize("NFKC").trim()
@@ -40,7 +63,7 @@ export function kitTerms(keyword: string) {
     .replace(/\b(MGEX|MG|HG|PG|RG)(?=RX|78(?:\s|$|\d\.)|\d+\.\d+)/gi, "$1 ")
     .replace(/(\d+\.\d+)(?=MGEX|MG|HG|PG|RG)/gi, "$1 ")
     .replace(/\b78(?=\d\.\d+)/g, "78 ");
-  const parts = normalizeCodes(input).trim().split(/\s+/).filter(Boolean);
+  const parts = normalizeCodes(input).trim().split(/\s+/).filter(Boolean).flatMap(splitKitSuffix);
   return parts.map(word => {
     if (word === "78" && parts.some(w => /^(mg|rg|pg|hg|万代)$/i.test(w))) return "元祖";
     return word;
@@ -65,6 +88,8 @@ const references = new Map([
   ["元祖", ["RX-78-2", "RX782"]], ["元祖高达", ["RX-78-2", "RX782"]],
   ["rx-78-2", ["元祖", "RX782"]], ["处刑者", ["处刑人", "Executioner"]],
   ["强袭自由", ["强自", "Strike Freedom"]], ["强自", ["Strike Freedom"]],
+  ["强自高达", ["Strike Freedom"]],
+  ["扎古", ["渣古", "Zaku"]], ["沙扎比", ["沙萨比", "山楂饼", "Sazabi"]],
   ["万代", ["Bandai"]], ["寿屋", ["Kotobukiya"]],
 ]);
 export function contentGroups(keyword: string) {

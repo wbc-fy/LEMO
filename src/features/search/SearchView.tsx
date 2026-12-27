@@ -35,9 +35,9 @@ import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
 import { useKitResults } from "./useKitResults";
+import { usePartTarget } from "./usePartTarget";
+import PartTarget from "./PartTarget";
 import {
-  rankSearchNotes,
-  rankSearchParts,
   filterSearchModels,
   parseSearchUrl,
   SEARCH_STATE_KEY,
@@ -96,7 +96,19 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, users: 0 });
   const { history, remember, clear, remove } = useSearchHistory();
 
-  const [parts, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  const kits = useKitResults(modelsQuery || partsQuery, literal);
+  const target = usePartTarget(partsQuery || modelsQuery, kits);
+  const kitId = target.selected?.id;
+  const partKeyword = kitId ? target.accessory : partsQuery;
+  const partKey = partsQuery && kitId ? JSON.stringify([partsQuery, kitId]) : partsQuery;
+  const [partState, setParts] = useState<SearchPartState>(() => emptyParts("", ""));
+  // 选择版本也会改变翻页归属。展示层仍使用搜索框原词，避免关联结果串到其他版本。
+  const parts = useMemo(() => partState.query !== partKey ? emptyParts("", "", true) : {
+    ...partState, query: partsQuery,
+    items: !target.candidates.length ? partState.items : partState.items.map(part => ({
+      ...part, searchFit: !kitId ? "关键词匹配" : part.kitIds.includes(kitId) ? "指定型号" : "系列通用",
+    })),
+  }, [partKey, partState, partsQuery, target.candidates.length, kitId]);
   const [notes, setNotes] = useState<SearchNoteState>(() => emptyNotes(""));
   const [users, setUsers] = useState<SearchUserState>(() => emptyUsers(""));
   /* 改件作品的小筛选（概念图「筛选 ⌄」）：只作用于改件结果，不打断其它分组 */
@@ -186,7 +198,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
-    const q = partsQuery;
+    const q = partKey;
     const category = partCategory;
     const my = ++seq.current.parts;
     if (!q) {
@@ -194,11 +206,11 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       return;
     }
     setParts(emptyParts(q, category, true));
-    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
+    void listModPartsPage({ page: 1, perPage: PARTS_PER_PAGE, keyword: partKeyword, kitId, category, relevance: true, strict: true })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts({
-          items: rankSearchParts(res.parts, q),
+          items: res.parts,
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -213,7 +225,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
         if (my !== seq.current.parts) return;
         setParts({ ...emptyParts(q, category), error: true });
       });
-  }, [partsQuery, partCategory, attempt.parts]);
+  }, [partKey, partKeyword, kitId, partCategory, attempt.parts]);
 
   /* ---- 笔记 ---- */
   useEffect(() => {
@@ -228,7 +240,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       .then((res) => {
         if (my !== seq.current.notes) return;
         setNotes({
-          items: rankSearchNotes(res.posts, q),
+          items: res.posts,
           total: res.totalItems,
           page: res.page,
           totalPages: Math.max(1, res.totalPages),
@@ -275,7 +287,6 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }, [usersQuery, attempt.users]);
 
-  const kits = useKitResults(modelsQuery, literal);
   const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
 
   const suggestions = useMemo(() => {
@@ -318,13 +329,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     /* 统一有效性校验：首次加载中、翻页中、条件已变都不允许再发翻页请求 */
     if (!query || parts.loading || parts.loadingMore) return;
     if (parts.query !== query || parts.category !== partCategory) return;
-    const q = query;
+    const q = partKey;
     const category = partCategory;
     const nextPage = parts.page + 1;
     if (nextPage > parts.totalPages) return;
     const my = ++seq.current.parts;
     setParts((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: q, category, strict: true })
+    void listModPartsPage({ page: nextPage, perPage: PARTS_PER_PAGE, keyword: partKeyword, kitId, category, relevance: true, strict: true })
       .then((res) => {
         if (my !== seq.current.parts) return;
         setParts((prev) => {
@@ -332,7 +343,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...rankSearchParts(res.parts, q).filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...res.parts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -400,7 +411,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           const seen = new Set(prev.items.map((p) => p.id));
           return {
             ...prev,
-            items: [...prev.items, ...rankSearchNotes(res.posts, q).filter((p) => !seen.has(p.id))],
+            items: [...prev.items, ...res.posts.filter((p) => !seen.has(p.id))],
             total: res.totalItems,
             page: res.page,
             totalPages: Math.max(1, res.totalPages),
@@ -510,8 +521,14 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               ) : null}
             </p>
             {visible("models") && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
-              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length}
+              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
+            {(visible("models") || visible("parts")) && <PartTarget target={target} modelsOnly={tab === "models"}
+              onPick={id => {
+                target.pick(id);
+                setSuggestOpen(false);
+                if (tab === "models") setTab("parts");
+              }} />}
             <SearchResults
               tab={tab}
               query={query}
