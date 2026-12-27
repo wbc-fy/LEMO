@@ -12,9 +12,9 @@ import { confirmAction } from "@/components/ui/ActionDialog";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { IconHeart, IconClose } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { apiConfig } from "@/lib/config";
+import { apiConfig, domesticEdition, internationalEdition } from "@/lib/config";
 import { getGuestbookRecord, setGuestbookClosed } from "@/lib/api/cabinet/guestbook";
-import { domesticEdition } from "@/lib/config";
+import type { DiscussionComment } from "@/lib/edition/discussion";
 import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { getCommentEngagement, toggleCommentReaction } from "@/lib/api/posts/commentReactions";
 import type { PostComment } from "@/lib/types";
@@ -23,7 +23,7 @@ import s from "./guestbook.module.css";
 
 type Likes = Record<string, { liked: boolean; likes: number }>;
 type Book = { id: string; closed: boolean; items: PostComment[]; likes: Likes; total: number };
-const demo = apiConfig.backend === "mock";
+const demo = !internationalEdition && apiConfig.backend === "mock";
 const samples = new Map<string, Book>();
 
 function preview(id: string): Book {
@@ -47,7 +47,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
   const [limit, setLimit] = useState(20);
   const [busy, setBusy] = useState(false);
   // undefined 收起，null 写新留言，其他情况回复指定留言。
-  const [reply, setReply] = useState<PostComment | null>();
+  const [reply, setReply] = useState<DiscussionComment | null>();
   const drafts = useRef(new Map<string, string>());
   const [text, write] = useState("");
   const [report, setReport] = useState("");
@@ -63,7 +63,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     }
     async function read() {
       const row = await getGuestbookRecord(ownerId, modelId);
-      const [page, likes] = await Promise.all([getCommentsPage(row.id, "owned", 1, limit), getCommentEngagement(row.id)]);
+      const [page, likes] = await Promise.all([getCommentsPage(row.id, "owned", 1, limit), getCommentEngagement(row.id, "owned")]);
       if (!active) return;
       if (!likes.ok) throw Error();
       const items = [...page.items];
@@ -196,11 +196,12 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     const data = { postId: book.id, authorName: user.name, authorAvatar: user.avatar, text: text.trim(),
       parentId: reply?.parentId || reply?.id, replyToHandle: reply?.authorHandle };
     const item = demo ? { ...data, id: uid("preview"), authorId: user.id, authorHandle: user.handle, time: new Date().toISOString() }
-      : await addComment({ ...data, target: "owned" });
+      : await addComment({ ...data, target: "owned", replyToSubject: reply?.communityAuthor });
     if ("pendingReview" in item && item.pendingReview) {
       toast.show("留言已提交审核，通过后公开","success");
       drafts.current.delete(reply?.id ?? "");
       dismiss();
+      if (internationalEdition) reload(n => n + 1);
       return;
     }
     update({ ...book, items: [...book.items.filter(c => c.id !== item.id), item], total: book.total + 1 });
@@ -225,10 +226,11 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     setReply(undefined);
   }
 
-  function message(c: PostComment) {
+  function message(c: DiscussionComment) {
     if (!book) return null;
     const current = book.likes[c.id] ?? { likes: 0, liked: false };
     const mine = c.authorId === user?.id && !!user;
+    const canReply = isLoggedIn && !domesticEdition && !book.closed && !c.pendingReview;
     async function like() {
       if (!book) return;
       const liked = demo ? !current.liked : await toggleCommentReaction({ postId: book.id, commentId: c.id });
@@ -238,13 +240,13 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     return <article key={c.id} id={"note-" + c.id} className={s.message} data-child={!!c.parentId}>
       <AvatarLink handle={c.authorHandle} name={c.authorName} cover={c.authorAvatar} size={c.parentId ? 24 : 32} artSize={16} />
       <div className={s.copy}>
-        <div className={s.by}><strong>{c.authorName}</strong>{c.authorId === ownerId && <b>柜主</b>}<time>{timeAgo(c.time)}</time></div>
-        <p onClick={isLoggedIn && !domesticEdition && !book.closed ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}<StickerText text={c.text} /></p>
+        <div className={s.by}><strong>{c.authorName}</strong>{c.authorId === ownerId && <b>柜主</b>}<time>{c.pendingReview ? "审核中" : timeAgo(c.time)}</time></div>
+        <p onClick={canReply ? () => compose(c) : undefined}>{c.replyToHandle && <span>回复 @{c.replyToHandle} </span>}<StickerText text={c.text} /></p>
         <div className={s.actions}>
-          {isLoggedIn && !domesticEdition && !book.closed && <button type="button" onClick={() => compose(c)}>回复</button>}
+          {canReply && <button type="button" onClick={() => compose(c)}>回复</button>}
           {(owner || mine) && <button type="button" disabled={busy} onClick={() => void act(() => remove(c))}>删除</button>}
           {!demo && !mine && isLoggedIn && <button type="button" onClick={() => setReport(c.id)}>举报</button>}
-          <button type="button" disabled={!isLoggedIn || busy} aria-label={current.liked ? "取消点赞" : "点赞"}
+          <button type="button" disabled={!isLoggedIn || busy || c.pendingReview || (book.closed && !!c.communityAuthor)} aria-label={current.liked ? "取消点赞" : "点赞"}
             aria-pressed={current.liked} onClick={() => void act(like)}><IconHeart size={16} />{current.likes || ""}</button>
         </div>
       </div>
@@ -273,7 +275,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
             {reply && <span>{reply.text}</span>}
             <button type="button" aria-label="收起输入框" onClick={dismiss}><IconClose size={16} /></button>
           </div>
-          <small>公开留言可能送阿里云 AI 审核，请勿填写私人信息。</small>
+          <small>{internationalEdition ? "留言将在国际版审核后公开，请勿填写私人信息。" : "公开留言可能送阿里云 AI 审核，请勿填写私人信息。"}</small>
           <div className={s.composer}>
             <textarea ref={input} rows={1} maxLength={300} aria-label="留言内容" placeholder={reply ? "写下回复…" : "说点什么…"}
               value={text} readOnly={busy} onChange={e => change(e.target.value)} />

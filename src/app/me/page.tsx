@@ -59,7 +59,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { getAuthorSummary } from "@/lib/api/posts/authorStats";
 import { getUserStats } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
-import { apiConfig, communityEntry, featureFlags } from "@/lib/config";
+import { apiConfig, communityEntry, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
 import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
@@ -90,7 +90,8 @@ const supportRows: Row[] = [
 ];
 
 const accountRows = (isAdmin: boolean): Row[] => [
-  ...(communityEntry ? [{ icon: IconGrid, label: "国际版", href: "/community", extra: "论坛、评论与私信" }] : []),
+  ...(communityEntry ? [{ icon: IconGrid, label: "切换到国际版", href: "/community", extra: "完整网站与社区" }] : []),
+  ...(internationalEdition ? [{ icon: IconGrid, label: "切回国内版", href: domesticOrigin + "/me", extra: "lemo67.com" }] : []),
   ...(featureFlags.userBlocks ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
   ...supportRows,

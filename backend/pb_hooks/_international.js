@@ -14,7 +14,7 @@ function setup() {
   if ($os.getenv("LEMO_EDITION") !== "cn" || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret) ||
       (origin !== "https://lemo67.net" && !local) ||
       Object.values(notice).some(v => !v || !v.trim() || v.includes("<") || v.length > 500)) return null;
-  return { secret, notice, revision: $security.sha256(JSON.stringify(notice)) };
+  return { secret, notice, revision: $security.sha256("full-site-v1:" + JSON.stringify(notice)) };
 }
 
 function eligibility(user) {
@@ -85,7 +85,7 @@ function account(e) {
     } else if (readConsent(tx, owner) !== revision) throw new ForbiddenError("请先确认国际社区数据处理说明");
     // 每次签发只替换本次登录的待兑换码。清理过期登录，限制存活票据数。
     exec("DELETE FROM lemo_community_tickets WHERE owner={:owner} AND (expires<={:now} OR (login={:login} AND stage='code'))", { owner, now, login });
-    exec("DELETE FROM lemo_community_tickets WHERE digest IN (SELECT digest FROM lemo_community_tickets WHERE owner={:owner} AND stage!='closed' ORDER BY expires DESC LIMIT -1 OFFSET 15)", { owner });
+    exec("DELETE FROM lemo_community_tickets WHERE digest IN (SELECT digest FROM lemo_community_tickets WHERE owner={:owner} AND stage IN ('code','session') ORDER BY expires DESC LIMIT -1 OFFSET 15)", { owner });
     const code = $security.randomString(48);
     exec("INSERT INTO lemo_community_tickets(digest,owner,login,credential,revision,stage,expires) " +
       "VALUES({:digest},{:owner},{:login},{:credential},{:revision},'code',{:expires})",
@@ -118,7 +118,25 @@ function verify(e, exchange) {
     out = { subject: row.subject, admin: user.getBool("isAdmin") };
     if (!exchange) {
       out.paused = require(__hooks + "/_patrol.js").config(app).mode === "stop";
-      const author = e.requestInfo().body.author;
+      const body = e.requestInfo().body;
+      if (body.discussion) Object.assign(out, require(__hooks + "/_webSession.js").discussion(e, user, body.discussion));
+      if (body.signout === true) {
+        app.db().newQuery("DELETE FROM lemo_community_tickets WHERE digest={:digest} OR (stage='web' AND credential={:digest})")
+          .bind({ digest }).execute();
+        return;
+      }
+      if (body.web === true) {
+        const webCode = $security.randomString(48);
+        const sql = "INSERT INTO lemo_community_tickets(digest,owner,login,credential,revision,stage,expires) " +
+          "SELECT {:proof},owner,login,digest,revision,'web',MIN(expires,{:limit}) FROM lemo_community_tickets WHERE digest={:digest}";
+        app.db().newQuery("DELETE FROM lemo_community_tickets WHERE stage='web' AND credential={:digest} AND digest IN " +
+          "(SELECT digest FROM lemo_community_tickets WHERE stage='web' AND credential={:digest} ORDER BY expires DESC LIMIT -1 OFFSET 4)")
+          .bind({ digest }).execute();
+        app.db().newQuery(sql).bind({ proof: $security.sha256(webCode), digest, limit: Date.now()+60000 }).execute();
+        out.webCode = webCode;
+        return;
+      }
+      const author = body.author;
       if (typeof author === "string" && /^[a-zA-Z0-9]{32}$/.test(author) && out.admin) {
         const authors = arrayOf(new DynamicModel({ owner: "" }));
         app.db().newQuery("SELECT owner FROM lemo_community_consent WHERE subject={:author} AND revoked=0 AND revision={:revision}")
@@ -146,9 +164,9 @@ function verify(e, exchange) {
       out.token = token;
     }
   }
-  if (exchange) e.app.runInTransaction(read);
+  if (exchange || e.requestInfo().body.web === true || e.requestInfo().body.signout === true) e.app.runInTransaction(read);
   else read(e.app);
   return out;
 }
 
-module.exports = { account, verify };
+module.exports = { account, verify, setup, eligibility };

@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useKitWatch } from "@/features/kits/useKitWatch";
@@ -18,7 +19,7 @@ export default function ModelNews() {
   useEffect(() => {
     const controller = new AbortController();
     async function refresh() {
-      const res = await fetch("/api/model-sync", { signal: controller.signal });
+      const res = await fetch(businessApi("/api/model-sync"), { signal: controller.signal });
       if (!res.ok) return;
       const data = await res.json();
       const extra = newsSchema.array().parse(data.news);

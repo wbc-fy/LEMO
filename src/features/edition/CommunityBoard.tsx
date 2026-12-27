@@ -7,7 +7,7 @@ import TabsPanels from "@/components/ui/TabsPanels";
 import { useToast } from "@/components/ui/Toast";
 import BoardComposer, { type Draft, type Write } from "./BoardComposer";
 import { BlockAction, Discussion, Letter, ReviewQueue, type Actions, type Feed } from "./BoardEntries";
-import { domesticUrl, type Session } from "./session";
+import { domesticUrl, type Session } from "@/lib/edition/session";
 
 type BoardProps = {
   session: Session;
@@ -15,7 +15,7 @@ type BoardProps = {
 };
 
 const tabs = [
-  { key: "forum", label: "论坛" },
+  { key: "forum", label: "帖子" },
   { key: "mail", label: "私信" },
   { key: "blocked", label: "黑名单" },
 ];

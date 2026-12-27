@@ -112,8 +112,8 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
         error ? <><p role="alert">{error}</p><Button onClick={() => void load("enter")}>重试</Button></> :
         !notice ? <p>国际社区暂未开放。</p> : <>
           <h2>使用同一个账号，加入国际社区</h2>
-          <p>将前往独立站点 lemo67.net，在那里发帖、评论和收发私信。展柜、私人备注、手机号和密码继续保存在国内。</p>
-          <p>为识别你的社区身份、展示讨论和管理安全，{notice.recipient} 将在{notice.region}接收、存储并处理社区专用编号、必要权限、访问 IP 和日志，以及你在社区提交的帖子、评论、私信和举报。公开发帖和评论通过审核后对社区成员可见。</p>
+          <p>将在 lemo67.net 打开完整的乐模网站，继续用原账号浏览作品、管理展柜和投稿，也可以参与论坛、评论和私信。展柜、私人备注、手机号和密码继续由国内服务保存。</p>
+          <p>为识别你的社区身份、展示讨论和管理安全，{notice.recipient} 将在{notice.region}接收、存储并处理社区专用编号、必要权限、互动对象编号、访问 IP 和日志，以及你在社区提交的帖子、评论、私信和举报。社区帖子和新评论审核后对社区成员可见。国际版网页会向国内服务读取账号、展柜等原站数据，向已授权用户展示互动所需的原站公开资料。仅在你主动查看历史私信时，浏览器才向国内服务读取本人可见的旧对话。</p>
           <p className="lm-meta">接收方联系方式为 {notice.contact}。查阅、更正、删除等权利可通过以下方式申请。{notice.rights}</p>
           <p className="lm-meta">服务地址为 {notice.origin}，说明版本为 {notice.version}。可在设置中撤回授权，拒绝或撤回不影响国内版使用。</p>
           {access?.reason ? <Link href="/me/privacy" className="lm-btn lm-btn--soft">{access.reason}</Link> :

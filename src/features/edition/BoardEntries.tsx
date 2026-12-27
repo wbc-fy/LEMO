@@ -18,7 +18,7 @@ type Entry = {
 type Post = Entry & { title: string; comments: Entry[] };
 type Report = { id: number; kind: Kind; target: number; body: string; excerpt?: string; status?: Entry["status"] };
 
-export type Feed = { posts: Post[]; messages: Entry[]; blocked: string[]; reports: Report[] };
+export type Feed = { pendingComments?: (Entry & { kind: string; target: string })[]; posts: Post[]; messages: Entry[]; blocked: string[]; reports: Report[] };
 
 export type Actions = {
   me: string;
@@ -131,6 +131,10 @@ export function ReviewQueue({ feed, actions }: { feed: Feed; actions: Actions })
     { kind: "post" as const, entry: post, title: post.title },
     ...post.comments.map(entry => ({ kind: "comment" as const, entry, title: post.title })),
   ]).filter(item => item.entry.status === "pending");
+
+  for (const entry of feed.pendingComments ?? []) {
+    pending.push({ kind: "comment", entry, title: "站内评论 · " + entry.target });
+  }
 
   async function review(kind: Kind | "report", target: number, action: "publish" | "hide" | "resolve") {
     const label = { publish: "通过审核", hide: "隐藏内容", resolve: "办结举报" }[action];

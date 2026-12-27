@@ -1,10 +1,11 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sessionUserId } from "@/lib/pocketbase";
+import dynamic from "next/dynamic";
 import Button from "./Button";
 
-const SmsVerification = lazy(() => import("@/features/auth/SmsVerification").then(m => ({ default: m.SmsVerification })));
+const SmsVerification = dynamic(() => import("@/features/auth/SmsVerification").then(m => m.SmsVerification));
 
 type Options = {
   title: string;
@@ -93,7 +94,7 @@ export function ActionBody({ step }: { step: Request }) {
   useEffect(() => { (input.current ?? form.current?.querySelector("button"))?.focus(); }, []);
   if (step.bindPhone) return <div>
     <p className="lm-confirm-copy">{step.message}</p>
-    <Suspense fallback={<p role="status">正在加载验证…</p>}><SmsVerification /></Suspense>
+    <SmsVerification />
     <div className="lm-confirm-actions">
       <Button type="button" variant="secondary" onClick={() => step.finish(null)}>关闭</Button>
     </div>

@@ -117,6 +117,9 @@ export function assertE2EIsolation(env) {
   for (const key of ["NEXT_PUBLIC_POCKETBASE_URL", "LEMO_PB_SERVER_URL", "LEMO_VERIFY_URL"]) {
     if (!isLoopbackUrl(env[key])) problems.push(`${key} 必须是回环地址`);
   }
+  if (env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN && (env.E2E_EDITIONS !== "1" ||
+      !/^http:\/\/127\.0\.0\.1:\d+$/.test(env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN)))
+    problems.push("国内站返回地址必须是本轮回环地址");
   for (const key of ["E2E_COMMUNITY_URL", "NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN"]) {
     if (env[key] && (!isLoopbackUrl(env[key]) || !/^http:\/\/localhost:\d{1,5}$/.test(env[key]) ||
         env.E2E_EDITIONS !== "1" || env[key] !== env.E2E_COMMUNITY_URL ||

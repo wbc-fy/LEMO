@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { pb, persistedToken } from "../../pocketbase";
 import { apiConfig } from "../../config";
 
@@ -21,7 +22,7 @@ export async function fetchModPlayUrl(
   const token = pb().authStore.token || persistedToken();
   const qs = `?partId=${encodeURIComponent(partId)}&prefer=${prefer}`;
   try {
-    const res = await fetch(`/api/mod-parts/play-url${qs}`, {
+    const res = await fetch(businessApi(`/api/mod-parts/play-url${qs}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     const body = (await res.json().catch(() => null)) as

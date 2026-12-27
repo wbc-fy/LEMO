@@ -1,18 +1,32 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { apiCredential, loadSite, protect, signIn } from "./http.mjs";
+import { apiCredential, protect, setCommunityCookie, signIn } from "./http.mjs";
+import { discussionTarget } from "./comments.mjs";
 import { checkOrigins, Failure, isSubject, makeBridge, readJson, requireValue } from "./protocol.mjs";
 import { communityStore } from "./store.mjs";
 
 const fields = new Map([
   ["/v1/session", []],
+  ["/v1/web", []],
+  ["/v1/signout", []],
   ["/v1/posts", ["title", "body"]],
   ["/v1/comments", ["postId", "body"]],
   ["/v1/messages", ["recipient", "body"]],
+  ["/v1/mail", ["peer", "before"]],
+  ["/v1/mail/read", ["peer"]],
+  ["/v1/mail/hide", ["id"]],
+  ["/v1/discussion", ["kind", "target", "page", "perPage"]],
+  ["/v1/reply", ["kind", "target", "body", "parent", "replyTo"]],
+  ["/v1/reactions", ["kind", "target", "emoji"]],
+  ["/v1/engagement", ["target"]],
   ["/v1/block", ["subject", "blocked"]],
   ["/v1/report", ["kind", "target", "body"]],
   ["/v1/moderate", ["kind", "target", "action"]],
   ["/v1/remove", ["kind", "target"]],
 ]);
+const reads = new Set(["/v1/feed", "/v1/session", "/v1/web", "/v1/signout", "/v1/mail",
+  "/v1/mail/read", "/v1/blocks", "/v1/reports", "/v1/discussion", "/v1/engagement"]);
+const optional = new Map([["/v1/messages", ["clientToken"]], ["/v1/engagement", ["kind", "comment"]]]);
 
 // 单进程每分钟最多 20 次内容写入，读操作和治理分别限额。边缘代理另按 IP 限流。
 function rateLimiter() {
@@ -26,23 +40,39 @@ function rateLimiter() {
     }
     const actor = actors.get(subject) ?? { reads: 0, writes: 0, decisions: 0 };
     actors.set(subject, actor);
-    const limit = path === "/v1/feed" || path === "/v1/session" ? ++actor.reads <= 120 :
+    const limit = reads.has(path) ? ++actor.reads <= 120 :
       path === "/v1/moderate" ? ++actor.decisions <= 100 : ++actor.writes <= 20;
     requireValue(limit, 429, "操作过于频繁，请稍后重试");
   };
 }
 
-export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicDir }) {
+export function createCommunityServer({ database, origin, communityOrigin, issuer, secret }) {
   checkOrigins(origin, communityOrigin, issuer);
   const verify = makeBridge(issuer, secret);
-  const site = loadSite(publicDir);
   const store = communityStore(database);
   const limit = rateLimiter();
 
-  async function api(req) {
+  async function checkParents(token, actor, discussion) {
+    const valid = [];
+    let after = "";
+    while (true) {
+      const oldParents = store.oldParents(actor, discussion, after);
+      if (!oldParents.length) break;
+      const checked = await verify(false, token, { discussion: { ...discussion, oldParents } });
+      requireValue(checked.subject === actor.subject, 401, "社区账号已切换");
+      actor = checked;
+      valid.push(...actor.discussion.validParents);
+      if (oldParents.length < 200) break;
+      after = oldParents.at(-1);
+    }
+    actor.discussion.validParents = valid;
+    return actor;
+  }
+
+  async function api(req, res) {
     const path = req.url;
     const expected = fields.get(path);
-    requireValue(path === "/v1/feed" || !!expected, 404, "接口不存在");
+    requireValue(["/v1/feed", "/v1/blocks", "/v1/reports"].includes(path) || !!expected, 404, "接口不存在");
     requireValue(req.method === (expected ? "POST" : "GET"), 405, "请求方式不支持");
     const token = apiCredential(req, communityOrigin);
     const subject = req.headers["x-lemo-subject"];
@@ -50,32 +80,50 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     if (!session) requireValue(isSubject(subject), 401, "请重新进入国际社区");
     const data = expected && await readJson(req);
     if (expected) {
-      requireValue(Object.keys(data).length === expected.length &&
+      requireValue(Object.keys(data).every(key => expected.includes(key) || optional.get(path)?.includes(key)) &&
         expected.every(key => Object.hasOwn(data, key)));
     }
 
-    // 仅发送私信时提交接收者的社区号，不发送私信内容、帖子或举报上下文。
+    // 核验收件人或公开对象标识，正文、表情及举报内容留在国际站。
     const recipient = path === "/v1/messages" ? data.recipient : undefined;
     if (recipient !== undefined) requireValue(isSubject(recipient));
-    const actor = await verify(false, token, { recipient });
+    const named = path === "/v1/discussion" || path === "/v1/reply" ||
+      (path === "/v1/engagement" && !Object.hasOwn(data, "comment"));
+    const discussion = named ? discussionTarget(data) : undefined;
+    let actor = await verify(false, token, { recipient, discussion });
     // 多标签页共享 Cookie，旧页面不能将自己的草稿发送到刚登录的新账号。
     if (!session || subject !== undefined) requireValue(subject === actor.subject, 401, "社区账号已切换");
     limit(actor.subject, path);
-    if (session) return { subject: actor.subject, admin: actor.admin };
+    // 同一账号重新进入也会轮换会话，以不可用作凭据的版本号提醒其他标签换票。
+    if (session) return { subject: actor.subject, admin: actor.admin,
+      revision: createHash("sha256").update("lemo-web-session:" + token).digest("hex").slice(0, 32) };
+    if (path === "/v1/web" || path === "/v1/signout") {
+      // 先确认当前页面和 Cookie 是同一人，避免旧标签页退出新账号或领取其网页授权码。
+      const web = path === "/v1/web";
+      const checked = await verify(false, token, web ? { web: true } : { signout: true });
+      requireValue(checked.subject === subject, 401, "社区账号已切换");
+      if (!web) setCommunityCookie(res);
+      return web ? { webCode: checked.webCode } : { ok: true };
+    }
+    if (path === "/v1/feed") return store.feed(actor);
+    if (path === "/v1/blocks") return store.blocks(subject);
+    if (path === "/v1/reports") return store.reports(subject);
+    if (path === "/v1/mail") return store.mail(subject, data);
+    if (named && path !== "/v1/reply") actor = await checkParents(token, actor, discussion);
+    if (path === "/v1/discussion") return store.discuss(actor, data);
     const publishing = path === "/v1/moderate" && data.action === "publish";
-    if (actor.paused && (["/v1/posts", "/v1/comments", "/v1/messages"].includes(path) || publishing)) {
+    const posting = publishing || ["/v1/posts", "/v1/comments", "/v1/messages", "/v1/reply", "/v1/reactions"].includes(path);
+    if (actor.paused && posting) {
       throw new Failure(403, "社区暂时停止发布，请稍后再试");
     }
-    if (publishing) {
-      // 先验管理员再查待审记录。作者编号仅取自社区库，不接受前端代填。
-      requireValue(actor.admin, 403, "需要社区管理员权限");
-      const author = store.pendingAuthor(data);
-      const review = await verify(false, token, { author });
-      requireValue(review.subject === actor.subject && review.admin && !review.paused,
+    const context = store.context(path, actor, data);
+    if (context) {
+      actor = await verify(false, token, context);
+      requireValue(actor.subject === subject && (!publishing || actor.admin) && !(actor.paused && posting),
         403, "审核权限或社区状态已变化");
-      return store.write(path, review, data);
     }
-    return path === "/v1/feed" ? store.feed(actor) : store.write(path, actor, data);
+    if (path === "/v1/engagement") return store.engagement(actor, data);
+    return store.write(path, actor, data);
   }
 
   const server = createServer({ headersTimeout: 10000, requestTimeout: 15000 }, async (req, res) => {
@@ -86,13 +134,7 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
         await signIn(req, res, origin, verify, store);
         return;
       }
-      const file = req.method === "GET" && site.get(req.url.split("?", 1)[0]);
-      if (file) {
-        res.setHeader("Content-Type", file.type);
-        res.end(file.body);
-        return;
-      }
-      res.end(JSON.stringify(await api(req)));
+      res.end(JSON.stringify(await api(req, res)));
     } catch (error) {
       // 不记录请求体、凭证、上下文和数据库异常原文。
       if (!req.complete) res.setHeader("Connection", "close");

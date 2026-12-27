@@ -46,6 +46,40 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
   assert.notEqual(session.subject,user.id);
   const check = () => call("check",{token:session.token});
   assert.equal((await check()).subject,session.subject);
+  const webGrant = await call("check",{token:session.token,web:true});
+  assert.match(webGrant.webCode, /^[A-Za-z0-9]{48}$/);
+  const webRequest = (origin, webCode = webGrant.webCode) => fetch(baseUrl + path + "web", {
+    method:"POST", headers:{"Content-Type":"application/json",Origin:origin}, body:JSON.stringify({webCode}),
+  });
+  assert.equal((await webRequest("https://outside.invalid")).status,403);
+  const got = await webRequest("https://lemo67.net");
+  assert.equal(got.status,200);
+  const web = await got.json();
+  assert.equal(web.record.id,user.id);
+  assert.ok(web.token.startsWith("lweb_"));
+  assert.equal(web.subject,session.subject);
+  assert.equal((await webRequest("https://lemo67.net")).status,403);
+  const delegated = (url, data, token=web.token) => fetch(baseUrl+url,{
+    method:data?"POST":"GET",headers:{Authorization:token,"Content-Type":"application/json",Origin:"https://lemo67.net"},
+    body:data?JSON.stringify(data):undefined
+  });
+  assert.deepEqual(await (await delegated(path+"identity",{}, "Bearer "+web.token)).json(),{record:{id:user.id}});
+  assert.equal((await client.request("POST", path + "identity", {})).status,403);
+  const status = () => delegated("/api/lemo/self-flags");
+  assert.equal((await status()).status,200);
+  assert.ok(!(await delegated("/api/collections/users/auth-refresh",{})).ok);
+  assert.ok(!(await delegated(path+"account",{action:"issue",revision})).ok);
+  assert.ok(!(await delegated("/api/lemo/self-flags",undefined,web.token+"invalid")).ok);
+  const people = await delegated(path+"people",{ids:[session.subject],direction:"toDomestic"});
+  assert.equal(people.status,200);
+  assert.equal((await people.json())[session.subject],user.id);
+  assert.equal((await client.request("GET", path + "history")).status,403);
+  const history = await delegated(path + "history");
+  assert.equal(history.status,200);
+  assert.deepEqual(await history.json(),{ items:[],hasMore:false });
+  const discussion = await call("check",{token:session.token,discussion:{kind:"owned",target:"missing",
+    oldParents:Array.from({length:200}, (_,i) => "old_" + String(i).padStart(176,"a"))}});
+  assert.equal(discussion.visible,false);
   assert.equal((await call("check",{token:session.token, recipient: "z".repeat(32)})).allowed,false);
   assert.equal((await call("check",{token:session.token, recipient: session.subject})).allowed,true);
   for (const [field,deny,allow] of [["youthBand","16-17","adult"],["accountClass","test","member"]]) {
@@ -55,6 +89,7 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
     set.run(allow,user.id);
   }
   assert.equal((await account("logout")).status,200);
+  assert.ok(!(await status()).ok);
   assert.equal((await check()).status,403);
   assert.equal((await account("issue",revision)).status,403);
   assert.equal((await account("accept",revision)).status,403);

@@ -4,7 +4,7 @@ import { AppEntry } from "@/features/pwa/WebApp";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { communityEntry, domesticEdition, featureFlags } from "@/lib/config";
+import { communityEntry, domesticEdition, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { useFeedback } from "@/features/feed/useFeedback";
 import { emptyFeedback } from "@/features/feed/feedback";
@@ -55,6 +55,13 @@ export default function SettingsPage() {
   return <>
     <TopBar title="设置" showBack backHref="/me" />
     <div className="lm-page lm-settings">
+      {internationalEdition && <section>
+        <h2>乐模国际版</h2>
+        <div className="lm-panel">
+          <a className="lm-list-item" href={domesticOrigin + "/me"}><span className="lm-list-item__main">切回国内版</span><IconChevronRight size={18} /></a>
+          <a className="lm-list-item" href={domesticOrigin + "/community?manage=1"}><span className="lm-list-item__main">管理授权</span><IconChevronRight size={18} /></a>
+        </div>
+      </section>}
       {domesticEdition && <section>
         <h2>网站版本</h2>
         <div className="lm-panel">

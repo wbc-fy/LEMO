@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { createCommunityServer } from "./server.mjs";
 
 const { PORT = "8787", DB_PATH, WEB_ORIGIN, LEMO_COMMUNITY_ORIGIN, LEMO_PB_ORIGIN, LEMO_BRIDGE_SECRET } = process.env;
@@ -11,7 +10,6 @@ const server = createCommunityServer({
   communityOrigin: LEMO_COMMUNITY_ORIGIN,
   issuer: LEMO_PB_ORIGIN,
   secret: LEMO_BRIDGE_SECRET,
-  publicDir: fileURLToPath(new URL("./public/", import.meta.url)),
 });
 server.listen(port, process.env.HOST || "127.0.0.1");
 process.once("SIGINT", () => server.close());

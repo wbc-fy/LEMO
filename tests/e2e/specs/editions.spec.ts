@@ -13,7 +13,8 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
     const url = new URL(request.url());
     if (url.origin !== origin) return;
     const path = url.pathname;
-    if (request.headers().authorization || url.search || url.hash) leaked.push(path);
+    if (request.headers().authorization) leaked.push(path);
+    if (url.searchParams.has("code") || url.searchParams.has("token") || url.hash.includes("code=")) leaked.push(path);
     if (path === "/sso") {
       handoffs.push(request.method() === "POST" && request.isNavigationRequest() &&
         /^code=[A-Za-z0-9]{48}$/.test(request.postData() ?? ""));
@@ -70,19 +71,40 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   expect(network.requests.filter(url => url.startsWith(origin))).toEqual([]);
   expect(network.requests.some(url => /private_messages|lemo\/inbox/.test(url))).toBe(false);
   await accept.click();
-  const forum = page.getByRole("tabpanel", { name: "论坛" });
+  const goForum = async () => {
+    await page.getByRole("tab", {name:"论坛", exact:true}).click();
+  };
+  const forum = page.getByRole("tabpanel", { name: "帖子", exact: true });
   const mailbox = page.getByRole("tabpanel", { name: "私信" });
   const post = forum.getByRole("button",{name:"发帖", exact:true});
-  await expect(post).toBeEnabled();
   await expect(page).toHaveURL(origin + "/");
+  for (const channel of ["发现","关注","资讯","官方","论坛"])
+    await expect(page.getByRole("tab", {name:channel,exact:true})).toBeVisible();
+  for (const width of [390,1280]) {
+    await page.setViewportSize({ width, height: 840 });
+    await settleFrames(page, 5);
+    await page.screenshot({ path: test.info().outputPath("full-" + width + ".png"), animations: "disabled" });
+  }
   expect(handoffs).toEqual([true]);
-  expect(await page.evaluate(() => "next" in window || !!localStorage.getItem("lemo.pb.auth"))).toBe(false);
+  expect(await page.evaluate(() => "next" in window && !localStorage.getItem("lemo.pb.auth"))).toBe(true);
   const cookie = (await page.context().cookies(origin)).find(item => item.name === "__Host-lemo_community");
   expect(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Lax" && cookie.path === "/").toBe(true);
   expect(await page.evaluate(() => document.cookie.includes("lemo_community"))).toBe(false);
   expect((await page.context().cookies(domestic)).some(item => item.name === "__Host-lemo_community")).toBe(false);
-  await expect(page.getByRole("link", { name: "展柜", exact: true })).toHaveAttribute("href", domestic + "/cabinet");
+  // 同一份资料库、原有展柜与原有作品都在 .net 的完整网站里打开。
+  await page.goto(origin + "/kits");
+  await expect(page.locator(".lm-library-open").first()).toBeVisible();
+  // 从国际页发出带请求头的跨域请求，验证国内 Next 的预检及原站数据路径。
+  expect(await page.evaluate(async base => {
+    const result = await fetch(base + "/api/kit-titles", { headers: { "Content-Type": "application/json" } });
+    return result.ok;
+  }, domestic)).toBe(true);
+  await page.goto(origin + "/cabinet");
+  await expect(page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first()).toBeVisible();
+  await expect(page).toHaveURL(origin + "/cabinet");
+  await page.goto(origin + "/");
   await page.reload();
+  await goForum();
   await expect(post).toBeEnabled();
   expect(handoffs).toEqual([true]);
   await post.click();
@@ -100,6 +122,7 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await expect(page.getByRole("button",{name:"通过审核"})).toHaveCount(0);
   await page.getByRole("link",{name:"切回国内版"}).click();
   await page.getByRole("link",{name:/国际版/}).first().click();
+  await goForum();
   await expect(forum.getByText("新作交流",{exact:true})).toBeVisible();
   await expect(accept).toHaveCount(0);
   for (const width of [360,390,960,1280]) {
@@ -149,21 +172,36 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.goto("/community");
   await expect(accept).toBeVisible();
   await accept.click();
+  await goForum();
   await expect(forum.getByText("新作交流",{exact:true})).toBeVisible();
   await expect(page.getByText("底漆用的哪种？",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("tab",{name:"审核"})).toHaveCount(0);
-  await forum.getByRole("button",{name:"私信", exact:true}).click();
-  await page.getByLabel("私信内容").fill("方便分享一下材料清单吗？");
-  await page.getByRole("button",{name:"发送私信"}).click();
-  await layerClosed();
+  await page.goto(origin + "/posts/" + state.posts.search.legacyId);
+  await expect(discussion.getByText("国内版评论只供浏览")).toHaveCount(0);
+  await page.locator("#lm-comments .lm-cmt__prompttext").click();
+  await page.getByLabel("评论输入框").fill("国际站在原作品下的新评论");
+  const write = page.waitForResponse(r => r.url() === origin + "/v1/reply" && r.request().method() === "POST");
+  await page.locator(".lm-qreply").getByRole("button",{name:"发送",exact:true}).click();
+  expect((await write).status()).toBe(200);
+  await page.reload();
+  await expect(page.locator("#lm-comments").getByText("国际站在原作品下的新评论", {exact:true})).toBeVisible();
+  await page.goto(origin + "/messages/" + state.accounts.tagReviewer.id);
+  const chat = page.getByRole("region", { name: "私信会话" });
+  await chat.locator("textarea").fill("方便分享一下材料清单吗？");
+  await chat.getByRole("button",{name:"发送", exact:true}).click();
+  await expect(page.locator(".lm-msg-bubble").getByText("方便分享一下材料清单吗？",{exact:true}).or(
+    page.locator(".lm-msg-bubble").filter({hasText:"方便分享一下材料清单吗？"})).first()).toBeVisible();
+  await page.goto(origin + "/messages");
   await page.getByRole("tab",{name:"私信", exact:true}).click();
-  await expect(mailbox.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
+  await expect(page.getByText("方便分享一下材料清单吗？",{exact:true}).first()).toBeVisible();
+  await page.goto(origin + "/");
 
   await page.getByRole("link",{name:"切回国内版"}).click();
   await expect(page).toHaveURL(/\/me$/);
   await logout(page);
   await loginAs(page, state.accounts.tagReviewer);
   await page.goto("/community");
+  await goForum();
   await page.getByRole("tab",{name:"私信", exact:true}).click();
   await expect(mailbox.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"管理授权"}).click();

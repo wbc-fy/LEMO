@@ -15,6 +15,8 @@
  * 防循环规则②：本文件只 import core + 六叶子。
  */
 import { pb, sessionUserId } from "../pocketbase";
+import { internationalEdition, reportReasonLabel, reportReasons } from "../config";
+import { parsePBDate } from "../utils";
 import { parseRows, reportSchema } from "../schemas";
 import type { ReportRecord, ReportReason, ReportTargetKind } from "../types";
 import { currentOwnerId, isUniqueConflict, listRows, mockReturn, q, remoteBoot, rk } from "./core";
@@ -39,6 +41,7 @@ export interface ReportInput {
  * UI 提示"已收到举报"而非报错）。
  */
 export async function submitReport(input: ReportInput): Promise<boolean> {
+  const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法提交举报，请检查网络后重试");
   }
@@ -46,6 +49,16 @@ export async function submitReport(input: ReportInput): Promise<boolean> {
   // postId 只对 post/comment 必填（message 举报无所属帖子——批次12 分支）
   if (!input.targetId || (input.targetKind !== "message" && !input.postId)) {
     throw new Error("举报目标缺失，请刷新页面后重试");
+  }
+  if (internationalEdition && (input.targetKind === "message" ||
+      (input.targetKind === "comment" && input.targetId.startsWith("net_")))) {
+    const { internationalCall } = await import("../edition/session");
+    const id = input.targetKind === "comment" ? input.targetId.slice(4) : input.targetId;
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error("举报目标无效");
+    if (!owner || owner !== sessionUserId()) throw new Error("登录状态已变化，请重新操作");
+    const body = [reportReasonLabel(input.reason), input.detail?.trim()].filter(Boolean).join("\n");
+    await internationalCall("/v1/report", { kind: input.targetKind, target: Number(id), body });
+    return true;
   }
   try {
     await pb().collection("reports").create({
@@ -109,17 +122,37 @@ export async function withReportContextLinks(reports: ReportRecord[]): Promise<R
   });
 }
 
-/**
- * 我的举报记录（/me/reports）：-created 新在前。
- * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
- * 离线/未登录/查询失败 → 空列表（页面显示空态，不崩——getFollowUsers 同款容错）。
- */
+type InternationalReport = {
+  id: number; kind: ReportTargetKind; target: number; body: string; created: number; resolved: boolean;
+};
+
+// 国际记录没有国内现场链接。先完成国内评论关联，再合并两侧结果，避免把国际编号发给 PB。
+async function withInternationalReports(owner: string, records: ReportRecord[]) {
+  const { internationalCall } = await import("../edition/session");
+  if (sessionUserId() !== owner) throw new Error("登录状态已变化");
+  const { items } = await internationalCall<{ items: InternationalReport[] }>("/v1/reports");
+  if (sessionUserId() !== owner) throw new Error("登录状态已变化");
+  const extra = items.map((item): ReportRecord => {
+    const [label, ...lines] = item.body.split("\n");
+    const category = reportReasons.find(reason => reason.label === label);
+    return {
+      id: "net_" + item.id, targetKind: item.kind, targetId: "net_" + item.target,
+      reporterId: owner, postId: "", reason: category?.key ?? "other",
+      detail: category ? lines.join("\n") : item.body, created: new Date(item.created).toISOString(),
+      status: item.resolved ? "resolved" : "pending",
+      resultNote: item.resolved ? "国际社区已办结这条举报。" : undefined,
+    };
+  });
+  return [...records, ...extra].sort((a, b) => (parsePBDate(b.created) || 0) - (parsePBDate(a.created) || 0));
+}
+
 /**
  * 我的举报记录（/me/reports）：-created 新在前。
  * 服务端 listRule 只放行本人行，无需再过滤 reporterId（带上是为索引命中与语义自明）。
  * 离线/未登录/查询失败 → 空列表（页面显示空态，不崩——getFollowUsers 同款容错）。
  */
 export async function getMyReports(): Promise<ReportRecord[]> {
+  if (internationalEdition) return getMyReportsStrict().catch(() => []);
   const remote = await remoteBoot();
   if (!remote || !sessionUserId()) return mockReturn<ReportRecord[]>([]);
   try {
@@ -137,8 +170,10 @@ export async function getMyReports(): Promise<ReportRecord[]> {
  */
 export async function getMyReportsStrict(): Promise<ReportRecord[]> {
   const remote = await remoteBoot();
-  if (!remote || !sessionUserId()) return [];
+  const owner = sessionUserId();
+  if (!remote || !owner) return [];
   const rows = await listRows("reports", `reporterId=${q(currentOwnerId())}`, "-created");
-  return withReportContextLinks(parseRows(reportSchema, rows));
+  const records = await withReportContextLinks(parseRows(reportSchema, rows));
+  return internationalEdition ? withInternationalReports(owner, records) : records;
 }
 

@@ -77,11 +77,5 @@
 @import "./components/mobile-experience.css";
 @import "./components/community-flow.css";
 @import "./components/community-service.css";
+@import "./components/edition.css";
 @import "./components/feed-desktop.css";
-
-.lm-community-gate {
-  width: 100%;
-  max-width: var(--lemo-thread-w);
-  margin-inline: auto;
-  overflow-wrap: anywhere;
-}

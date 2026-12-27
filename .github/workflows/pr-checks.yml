@@ -156,7 +156,8 @@ jobs:
   e2e:
     name: Browser E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 除原站外，双版联测分别构建国内和国际两个完整 Next 站点。
+    timeout-minutes: 32
     # 改件发现页视觉证据：spec 在 E2E_EVIDENCE=1 时额外产出六档宽度截图与首屏指标
     env:
       E2E_EVIDENCE: "1"

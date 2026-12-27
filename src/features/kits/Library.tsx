@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import type { CatalogTitles } from "@/lib/kitCatalog";
 import type { Kit } from "@/lib/types";
 import type { KitHints } from "@/lib/kitDiscovery";
@@ -183,7 +184,7 @@ export function Library({ request }: { request?: string }) {
     let active = true;
     availableTrends.current = [];
     const timer = window.setTimeout(() => controller.abort(), 15000);
-    fetch("/api/kits/trends", { signal: controller.signal })
+    fetch(businessApi("/api/kits/trends"), { signal: controller.signal })
       .then(async res => {
         if (!res.ok) throw Error();
         const ids: string[] = await res.json();

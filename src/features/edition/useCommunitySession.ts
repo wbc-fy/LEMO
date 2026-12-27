@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { communityCall, loadSession, SessionEnded, type Session } from "./session";
+import { clearIdentity, connectAccount, loadSession, SessionEnded, type ActiveSession as Session } from "@/lib/edition/session";
 
 type View =
   | { phase: "ready"; session: Session }
@@ -17,28 +17,35 @@ export function useCommunitySession() {
   const generation = useRef(0);
   const pending = useRef(false);
   const channel = useRef<BroadcastChannel | null>(null);
-  const session = view.session;
 
   const clear = useCallback((phase: "expired" | "offline" | "checking" | "failed") => {
     generation.current++;
     pending.current = false;
     current.current = undefined;
+    clearIdentity();
     flushSync(() => setView({ phase }));
     cover(false);
   }, []);
 
-  const verify = useCallback(async () => {
+  const verify = useCallback(async (background = false) => {
     const version = ++generation.current;
     pending.current = true;
-    if (current.current) cover(true);
-    else setView({ phase: "checking" });
+    if (!current.current) setView({ phase: "checking" });
+    else if (!background) cover(true);
     const failed = new URLSearchParams(window.location.search).get("entry") === "failed";
     try {
       const next = await loadSession();
       if (generation.current !== version) return;
       if (failed) return clear("failed");
       const previous = current.current;
-      if (previous?.subject !== next.subject || previous.admin !== next.admin) {
+      if (previous?.subject !== next.subject || previous.admin !== next.admin || previous.revision !== next.revision) {
+        // 先卸载旧身份的草稿和弹窗，换票期间不允许沿用旧页面。
+        if (previous) {
+          current.current = undefined;
+          flushSync(() => setView({ phase: "checking" }));
+        }
+        await connectAccount(next, () => generation.current === version);
+        if (generation.current !== version) return;
         current.current = next;
         flushSync(() => setView({ phase: "ready", session: next }));
       }
@@ -74,6 +81,14 @@ export function useCommunitySession() {
       channel.current.onmessage = changed;
       channel.current.postMessage("verify");
     }
+    const expire = () => {
+      clear("expired");
+      channel.current?.postMessage("verify");
+    };
+    window.addEventListener("lemo:community-expired", expire);
+    const timer = window.setInterval(() => {
+      if (!away && !document.hidden && !pending.current && current.current) void verify(true);
+    }, 60000);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", show);
     window.addEventListener("focus", resume);
@@ -84,6 +99,8 @@ export function useCommunitySession() {
       current.current = undefined;
       channel.current?.close();
       channel.current = null;
+      window.clearInterval(timer);
+      window.removeEventListener("lemo:community-expired", expire);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", show);
       window.removeEventListener("focus", resume);
@@ -92,22 +109,5 @@ export function useCommunitySession() {
     };
   }, [verify, clear]);
 
-  const request = useCallback(async <T,>(path: string, body?: unknown) => {
-    // 用会话实例拦截 A → B → A 期间迟到的结果，避免旧请求使新会话下线。
-    if (!session || current.current !== session) throw new SessionEnded("请重新进入国际社区");
-    const version = generation.current;
-    try {
-      const result = await communityCall<T>(session.subject, path, body);
-      if (current.current !== session) throw new SessionEnded("账号已切换");
-      return result;
-    } catch (error) {
-      if (error instanceof SessionEnded && current.current === session && generation.current === version) {
-        clear("expired");
-        channel.current?.postMessage("verify");
-      }
-      throw error;
-    }
-  }, [session, clear]);
-
-  return { view, request, verify };
+  return { view, verify };
 }

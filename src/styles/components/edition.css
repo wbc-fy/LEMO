@@ -1,90 +1,45 @@
-/* 顶栏与讨论区对齐。手机保留单列阅读，桌面将账号管理移到右侧。 */
-.lm-community {
-  --community-width: var(--lemo-thread-w);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100dvh;
-}
-
-.lm-community__frame {
+/* 国际版与国内版共用网站框架和导航。 */
+.lm-community-gate {
+  width: 100%;
+  max-width: var(--lemo-thread-w);
   margin-inline: auto;
-  width: 100%;
-  max-width: calc(var(--community-width) + 2 * var(--lemo-page-gutter));
-  padding-inline: max(var(--lemo-page-gutter), env(safe-area-inset-left))
-                  max(var(--lemo-page-gutter), env(safe-area-inset-right));
+  overflow-wrap: anywhere;
 }
-
-.lm-community__header {
-  padding-top: env(safe-area-inset-top, 0px);
-  background: var(--lemo-surface);
-  border-bottom: 1px solid var(--lemo-border);
-}
-
-.lm-community__bar {
-  min-height: var(--lemo-header-h);
-  flex-wrap: wrap;
-}
-
-.lm-community__name {
-  font-size: var(--lemo-fs-h2);
-}
-
-.lm-community__logo {
-  width: var(--lemo-space-8);
-  aspect-ratio: 1;
-  border-radius: var(--lemo-radius-sm);
-  background: center / contain no-repeat url("../../public/brand/lemo-m15.svg?no-inline");
-}
-
-.lm-community__bar .lm-btn {
-  gap: var(--lemo-space-1);
-  padding-inline: var(--lemo-space-2);
-  font-size: var(--lemo-fs-aux);
-  color: var(--lemo-text);
-}
-
-.lm-community__bar .lm-btn--secondary svg {
-  display: none;
-}
-
-.lm-community__main {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  padding-top: var(--lemo-space-3);
-  padding-bottom: var(--lemo-bottom-safe);
-}
-
-.lm-community__welcome {
-  width: 100%;
-  max-width: var(--lemo-collectible-w);
-  align-self: safe center;
-  justify-self: center;
-  text-align: center;
-  padding: var(--lemo-space-8) var(--lemo-space-6);
-  border-radius: var(--lemo-radius-lg);
-  min-height: min-content;
-}
-
-.lm-community__globe {
+.lm-channelbar__row .lm-home-return {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: var(--lemo-touch-min);
+  padding-inline: var(--lemo-space-1);
   color: var(--lemo-primary);
-  margin-inline: auto;
-  padding: var(--lemo-space-3);
-  border-radius: var(--lemo-radius-pill);
-  background: var(--lemo-primary-soft);
+  font-size: var(--lemo-fs-aux);
 }
-
-/* 复核账号时也暂时隐藏挂在 body 上的 Radix 抽屉和提示。 */
-.lm-community__checking {
-  display: none;
+@media (max-width: 959px) {
+  .lm-channelbar__row:has(.lm-home-return) {
+    min-height: var(--lemo-touch-min);
+  }
+  .lm-channelbar__row:has(.lm-home-return) .lm-channelbar__cat-btn span {
+    display: none;
+  }
+  .lm-channelbar__row:has(.lm-home-return) .lm-tabs {
+    width: 100%;
+    gap: var(--lemo-space-2);
+    justify-content: space-evenly;
+  }
 }
-
-:root[data-community-check] body > :not(#root),
-:root[data-community-check] .lm-community__main {
-  visibility: hidden;
+.lm-international-welcome {
+  margin-block-end: var(--lemo-space-3);
+  padding-inline: var(--lemo-space-3);
 }
-
+.lm-international-login {
+  max-width: var(--lemo-collectible-w);
+  margin: var(--lemo-space-10) auto;
+  padding: var(--lemo-space-6);
+}
+:root[data-community-check] body > * { visibility: hidden; }
 :root[data-community-check] .lm-community__checking {
+  visibility: visible;
   display: grid;
   position: fixed;
   inset: 0;
@@ -92,12 +47,12 @@
   color: var(--lemo-text-secondary);
   background: var(--lemo-bg-page);
 }
-
+.lm-community__checking { display: none; }
 .lm-board {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(calc(4 * var(--lemo-touch-min)), 1fr);
+  grid-template-rows: auto auto auto;
   gap: var(--lemo-space-2);
   overflow-wrap: anywhere;
 }
@@ -105,7 +60,6 @@
 /* 各标签只滚动自己的阅读区域，短列表或空状态不会改变切换栏位置。 */
 .lm-board .lm-tab-panel {
   min-width: 0;
-  overflow-y: auto;
   padding: var(--lemo-space-1) 0 var(--lemo-space-6);
 }
 
@@ -209,40 +163,8 @@
 }
 
 @media (min-width: 960px) {
-  .lm-sheet {
-    max-width: var(--lemo-thread-w);
-    margin-inline: auto;
-  }
-
-  .lm-community {
-    --community-aside: 300px;
-    --community-width: calc(var(--lemo-thread-w) + var(--community-aside) + var(--lemo-space-6));
-  }
-
-  .lm-community__bar {
-    min-height: calc(var(--lemo-header-h) + var(--lemo-space-2));
-  }
-
-  .lm-community__name {
-    font-size: var(--lemo-fs-h1);
-  }
-
-  .lm-community__bar .lm-btn {
-    gap: var(--lemo-space-2);
-    padding-inline: var(--lemo-space-4);
-    font-size: var(--lemo-fs-body);
-  }
-
-  .lm-community__bar .lm-btn--secondary svg {
-    display: block;
-  }
-
-  .lm-community__main {
-    padding-top: var(--lemo-space-6);
-  }
-
   .lm-board {
-    grid-template-columns: minmax(0, 1fr) var(--community-aside);
+    grid-template-columns: minmax(0, 1fr) 300px;
     grid-template-rows: auto minmax(calc(4 * var(--lemo-touch-min)), 1fr);
     gap: var(--lemo-space-3) var(--lemo-space-6);
   }

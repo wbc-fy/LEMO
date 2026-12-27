@@ -1,0 +1,32 @@
+# 在独立主机运行，两个容器只绑定回环端口。切换时不可记录 Cookie、一次性码或正文。
+lemo67.net {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+		Strict-Transport-Security "max-age=31536000"
+	}
+	@community path /sso /v1/*
+	handle @community {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy 127.0.0.1:8787
+	}
+	# 兼容旧数据里的相对图片地址，签名和原图由国内服务提供。
+	@legacyImages {
+		method GET HEAD
+		path /api/kit-covers/* /api/post-cover/* /api/cabinet/photos
+	}
+	handle @legacyImages {
+		redir https://lemo67.com{uri} 302
+	}
+	@otherApi path /api/*
+	handle @otherApi {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8788
+	}
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import { featureFlags } from "@/lib/config";
 
 import { useEffect, useState } from "react";
@@ -36,7 +37,7 @@ function Device({ owner }: { owner: string }) {
         if (!active) return;
         setPrevious(device.endpoint);
         setChannels(channels);
-        const response = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        const response = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
         if (!response.ok) throw new Error();
         const enabled = device.available && (await response.json()).android;
         if (!active) return;
@@ -51,7 +52,7 @@ function Device({ owner }: { owner: string }) {
         const prefs = await getDeviceChannels(subscription.endpoint);
         if (active) setChannels(prefs);
       }
-      const res = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      const res = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
       if (!res.ok) throw new Error();
       const config = await res.json();
       if (!active) return;

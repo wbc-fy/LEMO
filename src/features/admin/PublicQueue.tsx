@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import { confirmAction } from "@/components/ui/ActionDialog";
@@ -68,7 +69,7 @@ function EntryView({ row, done }: { row: Entry; done: () => void }) {
         ids.map(async (value) => {
           const id = value.slice(0, 28);
           if (!/^[a-zA-Z0-9]{28}$/.test(id)) throw Error();
-          const res = await fetch("/api/cabinet/photos?preview=1&edge=2560&id=" + id, {
+          const res = await fetch(businessApi("/api/cabinet/photos?preview=1&edge=2560&id=" + id), {
             headers: { Authorization: pb().authStore.token },
             cache: "no-store",
             redirect: "error",

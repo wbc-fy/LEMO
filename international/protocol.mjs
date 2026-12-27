@@ -47,7 +47,7 @@ export function makeBridge(issuer, secret) {
 
   // 会话状态以国内即时判定为准。网络异常或凭证失效时一律拒绝，不缓存角色。
   let inFlight = 0;
-  return async (exchange, credential, { recipient, author } = {}) => {
+  return async (exchange, credential, { recipient, author, discussion, web, signout } = {}) => {
     requireValue(isTicket(credential), 401, "请重新进入国际社区");
     requireValue(inFlight < 64, 503, "社区繁忙，请稍后再试");
     inFlight++;
@@ -57,7 +57,8 @@ export function makeBridge(issuer, secret) {
         redirect: "error",
         signal: AbortSignal.timeout(5000),
         headers: { "Content-Type": "application/json", "X-Lemo-Bridge": secret },
-        body: JSON.stringify(exchange ? { code: credential } : { token: credential, recipient, author }),
+        body: JSON.stringify(exchange ? { code: credential } :
+          { token: credential, recipient, author, discussion, web, signout }),
       });
       if (!res.ok) {
         await res.body?.cancel();
@@ -78,6 +79,19 @@ export function makeBridge(issuer, secret) {
         actor.paused = data.paused === true;
         if (recipient !== undefined) actor.allowed = data.allowed === true;
         if (author !== undefined && data.publishable === true) actor.approvedAuthor = author;
+        if (discussion) {
+          const valid = new Set(Array.isArray(data.validParents) ? data.validParents : []);
+          actor.discussion = {
+            kind: discussion.kind, target: discussion.target,
+            validParents: (discussion.oldParents ?? []).filter(parent => valid.has(parent)),
+            visible: data.visible === true, owner: data.owner === true,
+            closed: data.closed !== undefined && data.closed !== false,
+          };
+        }
+        if (web) {
+          requireValue(isTicket(data.webCode), 503, "无法确认站点授权");
+          actor.webCode = data.webCode;
+        }
       }
       return actor;
     } catch (error) {

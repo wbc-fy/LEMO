@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Failure, isSubject, requireValue, textField } from "./protocol.mjs";
+import { mailStore } from "./mail.mjs";
+import { checkDiscussion, commentStore } from "./comments.mjs";
 
 const unavailable = "内容不存在或已不可见";
 const cannotContact = "暂时无法联系该用户";
-const frequent = "操作过于频繁，请稍后再试";
 
 function id(value) {
   requireValue(Number.isSafeInteger(value) && value > 0);
@@ -14,12 +15,32 @@ function id(value) {
 function atomic(db, operation) {
   db.exec("BEGIN IMMEDIATE");
   try {
-    operation();
+    const result = operation();
     db.exec("COMMIT");
+    return result;
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+// 第 1 版限定每条评论必须挂论坛帖。事务中重建带此约束的表，同时保留原举报外键和编号。
+function upgrade(db, schema) {
+  db.exec(`ALTER TABLE reports RENAME TO reports_v1;
+    ALTER TABLE entries RENAME TO entries_v1;
+    DROP INDEX IF EXISTS entry_author;
+    DROP INDEX IF EXISTS entry_feed;
+    DROP INDEX IF EXISTS entry_thread;
+    DROP INDEX IF EXISTS entry_inbox;
+    DROP INDEX IF EXISTS report_pending;
+    DROP INDEX IF EXISTS report_target;`);
+  db.exec(schema);
+  db.exec(`INSERT INTO entries(id,kind,author,created,title,body,parent,recipient,status)
+    SELECT id,kind,author,created,title,body,parent,recipient,status FROM entries_v1;
+    INSERT INTO reports(id,reporter,target,created,body,resolved)
+    SELECT id,reporter,target,created,body,resolved FROM reports_v1;
+    DROP TABLE reports_v1;
+    DROP TABLE entries_v1;`);
 }
 
 export function communityStore(path) {
@@ -27,13 +48,13 @@ export function communityStore(path) {
   try {
     db.exec("PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL");
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version === 0) {
-      if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").get()) {
+    if (version === 0 || version === 1) {
+      if (version === 0 && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").get()) {
         throw new Error("境外社区需要独立的空数据库");
       }
       const sql = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
-      atomic(db, () => db.exec(sql));
-    } else if (version !== 1) {
+      atomic(db, () => version === 1 ? upgrade(db, sql) : db.exec(sql));
+    } else if (version !== 2) {
       throw new Error("不支持此社区数据库版本");
     }
     return operations(db);
@@ -53,11 +74,20 @@ function operations(db) {
 
   const join = q("INSERT OR IGNORE INTO members(subject) VALUES(?)");
   const peer = q("SELECT 1 FROM members WHERE subject=?");
-  const blocked = q(`SELECT 1 FROM blocks WHERE
-    (actor=? AND peer=?) OR (actor=? AND peer=?) LIMIT 1`);
   const item = q("SELECT * FROM entries WHERE id=? AND kind=?");
-  const insert = q(`INSERT INTO entries(kind,author,created,title,body,parent,recipient,status)
-    VALUES(?,?,?,?,?,?,?,?)`);
+  const mail = mailStore(q);
+  const discussion = commentStore(q);
+
+  function blocks(subject) {
+    return { blocked: q("SELECT peer FROM blocks WHERE actor=? LIMIT 200").all(subject).map(row => row.peer) };
+  }
+
+  function myReports(subject) {
+    const rows = q(`SELECT r.id,e.kind,r.target,r.body,r.created,r.resolved
+      FROM reports r JOIN entries e ON e.id=r.target WHERE r.reporter=? ORDER BY r.id DESC LIMIT 100`)
+      .all(subject);
+    return { items: rows.map(row => ({ ...row, resolved: !!row.resolved })) };
+  }
 
   function feed({ subject, admin }) {
     // 已下架内容不可见。用户可跟踪自己的待审稿，管理员优先获得待审帖子及含待审评论的帖子。
@@ -76,38 +106,24 @@ function operations(db) {
     for (const post of posts) post.comments = comments.all(post.id, subject, review).reverse();
 
     // 管理员的收件箱也只包含自己的会话。只有举报队列可查看被举报的那一条消息。
-    const messages = q(`SELECT id,author,recipient,created,body FROM entries
-      WHERE kind='message' AND status='published' AND (recipient=? OR author=?)
-      ORDER BY id DESC LIMIT 80`).all(subject, subject).reverse();
+    const messages = mail.recent(subject);
     const reports = admin ? q(`SELECT r.id,e.kind,r.target,r.body,e.status,
       COALESCE(e.title || char(10),'') || e.body AS excerpt
       FROM reports r JOIN entries e ON e.id=r.target
       WHERE r.resolved=0 ORDER BY r.id LIMIT 50`).all() : [];
-    const blockedList = q("SELECT peer FROM blocks WHERE actor=? LIMIT 200").all(subject);
-    return { posts, messages, blocked: blockedList.map(row => row.peer), reports };
+    const pendingComments = admin ? discussion.pending() : [];
+    return { posts, messages, ...blocks(subject), reports, pendingComments };
   }
 
   function send(kind, subject, data, now) {
     const body = textField(data.body, kind === "post" ? 2000 : 500);
     const title = kind === "post" ? textField(data.title, 80) : null;
     const parent = kind === "comment" ? id(data.postId) : null;
-    const recipient = kind === "message" ? data.recipient : null;
     if (kind === "comment") {
       requireValue(item.get(parent, "post")?.status === "published", 404, unavailable);
     }
-    if (kind === "message") {
-      requireValue(isSubject(recipient) && recipient !== subject && peer.get(recipient) &&
-        !blocked.get(subject, recipient, recipient, subject), 403, cannotContact);
-      // 陌生人单向联系限额，收件人主动答复后仍受全局限频。
-      const count = q(`SELECT COUNT(*) AS n FROM entries
-        WHERE author=? AND recipient=? AND created>?`).get(subject, recipient, now - 3600000);
-      if (count.n >= 3) {
-        requireValue(q(`SELECT 1 FROM entries WHERE author=? AND recipient=?
-          AND status='published' LIMIT 1`).get(recipient, subject), 429, frequent);
-      }
-    }
-    insert.run(kind, subject, now, title, body, parent, recipient,
-      kind === "message" ? "published" : "pending");
+    q(`INSERT INTO entries(kind,author,created,title,body,parent,status)
+      VALUES(?,?,?,?,?,?,'pending')`).run(kind, subject, now, title, body, parent);
   }
 
   function block(subject, data) {
@@ -122,26 +138,48 @@ function operations(db) {
     q("INSERT OR IGNORE INTO blocks(actor,peer) VALUES(?,?)").run(subject, data.subject);
   }
 
-  function report(subject, data, now) {
+  function report(actor, data, now) {
+    const { subject } = actor;
     const row = item.get(id(data.target), data.kind);
     requireValue(row?.status === "published" && row.author !== subject, 404, unavailable);
-    if (row.kind === "message") requireValue(row.recipient === subject, 404, unavailable);
-    if (row.kind === "comment") {
+    if (row.kind === "message") requireValue(row.recipient === subject && !row.hidden_recipient, 404, unavailable);
+    if (row.target_kind) checkDiscussion(actor, row.target_kind, row.target_id, false, row.old_parent);
+    else if (row.kind === "comment") {
       requireValue(item.get(row.parent, "post")?.status === "published", 404, unavailable);
     }
     q(`INSERT INTO reports(reporter,target,created,body) VALUES(?,?,?,?)
       ON CONFLICT(reporter,target) DO NOTHING`).run(subject, row.id, now, textField(data.body, 300));
   }
 
-  function pendingAuthor({ kind, target }) {
-    requireValue(kind === "post" || kind === "comment");
-    const row = item.get(id(target), kind);
+  // 先验票再从库中提取实际目标。审核和互动不能用客户端指定的其他公开对象代替。
+  function context(path, actor, data) {
+    const publishing = path === "/v1/moderate" && data.action === "publish";
+    const engagement = path === "/v1/engagement" && Object.hasOwn(data, "comment");
+    if (publishing) {
+      requireValue(actor.admin, 403, "需要社区管理员权限");
+      requireValue(data.kind === "post" || data.kind === "comment");
+    } else if (!engagement && path !== "/v1/reactions" &&
+        !(data.kind === "comment" && ["/v1/report", "/v1/remove"].includes(path))) return;
+    if (!engagement && !publishing) requireValue(data.kind === "comment");
+    const row = item.get(id(engagement ? data.comment : data.target), engagement ? "comment" : data.kind);
     requireValue(row && row.status !== "hidden", 404, unavailable);
-    requireValue(row.status === "pending", 409, "该内容已审核");
-    return row.author;
+    if (publishing) requireValue(row.status === "pending", 409, "该内容已审核");
+    if (path === "/v1/remove" && row.author === actor.subject) return;
+    if (engagement || path === "/v1/reactions") {
+      requireValue(row.target_kind && row.status === "published", 404, unavailable);
+      if (engagement) requireValue(data.target === row.target_id &&
+        (data.kind === undefined || data.kind === row.target_kind), 404, unavailable);
+    }
+    if (!row.target_kind && !publishing) return;
+    return {
+      author: publishing ? row.author : undefined,
+      discussion: row.target_kind ? { kind: row.target_kind, target: row.target_id,
+        oldParents: row.old_parent ? [row.old_parent] : undefined } : undefined,
+    };
   }
 
-  function decide(subject, kind, target, action, now, approvedAuthor) {
+  function decide(actor, kind, target, action, now) {
+    const { subject, approvedAuthor } = actor;
     if (kind === "report") {
       requireValue(action === "resolve");
       const result = q("UPDATE reports SET resolved=1 WHERE id=? AND resolved=0").run(target);
@@ -157,51 +195,63 @@ function operations(db) {
         // 验票期间可能发生撤回或并发处置，事务内再次核对作者和状态。
         requireValue(row.status === "pending", 409, "该内容已审核");
         requireValue(approvedAuthor === row.author, 403, "作者当前无法发布，请核对授权及账号状态");
-        if (kind === "comment") {
+        if (row.target_kind) {
+          checkDiscussion(actor, row.target_kind, row.target_id, true, row.old_parent);
+          if (row.parent) requireValue(item.get(row.parent, "comment")?.status === "published", 404, unavailable);
+        } else if (kind === "comment") {
           requireValue(item.get(row.parent, "post")?.status === "published", 404, unavailable);
         }
       } else {
         requireValue(action === "hide" || action === "remove");
       }
       q("UPDATE entries SET status=? WHERE id=?").run(action === "publish" ? "published" : "hidden", target);
+      if (row.target_kind && action !== "publish") {
+        q("UPDATE entries SET status='hidden' WHERE parent=?").run(target);
+      }
     }
     q("INSERT INTO decisions(actor,action,kind,target,created) VALUES(?,?,?,?,?)")
       .run(subject, action, kind, target, now);
   }
 
-  function write(path, { subject, admin, allowed, approvedAuthor }, data) {
+  function write(path, actor, data) {
+    const { subject, admin } = actor;
     const now = Date.now();
-    atomic(db, () => {
+    return atomic(db, () => {
       switch (path) {
         case "/v1/posts": return send("post", subject, data, now);
         case "/v1/comments": return send("comment", subject, data, now);
-        case "/v1/messages":
-          // 曾经进入过社区不代表当前仍有资格接收消息。
-          requireValue(allowed === true, 403, cannotContact);
-          return send("message", subject, data, now);
+        case "/v1/messages": return mail.send(actor, data, now);
+        case "/v1/mail/read": return mail.read(subject, data.peer);
+        case "/v1/mail/hide": return mail.hide(subject, data.id);
+        case "/v1/reply": return discussion.reply(actor, data, now);
+        case "/v1/reactions": return discussion.react(actor, data);
         case "/v1/block": return block(subject, data);
       }
       requireValue(["post","comment","message","report"].includes(data.kind));
       const target = id(data.target);
-      if (path === "/v1/report" && data.kind !== "report") return report(subject, data, now);
+      if (path === "/v1/report" && data.kind !== "report") return report(actor, data, now);
       if (path === "/v1/remove") {
-        requireValue(["comment","post"].includes(data.kind) &&
-          item.get(target, data.kind)?.author === subject, 404, unavailable);
-        return decide(subject, data.kind, target, "remove", now);
+        requireValue(["comment","post"].includes(data.kind), 404, unavailable);
+        const row = item.get(target, data.kind);
+        if (row?.author !== subject) {
+          requireValue(row?.target_kind === "owned" && actor.discussion?.owner, 404, unavailable);
+          checkDiscussion(actor, row.target_kind, row.target_id);
+        }
+        return decide(actor, data.kind, target, "remove", now);
       }
       if (path === "/v1/moderate") {
         requireValue(admin, 403, "需要社区管理员权限");
         requireValue(["publish","hide","resolve"].includes(data.action));
-        return decide(subject, data.kind, target, data.action, now, approvedAuthor);
+        return decide(actor, data.kind, target, data.action, now);
       }
       throw new Failure(400, "无效操作");
-    });
-    return { ok: true };
+    }) ?? { ok: true };
   }
 
   return {
     register: (subject) => join.run(subject),
-    feed, write, pendingAuthor,
+    feed, write, context, blocks, reports: myReports,
+    mail: mail.list, discuss: discussion.list, engagement: discussion.engagement, oldParents: discussion.oldParents,
     close: () => db.close(),
   };
 }

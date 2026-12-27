@@ -78,7 +78,11 @@ export const forumEnabled = false;
 
 // 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
 const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;
-export const domesticEdition = !!edition && edition !== "legacy";
+export const internationalEdition = edition === "international";
+export const domesticEdition = !!edition && edition !== "legacy" && !internationalEdition;
+const localReturn = process.env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN;
+export const domesticOrigin = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
+  localReturn && /^http:\/\/127\.0\.0\.1:\d+$/.test(localReturn) ? localReturn : "https://lemo67.com";
 const communityOrigin = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
 export const communityEntry = edition === "cn" && (communityOrigin === "https://lemo67.net" ||
   (/^http:\/\/localhost:\d{1,5}$/.test(communityOrigin ?? "") &&

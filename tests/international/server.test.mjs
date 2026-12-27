@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createCommunityServer } from "../../international/server.mjs";
+import { communityStore } from "../../international/store.mjs";
 
 const origin = "http://127.0.0.1:12001";
 const communityOrigin = "http://localhost:12002";
@@ -27,11 +29,12 @@ async function listen(t, server) {
   return "http://127.0.0.1:" + server.address().port;
 }
 
-async function fixture(t, publicDir) {
+async function fixture(t) {
   const secret = randomBytes(32).toString("hex");
   const codes = new Map();
   const sessions = new Map();
-  const relay = { count: 0, failure: 0, paused: false, allowed: true, publishable: true, last: null };
+  const relay = { count: 0, failure: 0, paused: false, allowed: true, publishable: true, last: null,
+    visible: true, closed: false, owner: false, webCode: "w".repeat(48), validParents: ["old_cmt_x"] };
   const issuer = await listen(t, createServer(async (req, res) => {
     relay.count++;
     if (req.headers["x-lemo-bridge"] !== secret || req.method !== "POST" ||
@@ -40,7 +43,7 @@ async function fixture(t, publicDir) {
     let input = "";
     for await (const chunk of req) input += chunk;
     relay.last = JSON.parse(input);
-    const { code, token: ticket, recipient, author } = relay.last;
+    const { code, token: ticket, recipient, author, discussion, web, signout } = relay.last;
     if (req.url === "/api/lemo/international/exchange" && codes.has(code)) {
       const subject = codes.get(code);
       codes.delete(code);
@@ -50,15 +53,20 @@ async function fixture(t, publicDir) {
     }
     if (req.url === "/api/lemo/international/check" && sessions.has(ticket)) {
       if (author) await relay.onAuthor?.();
+      const session = sessions.get(ticket);
+      if (signout) sessions.delete(ticket);
       return res.end(JSON.stringify({
-        ...sessions.get(ticket), paused: relay.paused,
+        ...session, paused: relay.paused,
         allowed: recipient ? relay.allowed : undefined,
         publishable: author ? relay.publishable : undefined,
+        webCode: web ? relay.webCode : undefined,
+        ...(discussion ? { visible: relay.visible, closed: relay.closed, owner: relay.owner,
+          validParents: relay.validParents } : {}),
       }));
     }
     res.writeHead(401).end();
   }));
-  const base = await listen(t, createCommunityServer({ issuer, secret, origin, communityOrigin, publicDir, database: ":memory:" }));
+  const base = await listen(t, createCommunityServer({ issuer, secret, origin, communityOrigin, database: ":memory:" }));
   const cookies = new Map();
 
   async function call(subject, route, body, expected = 200, headers = {}) {
@@ -72,7 +80,9 @@ async function fixture(t, publicDir) {
       body: body ? JSON.stringify(body) : undefined,
     });
     assert.equal(res.headers.get("access-control-allow-origin"), null);
-    assert.equal(res.headers.get("set-cookie"), null);
+    if (route === "signout" && expected === 200) {
+      assert.deepEqual(res.headers.getSetCookie(), [cookieName + "=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"]);
+    } else assert.equal(res.headers.get("set-cookie"), null);
     assert.equal(res.headers.get("cache-control"), "no-store");
     const data = await res.json();
     assert.equal(res.status, expected, route + " " + (data.message ?? ""));
@@ -101,7 +111,8 @@ async function fixture(t, publicDir) {
     await submit(new URLSearchParams({ code }), subject, { "Sec-Fetch-Dest": "document" });
     assert.deepEqual(relay.last, { code });
     const data = await call(null, "session", {}, 200, { Cookie: cookies.get(subject) });
-    assert.deepEqual(data, { subject, admin: subject === admin });
+    assert.match(data.revision, /^[0-9a-f]{32}$/);
+    assert.deepEqual(data, { subject, admin: subject === admin, revision: data.revision });
     return code;
   }
   return { call, enter, base, relay, sessions, submit, cookies, feed: who => call(who, "feed") };
@@ -125,39 +136,16 @@ test("拒绝不安全的服务源和无效密钥，测试只允许回环 HTTP", 
   assert.throws(() => createCommunityServer({ ...options, secret: "short" }));
 });
 
-test("静态站点只响应页面与构建资源，访问不兑换票据也不改动会话", async t => {
-  const publicDir = await mkdtemp(join(tmpdir(), "lemo-community-"));
-  t.after(() => rm(publicDir, { recursive: true, force: true }));
-  await mkdir(join(publicDir, "assets"));
-  await writeFile(join(publicDir, "index.html"), "国际社区首页");
-  await writeFile(join(publicDir, "secret.js"), "私有");
-  await writeFile(join(publicDir, "assets", "app.js"), "脚本");
-  await writeFile(join(publicDir, "assets", "app.css"), "样式");
-  await writeFile(join(publicDir, "assets", "app.js.map"), "调试文件");
-  const { base, relay } = await fixture(t, publicDir);
-  for (const [path, content, type] of [
-    ["/", "国际社区首页", "text/html"], ["/?entry=failed", "国际社区首页", "text/html"],
-    ["/?code=" + token(alice), "国际社区首页", "text/html"],
-    ["/assets/app.js", "脚本", "text/javascript"], ["/assets/app.css", "样式", "text/css"],
-  ]) {
-    const res = await fetch(base + path);
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get("content-type"), type + "; charset=utf-8");
-    assert.equal(res.headers.get("set-cookie"), null);
-    assert.equal(res.headers.get("cache-control"), "no-store");
-    assert.equal(res.headers.get("x-frame-options"), "DENY");
-    assert.match(res.headers.get("content-security-policy"), /frame-ancestors 'none'/);
-    assert.match(res.headers.get("content-security-policy"), /connect-src 'self'/);
-    assert.equal(await res.text(), content);
-  }
-  for (const path of ["/secret.js", "/assets/..%2fsecret.js", "/assets/..%5csecret.js",
-    "/assets/app.js.map", "/index.html", "/sso?code=" + token(alice)]) {
+test("社区接口不托管页面，访问链接不会登录或更改会话", async t => {
+  const { base, relay } = await fixture(t);
+  for (const path of ["/", "/assets/app.js", "/?code=" + token(alice), "/sso?code=" + token(alice)]) {
     const res = await fetch(base + path);
     assert.equal(res.status, 404);
     assert.equal(res.headers.get("set-cookie"), null);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("x-frame-options"), "DENY");
     await res.json();
   }
-  assert.equal((await fetch(base + "/", { method: "POST" })).status, 404);
   assert.equal((await fetch(base + "/sso")).status, 405);
   assert.equal(relay.count, 0);
 });
@@ -298,10 +286,16 @@ test("私信仅双方可见，拉黑双向生效，举报仅向管理员披露�
   const panel = await feed(admin);
   assert.equal(panel.reports.length, 1);
   assert.equal(panel.reports[0].excerpt, row.body);
+  const [mine] = (await call(bob, "reports")).items;
+  assert.deepEqual(mine, { ...report, id: panel.reports[0].id, created: mine.created, resolved: false });
+  assert.ok(mine.created >= row.created);
+  assert.deepEqual(await call(alice, "reports"), { items: [] });
+  assert.deepEqual(await call(admin, "reports"), { items: [] });
   assert.doesNotMatch(JSON.stringify(panel), /未举报的上下文/);
   await call(admin, "moderate", hide);
   assert.equal((await feed(admin)).reports[0].status, "hidden");
   await call(admin, "moderate", { kind: "report", action: "resolve", target: panel.reports[0].id });
+  assert.deepEqual((await call(bob, "reports")).items, [{ ...mine, resolved: true }]);
   assert.equal((await feed(admin)).reports.length, 0);
   assert.equal((await feed(alice)).messages.length, 1);
   assert.equal((await feed(bob)).messages.length, 1);
@@ -394,4 +388,223 @@ test("核验作者时管理员被撤权、社区停写或作者撤稿，均不�
   await call(admin, "moderate", post, 404);
   assert.deepEqual((await feed(bob)).posts, []);
   assert.deepEqual((await feed(admin)).posts, []);
+});
+
+test("同一账号才能领取网页授权码或退出，返回不含国内资料及社区凭证", async t => {
+  const { call, enter, cookies, relay } = await fixture(t);
+  await enter(alice);
+  await enter(bob);
+  for (const route of ["web", "signout"]) {
+    await call(null, route, {}, 401, { Cookie: cookies.get(bob) });
+    await call(alice, route, {}, 401, { Cookie: cookies.get(bob) });
+    assert.deepEqual(relay.last, { token: token(bob) });
+    await call(alice, route, { subject: bob }, 400);
+  }
+  assert.deepEqual(await call(alice, "web", {}), { webCode: relay.webCode });
+  assert.deepEqual(relay.last, { token: token(alice), web: true });
+  for (const invalid of [undefined, "过短", "*".repeat(48)]) {
+    relay.webCode = invalid;
+    await call(alice, "web", {}, 503);
+  }
+  assert.deepEqual(await call(alice, "signout", {}), { ok: true });
+  assert.deepEqual(relay.last, { token: token(alice), signout: true });
+  await call(alice, "session", {}, 401);
+  await call(bob, "session", {});
+});
+
+test("私信重发保持编号，按联系人归并、游标分页，读取和隐藏仅作用于本人", async t => {
+  const { call, enter, feed, relay } = await fixture(t);
+  for (const who of [alice, bob, admin]) await enter(who);
+  const inbox = (who, peer = "", before = "") => call(who, "mail", { peer, before });
+  const message = { recipient: bob, body: "早上好", clientToken: "test_1" };
+  const sent = await call(alice, "messages", message);
+  assert.equal(sent.id, 1);
+  assert.ok(sent.created > 0);
+  assert.deepEqual(await call(alice, "messages", message), sent);
+  assert.deepEqual(relay.last, { token: token(alice), recipient: bob });
+  await call(alice, "messages", { ...message, body: "同编号不同内容" }, 409);
+  await call(alice, "messages", { ...message, recipient: admin }, 409);
+  await call(alice, "messages", { ...message, clientToken: "" }, 400);
+  const second = await call(alice, "messages", { recipient: bob, body: "第二条" });
+  const third = await call(admin, "messages", message);
+  const cards = await inbox(bob);
+  assert.deepEqual(cards.items.map(row => [row.id, row.unread]), [[third.id, 1], [second.id, 2]]);
+  assert.equal(cards.unread, 3);
+  assert.equal(cards.hasMore, false);
+  assert.deepEqual((await inbox(bob, "", String(second.id))).items, []);
+  assert.deepEqual((await inbox(bob, alice, String(second.id))).items, [
+    { ...sent, sender: alice, recipient: bob, body: message.body, read: false },
+  ]);
+  assert.deepEqual(await call(bob, "mail/read", { peer: alice }), { ok: true, marked: 2 });
+  assert.deepEqual(await call(bob, "mail/read", { peer: alice }), { ok: true, marked: 0 });
+  assert.equal((await inbox(bob)).unread, 1);
+  assert.ok((await inbox(bob, alice)).items.every(row => row.read));
+  assert.ok((await inbox(alice, bob)).items.every(row => !row.read));
+  await call(admin, "mail/hide", { id: sent.id }, 404);
+  await call(bob, "mail/hide", { id: String(third.id) });
+  assert.equal((await inbox(bob)).unread, 0);
+  assert.deepEqual((await feed(bob)).messages.map(row => row.id), [sent.id, second.id]);
+  assert.equal((await inbox(admin, bob)).items[0].id, third.id);
+  await call(bob, "report", { kind: "message", target: third.id, body: "自己已隐藏" }, 404);
+  await call(alice, "mail/hide", { id: second.id });
+  assert.equal((await inbox(alice)).items[0].id, sent.id);
+  assert.equal((await inbox(bob)).items[0].id, second.id);
+  await call(bob, "block", { subject: alice, blocked: true });
+  assert.deepEqual(await call(bob, "blocks"), { blocked: [alice] });
+  assert.deepEqual(await call(alice, "blocks"), { blocked: [] });
+  await call(alice, "messages", message, 403);
+  await call(alice, "mail", { peer: "国内编号", before: "" }, 400);
+  await call(alice, "mail", { peer: bob, before: "-1" }, 400);
+});
+
+test("四种目标独立审核，授权不明或留言关闭不能放行，目标信息不从正文获取", async t => {
+  const { call, enter, feed, relay } = await fixture(t);
+  for (const who of [alice, bob, admin]) await enter(who);
+  const ref = { kind: "owned", target: "model_1" };
+  const reply = { ...ref, parent: "", replyTo: "", body: "国际留言正文" };
+  const page = { ...ref, page: 1, perPage: 20 };
+  for (const visible of [false, undefined, "true", 1]) {
+    relay.visible = visible;
+    await call(alice, "discussion", page, 404);
+    await call(alice, "reply", reply, 404);
+  }
+  relay.visible = true;
+  await call(alice, "discussion", { ...page, perPage: 201 }, 400);
+  await call(alice, "reply", { ...reply, kind: "other" }, 400);
+  await call(alice, "reply", { ...reply, target: { id: 1 } }, 400);
+  const { id } = await call(alice, "reply", reply);
+  assert.deepEqual(relay.last, { token: token(alice), discussion: ref });
+  const own = await call(alice, "discussion", page);
+  assert.equal(own.totalItems, 1);
+  assert.equal(own.items[0].status, "pending");
+  assert.deepEqual(await call(bob, "discussion", page), { items: [], totalItems: 0 });
+  assert.deepEqual((await feed(alice)).pendingComments, []);
+  assert.deepEqual((await feed(admin)).pendingComments, [{ ...own.items[0], ...ref }]);
+  const publish = { kind: "comment", target: id, action: "publish" };
+  await call(bob, "moderate", publish, 403);
+  relay.closed = true;
+  await call(alice, "reply", reply, 403);
+  await call(admin, "moderate", publish, 403);
+  assert.deepEqual(relay.last, { token: token(admin), discussion: ref, author: alice });
+  relay.closed = false;
+  relay.visible = false;
+  await call(admin, "moderate", publish, 404);
+  relay.visible = true;
+  relay.publishable = false;
+  await call(admin, "moderate", publish, 403);
+  relay.publishable = true;
+  await call(admin, "moderate", publish);
+  assert.deepEqual((await feed(admin)).pendingComments, []);
+  assert.equal((await call(bob, "discussion", page)).items[0].status, "published");
+  for (const kind of ["kit", "post", "mod_part"]) {
+    assert.equal((await call(bob, "discussion", { ...page, kind })).totalItems, 0);
+    const other = await call(bob, "reply", { ...reply, kind });
+    await call(admin, "moderate", { ...publish, target: other.id });
+    assert.equal((await call(alice, "discussion", { ...page, kind })).totalItems, 1);
+  }
+  await call(bob, "report", { kind: "comment", target: id, body: "请求处理" });
+  assert.equal((await feed(admin)).reports[0].excerpt, reply.body);
+  await call(bob, "remove", { kind: "comment", target: id }, 404);
+  relay.owner = true;
+  await call(bob, "remove", { kind: "comment", target: id });
+  assert.equal((await call(alice, "discussion", page)).totalItems, 0);
+});
+
+test("回复只挂同一目标的公开顶层，撤回级联，表情只提供汇总及本人状态", async t => {
+  const { call, enter, relay } = await fixture(t);
+  for (const who of [alice, bob, admin]) await enter(who);
+  const ref = { kind: "post", target: "post_1" };
+  const root = { ...ref, body: "第一层", parent: "", replyTo: "" };
+  const publish = target => call(admin, "moderate", { kind: "comment", target, action: "publish" });
+  const { id } = await call(alice, "reply", root);
+  const child = { ...root, body: "楼中楼", parent: String(id), replyTo: alice };
+  await call(bob, "reply", child, 404);
+  await publish(id);
+  await call(bob, "reply", { ...child, target: "post_2" }, 404);
+  await call(bob, "reply", { ...child, replyTo: admin }, 404);
+  const nested = await call(bob, "reply", child);
+  await publish(nested.id);
+  await call(alice, "reply", { ...child, parent: nested.id }, 404);
+  const another = await call(alice, "reply", { ...child, replyTo: bob });
+  await publish(another.id);
+  const old = await call(alice, "reply", { ...root, parent: "old_cmt_x" });
+  const reference = { ...ref, oldParents: ["old_cmt_x"] };
+  assert.deepEqual(relay.last, { token: token(alice), discussion: reference });
+  relay.validParents = [];
+  await call(alice, "reply", { ...root, parent: "old_cmt_x" }, 404);
+  await call(admin, "moderate", { kind: "comment", target: old.id, action: "publish" }, 404);
+  assert.deepEqual(relay.last, { token: token(admin), discussion: reference, author: alice });
+  relay.validParents = ["old_cmt_x"];
+  await publish(old.id);
+  const page = { ...ref, page: 2, perPage: 2 };
+  const second = await call(bob, "discussion", page);
+  assert.equal(second.totalItems, 4);
+  assert.deepEqual(second.items.map(row => [row.id, row.parent]), [[nested.id, String(id)], [id, ""]]);
+  const reaction = { kind: "comment", target: id, emoji: "" };
+  assert.deepEqual(await call(bob, "reactions", reaction), { active: true });
+  assert.deepEqual(relay.last, { token: token(bob), discussion: ref });
+  await call(alice, "reactions", { ...reaction, emoji: "👍" });
+  await call(alice, "reactions", { ...reaction, emoji: "不支持" }, 400);
+  const snap = { likes: 1, liked: true, reactions: { "👍": 1 }, mine: {} };
+  assert.deepEqual(await call(bob, "engagement", ref), { items: { [id]: snap } });
+  assert.deepEqual(await call(alice, "engagement", { target: ref.target, comment: id }),
+    { items: { [id]: { ...snap, liked: false, mine: { "👍": true } } } });
+  await call(bob, "engagement", { target: "post_2", comment: id }, 404);
+  assert.deepEqual(await call(bob, "reactions", reaction), { active: false });
+  relay.paused = true;
+  await call(bob, "reply", root, 403);
+  await call(bob, "reactions", reaction, 403);
+  relay.paused = false;
+  relay.visible = false;
+  await call(alice, "engagement", ref, 404);
+  await call(alice, "reactions", reaction, 404);
+  await call(alice, "remove", { kind: "comment", target: id });
+  relay.visible = true;
+  assert.deepEqual(await call(alice, "engagement", ref), { items: {} });
+  assert.equal((await call(bob, "discussion", { ...page, page: 1 })).totalItems, 1);
+  assert.deepEqual(relay.last, { token: token(bob), discussion: reference });
+  relay.validParents = undefined;
+  assert.deepEqual(await call(bob, "discussion", { ...page, page: 1 }), { items: [], totalItems: 0 });
+  await call(alice, "reactions", { ...reaction, target: old.id }, 404);
+});
+
+test("升级旧库保留原帖、回复、举报和私信，重新打开后仍能按游标翻页", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "lemo-community-upgrade-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "community.sqlite");
+  const old = new DatabaseSync(path);
+  try {
+    old.exec(`CREATE TABLE members(subject TEXT PRIMARY KEY);
+      CREATE TABLE entries(id INTEGER PRIMARY KEY,kind TEXT,author TEXT REFERENCES members(subject),
+        created INTEGER,title TEXT,body TEXT,parent INTEGER REFERENCES entries(id),recipient TEXT,status TEXT);
+      CREATE INDEX entry_author ON entries(author, created);
+      CREATE TABLE reports(id INTEGER PRIMARY KEY,reporter TEXT,target INTEGER REFERENCES entries(id),
+        created INTEGER,body TEXT,resolved INTEGER);
+      PRAGMA user_version=1;`);
+    const add = old.prepare("INSERT INTO members VALUES(?)");
+    add.run(alice);
+    add.run(bob);
+    old.prepare("INSERT INTO entries VALUES(1,'post',?,1,'原帖','内容',NULL,NULL,'published')").run(alice);
+    old.prepare("INSERT INTO entries VALUES(2,'comment',?,2,NULL,'原回复',1,NULL,'published')").run(bob);
+    old.prepare("INSERT INTO reports VALUES(1,?,2,3,'请复核',0)").run(alice);
+    const send = old.prepare("INSERT INTO entries VALUES(NULL,'message',?,?,NULL,'消息',NULL,?,'published')");
+    for (let i = 0; i < 51; i++) send.run(alice, i, bob);
+  } finally {
+    old.close();
+  }
+  communityStore(path).close();
+  const store = communityStore(path);
+  try {
+    const feed = store.feed({ subject: alice, admin: true });
+    assert.equal(feed.posts[0].comments[0].body, "原回复");
+    assert.equal(feed.reports[0].excerpt, "原回复");
+    const batch = store.mail(bob, { peer: alice, before: "" });
+    assert.equal(batch.items.length, 50);
+    assert.equal(batch.hasMore, true);
+    const tail = store.mail(bob, { peer: alice, before: String(batch.items.at(-1).id) });
+    assert.deepEqual(tail.items.map(row => row.id), [3]);
+    assert.equal(tail.hasMore, false);
+  } finally {
+    store.close();
+  }
 });

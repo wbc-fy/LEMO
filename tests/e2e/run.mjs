@@ -79,21 +79,21 @@ async function preflightDependencies() {
   return { pbBinary, chromium: executable };
 }
 
-async function runLogged(label, command, args, { logName }) {
+async function runLogged(label, command, args, { logName, environment = env }) {
   const log = createWriteStream(join(artifactsDir, logName), { flags: "a" });
-  const result = spawnSync(command, args, { windowsHide: true, cwd: repoRoot, env, encoding: "utf8", timeout: 15 * 60_000 });
+  const result = spawnSync(command, args, { windowsHide: true, cwd: repoRoot, env: environment, encoding: "utf8", timeout: 15 * 60_000 });
   log.write(`$ ${label}\n${result.stdout || ""}${result.stderr || ""}\n`);
   await new Promise((done) => log.end(done));
   if (result.error) throw result.error;
   return { status: result.status, output: `${result.stdout || ""}${result.stderr || ""}` };
 }
 
-async function waitForWeb(deadlineMs = 90_000) {
+async function waitForWeb(base = webUrl, deadlineMs = 90_000) {
   const deadline = Date.now() + deadlineMs;
   let last = "";
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(`${webUrl}/login`, { cache: "no-store" });
+      const res = await fetch(`${base}/login`, { cache: "no-store" });
       if (res.status === 200) return;
       last = `HTTP ${res.status}`;
     } catch (error) {
@@ -101,7 +101,7 @@ async function waitForWeb(deadlineMs = 90_000) {
     }
     await delay(150);
   }
-  throw new Error(`Next 未就绪（${webUrl}/login）：${last}`);
+  throw new Error(`Next 未就绪（${base}/login）：${last}`);
 }
 
 async function main() {
@@ -125,6 +125,10 @@ async function main() {
   console.log(`[e2e] pocketbase=${deps.pbBinary}`);
 
   let community;
+  let gateway;
+  let internationalPort;
+  let internationalNext;
+  let internationalExited;
   const editions = process.env.E2E_EDITIONS === "1";
   delete env.E2E_COMMUNITY_URL;
   let pocketbase;
@@ -134,19 +138,20 @@ async function main() {
     let pbEnv = env;
     if (editions) {
       const { createCommunityServer } = await import("../../international/server.mjs");
-      const { buildCommunityWeb } = await import("../../international/build.mjs");
-      const publicDir = await buildCommunityWeb(webUrl);
+      const { serveInternational } = await import("./support/international.mjs");
       const secret = randomBytes(32).toString("hex");
       // localhost 和 127.0.0.1 是不同站点，能真实检查 Cookie、授权跳转和本地存储隔离。
       let port;
       do { port = await getFreePort(); } while (port === webPort || port === Number(new URL(pbUrl()).port));
       const origin = "http://localhost:" + port;
       community = createCommunityServer({ database: ":memory:", origin: webUrl,
-        communityOrigin: origin, publicDir, issuer: pbUrl(), secret });
+        communityOrigin: origin, issuer: pbUrl(), secret });
       await new Promise((resolve, reject) => {
         community.once("error", reject);
-        community.listen(port, host, resolve);
+        community.listen(0, host, resolve);
       });
+      do { internationalPort = await getFreePort(); } while ([port, webPort, Number(new URL(pbUrl()).port)].includes(internationalPort));
+      gateway = await serveInternational(port, internationalPort, community.address().port);
       Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
       pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
@@ -186,6 +191,29 @@ async function main() {
       normalBefore,
       "E2E 构建污染了普通 .next（BUILD_ID 变化）——构建目录隔离失效",
     );
+
+    if (editions) {
+      const name = ".e2e-international";
+      const environment = {
+        ...env, LEMO_E2E_DIST_DIR: name, NEXT_PUBLIC_LEMO_EDITION: "international",
+        NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: webUrl,
+      };
+      assertE2EIsolation(environment);
+      await rm(join(repoRoot, name), { recursive: true, force: true });
+      console.log("[e2e] 国际版完整 Next 构建…");
+      const built = await runLogged("international next build", process.execPath, [nextBin, "build"],
+        { logName: "international-build.log", environment });
+      assert.equal(built.status, 0, "国际站构建失败\n" + tail(built.output));
+      assert.equal(readBuildId(normalBuildId), normalBefore, "国际站构建污染了主目录");
+      const log = createWriteStream(join(artifactsDir, "international-next.log"), { flags: "a" });
+      internationalNext = spawn(process.execPath, [nextBin, "start", "-p", String(internationalPort), "-H", host], {
+        windowsHide: true, cwd: repoRoot, env: environment, stdio: ["ignore", "pipe", "pipe"],
+      });
+      internationalNext.stdout.on("data", chunk => log.write(chunk));
+      internationalNext.stderr.on("data", chunk => log.write(chunk));
+      internationalExited = new Promise(done => internationalNext.once("close", done));
+      await waitForWeb("http://127.0.0.1:" + internationalPort);
+    }
 
     console.log("[e2e] next start（隔离目录）…");
     const nextLog = createWriteStream(join(artifactsDir, "next.log"), { flags: "a" });
@@ -231,6 +259,15 @@ async function main() {
       next.kill();
       await Promise.race([nextExited, delay(5_000)]).catch(() => {});
       if (next.exitCode === null) next.kill("SIGKILL");
+    }
+    if (gateway) {
+      gateway.closeAllConnections();
+      await new Promise(done => gateway.close(done));
+    }
+    if (internationalNext) {
+      internationalNext.kill();
+      await Promise.race([internationalExited, delay(5000)]).catch(() => {});
+      if (internationalNext.exitCode === null) internationalNext.kill("SIGKILL");
     }
     if (community) await new Promise(done => community.close(done));
     if (pocketbase) await pocketbase.stop();

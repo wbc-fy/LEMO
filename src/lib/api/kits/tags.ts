@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { pb } from "@/lib/pocketbase";
 import type { KitTagSnapshot } from "@/lib/kitTags/model";
 
@@ -35,7 +36,7 @@ export type History = {
 };
 
 export async function load(query: Record<string, string>) {
-  const r = await fetch("/api/kit-tags?" + new URLSearchParams(query), {
+  const r = await fetch(businessApi("/api/kit-tags?" + new URLSearchParams(query)), {
     cache: "no-store",
     headers: query.fresh ? { Authorization: pb().authStore.token } : {},
   });

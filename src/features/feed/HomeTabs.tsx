@@ -33,7 +33,8 @@ import AdCard from "@/features/feed/AdCard";
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
 import type { PlazaPage } from "@/lib/api/posts/queries";
-import { featureFlags, forumEnabled, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
+import { useAuth } from "@/features/auth/useAuth";
+import { domesticOrigin, internationalEdition, featureFlags, forumEnabled, forumBoards, homeTabs, postCategories, postSorts } from "@/lib/config";
 import type { AdSlot, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -61,9 +62,19 @@ const OfficialOrgsPanel = dynamic(() => import("@/features/feed/OfficialOrgsPane
 /* 一级频道：发现 / 关注 / 资讯 / 官方（指南 01）。关注流只读真实 follows 关系，
    未登录与无关注时给空态，不掺演示数据。
    分类筛选沿用原有交互（渠道条左端「分类」开关 → 可收起的 chip 行），本步不动。 */
+const InternationalForum = dynamic(() => import("@/features/edition/Forum"), { ssr: false });
+function InternationalWelcome() {
+  const { ready, isLoggedIn } = useAuth();
+  if (!ready || isLoggedIn) return null;
+  return <div className="lm-panel lm-row--between lm-international-welcome">
+    <strong>乐模国际版</strong>
+    <a className="lm-btn lm-btn--soft" href={domesticOrigin + "/community"}>使用乐模账号进入</a>
+  </div>;
+}
 const channels = [
   homeTabs[0],
   { key: "following", label: "关注" },
+  ...(internationalEdition ? [{ key: "community", label: "论坛" }] : []),
   ...homeTabs.slice(1),
 ];
 const EMPTY_FILTER = { keyword: "", category: "", searchOpen: false };
@@ -184,7 +195,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      只有显式点「全部」chip 才清除筛选。 */
   /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
      而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = activeTab !== "official" && activeTab !== "news";
+  const showCatFilter = activeTab !== "community" && activeTab !== "official" && activeTab !== "news";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -317,7 +328,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
 
   return (
     <ChannelLayout control={bar} suppressDirUntil={suppressDirUntil}
-      pinned={searchOpen || catOpen || !!keyword.trim()} toolbar={
+      pinned={internationalEdition || searchOpen || catOpen || !!keyword.trim()} toolbar={
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
@@ -346,6 +357,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
             {/* 标签位置固定（小红书式居中文字标签） */}
             <Tabs tabs={channels} activeKey={activeTab} onChange={changeTab} />
+            {internationalEdition && <a href={domesticOrigin + "/me"} className="lm-btn lm-btn--soft lm-home-return" aria-label="切回国内版">国内版</a>}
             {/* 搜索开关已上移到顶栏（2026-12-01 用户令）：行内不再占位 */}
           </div>
           {/* 分类三档（全部 + config.postCategories）；选中态用 .lm-chip--active 黑底加粗，
@@ -406,6 +418,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
           >
             {/* 新品推广（广告标识明确；**有筛选时一律隐藏**——搜索与分类同待遇，
                 否则选了「机甲」还挂着一条与分类无关的推广，看着像筛选没生效） */}
+            {internationalEdition && <InternationalWelcome />}
             {!hideAds && featureFlags.plazaAds && (ads?.length ?? 0) > 0 && !plazaFilter.keyword && !plazaFilter.category ? (
               <section style={{ margin: "4px 0 12px" }}>
                 <AdCard ad={ads[0]} />
@@ -433,7 +446,12 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
           </div>
 
-          {/* 面板三：论坛封存时只挂载模型资讯。 */}
+          {internationalEdition && activeTab === "community" && (
+            <div id="lm-panel-community" role="tabpanel" aria-labelledby="lm-tab-community">
+              <InternationalForum />
+            </div>
+          )}
+          {/* 原有资讯频道与国际版论坛同时保留。 */}
           {forumEnabled ? (
             <div
               id="lm-panel-forum"
