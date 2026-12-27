@@ -1,5 +1,6 @@
 import { test, expect } from "../support/fixtures";
-import { loginAs, state } from "../support/helpers";
+import { loginAs, logout, state } from "../support/helpers";
+import { fetchFromPb, pbRouteMatcher } from "../support/pb-route";
 
 for (const width of [360, 390, 960, 1280]) {
   test(`新增和编辑藏品保存时只显示文字（${width}）`, async ({ page }) => {
@@ -92,16 +93,32 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   }
   await page.getByRole("button", { name: "核对清单" }).click();
   const ids: string[] = [];
+  let queuedName = "";
   await page.route("**/collections/owned_models/records*", async route => {
     const req = route.request();
     if (req.method() === "POST") {
       ids.push(req.postDataJSON().legacyId);
-      if (ids.length === 2) return route.fulfill({ status: 503, json: { message: "临时故障" } });
+      if (ids.length === 2) {
+        queuedName = req.postDataJSON().modelName;
+        return route.fulfill({ status: 503, json: { message: "临时故障" } });
+      }
     }
     await route.fallback();
   });
   await page.getByRole("button", { name: "确认入柜" }).click();
   await expect(page.locator(".lm-toast").filter({ hasText: "已入柜 1 款，1 款已存本机待上传" })).toBeVisible();
+  await expect(page.getByText(/1 件待上传/)).toBeVisible();
+  // 快捷菜单与详情共用待上传保护，不能先报删除成功，再由原队列重新创建。
+  expect(names).toContain(queuedName);
+  const pending = page.getByRole("button", { name: "藏品 " + queuedName, exact: true });
+  const menu = page.getByRole("dialog", { name: "藏品操作" });
+  await pending.press("Shift+F10");
+  await menu.getByRole("button", { name: "删除藏品" }).click();
+  await expect(page.getByText("藏品还在待上传队列中，请同步后再删除")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "删除藏品？" })).toHaveCount(0);
+  await pending.click({ button: "right" });
+  await menu.getByRole("button", { name: "编辑藏品" }).click();
+  await expect(page.getByText("藏品还在待上传队列中，请同步后再编辑")).toBeVisible();
   await expect(page.getByText(/1 件待上传/)).toBeVisible();
   await page.getByRole("button", { name: "立即同步" }).click();
   await expect(page.getByText(/1 件待上传/)).toHaveCount(0);
@@ -109,8 +126,104 @@ test("批量入柜部分断网，重试只上传待处理的一件", async ({ pa
   expect(ids[1]).not.toBe(ids[0]);
   expect(ids[2]).toBe(ids[1]);
   for (const name of names) await expect(page.getByRole("button", { name: "藏品 " + name, exact: true })).toHaveCount(1);
+  await pending.press("Shift+F10");
+  await menu.getByRole("button", { name: "删除藏品" }).click();
+  await page.getByRole("dialog", { name: "删除藏品？" }).getByRole("button", { name: "取消" }).click();
   await page.reload();
   for (const name of names) await expect(page.getByRole("button", { name: "藏品 " + name, exact: true })).toHaveCount(1);
+  await pending.press("Shift+F10");
+  await menu.getByRole("button", { name: "删除藏品" }).click();
+  await page.getByRole("dialog", { name: "删除藏品？" }).getByRole("button", { name: "删除藏品", exact: true }).click();
+  await expect(page.getByText("藏品已删除", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "藏品 " + names.find(n => n !== queuedName), exact: true })).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  expect(ids).toHaveLength(3);
+});
+
+test("待上传入柜重开后仍归原账号，切号不代传，回到本人只确认一次", async ({ page }) => {
+  const owner = state.accounts.raceNew;
+  const name = "仅本人的待同步藏品";
+  const tile = page.getByRole("button", { name: "藏品 " + name, exact: true });
+  const pending = page.getByText(/1 件待上传/);
+  let unavailable = true;
+  const writes: string[] = [];
+  const accepted: string[] = [];
+  await page.route("**/collections/owned_models/records*", async route => {
+    const req = route.request();
+    if (req.method() !== "POST") return route.fallback();
+    const { ownerId, legacyId } = req.postDataJSON();
+    writes.push(ownerId);
+    if (unavailable) return route.fulfill({ status: 503, json: {} });
+    accepted.push(legacyId);
+    return route.fallback();
+  });
+  await loginAs(page, owner);
+  await page.goto("/cabinet");
+  await page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first().click();
+  await page.locator("#item-name").fill(name);
+  await page.getByRole("button", { name: "保存入库", exact: true }).click();
+  await expect(pending).toBeVisible();
+  await page.reload();
+  await expect(tile).toBeVisible();
+  await expect(pending).toBeVisible();
+  await logout(page);
+  const attempts = writes.length;
+  expect(attempts).toBeGreaterThan(0);
+  await loginAs(page, state.accounts.raceOld);
+  await page.goto("/cabinet");
+  await expect(page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first()).toBeVisible();
+  await expect(tile).toHaveCount(0);
+  await expect(pending).toHaveCount(0);
+  expect(writes).toHaveLength(attempts);
+  await logout(page);
+  unavailable = false;
+  await loginAs(page, owner);
+  await page.goto("/cabinet");
+  await expect(tile).toBeVisible();
+  await expect(pending).toHaveCount(0);
+  await page.reload();
+  await expect(tile).toHaveCount(1);
+  expect(new Set(writes)).toEqual(new Set([owner.id]));
+  expect(accepted).toHaveLength(1);
+});
+
+test("旧藏品升级遇到回执丢失，重启查重且不重放已确认记录", async ({ page }) => {
+  const { raceNew: owner, raceOld: other } = state.accounts;
+  await loginAs(page, owner);
+  const key = "lemo.migrated.v2:" + owner.id;
+  const old = { ownerId: owner.id, status: "sealed", addedAt: "2025-06-01", isPublic: false };
+  const source = [
+    { ...old, id: "old-a", modelName: "旧藏品甲" },
+    { ...old, id: "old-b", modelName: "旧藏品乙", status: "building" },
+    { ...old, id: "old-c", modelName: "旧藏品丙", ownerId: other.id },
+    { ...old, id: "old-d", modelName: "旧藏品丁", ownerId: "" },
+  ];
+  await page.evaluate(({ key, source }) => {
+    localStorage.setItem("lemo.cabinet.added", JSON.stringify(source));
+    localStorage.removeItem(key);
+  }, { key, source });
+  const receipts: string[] = [];
+  await page.route(pbRouteMatcher("/api/collections/owned_models/records"), async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const response = await fetchFromPb(route);
+    expect(response.ok()).toBe(true);
+    const row = await response.json();
+    expect(row.ownerId).toBe(owner.id);
+    receipts.push(row.legacyId + ":" + row.status);
+    if (row.legacyId === "old-b") return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ response });
+  });
+  const progress = () => page.evaluate(k => localStorage.getItem(k), key);
+  await page.goto("/cabinet");
+  await expect(page.getByRole("button", { name: "藏品 旧藏品甲", exact: true })).toBeVisible();
+  await expect.poll(progress).toBe('["owned_models:old-b"]');
+  await page.reload();
+  await expect.poll(progress).toBe("[]");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "藏品 旧藏品乙", exact: true })).toHaveCount(1);
+  expect(receipts).toEqual(["old-a:display", "old-b:stash"]);
+  expect(await page.evaluate(() => localStorage.getItem("lemo.cabinet.added"))).toBe(JSON.stringify(source));
 });
 
 test("编辑断网后可恢复九张照片、文字和封面，重试后只保留一份", async ({ page }) => {
