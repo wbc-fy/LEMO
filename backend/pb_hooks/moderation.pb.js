@@ -329,6 +329,7 @@ onRecordCreateRequest((e) => {
   }
   /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, false, false);
   if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
   if (!superuser && e.collection.name !== "private_messages") require(__hooks + "/_ipRegion.js").remember(e);
@@ -464,6 +465,7 @@ onRecordUpdateRequest((e) => {
       }
     }
   }
+  if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, true, false);
   require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
   require(__hooks + "/_ipRegion.js").remember(e);

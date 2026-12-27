@@ -66,6 +66,7 @@
 
 ## 运营与自动化
 
+- [作品授权](../src/features/copyright/)与[版权通知、申辩和处置](../src/app/copyright/page.tsx)通过[版权钩子](../backend/pb_hooks/_copyright.js)处理，参见[处置步骤](COPYRIGHT.md)。
 - [运营后台](../src/features/admin/)先查当前管理员身份。[用户与敏感词](../src/lib/api/admin/users.ts)、[巡查](../src/lib/api/admin/moderation.ts)、[内容维护](../src/lib/api/admin/content.ts)、[举报](../src/features/reports/)和[处置](../src/lib/api/admin/governance.ts)分工。论坛笔记查 `posts`，图文作品查 `mod_parts`。核对[权限保护](../tests/hooks/guard.test.ts)、[待审列表](../tests/e2e/specs/part-review.spec.ts)和[审计](../tests/hooks/reportsaudit.test.ts)。
 - [官方机构](../src/features/official/)经[机构接口](../src/lib/api/orgs.ts)维护 `orgs` 和认领申请。验收时对照申请人、管理员和访客，申请期间不能获得已认证机构的权限。
 - [自动化接口](../src/app/api/admin/automation/route.ts) → [宿主机套接字](../scripts/ops/lemo-automation.socket) → [任务控制程序](../scripts/ops/automation.py)。[后台回归](../tests/e2e/specs/automation.spec.ts)核对确认后才提交、缺失指标可识别。受理后还要查任务日志及产物，[运维测试](../scripts/ops/test_automation.py)用隔离环境执行。

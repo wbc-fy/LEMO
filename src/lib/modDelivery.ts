@@ -62,25 +62,27 @@ function encodeKey(key: string): string {
 }
 
 /** 解析"这个对象键该从哪条腿取"。两条腿都不可用才返回 null（调用方降级 503） */
-export function resolveModGlbUrl(key: string): ModPlayLink | null {
+export function resolveModGlbUrl(key: string, ttl = Number(modGlbConfig.readExpiresSec)): ModPlayLink | null {
   const now = Math.floor(Date.now() / 1000);
+  // Type A 节点仍按原时长验签，向前移动签发时间缩短剩余窗口。
+  const issued = now + ttl - modGlbConfig.readExpiresSec;
   if (modDeliveryMode() === "cdn_auth") {
     const base = clean(process.env.CDN_MODS_BASE ?? "");
     const authKey = (process.env.CDN_MODS_AUTH_KEY ?? "").trim();
     if (configured(base) && configured(authKey)) {
       const path = "/" + encodeKey(key);
       return {
-        url: `${base}${path}?auth_key=${signTypeA(path, authKey, now)}`,
+        url: `${base}${path}?auth_key=${signTypeA(path, authKey, issued)}`,
         via: "cdn_auth",
-        expiresAt: now + modGlbConfig.readExpiresSec,
+        expiresAt: now + ttl,
       };
     }
   }
   const creds = ossCreds();
   if (!creds) return null;
   return {
-    url: presignGet(creds, key, modGlbConfig.readExpiresSec),
+    url: presignGet(creds, key, ttl),
     via: "presigned",
-    expiresAt: now + modGlbConfig.readExpiresSec,
+    expiresAt: now + ttl,
   };
 }

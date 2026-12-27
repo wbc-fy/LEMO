@@ -250,7 +250,7 @@ function MySubmissions() {
                             {uploadOpen && status === "published" ? <a href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</a> : null}
                             {part.glbKey ? <a href={"/me/parts/" + id + "/place"}>编辑摆位</a> : null}
                             {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
-                              <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
+                              <Link href={editHref}>确认授权并上架</Link>
                             ) : null}
                             {status === "published" || status === "pending" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
                             {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (

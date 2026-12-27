@@ -27,6 +27,9 @@ test("站内标签贯通发布预览、公开帖子、藏品与改件", async ({
   await expect(preview).toContainText("#女神装置");
   await preview.getByRole("button", { name: "继续编辑" }).click();
   const writing = page.waitForResponse(res => res.request().method() === "POST" && res.url().includes("/api/collections/posts/records"));
+  await form.getByRole("button", { name: /^创作来源/ }).click();
+  await page.getByRole("menuitemradio", { name: "本人原创" }).click();
+  await form.getByRole("checkbox", { name: /我有权发布/ }).check();
   await form.getByRole("button", { name: "发布笔记" }).click();
   const row = await (await writing).json();
   await expect(page).toHaveURL(/\/$/);
