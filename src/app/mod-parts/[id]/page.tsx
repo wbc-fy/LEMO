@@ -158,6 +158,7 @@ export default async function ModPartDetailPage({ params }: Props) {
 
         {/* ⑤ 授权档 / 店铺 / 装机实例：都在「作品本身」之后 */}
         <ClaimLink kind="mod_parts" target={part.id}/>
+        <Link className="lm-product-link" href="/copyright/rules#download">改件使用许可</Link>
         {hasModel || part.rightsPaused || shops.length || instances.length ? (
           <div className="lm-work__extras lm-col lm-col--loose">
             {hasModel || part.rightsPaused ? (

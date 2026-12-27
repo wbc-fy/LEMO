@@ -225,7 +225,7 @@ export async function loadMyModParts({ all = false, draftsOnly = false }: {
       const p = parseRow(modPartRowSchema, raw);
       if (!p || p.authorId !== me.id || (draftsOnly && p.status !== "draft")) continue;
       const updatedAt = typeof raw.updated === "string" && raw.updated ? raw.updated : p.created;
-      out.push({ ...p, updatedAt, kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
+      out.push({ ...p, updatedAt, rightsReview: String(raw.rightsReview ?? ''), usageGrant: String(raw.usageGrant ?? ''), kitIds: [], effectPhotos: derivePhotoList(raw, "effectPhotos") });
     }
     return { ok: true, data: out };
   } catch (error) {
@@ -307,10 +307,10 @@ export async function saveModPartPlacement(
 }
 
 /** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
-export async function attachModPartModel(partId: string, key: string, rev: number,rightsPayload?:string): Promise<StepResult<{ rev: number }>> {
+export async function attachModPartModel(partId: string, key: string, rev: number,rightsPayload?:string, sourceSha?: string): Promise<StepResult<{ rev: number }>> {
   if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
   try {
-    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev,...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
+    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev, ...(sourceSha ? { sourceSha } : {}),...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
     return { ok: true, data: { rev: Number(row.rev ?? 0) } };
   } catch (error) {
     const saved = await getMyModPart(partId).catch(() => null);

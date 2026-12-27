@@ -6,7 +6,10 @@ import TopBar from "@/components/ui/TopBar";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useAuth } from "@/features/auth/useAuth";
-import { pb } from "@/lib/pocketbase";
+import { copyrightRequest, type StrikeHistory } from "@/lib/api/copyright";
+import Link from "next/link";
+import CaseBadge, { Limits } from "@/features/copyright/CaseBadge";
+import { FileReview, ReviewDecision, ExportEvidence } from "@/features/copyright/CaseDesk";
 
 const kinds = [
   { value: "mod_parts", label: "改件" },
@@ -22,6 +25,8 @@ type Item = {
   reply: string;
   revision: number;
   hold: string;
+  due: number;
+  verdict: string;
   updated: number;
   work?: string;
   identity?: string;
@@ -47,6 +52,10 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const [pending, setPending] = useState(false);
+  const [counterIds, setCounterIds] = useState<string[]>([]);
+  const [owners, setOwners] = useState<Record<string, StrikeHistory>>({});
   const [queue, setQueue] = useState(false);
   async function send(action: string, form?: HTMLFormElement, item?: Item, start = 0) {
     if (busy) return;
@@ -56,6 +65,9 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
     const body = {
       ...Object.fromEntries(fields),
       agree: fields.has("agree"),
+      confirm: fields.has("confirm"),
+      pending,
+      ...(action === "provide" ? { ticket } : {}),
       kind,
       action,
       admin,
@@ -64,11 +76,22 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
       revision: item?.revision,
     };
     try {
-      const result = await pb().send<{ ticket?: string; items?: Item[]; events?: Audit[] }>(
-        "/api/lemo/copyright",
-        { method: "POST", body, requestKey: null },
-      );
-      setEvents(result.events ?? []);
+      if (["uphold", "adjust"].includes(action) && !body.confirm) {
+        setMsg("请先确认核验结果及限制范围。");
+        return;
+      }
+      const result = await copyrightRequest<{
+        ticket?: string;
+        items?: Item[];
+        events?: Audit[];
+        timeline?: Audit[];
+        counterIds?: string[];
+        owners?: Record<string, StrikeHistory>;
+      }>(body);
+      setOwners(result.owners ?? {});
+      setCounterIds(result.counterIds ?? []);
+      setEvents(result.events ?? result.timeline ?? []);
+      if (action !== "list" && action !== "lookup") setRefresh((n) => n + 1);
       setQueue(action === "list");
       setItems(result.items ?? []);
       setOffset(start);
@@ -88,6 +111,11 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
     <>
       <TopBar title="版权保护" showBack backHref="/help" />
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720, overflowWrap: "anywhere" }}>
+        <Link className="lm-product-link" href="/copyright/rules">
+          版权规则、投稿协议和下载许可
+        </Link>
+        <CaseBadge detail refresh={refresh} />
+        {admin && <FileReview />}
         <p className="lm-meta">
           无需登录即可投诉。请从作品详情进入以自动填写编号。材料仅供核验，管理员会向双方转达必要的争议事实和处理结果。请勿提交身份证号码、密码或无关个人信息。
         </p>
@@ -162,13 +190,30 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
               minLength={40}
               maxLength={40}
               value={ticket}
-              onChange={(e) => setTicket(e.target.value)}
+              onChange={(e) => {
+                setTicket(e.target.value);
+                setItems([]);
+              }}
             />
           </label>
           <Button variant="soft" type="submit" disabled={busy}>
             查处理结果
           </Button>
         </form>
+        {admin && (
+          <label>
+            <input
+              type="checkbox"
+              checked={pending}
+              onChange={(e) => {
+                setPending(e.target.checked);
+                setItems([]);
+                setOffset(0);
+              }}
+            />{" "}
+            只看未结案（勾选后刷新）
+          </label>
+        )}
         {userId ? (
           <Button disabled={busy} onClick={() => void send("list")}>
             {admin ? "刷新版权处置队列" : "查看我收到的通知并申辩"}
@@ -185,6 +230,65 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
             <p className="lm-meta">
               {i.target} · {new Date(i.updated).toLocaleString("zh-CN")} · {i.id}
             </p>
+            {admin && queue && (
+              <>
+                {i.due > 0 && (
+                  <p>
+                    内部处理目标 · {new Date(i.due).toLocaleString("zh-CN")} {i.due <= Date.now() ? "已逾期" : ""}
+                  </p>
+                )}
+                {owners[i.id] && <Limits history={owners[i.id]} />}
+                <ExportEvidence id={i.id} />
+              </>
+            )}
+            {(!admin || !queue) && (
+              <details>
+                <summary>处理时间线</summary>
+                {events
+                  .filter((e) => e.id === i.id)
+                  .map((e, n) => (
+                    <p key={n}>
+                      {new Date(e.created).toLocaleString("zh-CN")} ·{" "}
+                      {
+                        (
+                          {
+                            counter: "提交申辩",
+                            provide: "投诉人补证",
+                            supplement: "作者补证",
+                            notify: "转达说明",
+                            request: "请求补证",
+                            restore: "解除限制",
+                            hide: "暂停展示",
+                            pause: "停发",
+                            uphold: "维持限制",
+                            adjust: "调整处罚",
+                            close: "结案",
+                          } as Record<string, string>
+                        )[e.action]
+                      }{" "}
+                      · {e.reply}
+                    </p>
+                  ))}
+              </details>
+            )}
+            {!queue && (
+              <form
+                className="lm-auth__field"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send("provide", e.currentTarget, i);
+                }}
+              >
+                <label>
+                  补充投诉依据或证据链接
+                  <textarea className="lm-textarea" required minLength={5} maxLength={1200} name="note" />
+                </label>
+                <Truth />
+                <Button type="submit" disabled={busy}>
+                  提交补证
+                </Button>
+              </form>
+            )}
             {i.hold && <p>{i.hold === "hide" ? "已暂停展示" : "已暂停文件"}</p>}
             {i.reply && <p>{i.reply}</p>}
             {admin && queue && (
@@ -234,6 +338,10 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
                     <Button type="submit" value="notify" disabled={busy}>
                       转达说明
                     </Button>
+                    <Button type="submit" variant="soft" value="request" disabled={busy}>
+                      请求补充材料
+                    </Button>
+                    {i.hold && <ReviewDecision busy={busy} upheld={i.verdict === "upheld"} />}
                     {i.kind === "mod_parts" && !i.hold && (
                       <Button type="submit" value="pause" disabled={busy}>
                         停发预览与下载
@@ -257,8 +365,12 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
                 ) : (
                   <>
                     <Truth />
-                    <Button type="submit" disabled={busy || i.state === "待复核"} value="counter">
-                      提交一次申辩
+                    <Button
+                      type="submit"
+                      disabled={busy}
+                      value={counterIds.includes(i.id) ? "supplement" : "counter"}
+                    >
+                      提交申辩或补充证据
                     </Button>
                   </>
                 )}

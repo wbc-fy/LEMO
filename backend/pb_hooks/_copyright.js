@@ -16,6 +16,7 @@ function guard(e, editing, part) {
     if (old && old.getString("board") === "广场") r.set("rightsStamp", "");
     return;
   }
+  require(__hooks + "/_rightsCases.js").guard(e, old, part);
   const status = r.getString("status"),
     license = part ? r.getString("license") : "online";
   const changed =
@@ -80,10 +81,14 @@ function target(app, b) {
     throw new BadRequestError("请检查公开作品编号");
   return r;
 }
-function snapshot(r) {
+function snapshot(r, app, kind) {
   return JSON.stringify({
     title: r.getString("title") || r.getString("modelName"),
     legacy: r.getString("legacyId"),
+    description: kind === "posts" ? r.getString("excerpt") : kind === "mod_parts" ? r.getString("intro") : "",
+    photos: r.getStringSlice(kind === "mod_parts" ? "effectPhotos" : "photo"),
+    fingerprint:
+      kind === "mod_parts" ? require(__hooks + "/_rightsCases.js").file(app, r.id, r.getString("glbKey")) : null,
     key: r.getString("glbKey"),
     processed: r.getString("processedKey"),
     updated: r.getString("updated"),
@@ -113,14 +118,25 @@ function submit(e, b) {
       contact: field(b.contact, 5, 150),
       work: field(b.work, 5, 500),
       evidence: field(b.evidence, 8, 1200),
-      snapshot: snapshot(r),
+      snapshot: snapshot(r, e.app, b.kind),
       now: Date.now(),
     })
     .execute();
   return { ticket, id };
 }
 function cases(app, where, args, admin) {
-  const model = { id: "", kind: "", target: "", revision: 0, state: "", hold: "", reply: "", updated: 0 };
+  const model = {
+    id: "",
+    kind: "",
+    target: "",
+    revision: 0,
+    state: "",
+    due: 0,
+    verdict: "",
+    hold: "",
+    reply: "",
+    updated: 0,
+  };
   if (admin)
     Object.assign(model, {
       identity: "",
@@ -147,11 +163,20 @@ function cases(app, where, args, admin) {
   return rows;
 }
 function change(e, b, user, admin) {
-  const counter = b.action === "counter";
-  if (!user || (!counter && !admin)) throw new ForbiddenError();
+  if (typeof b.action !== "string") throw new BadRequestError("请选择操作");
+  const counter = b.action === "counter",
+    provide = b.action === "provide",
+    supplement = b.action === "supplement";
+  const inbound = counter || provide || supplement;
+  if (!provide && (!user || (!inbound && !admin))) throw new ForbiddenError();
   const action = b.action;
   const state = {
     notify: "已转交作者",
+    request: "待补充材料",
+    supplement: "作者已补证",
+    provide: "投诉人已补证",
+    uphold: "维持限制并结案",
+    adjust: "已调整处罚并结案",
     pause: "已停发文件",
     hide: "已暂停展示",
     restore: "已解除限制",
@@ -160,11 +185,15 @@ function change(e, b, user, admin) {
   }[action];
   if (typeof state !== "string") throw new BadRequestError("操作无效");
   e.app.runInTransaction((tx) => {
-    const c = cases(tx, "id={:id}", { id: field(b.id, 18, 18), offset: 0 }, true)[0];
+    const c = provide
+      ? cases(tx, "proof={:proof}", { proof: $security.sha256(field(b.ticket, 40, 40)), offset: 0 }, true)[0]
+      : cases(tx, "id={:id}", { id: field(b.id, 18, 18), offset: 0 }, true)[0];
     if (!c || c.revision !== b.revision) throw new ApiError(409, "请刷新记录");
     if (counter && (user !== c.owner || !c.reply || c.counter || b.agree !== true)) throw new ForbiddenError();
+    if (inbound && b.agree !== true) throw new BadRequestError("请确认材料真实");
+    if (supplement && (user !== c.owner || !c.reply || !c.counter)) throw new ForbiddenError();
     const note = field(b.note, 5, 1200),
-      reply = counter ? c.reply : field(b.reply, 5, 500);
+      reply = inbound ? c.reply : field(b.reply, 5, 500);
     const restore = action === "restore",
       part = c.kind === "mod_parts",
       owned = c.kind === "owned_models";
@@ -182,9 +211,9 @@ function change(e, b, user, admin) {
       state,
       hold,
       reply,
-      actor: user,
+      actor: provide ? "回执持有人" : user,
       action,
-      note,
+      note: ["adjust", "uphold"].includes(action) ? note + "（处置：" + b.penalty + "）" : note,
       now: Date.now(),
       counter: counter ? note : c.counter,
     };
@@ -224,6 +253,7 @@ function change(e, b, user, admin) {
       }
       tx.save(r);
     }
+    require(__hooks + "/_rightsCases.js").caseUpdate(tx, c, b, user);
     tx.db()
       .newQuery(`INSERT INTO lemo_claim_log VALUES({:id},{:rev}+1,{:actor},{:action},{:note},{:reply},{:now})`)
       .bind(data)
@@ -236,7 +266,7 @@ function handle(e) {
     user = e.auth && e.auth.collection().name === "users" ? e.auth.id : "";
   const admin = user && e.auth.getBool("isAdmin") && !e.auth.getBool("isBanned");
   if (!admin) {
-    const write = ["submit", "counter"].includes(b.action);
+    const write = ["submit", "counter", "provide", "supplement"].includes(b.action);
     require(__hooks + "/_ratecounters.js").enforce(e, [
       {
         bucket: "rights:" + write + ":" + $security.sha256(e.realIP()),
@@ -247,9 +277,11 @@ function handle(e) {
       },
     ]);
   }
+  if (["inbox", "seen", "files", "flag", "clear", "export"].includes(b.action))
+    return require(__hooks + "/_rightsCases.js").desk(e, b, user, admin);
   if (b.action === "submit") return submit(e, b);
-  if (b.action === "lookup")
-    return {
+  if (b.action === "lookup") {
+    const result = {
       items: cases(
         e.app,
         "proof={:proof}",
@@ -257,26 +289,55 @@ function handle(e) {
         false,
       ),
     };
+    result.timeline = timeline(e.app, result.items);
+    return result;
+  }
   if (b.action === "list") {
     if (!user) throw new ForbiddenError();
     const offset = Number.isInteger(b.offset) && b.offset > 0 ? b.offset : 0;
     if (b.admin === true) {
       if (!admin) throw new ForbiddenError();
-      const items = cases(e.app, "1=1", { offset }, true);
+      const items = cases(e.app, b.pending === true ? "due>0" : "1=1", { offset }, true);
       const events = arrayOf(new DynamicModel({ id: "", actor: "", action: "", note: "", reply: "", created: 0 }));
       e.app
         .db()
         .newQuery(
           `SELECT id,actor,action,note,reply,created FROM lemo_claim_log
-        WHERE id IN (SELECT id FROM lemo_claims ORDER BY updated DESC,id LIMIT 30 OFFSET {:offset})
+        WHERE id IN (SELECT id FROM lemo_claims WHERE ${b.pending === true ? "due>0" : "1=1"} ORDER BY updated DESC,id LIMIT 30 OFFSET {:offset})
         ORDER BY created DESC LIMIT 300`,
         )
         .bind({ offset })
         .all(events);
-      return { items, events };
+      const owners = {};
+      for (const item of items) owners[item.id] = require(__hooks + "/_rightsCases.js").history(e.app, item.owner);
+      return { items, events, owners };
     }
-    return { items: cases(e.app, "owner={:user} AND reply!=''", { user, offset }, false) };
+    const items = cases(e.app, "owner={:user} AND reply!=''", { user, offset }, false);
+    const counterIds = rowsWithCounter(e.app, user);
+    return { items, timeline: timeline(e.app, items), counterIds };
   }
   return change(e, b, user, admin);
+}
+function rowsWithCounter(app, user) {
+  const list = require(__hooks + "/_rightsCases.js").rows(
+    app,
+    "SELECT id FROM lemo_claims WHERE owner={:user} AND counter!=''",
+    { user },
+    { id: "" },
+  );
+  return list.map((r) => r.id);
+}
+function timeline(app, items) {
+  const out = [];
+  for (const item of items) {
+    const events = require(__hooks + "/_rightsCases.js").rows(
+      app,
+      "SELECT id,action,reply,created FROM lemo_claim_log WHERE id={:id} ORDER BY revision DESC LIMIT 30",
+      { id: item.id },
+      { id: "", action: "", reply: "", created: 0 },
+    );
+    for (const ev of events) out.push(ev);
+  }
+  return out;
 }
 module.exports = { handle, guard };

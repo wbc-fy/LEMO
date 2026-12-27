@@ -96,13 +96,14 @@ export async function GET(req: Request) {
   }
 
   const row = (await res.json().catch(() => null)) as {
+    rightsReview?: string;
     rightsPaused?:boolean;
     glbKey?: string;
     processedKey?: string;
     authorId?: string;
     license?: string;
   } | null;
-  if(row?.rightsPaused)return NextResponse.json({ok:false,error:"版权复核中，暂不提供预览或下载"},{status:403});
+  if(row?.rightsPaused || row?.rightsReview)return NextResponse.json({ok:false,error:"版权复核中，暂不提供预览或下载"},{status:403});
   const glbKey = row?.glbKey ?? "";
   const parts = glbKey.split("/");
   if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||

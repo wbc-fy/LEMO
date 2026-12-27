@@ -1,5 +1,6 @@
 "use client";
 
+import CaseBadge from "@/features/copyright/CaseBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -185,6 +186,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
 
   return (
     <NotificationFrame standalone={standalone} action={action}>
+      <CaseBadge />
       <div className="lm-notify__filters" role="group" aria-label="通知分类">
         {filters.map(({ key, label, Icon }) => (
           <button key={key} type="button" aria-pressed={key === filter} disabled={busy}
