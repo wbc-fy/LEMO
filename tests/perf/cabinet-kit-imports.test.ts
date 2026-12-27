@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SRC, walk } from "./import-graph";
+import { firstCycle, SRC, walk } from "./import-graph";
 
 const cabinet = "features/cabinet/";
 const kits = "features/kits/";
@@ -12,21 +12,7 @@ describe("展柜与资料库的静态依赖", () => {
       .filter((name) => /\.tsx?$/.test(name))
       .map((name) => cabinet + name);
     const { edges } = walk(entries);
-    const done = new Set<string>();
-    const path: string[] = [];
-    function visit(file: string) {
-      if (done.has(file)) return;
-      const start = path.indexOf(file);
-      if (start !== -1) {
-        const cycle = [...path.slice(start), file];
-        throw new Error(cycle.map((item) => relative(SRC, item)).join(" → "));
-      }
-      path.push(file);
-      for (const dep of edges.get(file) ?? []) visit(dep);
-      path.pop();
-      done.add(file);
-    }
-    for (const entry of entries) visit(resolve(SRC, entry));
+    expect(firstCycle(edges).map(file => relative(SRC, file))).toEqual([]);
   });
 
   it.each(["AddItemSheet", "OfflineEditor"])("%s 不加载日志界面和同步代码", (entry) => {

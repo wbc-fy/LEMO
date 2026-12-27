@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import ts from "typescript";
 
 export const SRC = resolve(__dirname, "../../src");
@@ -10,26 +10,18 @@ function resolveSpecifier(fromFile: string, spec: string): string | null {
   if (spec.startsWith("@/")) base = resolve(SRC, spec.slice(2));
   else if (spec.startsWith("./") || spec.startsWith("../")) base = resolve(dirname(fromFile), spec);
   else return null;
-  const candidates = [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}.js`,
-    `${base}.mjs`,
-    resolve(base, "index.ts"),
-    resolve(base, "index.tsx"),
-  ];
+  const extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".mts", ".cjs", ".cts"];
+  const candidates = /\.[cm]?[jt]sx?$/.test(base)
+    ? [base, ...extensions.map(ext => base.replace(/\.[cm]?[jt]sx?$/, ext))]
+    : [...extensions.map(ext => base + ext), ...extensions.map(ext => resolve(base, "index" + ext))];
   for (const candidate of candidates) {
-    if (existsSync(candidate) && !candidate.endsWith(".d.ts")) {
-      // 目录命中的是 index 文件，base 本身可能是目录
-      if (extname(candidate)) return candidate;
-    }
+    if (!/\.d\.[cm]?ts$/.test(candidate) && statSync(candidate, { throwIfNoEntry: false })?.isFile()) return candidate;
   }
   return null;
 }
 
 // 只跟进有运行时值的静态导入和再导出。类型、动态 import 和 CSS 均不算首屏脚本。
-function staticImports(file: string, source: string): string[] {
+export function staticImports(file: string, source: string): string[] {
   const specs: string[] = [];
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   for (const node of ast.statements) {
@@ -85,4 +77,27 @@ export function walk(entries: string[]): Graph {
     }
   }
   return { files, packages, edges };
+}
+
+/** 返回一条首尾相接的依赖链，调用者决定显示相对路径还是绝对路径。 */
+export function firstCycle(edges: Graph["edges"]): string[] {
+  const done = new Set<string>();
+  const path: string[] = [];
+  function visit(file: string): string[] | undefined {
+    if (done.has(file)) return;
+    const start = path.indexOf(file);
+    if (start !== -1) return [...path.slice(start), file];
+    path.push(file);
+    for (const dep of edges.get(file) ?? []) {
+      const cycle = visit(dep);
+      if (cycle) return cycle;
+    }
+    path.pop();
+    done.add(file);
+  }
+  for (const entry of edges.keys()) {
+    const cycle = visit(entry);
+    if (cycle) return cycle;
+  }
+  return [];
 }

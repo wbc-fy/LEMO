@@ -7,6 +7,7 @@
 | 启动本地开发 | [根 README](../README.md#本地开发) | 本地 Next.js / PocketBase |
 | 启动 Windows 演示栈 | [local-up.ps1](local-up.ps1) | 桌面入口使用 E:/LEMO，浏览器打开本地演示站 |
 | 基础回归 | `npm run typecheck`、`npm test` | 本地运行，检查类型与测试退出码 |
+| 项目健康检查 | [页面体积](perf/page-budget.mjs)、[只读巡检](ops/project_health.py) | [执行方式与判读](../docs/PROJECT-HEALTH.md)，分别使用隔离构建和宿主机现有记录 |
 | 检查 3D 工作台 | `npm run verify:3d` | 本地 Edge CDP，见下方前置条件 |
 | 改件链路验收 | `npm run verify:m1` | 目标 PocketBase 上创建并清理验收数据 |
 | 发版步骤 | [release.mjs](release.mjs)、[deploy.mjs](deploy.mjs) | 按部署手册配置目标与凭据，记录版本和健康检查 |
