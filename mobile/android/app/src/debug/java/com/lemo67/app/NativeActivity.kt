@@ -132,6 +132,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
     val page = pages[index]
     BackHandler(enabled = index != 0) { index = 0 }
     val account = model.account
+    var guide by rememberSaveable { mutableStateOf(false) }
     var login by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(model.pending) { if (model.pending != null) login = true }
     LaunchedEffect(account?.owner) {
@@ -158,8 +159,13 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
             }
             return@Column
         }
+        if (guide) {
+            BackgroundGuide(model) { guide = false }
+            return@Column
+        }
         if (index == 3 && account != null) {
-            ShelfScreen(Modifier.weight(1f), model, account, grid, offline, report, running, inspect) { open("cabinet") }
+            ShelfScreen(Modifier.weight(1f), model, account, grid, offline, report, running, inspect,
+                guide = { guide = true }) { open("cabinet") }
         } else {
             Column(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().verticalScroll(scroll[index])
                 .padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -207,6 +213,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                         }
                     }
                 }
+                if (index == 4) GuideEntry { guide = true }
                 if (index == 0 || index == 4) key(account?.owner, index) {
                     InternationalCommunity(model, manage = index == 4, signIn = { login = true })
                 }

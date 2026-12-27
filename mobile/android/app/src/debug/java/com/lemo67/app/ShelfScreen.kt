@@ -36,7 +36,7 @@ internal fun rememberShelfState() = remember { ShelfState() }
 
 @Composable
 internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account, state: ShelfState, offline: Boolean,
-                         report: String?, running: Boolean, inspect: () -> Unit, web: () -> Unit) {
+                         report: String?, running: Boolean, inspect: () -> Unit, guide: () -> Unit, web: () -> Unit) {
     val tab = state.tab
     val section = sections.keys.elementAt(tab)
     val grid = state.grids[tab]
@@ -101,8 +101,8 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
         }
         Label(status, 13, muted)
         if (model.notice.isNotBlank()) Label(model.notice, 14)
-        if (model.jobs.any { it.state in retryStates }) {
-            Label("待同步内容已保存在本机。若手机重启后仍未同步，请联网打开原账号展柜，无需重复入柜。", 14)
+        if (model.jobs.any { it.owner == account.owner && it.state in retryStates }) {
+            Link("已存本机 · 后台同步设置 ›", click = guide)
         } else if (offline) Label("离线可入柜和编辑，联网后自动同步。", 14)
         Tabs(sections.values.toList(), tab) { state.tab = it }
         LazyVerticalGrid(GridCells.Adaptive(148.dp), state = grid, modifier = Modifier.fillMaxSize(),

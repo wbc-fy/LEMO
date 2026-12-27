@@ -74,11 +74,15 @@ async function radio(offline) {
 }
 
 // 真机由本人操作。仅检查默认网络是否存在，不记录网络名称、地址、卡号等资料。
-async function waitForUserNetwork(offline) {
+async function waitForUserNetwork(offline, restoreUsb) {
   assert.ok(manual);
   const deadline = Date.now() + 600000;
   do {
-    const line = await adb("shell", "dumpsys connectivity | grep 'Active default network:'");
+    const line = await adb("shell", "dumpsys connectivity | grep 'Active default network:'").catch(async error => {
+      if (!restoreUsb || !/no device|offline|unauthorized|transport|device .*not found/i.test(error.stderr || "")) throw error;
+      await restoreUsb();
+      return "";
+    });
     if (/Active default network: (none|[0-9]+)/.test(line) && line.includes("none") === offline) {
       if (!offline) return;
       await delay(4500);
@@ -98,8 +102,7 @@ async function waitForHandset(report) {
   const old = await bootId();
   assert.equal(old.length, 36);
   const count = Number(await adb("shell", "settings", "get", "global", "boot_count"));
-  report("等待本人重启、授权和首次解锁，保持断网");
-  await waitUntil(async () => {
+  async function sameHandset(expectedBoot) {
     try {
       const { stdout } = await run("adb", ["-P", port, "devices", "-l"], { windowsHide: true, timeout: 5000 });
       const match = stdout.split("\n").find(row => row.split(/\s+/)[0] === identity && /\sdevice\s/.test(row));
@@ -108,15 +111,22 @@ async function waitForHandset(report) {
       target[1] = id;
       if (await adb("get-serialno") !== identity) return false;
       const current = await bootId();
-      return current.length === 36 && current !== old &&
+      return current.length === 36 && current !== old && (!expectedBoot || current === expectedBoot) &&
         await adb("shell", "getprop", "sys.boot_completed") === "1" &&
         await adb("shell", "am", "get-started-user-state", "0") === "RUNNING_UNLOCKED";
     } catch { return false; }
-  }, "等待同一台手机重启超时", 720);
+  }
+  report("等待本人重启、授权和首次解锁，保持断网");
+  await waitUntil(() => sameHandset(), "等待同一台手机重启超时", 720);
+  const expectedBoot = await bootId();
   assert.ok(Number(await adb("shell", "settings", "get", "global", "boot_count")) > count);
   await device();
   assert.ok((await adb("shell", "dumpsys connectivity | grep 'Active default network:'")).includes("none"));
   report("同机启动标识改变、启动计数增加、首次解锁后仍处于断网状态");
+  return async () => {
+    report("验收 USB 已断开，保留临时服务，等待同机重新授权");
+    await waitUntil(() => sameHandset(expectedBoot), "等待原手机恢复调试连接超时", 300);
+  };
 }
 
 // 这些操作仅限独立 adb 服务上的一次性模拟器，禁止在 USB 真机上自动执行。
@@ -376,7 +386,20 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   if (cold) assert.ok(gone, "未能确认进程回收，不能计为冷启动");
   report(gone ? "已确认验收进程退出" : "系统保留了验收进程");
   await stress(t, report);
-  if (usbCase === "reboot") await waitForHandset(report);
+  const reconnect = usbCase === "reboot" ? await waitForHandset(report) : null;
+  let interrupted = false;
+  // 只恢复同一次开机的本机转发。断线期间已联网时仍核验数据，但不能作为唤醒计时依据。
+  async function restoreUsb() {
+    await reconnect();
+    const lines = (await adb("reverse", "--list")).split("\n");
+    if (!lines.some(line => line.trim().endsWith(channel + " " + proxy.endpoint))) {
+      await device();
+      await attach();
+    }
+    const network = await adb("shell", "dumpsys connectivity | grep 'Active default network:'");
+    if (!network.includes("none")) interrupted = true;
+    report(interrupted ? "转发恢复时已经联网，本轮只核对数据" : "已重新核实同机、同次开机、离线和临时转发");
+  }
   const offline = await actor.list("owned_models", "");
   assert.equal(offline.length, 1);
   assert.equal(offline[0].modelName, "已有模型");
@@ -385,7 +408,7 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   if (usbCase !== "vpn") await attach();
   if (manual) {
     report("离线写入和隔离核对完成，等待本人手动联网");
-    await waitForUserNetwork(false);
+    await waitForUserNetwork(false, reconnect ? restoreUsb : null);
     if (!attached) await attach();
   }
   if (!usb) await radio(false);
@@ -416,6 +439,13 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
     await delay(2500);
   } while (Date.now() - start < 240000);
   report("云端写入次数 " + JSON.stringify(proxy.counts));
+  if (reconnect) {
+    const lines = await adb("reverse", "--list").catch(() => "");
+    if (!lines.split("\n").some(line => line.trim().endsWith(channel + " " + proxy.endpoint))) {
+      interrupted = true;
+      await restoreUsb();
+    }
+  }
   // 保留临时后端以检验超时后的资料完整性。读取本机可能启动应用，后续结果只算补传。
   const timedOut = !complete(rows);
   if (timedOut && usb && manual && cold) {
@@ -436,7 +466,7 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   if (profile === "lock") assert.ok(await sleeping(), "写入完成前已解除锁定");
   if (profile === "saver") assert.ok(await saving(), "写入完成前已退出省电模式");
   assert.ok(complete(rows), "自动同步未完成");
-  if (cold && !timedOut) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
+  if (cold && !timedOut && !interrupted) report("进程回收后两件藏品均已写入。若期间有外部操作拉起进程，只计为重启续传");
   const elapsed = Math.round((Date.now() - start) / 1000);
   assert.equal(rows.find(row => row.legacyId === "om_existing")?.id, original.id);
   assert.equal(new Set(rows.map(row => row.legacyId)).size, 2);
@@ -489,5 +519,6 @@ test("原生展柜 · 后台运行、弱网、自动续传和写入计数", { ti
   assert.deepEqual(proxy.counts, { create: 1, edit: 1, album: 2, cover: 2, lost: 2, unavailable: usb ? 0 : 1 });
   report("后台任务结束，草稿未变，待办归零，无重复创建、相册或封面写入");
   await detach();
+  assert.ok(!interrupted, "联网时 USB 通道中断，不能判定自动唤醒");
   assert.ok(!timedOut, "补传通过，自动唤醒未通过");
 });

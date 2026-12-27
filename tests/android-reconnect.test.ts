@@ -3,6 +3,19 @@ import { expect, it } from "vitest";
 
 const source = readFileSync("mobile/scripts/check-native-reconnect.mjs", "utf8");
 
+it("离线重启中 USB 换通道必须匹配原手机和同次开机，联网后断线不判唤醒通过", () => {
+  const handset = source.slice(source.indexOf("async function waitForHandset"), source.indexOf("async function assertAvd"));
+  expect(handset).toContain('await adb("get-serialno") !== identity');
+  expect(handset).toContain("current === expectedBoot");
+  expect(handset).toContain("() => sameHandset(expectedBoot)");
+  const restore = source.slice(source.indexOf("async function restoreUsb"), source.indexOf("const offline = await actor.list"));
+  expect(restore).toMatch(/await reconnect\(\)[\s\S]+await device\(\);\s+await attach\(\)/);
+  expect(restore).toContain('if (!network.includes("none")) interrupted = true');
+  expect(restore).not.toMatch(/step\(|"content"|--remove|am start/);
+  expect(source).toContain("await waitForUserNetwork(false, reconnect ? restoreUsb : null)");
+  expect(source).toContain('assert.ok(!interrupted, "联网时 USB 通道中断，不能判定自动唤醒")');
+});
+
 it("安卓真机后台同步只准操作明确指定的独立验收包、专属本机通道和临时后端", () => {
   for (const part of ["windowsHide: true", "startPocketBase(t)", 'app = "com.lemo67.app.synclab"',
     '["-t", transport]', '"--no-rebind"', "proxy.disconnect()", "127.0.0.1",

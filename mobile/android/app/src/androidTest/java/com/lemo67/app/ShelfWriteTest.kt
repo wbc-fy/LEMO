@@ -113,6 +113,9 @@ class ShelfWriteTest {
                 click("编辑藏品")
                 ui.onNodeWithTag("藏品名称").performTextReplacement("重启后已编辑")
                 click("保存到展柜")
+                click("已存本机 · 后台同步设置 ›")
+                ui.onNodeWithText("已保存在本机，待同步 1 件。").assertIsDisplayed()
+                click("‹  返回")
                 click("重启后已编辑")
                 ui.onNodeWithText("待联网同步").assertExists()
             }
