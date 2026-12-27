@@ -12,6 +12,7 @@
 | 发版步骤 | [release.mjs](release.mjs)、[deploy.mjs](deploy.mjs) | 按部署手册配置目标与凭据，记录版本和健康检查 |
 | 查看生产资源与演练恢复 | [observe.sh](observe.sh)、[recovery-drill.sh](recovery-drill.sh) | 生产服务器执行，演练在临时隔离实例中恢复 |
 | 展柜照片隔离压测 | [运行说明](../docs/CABINET-PHOTOS.md) | 无头浏览器、临时 PB 与本机对象服务 |
+| 核对接口延迟、帖子读写容量和迁移契约 | [监测与演练手册](../docs/perf/database-capacity.md) | 既有 Caddy 日志的脱敏汇总、本机临时 PB 和内存 SQL 库 |
 | 复跑备选后端 | [独立 Compose 与压测说明](../experiments/backend-lab-r2/README.md) | 本地独立网络、实验数据卷与 results/ |
 
 # verify-3d.mjs —— 3D 预拼装真机验证脚本（12 项断言）

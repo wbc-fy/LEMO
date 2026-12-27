@@ -50,6 +50,8 @@
     "bench:knowledge": "node scripts/knowledge-joint-bench.mjs",
     "bench:knowledge-summary": "node scripts/knowledge-joint-summary.mjs",
     "bench:ops": "node scripts/bench-ops.mjs",
+    "bench:posts": "node --experimental-strip-types scripts/perf/post-capacity.mjs",
+    "ops:api-latency": "node scripts/perf/api-latency.mjs",
     "ops:orphans-patrol": "node scripts/orphans-patrol.mjs",
     "ops:legacyid-diagnose": "node scripts/legacyid-diagnose.mjs"
   },
