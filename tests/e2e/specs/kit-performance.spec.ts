@@ -1,5 +1,25 @@
 import { expect, test } from "../support/fixtures";
 
+test("直达和刷新保留档案首屏，接管后只挂载一组报价和评论", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const reload of [false, true]) {
+    const response = reload ? await page.reload() : await page.goto("/kits/gallerykit00001#lm-comments");
+    expect(response?.ok()).toBe(true);
+    const html = await response!.text();
+    expect(html).toContain("<h1>图库测试机甲</h1>");
+    expect(html).not.toContain('id="kit-prices"');
+    expect(html).not.toContain('id="lm-comments"');
+    await page.waitForFunction(() => "next" in window);
+    await expect(page.locator("#lm-comments")).toHaveCount(1);
+    await expect(page.locator("#lm-comments")).toBeInViewport();
+    await expect(page.locator("#kit-prices")).toHaveCount(1);
+    await expect(page.locator(".lm-product h1")).toHaveCount(1);
+  }
+  expect(errors).toEqual([]);
+});
+
 // 本地性能对照可显式运行三轮，常规回归只跑一轮。
 for (const round of process.env.KIT_PERF_ROUNDS === "3" ? [1, 2, 3] : [1])
 test("模型库两页往返复用公开档案，搜索后仍可打开正确详情 · " + round, async ({ page }) => {

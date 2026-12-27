@@ -11,7 +11,7 @@ import { kitArtSource } from "@/lib/kitArt";
 import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Button from "@/components/ui/Button";
 import { IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
@@ -30,7 +30,12 @@ import { Card } from "./KitCard";
 
 const AddItemSheet = dynamic(() => import("@/features/cabinet/AddItemSheet"), { ssr: false });
 
+// 直达时流式首屏可能暂留在隐藏容器里。报价和评论依赖浏览器数据，
+// 仅在接管后挂载唯一的交互锚点。站内跳转无需等下一次 effect。
+const subscribe = () => () => {};
+
 export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogNote; initial?: Kit }) {
+  const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [fallback, setFallback] = useState<Kit>();
   const row = initial ?? fallback;
   const kit = useMemo(() => {
@@ -129,7 +134,8 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
       <KitCommunity kit={kit} />
       </div>
       <div className="lm-product-column">
-      <KitPrices id={id} key={id} onInspect={inspectPrice} />
+      {interactive ? <KitPrices id={id} key={id} onInspect={inspectPrice} /> :
+        <p className="lm-product-panel lm-prices" role="status">正在加载报价…</p>}
       <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
         <div className="lm-library-head">
           <h2>购买渠道</h2>
@@ -159,7 +165,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
       </section>}
       </div>
     </div>
-    <ThreadSection key={kit.id} target="kit" postId={kit.id} />
+    {interactive && <ThreadSection key={kit.id} target="kit" postId={kit.id} />}
     {!!siblings.length && <section><h2>同机体的其他版本</h2>
       <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
