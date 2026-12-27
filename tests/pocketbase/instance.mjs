@@ -25,7 +25,7 @@ async function freePort() {
 }
 
 /** 启动一个真实 PB 实例。extraEnv 覆盖进程 env（透传给子进程；用于内部凭证等信任边界用例）。 */
-export async function startPocketBase(test, extraEnv = {}) {
+export async function startPocketBase(test, extraEnv = {}, { baseEnv = process.env, onOutput } = {}) {
   const version = (await readFile(join(backend, "Dockerfile"), "utf8")).match(/^ARG PB_VERSION=(\S+)/m)?.[1];
   assert.ok(version, "Dockerfile 缺少 PB_VERSION");
   const binary = process.env.PB_BINARY
@@ -68,7 +68,7 @@ export async function startPocketBase(test, extraEnv = {}) {
   /* 测试实例默认放开业务限流阈值：本文件里的用例测的是行为正确性，不是频控；
      限流本身由 tests/pocketbase/limits.integration.mjs 用生产默认值单独验证。 */
   const env = {
-    ...process.env,
+    ...baseEnv,
     TURNSTILE_SECRET: "",
     NO_COLOR: "1",
     LEMO_INTERNAL_ALLOW_OPEN: "1",
@@ -120,6 +120,7 @@ export async function startPocketBase(test, extraEnv = {}) {
   server.on("error", (error) => { output += `\n${error}`; });
   function capture(chunk) {
     output = (output + chunk).slice(-24_000);
+    onOutput?.(chunk);
   }
   server.stdout.on("data", capture);
   server.stderr.on("data", capture);
@@ -144,6 +145,7 @@ export async function startPocketBase(test, extraEnv = {}) {
   assert.ok(ready, `PocketBase 未就绪\n${output}`);
   return {
     api,
+    version,
     baseUrl,
     /* R-11 对账/孤儿用例需要直接读写临时实例的 storage 目录（只碰临时目录） */
     dataDir: join(root, "pb_data"),

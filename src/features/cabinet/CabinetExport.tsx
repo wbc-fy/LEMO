@@ -4,7 +4,7 @@ import { useState } from "react";
 import { IconGallery } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import type { OwnedModel } from "@/lib/types";
-import type { Ctx } from "./Journal";
+import type { Ctx } from "./JournalContext";
 import { cabinetName, intro } from "./ExhibitTools";
 import { catalog, buildGuides, image } from "./catalogBooks";
 import { coverSource } from "./featured";

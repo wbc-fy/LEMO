@@ -1,4 +1,6 @@
 "use client";
+import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
+
 
 import { editorPictures } from "@/lib/api/privatePictures";
 import { canPublish } from "@/lib/phoneGate";
@@ -67,6 +69,7 @@ export default function ModPartUploadPage() {
   const [category, setCategory] = useState("");
   const [fitText, setFitText] = useState("");
   const [displayBody, setDisplayBody] = useState<ModDisplayBody | "">("none");
+  const [rights,setRights]=useState(blankRights);
   const [license, setLicense] = useState<ModPartLicense>("online");
   const [fitScopes, setFitScopes] = useState<string[]>([]);
   const [kitSel, setKitSel] = useState<string[]>([]);
@@ -150,6 +153,7 @@ export default function ModPartUploadPage() {
     }
     ticketRef.current = null;
     uploadedKey.current = "";
+    setRights(blankRights);
     setGlb(file);
     setConfirmed(false);
     setError("");
@@ -157,6 +161,8 @@ export default function ModPartUploadPage() {
 
   async function submit(publishing: boolean) {
     if (submitting.current) return;
+    const rightsPayload=publishing||!isDraft?declaration(rights,license):undefined;
+    if((publishing||!isDraft)&&!rightsPayload){setError("请选择创作来源、确认用途并授权。");return;}
     if (!title.trim()) {
       setError("请填写作品名称。");
       document.getElementById("mod-publish-title")?.focus();
@@ -188,7 +194,7 @@ export default function ModPartUploadPage() {
     let current = work;
     let leaving = false;
     const fields = {
-      title: title.trim(), intro: intro.trim(), category, license,
+      title: title.trim(), intro: intro.trim(), category, license, ...(isDraft?{}:{rightsPayload}),
       fitText: fitText.trim(), fitScopes, displayBody, coverFocus: coverFocus ?? null, shopIds,
       buyUrl: buyTrim, buyLabel: buyLabel.trim(),
     };
@@ -227,7 +233,11 @@ export default function ModPartUploadPage() {
           uploadedKey.current = ticket.key;
         }
         setBusy("正在绑定模型…");
-        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev);
+        // STL 沿用只读 HEAD 的加工流程，浏览器计算的摘要只作辅助证据。
+        const sourceSha = /\.stl$/i.test(glb.name) ? Array.from(new Uint8Array(
+          await crypto.subtle.digest("SHA-256", await glb.arrayBuffer())
+        ), byte => byte.toString(16).padStart(2,"0")).join("") : undefined;
+        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev, isDraft?undefined:rightsPayload, sourceSha);
         if (!linked.ok || !linked.data) throw new Error(linked.error || "模型没有绑定，仍可重试");
         current = { ...current, glbKey: uploadedKey.current, rev: linked.data.rev };
         setWork(current);
@@ -255,7 +265,7 @@ export default function ModPartUploadPage() {
 
       if (publishing && current.status === "draft") {
         setBusy("正在发布作品…");
-        const result = await setModPartStatus(current.id, "published", current.rev);
+        const result = await setModPartStatus(current.id, "published", current.rev,rightsPayload);
         if (!result.ok) throw new Error(result.error || "作品尚未发布，可继续编辑或重试。");
         toast(result.data?.pending ? "改件已提交审核，通过后公开" : "改件作品已发布", "success");
         router.push(result.data?.pending ? "/me/parts" : "/mod-parts/" + encodeURIComponent(current.id));
@@ -412,13 +422,14 @@ export default function ModPartUploadPage() {
             {(glb || work?.glbKey) ? (
               <>
                 <span className="lm-field__label">授权方式</span>
-                <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(key) => setLicense(key as ModPartLicense)} ariaLabel="授权方式" />
+                <ChipRow items={LICENSE_ITEMS} activeKey={license} onChange={(key) => {setLicense(key as ModPartLicense);setRights({...rights,agree:false,grant:""});}} ariaLabel="授权方式" />
                 <p className="lm-meta">{modPartLicenseMeta[license].desc}</p>
                 <DisplayModeField value={displayBody} onChange={setDisplayBody} />
               </>
             ) : null}
           </section>
 
+          <Declaration model={!!(glb||work?.glbKey)} value={rights} onChange={setRights} license={license}/>
           <section className="lm-publish__field" aria-label="商品链接">
             <label className="lm-field__label" htmlFor="mod-publish-buy">商品链接（选填）</label>
             <input
@@ -461,6 +472,12 @@ export default function ModPartUploadPage() {
             </section>
           ) : (
             <Link className="lm-publish__part-link" href="/me/shops">添加店铺</Link>
+          )}
+          {isDraft && (
+            <p className="lm-publish__policy">
+              请隐去个人信息。公开图文可能由阿里云 AI 审核，存疑时转人工。模型附件和商品链接由人工核验。
+              <Link href="/about">隐私政策</Link>
+            </p>
           )}
         </fieldset>
 

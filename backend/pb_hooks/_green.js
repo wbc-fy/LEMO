@@ -1,6 +1,7 @@
 // 仅该白名单可送审。不要在增加集合时直接序列化整行。
 const fields = {
   posts: ["title", "excerpt", "tags", "covers", "adLabel"],
+  mod_parts: ["title", "intro", "fitText", "buyLabel"],
   comments: ["text"],
   users: [],
   owned_models: ["modelName", "brand", "productLine", "craftNote", "cover"],
@@ -37,7 +38,10 @@ function project(kind, r) {
   const files =
     kind === "users"
       ? ["pending_avatar", "pending_cover"].map((k) => r.getString(k)).filter(Boolean)
-      : r.getStringSlice("photo");
+      : r.getStringSlice(kind === "mod_parts" ? "effectPhotos" : "photo");
+  // 只审作品自己的公开图文。关联店铺、机体各走原审核，模型文件与商品外链必须人工核验。
+  if (kind === "mod_parts" && (!files.length || r.getString("glbKey") ||
+      r.getString("processedKey") || r.getString("buyUrl"))) return null;
   const data =
     kind === "users"
       ? Object.values(JSON.parse(r.getString("profileProposal") || "{}"))
@@ -59,12 +63,15 @@ function project(kind, r) {
     return null;
   return { text, files };
 }
+function manuscript(kind) {
+  return kind === "posts" || kind === "mod_parts";
+}
 function version(kind, r) {
-  return kind === "posts" ? r.getString("updated") : r.getString("reviewKey");
+  return manuscript(kind) ? r.getString("updated") : r.getString("reviewKey");
 }
 function eligible(kind, r) {
   if (["owned_models", "virtual_collectibles"].includes(kind) && !r.getBool("isPublic")) return false;
-  if (kind === "posts") return r.getString("status") === "pending";
+  if (manuscript(kind)) return r.getString("status") === "pending";
   if (
     (kind === "collection_sets" && !r.getBool("isPublic")) ||
     (kind === "owned_albums" && !r.getBool("published"))
@@ -87,7 +94,7 @@ function claim(tx) {
         "' kind,id,aiTicket ticket FROM " +
         k +
         " WHERE aiTicket!='' AND " +
-        (k === "posts" ? "status='pending'" : "(reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')") +
+        (manuscript(k) ? "status='pending'" : "(reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')") +
         (k === "owned_albums" ? " AND model IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey='')" : "") +
         (k === "comments" ? " AND (targetType!='owned' OR ownedRecord IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey=''))" : "") +
         " AND NOT EXISTS (SELECT 1 FROM lemo_green_jobs WHERE ticket=" +
@@ -102,7 +109,7 @@ function claim(tx) {
   const { kind, id, ticket } = rows[0],
     r = tx.findRecordById(kind, id);
   if (!eligible(kind, r)) return null;
-  const owner = kind==="posts" ? r.getString("authorId") : require(__hooks+"/_publicReview.js").owner(tx,kind,r);
+  const owner = manuscript(kind) ? r.getString("authorId") : require(__hooks+"/_publicReview.js").owner(tx,kind,r);
   let allowed = false;
   try {
     const user = tx.findRecordById("users", owner);
@@ -166,6 +173,7 @@ function current(tx, b) {
     r.getString("aiTicket") !== b.ticket ||
     version(job.kind, r) !== job.version ||
     !eligible(job.kind, r) ||
+    (job.kind === "mod_parts" && !project(job.kind, r)) ||
     require(__hooks + "/_patrol.js").config(tx).mode !== "normal"
   )
     throw new ApiError(409, "已失效");
@@ -217,7 +225,7 @@ function finish(tx, b) {
   tx.db().newQuery("UPDATE lemo_green_usage SET completed={:completed} WHERE ticket={:ticket}")
     .bind({ completed, ticket: b.ticket }).execute();
   if (state === "clear") {
-    const decide = job.kind === "posts" ? api.decide : require(__hooks + "/_publicReview.js").decide;
+    const decide = manuscript(job.kind) ? api.decide : require(__hooks + "/_publicReview.js").decide;
     decide(
       tx,
       { kind: job.kind, id: r.id, updated: job.version, action: "approve", checked: true },

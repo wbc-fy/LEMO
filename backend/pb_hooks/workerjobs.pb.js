@@ -232,6 +232,9 @@ routerAdd("POST", "/api/lemo/worker/jobs/settle", (e) => {
             part.set("pieceCount", pieces);
             changed = true;
           }
+          // 租约和父记录已验证，文件指纹与加工结果一并提交。
+          if (body.sourceSha || body.sourceTag || part.getString("rightsReview")==="checking")
+            changed = require(__hooks+"/_rightsCases.js").fingerprint(tx,part,body,isStl) || changed;
           if (changed) tx.save(part);
         });
       } catch (err) {

@@ -1,3 +1,4 @@
+import { packCatalog } from "@/lib/kitCatalog";
 import { recordKitDemand } from "@/lib/kitDemand.server";
 import { pictureStamp } from "@/lib/knowledge/clip";
 import { z } from "zod";
@@ -31,14 +32,13 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
     filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
     fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,photo,photoCredit,collectionId,collectionName",
   });
-  const response = await fetch(publicBase() + "/api/collections/kits/records?" + params, {
+  const [response, covers] = await Promise.all([fetch(publicBase() + "/api/collections/kits/records?" + params, {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
-  });
+  }), allCovers()]);
   if (!response.ok) throw Error();
   const items = kitSchema.extend({
     photo: z.unknown().optional(), collectionId: z.string().optional(), collectionName: z.string().optional(),
   }).array().parse((await response.json()).items);
-  const covers = await allCovers();
   const rows = new Map(items.map(item => [item.id, item]));
   return ids.flatMap(id => {
     const row = rows.get(id);
@@ -54,7 +54,18 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
-  const { view, trend, page, ...query } = parsed.data;
+  return search(parsed.data);
+}
+
+// 固定的匿名目录才允许 GET。搜索词、走势和筛选仍走原来的 POST。
+export function GET(request: Request) {
+  if (new URL(request.url).search !== "?catalog=1") return new Response(null, { status: 400 });
+  return search({ view: "library", page: 1, keyword: "", brand: "", grade: "", scale: "" }, true);
+}
+
+const packed = new WeakMap<Awaited<ReturnType<typeof kitIndex>>, { bank: string; body: string }>();
+
+async function search({ view, trend, page, ...query }: z.infer<typeof schema>, catalog = false) {
   if (!query.keyword && view !== "library") return new Response(null, { status: 400 });
   try {
     if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
@@ -88,13 +99,21 @@ export async function POST(request: Request) {
       // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
       const useLooks = !query.keyword && !trend;
       const mix = useLooks && !query.brand && !query.line && !query.grade && !query.scale && !query.productType;
+      const bank = useLooks ? hash(await pictureStamp()).slice(0, 16) : undefined;
+      const headers = { "Content-Type": "application/json", "Cache-Control": "private, max-age=0" };
+      const cached = catalog ? packed.get(index) : undefined;
+      if (cached && cached.bank === bank) return new Response(cached.body, { headers });
       const facets = rows.map(kit => {
         const { id, brand, grade, scale, productType, releaseDate } = kit;
         return { id, brand, grade, scale, productType, releaseDate,
           line: mix ? primaryLine(kit) : undefined, machineCode: mix ? kit.machineCode : undefined,
           lookKey: useLooks ? index.looks.get(id)?.key : undefined };
       });
-      const bank = useLooks ? hash(await pictureStamp()).slice(0, 16) : undefined;
+      if (catalog && bank) {
+        const body = JSON.stringify(packCatalog(facets, rows, bank));
+        packed.set(index, { bank, body });
+        return new Response(body, { headers });
+      }
       return Response.json({ facets, bank, kind, hints, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
     }
     const start = (page - 1) * KIT_PAGE_SIZE;

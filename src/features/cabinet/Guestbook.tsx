@@ -13,8 +13,7 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import { IconHeart, IconClose } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { apiConfig } from "@/lib/config";
-import { pb } from "@/lib/pocketbase";
-import { q, rk } from "@/lib/api/core";
+import { getGuestbookRecord, setGuestbookClosed } from "@/lib/api/cabinet/guestbook";
 import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { getCommentEngagement, toggleCommentReaction } from "@/lib/api/posts/commentReactions";
 import type { PostComment } from "@/lib/types";
@@ -62,9 +61,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
       return;
     }
     async function read() {
-      const row = await pb().collection("owned_models").getFirstListItem<{ id: string; commentsClosed: boolean }>(
-        "ownerId=" + q(ownerId) + " && legacyId=" + q(modelId), { fields: "id,commentsClosed", requestKey: rk() });
-      if (typeof row.commentsClosed !== "boolean") throw Error();
+      const row = await getGuestbookRecord(ownerId, modelId);
       const [page, likes] = await Promise.all([getCommentsPage(row.id, "owned", 1, limit), getCommentEngagement(row.id)]);
       if (!active) return;
       if (!likes.ok) throw Error();
@@ -222,7 +219,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
   async function toggle() {
     if (!book || !owner) return;
     const closed = !book.closed;
-    if (!demo) await pb().collection("owned_models").update(book.id, { commentsClosed: closed });
+    if (!demo) await setGuestbookClosed(ownerId, book.id, closed);
     update({ ...book, closed });
     setReply(undefined);
   }

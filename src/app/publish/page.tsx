@@ -5,7 +5,8 @@ import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
 import Button from "@/components/ui/Button";
@@ -18,20 +19,12 @@ import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
 import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
+import { clearPostDraft, currentOwnerId, dropServerDraft, getCurrentUser, getPostById, publishPost, savePost } from "@/lib/api";
+import { usePublishDraft } from "@/features/publish/usePublishDraft";
+import { usePendingPhotos } from "@/features/publish/usePendingPhotos";
 import {
-  clearPostDraft,
-  currentOwnerId,
-  dropServerDraft,
-  getCurrentUser,
-  getPostById,
-  isDraftOnServer,
-  postDraftOwnerId,
-  publishPost,
-  readPostDraft,
-  saveDraftPost,
-  savePost,
-  writePostDraft,
-} from "@/lib/api";
+  LEGACY_COVERS, COVER_PRESETS, categoryOfTags, extractTags, mergeCategoryTags, postToForm,
+} from "@/features/publish/draftModel";
 import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
 import dynamic from "next/dynamic";
 import { IconChevronRight } from "@/components/ui/Icons";
@@ -41,96 +34,17 @@ import entry from "@/features/cabinet/entry.module.css";
 import { productTags } from "@/lib/collectionTags";
 import { readSelection, selectionKeys } from "@/lib/siteTags";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
-import type { CoverStyle, Post, PostDraftSnapshot } from "@/lib/types";
-import { timeAgo, uid } from "@/lib/utils";
+import type { Post } from "@/lib/types";
+import { uid } from "@/lib/utils";
 import { shouldSubmitOnEnter } from "@/lib/keyboard";
 
 const TagPicker = dynamic(() => import("@/features/cabinet/CollectionTagPicker"), { loading: () => <p>加载中…</p> });
-
-/** 旧草稿使用 0–5，保留原索引；未主动选图的文字帖不自动添加插画。 */
-const LEGACY_COVERS: CoverStyle[] = [
-  { gradient: ["#ff2442", "#ff8fa3"], emoji: "📸" },
-  { gradient: ["#2e65cf", "#7aa5f0"], emoji: "🤖" },
-  { gradient: ["#b45309", "#e8a04c"], emoji: "🛠️" },
-  { gradient: ["#257a55", "#6fc79a"], emoji: "🎨" },
-  { gradient: ["#6b46c1", "#b794f4"], emoji: "✨" },
-  { gradient: ["#3f3f46", "#a1a1aa"], emoji: "⚙️" },
-];
-
-const COVER_PRESETS = [...LEGACY_COVERS, ...noteArtCovers];
 
 /** 发布目标：发现（广场精选流）或论坛各板块 */
 const DEST_ITEMS = [
   { key: "发现", label: "发现（广场）" },
   ...forumBoards.map((b) => ({ key: b, label: b })),
 ];
-
-/* 自动草稿两档防抖（批次14）：本机快照要快到能接住崩溃/杀进程，服务器草稿要稳到
-   不把作者每敲一个字变成一次 PATCH（也免得敏感词钩子被反复触发） */
-const DRAFT_LOCAL_MS = 1500;
-const DRAFT_SERVER_MS = 20000;
-
-/** 可编辑字段拼成内容指纹：与上次落盘一致就不必再写服务器 */
-function draftSig(v: {
-  title: string;
-  content: string;
-  dest: string;
-  category: string;
-  kitId?: string;
-  siteTags?: string[];
-  coverIdx: number;
-}): string {
-  return JSON.stringify([v.title, v.content, v.dest, v.category, v.coverIdx, v.kitId || "", v.siteTags ?? []]);
-}
-
-/** 从正文提取 #话题 作为标签（最多 5 个，去重） */
-function extractTags(text: string): string[] {
-  const tags = [...text.matchAll(/#([^#\s]+)/g)].map((m) => m[1]);
-  return [...new Set(tags)].slice(0, 5);
-}
-
-/** 分类 chip → 写库标签：**只落白名单里的第一个（规范值）**。
- *  别名（如「机甲娘」归「机娘」）是读取端的宽容，不是写入端的形态——写入统一规范值，
- *  将来改别名表不用回改历史数据。 */
-function categoryTag(category: string): string[] {
-  /* 「其他」是读取端的兜底分类（config 里 tags 为空），写入端不给它落标签 */
-  const hit = postCategories.find((c) => c.key === category && c.tags.length > 0);
-  const first: string | undefined = hit?.tags[0];
-  return first ? [first] : [];
-}
-
-/** 已有标签 → 分类 chip 初值（编辑预填）：命中任一类别名即算该类，多类命中取白名单靠前者 */
-function categoryOfTags(tags?: string[]): string {
-  const list = tags ?? [];
-  return postCategories.find((c) => c.tags.some((t) => list.includes(t)))?.key ?? "";
-}
-
-/** 分类标签并入正文 #话题：分类排在前。
- *  **上限随分类放宽一格（5 → 6）**：extractTags 的 5 个上限是给作者的话题预算，
- *  分类是系统加的规范值，不该占作者的额度——否则正文打满 5 个话题时，第 5 个会被
- *  静默挤掉（作者看不出少了什么）。去重后总数自然收敛：作者自己打了 #机甲 又选了
- *  「机甲」分类时仍是一个。 */
-function mergeCategoryTags(category: string, content: string): string[] {
-  const cat = categoryTag(category);
-  return [...new Set([...cat, ...extractTags(content)])].slice(0, 5 + (cat.length ? 1 : 0));
-}
-
-/** Post → 表单初值（编辑预填）：广场帖映射回"发现"，插画按标识匹配，旧封面按渐变起色匹配。
- *  批次14 多图：图片不进 RHF 表单——`photos.init(post.photos, covers[0].url)` 在编辑
- *  加载效果里喂状态机（AddItemSheet 批次13④ 同款），customCoverDataUrl 键已退役。 */
-function postToForm(p: Post): PublishFormValues {
-  const coverIdx = COVER_PRESETS.findIndex(
-    (c) => p.covers?.[0]?.noteArt ? c.noteArt === p.covers[0].noteArt : c.gradient[0] === p.covers?.[0]?.gradient?.[0]
-  );
-  return {
-    kitId: p.kitId,
-    siteTags: p.siteTags,
-    title: p.title,
-    content: p.excerpt ?? "",
-    dest: p.board === "广场" || (!forumEnabled && p.status === "draft") ? "发现" : p.board,
-    coverIdx: coverIdx >= 0 ? coverIdx : 0,
-  };
-}
 
 function PublishForm() {
   const router = useRouter();
@@ -162,16 +76,6 @@ function PublishForm() {
   const topicInput = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState("");
   const [topicError, setTopicError] = useState("");
-  const [submitError, setSubmitError] = useState("");
-  const [pendingPhotos, setPendingPhotos] = useState<{
-    retry: () => Promise<boolean>;
-    successHref: string;
-    savedHref: string;
-    published: boolean;
-    pending: boolean;
-  } | null>(null);
-  const [uploadStage, setUploadStage] = useState("");
-  const [retryingPhotos, setRetryingPhotos] = useState(false);
   /* 批次14 多图（旧批次5⑤ 单图 photoFile/clearPhoto 三态整体退役）：状态机与展柜
      藏品共用 usePhotoEditState——keep/remove/add 三集合 + 封面选中键的一致性规则
      （删封面自动回落首图、离线 local 项不可删不可选封面、终态索引换算）只在 hook
@@ -201,6 +105,7 @@ function PublishForm() {
       setValue("siteTags", selectionKeys({ ...productTags(selectedKit), modPartIds: [], marketPartIds: [] }));
     }
   }, [siteTags, selectedKit, kitId, setValue]);
+  const [rights,setRights]=useState(blankRights);
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
   const art = noteArtCovers[coverIdx - LEGACY_COVERS.length];
@@ -233,253 +138,15 @@ function PublishForm() {
     setTopicError("");
   }
 
-
-  /* ---------- 批次14 自动草稿（本机快照 + 服务器草稿行双写） ----------
-     draftRef：本次撰写的稳定 id + 「服务器是否确有这行」+ 上次落盘指纹；
-     valuesRef：让防抖回调和 pagehide 都读到最新值（不在闭包里吃旧 state）；
-     draftBlockedRef：提交期间挡住写——否则发布成功后那个 20s 定时器会把刚删掉的
-     影子草稿再写回来，留下一条内容相同的幽灵草稿。 */
-  const ownerId = postDraftOwnerId();
-  const [draftNotice, setDraftNotice] = useState<{ text: string; pending: boolean } | null>(null);
-  const [draftState, setDraftState] = useState("");
-  const [savingDraft, setSavingDraft] = useState(false);
-  const draftRef = useRef<{ legacyId: string; serverDraft: boolean; pushedSig: string }>({
-    legacyId: "",
-    serverDraft: false,
-    pushedSig: "",
+  const {
+    ownerId, isOwner, draftNotice, draftState, savingDraft, attachDraft, flushLocalDraft, pushServerDraft,
+    onUseLocalDraft, onDiscardDraft, onDiscardPendingSnapshot, pauseDraft, resumeDraft, hasPendingDraft, shadowDraftId,
+  } = usePublishDraft({
+    title, content, dest, category, coverIdx, kitId, siteTags, editId, postsReturn, reset, setCategory,
   });
-  const valuesRef = useRef({ title: "", content: "", dest: "", category: "", kitId: "", siteTags: undefined as string[] | undefined, coverIdx: 0 });
-  const pendingSnapRef = useRef<PostDraftSnapshot | null>(null);
-  const authorRef = useRef<{ id: string; name: string; handle: string; avatar: CoverStyle } | null>(null);
-  const serverEligibleRef = useRef(true);
-  const draftBlockedRef = useRef(false);
-  const draftWriteRef = useRef<Promise<void> | null>(null);
-  const timersRef = useRef<{
-    local: ReturnType<typeof setTimeout> | null;
-    server: ReturnType<typeof setTimeout> | null;
-  }>({ local: null, server: null });
-
-  /** 当前填写内容 → 本机快照。标题与正文都空 = 没有可恢复的东西，返回 null 不写空壳 */
-  const buildSnapshot = useCallback((): PostDraftSnapshot | null => {
-    if (draftBlockedRef.current || pendingSnapRef.current) return null;
-    const v = valuesRef.current;
-    if (!v.title.trim() && !v.content.trim()) return null;
-    if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
-    return {
-      legacyId: draftRef.current.legacyId,
-      kitId: v.kitId,
-      siteTags: v.siteTags,
-      title: v.title,
-      content: v.content,
-      dest: v.dest || "发现",
-      category: v.category,
-      coverIdx: v.coverIdx,
-      savedAt: new Date().toISOString(),
-      serverDraft: draftRef.current.serverDraft,
-    };
-  }, []);
-
-  /** 快照 → 草稿行载荷。featured 恒 false：草稿不该进广场精选，发布时才由表单定 */
-  const buildDraftPost = useCallback(
-    (snap: PostDraftSnapshot): Post => {
-      const now = new Date().toISOString();
-      const me = authorRef.current;
-      return {
-        id: snap.legacyId,
-        kitId: snap.kitId,
-        siteTags: snap.siteTags,
-        board: snap.dest === "发现" ? "广场" : snap.dest,
-        kind: "gallery",
-        title: snap.title.trim(),
-        authorId: me?.id ?? ownerId,
-        authorName: me?.name || me?.handle || "朱雀流",
-        authorAvatar: me?.avatar ?? COVER_PRESETS[1],
-        time: now,
-        lastReplyTime: now,
-        likes: 0,
-        views: 0,
-        excerpt: snap.content.trim() || undefined,
-        covers: [COVER_PRESETS[snap.coverIdx] ?? COVER_PRESETS[0]],
-        tags: mergeCategoryTags(snap.category, snap.content),
-        comments: [],
-        featured: false,
-      };
-    },
-    [ownerId]
-  );
-
-  const flushLocalDraft = useCallback(() => {
-    if (!featureFlags.postDraftAutosave) return;
-    const snap = buildSnapshot();
-    if (!snap) return;
-    const saved = writePostDraft(ownerId, snap);
-    const serverCurrent = draftRef.current.serverDraft && draftRef.current.pushedSig === draftSig(snap);
-    setDraftState(serverCurrent
-      ? "文字已存草稿箱"
-      : saved ? "文字已暂存本机" : "暂存失败，请勿离开");
-  }, [buildSnapshot, ownerId]);
-
-  /** 服务器草稿层（尽力而为）：标题空的不建（草稿箱里会是一片空白，发布也必填标题）；
-   *  目标行不是草稿的一律不写（API 层还会再判一次，两道门同一语义） */
-  const pushServerDraft = useCallback(async () => {
-    if (!featureFlags.postDraftAutosave || draftBlockedRef.current || draftWriteRef.current) return;
-    const v = valuesRef.current;
-    if (!v.title.trim() || !serverEligibleRef.current) return;
-    const sig = draftSig(v);
-    if (sig === draftRef.current.pushedSig) return;
-    const snap = buildSnapshot();
-    if (!snap) return;
-    setSavingDraft(true);
-    const write = (async () => {
-      const result = await saveDraftPost(buildDraftPost(snap)).catch(() => ({ ok: false }));
-      if (draftRef.current.legacyId !== snap.legacyId) return;
-      if (result.ok) {
-        draftRef.current.serverDraft = true;
-        draftRef.current.pushedSig = sig;
-      }
-      // 发布等待本次写入结束并清理草稿。期间不覆盖发布状态。
-      if (draftBlockedRef.current) return;
-      const local = buildSnapshot();
-      const stored = local && writePostDraft(ownerId, local);
-      setDraftState(
-        result.ok && sig === draftSig(valuesRef.current)
-          ? "文字已存草稿箱"
-          : stored ? "文字已暂存本机" : "暂存失败，请勿离开"
-      );
-    })();
-    draftWriteRef.current = write;
-    try {
-      await write;
-    } finally {
-      draftWriteRef.current = null;
-      setSavingDraft(false);
-    }
-  }, [buildDraftPost, buildSnapshot, ownerId]);
-
-  /** 快照回填表单（图片状态机不吃快照——图片本来就不进草稿） */
-  const applyDraftSnapshot = useCallback(
-    (snap: PostDraftSnapshot) => {
-      reset({ kitId: snap.kitId, siteTags: snap.siteTags, title: snap.title, content: snap.content, dest: forumEnabled ? snap.dest : "发现", coverIdx: snap.coverIdx });
-      setCategory(snap.category);
-    },
-    [reset]
-  );
-
-  /* 字段变化 → 两档防抖落盘。cleanup 兼作 clearTimeout，每敲一个字就作废上一轮
-     定时器——这就是防抖本体，不需要额外的脏标记 */
-  useEffect(() => {
-    if (!featureFlags.postDraftAutosave) return;
-    valuesRef.current = { title, content, dest, category, coverIdx, kitId, siteTags };
-    if (!draftBlockedRef.current) setDraftState(title.trim() || content.trim() ? "文字待暂存" : "");
-    const t = timersRef.current;
-    if (t.local) clearTimeout(t.local);
-    if (t.server) clearTimeout(t.server);
-    t.local = setTimeout(flushLocalDraft, DRAFT_LOCAL_MS);
-    t.server = setTimeout(() => void pushServerDraft(), DRAFT_SERVER_MS);
-    return () => {
-      if (t.local) clearTimeout(t.local);
-      if (t.server) clearTimeout(t.server);
-    };
-  }, [category, content, coverIdx, kitId, siteTags, dest, flushLocalDraft, pushServerDraft, title]);
-
-  /* pagehide 只补最后一脚：优雅退出才有信号，崩溃/杀进程不触发——所以真正的兜底
-     是上面那两档定时写，这里只是把最后几秒的输入也带上（服务器那趟大概率被掐，
-     但本机快照一定落得住） */
-  useEffect(() => {
-    const flush = () => {
-      flushLocalDraft();
-      void pushServerDraft();
-    };
-    window.addEventListener("pagehide", flush);
-    // WebView 后退是站内导航，可能不会触发 pagehide。先同步保住防抖窗口内的文字。
-    const hide = () => { if (document.hidden) flushLocalDraft(); };
-    const leaving = () => { if (location.pathname !== "/publish") flushLocalDraft(); };
-    window.addEventListener("popstate", leaving);
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      window.removeEventListener("popstate", leaving);
-      document.removeEventListener("visibilitychange", hide);
-    };
-  }, [flushLocalDraft, pushServerDraft]);
-
-  /* 作者身份预取：草稿行也要带 authorName/头像（与提交路径同款兜底） */
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const me = await getCurrentUser().catch(() => null);
-      if (!cancelled && me) authorRef.current = { id: me.id, name: me.name, handle: me.handle, avatar: me.avatar };
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  /* 新建态挂载：本机有快照就自动回填。快照声称服务器已有草稿行时先探一次——
-     探到就整页切到 ?edit=<id>（内容从行里读，也不会另建一条重复行），
-     探不到（那次写入其实没成）就照本机快照继续填 */
-  useEffect(() => {
-    if (editId || !featureFlags.postDraftAutosave) return;
-    const snap = readPostDraft(postDraftOwnerId());
-    if (!snap) return;
-    draftRef.current = { legacyId: snap.legacyId, serverDraft: snap.serverDraft, pushedSig: "" };
-    const restoredText = `已恢复草稿${snap.savedAt ? `（${timeAgo(snap.savedAt)}）` : ""} · 仅恢复文字`;
-    if (!snap.serverDraft) {
-      applyDraftSnapshot(snap);
-      setDraftNotice({ text: restoredText, pending: false });
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      const live = await isDraftOnServer(snap.legacyId);
-      if (cancelled) return;
-      if (live) {
-        router.replace("/publish?edit=" + encodeURIComponent(snap.legacyId) + (postsReturn ? "&from=my-posts" : ""));
-        return;
-      }
-      draftRef.current.serverDraft = false;
-      writePostDraft(postDraftOwnerId(), { ...snap, serverDraft: false });
-      applyDraftSnapshot(snap);
-      setDraftNotice({ text: restoredText, pending: false });
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editId]);
-
-  /** 「使用本机版本继续」（编辑态发现本机快照比服务器新时不静默覆盖线上内容） */
-  const onUseLocalDraft = () => {
-    const snap = pendingSnapRef.current;
-    if (!snap) return;
-    applyDraftSnapshot(snap);
-    pendingSnapRef.current = null;
-    setDraftNotice({ text: "已恢复本机文字", pending: false });
-  };
-
-  /** 丢弃草稿：清本机快照 + 删服务器影子行，并换一个新 id（否则接着打字会把
-   *  刚删的那条又 upsert 回来）。表单里已经填的东西不动——丢的是"草稿"这份存档 */
-  const onDiscardDraft = () => {
-    const shadow = draftRef.current.serverDraft ? draftRef.current.legacyId : "";
-    closePanel();
-    clearPostDraft(ownerId);
-    if (shadow) void dropServerDraft(shadow);
-    draftRef.current = { legacyId: uid("draft"), serverDraft: false, pushedSig: "" };
-    pendingSnapRef.current = null;
-    setDraftNotice(null);
-    setDraftState("");
-  };
-
-  const onDiscardPendingSnapshot = () => {
-    if (JSON.stringify(readPostDraft(ownerId)) !== JSON.stringify(pendingSnapRef.current)) {
-      toast.show("本机草稿已变化，请重新打开编辑页。", "error");
-      return;
-    }
-    clearPostDraft(ownerId);
-    pendingSnapRef.current = null;
-    setDraftNotice(null);
-    setDraftState("");
-  };
+  const {
+    submitError, setSubmitError, pendingPhotos, setPendingPhotos, uploadStage, setUploadStage, retryingPhotos, retryPhotos,
+  } = usePendingPhotos(ownerId, busyRef, finishTo);
 
   /* 编辑模式：取帖 → 归属校验 → 预填（getPostById 内部 remoteBoot 已确保会话就绪） */
   useEffect(() => {
@@ -501,6 +168,10 @@ function PublishForm() {
       const previews = found.status && found.status !== "published" && found.photos
         ? await editorPictures(found.photos, pictures.signal) : found.photos;
       if (cancelled) return;
+      if (!isOwner()) {
+        setLoadError("账号已切换，请重新打开发布页。");
+        return;
+      }
       setOriginal(found);
       reset(postToForm(found));
       /* 批次14：图片喂状态机（AddItemSheet 同款）——existing 项吃 640x0 thumb url；
@@ -512,54 +183,24 @@ function PublishForm() {
       setFocusByPhoto(coverKey && existingCover?.focus ? { [coverKey]: existingCover.focus } : {});
       // 分类 chip 从已有标签反推（含别名命中），否则编辑一次就把分类丢了
       setCategory(categoryOfTags(found.tags));
-      /* 自动草稿接线：这条行本身就是撰写目标（legacyId 沿用，绝不另起一条），
-         只有 status=draft 才允许自动写服务器（已发布/待审/回收站的行不能让半截
-         内容被自动贴上去——saveDraftPost 里还有同一道门，两处语义一致）。
-         pushedSig 用行里的现值起底，刚打开就触发一次"内容没变的写"没有意义。 */
-      const form = postToForm(found);
-      const serverDraftSig = draftSig({ ...form, category: categoryOfTags(found.tags) });
-      draftRef.current = {
-        legacyId: found.id,
-        serverDraft: found.status === "draft",
-        pushedSig: serverDraftSig,
-      };
-      serverEligibleRef.current =
-        found.status !== "published" && found.status !== "pending" && found.status !== "removed";
-      /* 本机若还留着一份与服务器不同的未提交内容（编辑已发布帖时不会有服务器草稿，
-         这一层就是唯一的兜底），不静默覆盖线上内容——给「用本机版本继续 / 丢弃」 */
-      const snap = readPostDraft(postDraftOwnerId());
-      if (
-        snap &&
-        snap.legacyId === found.id &&
-        draftSig(snap) !== serverDraftSig
-      ) {
-        pendingSnapRef.current = snap;
-        setDraftNotice({
-          text: `本机有未同步的文字（${timeAgo(snap.savedAt)}）`,
-          pending: true,
-        });
-      }
+      attachDraft(found);
     })();
     return () => {
       cancelled = true;
       pictures.abort();
     };
-    // 仅在编辑目标变化时执行
+    // 照片状态变化不能重新载入原文。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editId, reset]);
+  }, [editId, reset, attachDraft, isOwner]);
 
   const onPublish = handleSubmit(async (data) => {
-    if (busyRef.current || pendingPhotos || pendingSnapRef.current || (isEdit && original?.id !== editId)) return;
+    if (busyRef.current || pendingPhotos || hasPendingDraft() || (isEdit && original?.id !== editId)) return;
+    const rightsPayload=data.dest==="发现"?declaration(rights):undefined;
+    if(data.dest==="发现"&&!rightsPayload){setSubmitError("请选择创作来源、填写许可依据并确认授权。");return;}
     setSubmitError("");
     /* 人机闸门已于 2026-10-24 摘掉（只留注册一处）：发帖前置=必须登录 + 拉黑/封禁由
        pb_hooks moderation 在服务端拦，风险面不在这里 */
     busyRef.current = true;
-    /* 提交期间停自动草稿并作废待发的定时器：否则发布成功后那发 20s 延迟写会把
-       刚删掉的影子草稿再 upsert 回来（幽灵草稿），或把半提交状态写进草稿行 */
-    draftBlockedRef.current = true;
-    const pendingTimers = timersRef.current;
-    if (pendingTimers.local) clearTimeout(pendingTimers.local);
-    if (pendingTimers.server) clearTimeout(pendingTimers.server);
     /* 自动草稿（draft 且无退回原因）点「发布」= 另建一行 published + 删掉这条影子草稿。
        不把草稿行原地改成 published：moderation R6 只放行 draft→pending（防自恢复/
        跳过复审），服务端策略不为便利让路。被管理员退回的稿件（有 modNote）不在此列——
@@ -567,7 +208,8 @@ function PublishForm() {
     const autoDraft = isEdit && original?.status === "draft" && !original?.modNote;
     let draftDone = false; // 提交真的落地了才永久停自动草稿；失败要让下一轮输入继续受保护
     try {
-      await draftWriteRef.current;
+      await pauseDraft();
+      if (!isOwner()) throw Error("账号已切换，请重新打开发布页。");
       /* ---- 批次3 编辑分支：保留 id/作者/时间/计数等，只改表单可编辑字段 ---- */
       const preset = { ...((coverEntry ? LEGACY_COVERS : COVER_PRESETS)[data.coverIdx] ?? COVER_PRESETS[0]), focus };
       if (isEdit && !autoDraft) {
@@ -594,7 +236,7 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn), progress: setUploadStage });
+        const res = await savePost(updated, edit, coverIndex, { rightsPayload, requireExisting: Boolean(postsReturn), progress: setUploadStage });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
@@ -608,6 +250,7 @@ function PublishForm() {
       }
       /* ---- 新建分支：取当前用户信息作为作者（失败时用兜底身份，不阻断发布演示） ---- */
       const me = await getCurrentUser().catch(() => null);
+      if (!isOwner()) throw Error("账号已切换，请重新打开发布页。");
       const now = new Date().toISOString();
       if (!newPostIdRef.current) newPostIdRef.current = uid("local");
       const post: Post = {
@@ -631,20 +274,16 @@ function PublishForm() {
         featured: data.dest === "发现",
       };
       const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
-      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage);
+      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage, rightsPayload);
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
            拦下，就把用户唯一的稿子丢了）。删除失败静默——最坏是草稿箱多留一条
            内容相同的「未提交」，作者能自己删。 */
-      const shadowId = autoDraft
-        ? original?.id ?? ""
-        : draftRef.current.serverDraft
-          ? draftRef.current.legacyId
-          : "";
+      const shadowId = autoDraft ? original?.id ?? "" : shadowDraftId();
       clearPostDraft(ownerId);
       draftDone = true;
-      if (shadowId) {
+      if (shadowId && isOwner()) {
         if (postsReturn) await dropServerDraft(shadowId);
         else void dropServerDraft(shadowId);
       }
@@ -664,10 +303,7 @@ function PublishForm() {
       busyRef.current = false;
       setUploadStage("");
       // 没落地就恢复自动草稿：用户接着改的东西仍然需要那层兜底
-      if (!draftDone) {
-        draftBlockedRef.current = false;
-        flushLocalDraft();
-      }
+      if (!draftDone) resumeDraft();
     }
   });
 
@@ -684,25 +320,6 @@ function PublishForm() {
     } catch { /* 存储不可用时直接进入列表 */ }
     if (enteredFromList) router.back();
     else router.replace(href);
-  }
-
-  async function retryPhotos() {
-    if (!pendingPhotos || busyRef.current) return;
-    busyRef.current = true;
-    setRetryingPhotos(true);
-    setSubmitError("");
-    try {
-      if (!(await pendingPhotos.retry())) {
-        setSubmitError("图片仍未保存，请检查网络后重试。");
-        return;
-      }
-      toast.show(pendingPhotos.pending ? "提交成功，审核通过后自动公开" : "图片已保存", "success");
-      finishTo(pendingPhotos.successHref);
-    } finally {
-      busyRef.current = false;
-      setUploadStage("");
-      setRetryingPhotos(false);
-    }
   }
 
   const editLoading = isEdit && original?.id !== editId;
@@ -762,7 +379,7 @@ function PublishForm() {
         <p>将删除本机和已同步的草稿，保留当前编辑内容。</p>
         <div className="lm-publish__draft-actions">
           <Button type="button" variant="secondary" onClick={closePanel}>取消</Button>
-          <Button type="button" variant="danger" onClick={onDiscardDraft}>确认丢弃</Button>
+          <Button type="button" variant="danger" onClick={() => { closePanel(); onDiscardDraft(); }}>确认丢弃</Button>
         </div>
       </Sheet>
 
@@ -934,6 +551,7 @@ function PublishForm() {
               </section>
 
             </div>
+            {dest==="发现"&&<Declaration value={rights} onChange={setRights}/>}
             <p className="lm-publish__policy">请隐去个人信息。公开图文可能经阿里云 AI 和人工审核。<Link href="/about">隐私政策</Link></p>
             {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
           </fieldset>

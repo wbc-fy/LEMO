@@ -3,7 +3,7 @@
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useState } from "react";
 import { z } from "zod";
-import { pb } from "@/lib/pocketbase";
+import { listKitRequests, reviewKitRequest, type Suggestion } from "@/lib/api/kits/requests";
 import { saveKit, type KitInput } from "@/lib/api/admin/content";
 import { kitInputSchema } from "@/lib/formSchemas";
 import { kitCodes } from "@/lib/kitProduct";
@@ -25,8 +25,6 @@ export function KitFields({ details, change }: { details: Partial<KitInput>; cha
   </details>;
 }
 
-type Suggestion = { id: string; title: string };
-
 export function LibraryOperations({ list, refresh }: { list: Kit[]; refresh: () => void }) {
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("");
@@ -35,14 +33,14 @@ export function LibraryOperations({ list, refresh }: { list: Kit[]; refresh: () 
   const [requests, setRequests] = useState<Suggestion[]>();
   async function load() {
     try {
-      const rows = await pb().collection("kit_requests").getList<Suggestion>(1, 30, {filter:'status="pending"', fields:"id,title"});
+      const rows = await listKitRequests();
       setRequests(rows.items);
     } catch { setMessage("申请加载失败，请重试"); }
   }
   async function review(row: Suggestion, status: "accepted" | "rejected") {
     setBusy(true);
     try {
-      await pb().collection("kit_requests").update(row.id, { status });
+      await reviewKitRequest(row.id, status);
       await load();
     } catch { setMessage("处理失败，请重试"); } finally { setBusy(false); }
   }

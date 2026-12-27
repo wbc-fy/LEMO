@@ -16,6 +16,14 @@ routerAdd("GET", "/api/lemo/kit-market", e => {
   try {
     const data = JSON.parse(raw);
     if (data.kit !== kit || !Array.isArray(data.days)) throw new Error();
+    // 快照可能比主档旧。只接受仍存在的型号，新版参考行情还要逐项核对发行版本。
+    const current = $app.findRecordsByFilter("kits", "id={:id}", "", 1, 0, {id:kit})[0];
+    if (!current || (reference && !current.getString("sourceUrl"))) return e.json(200, {days:[]});
+    if (reference && data.edition !== undefined) {
+      const keys = ["brand","name","productNo","version","grade","scale","productType"];
+      if (!data.edition || !keys.every(k => typeof data.edition[k] === "string")) throw new Error();
+      if (keys.some(k => current.getString(k) !== data.edition[k])) return e.json(200, {days:[]});
+    }
     let last = 0;
     const days = data.days.map(({hour, count, cents, comparable}) => {
       if (!Number.isSafeInteger(hour) || (hour+8)%24 || hour <= last || hour > Date.now()/3600000 ||

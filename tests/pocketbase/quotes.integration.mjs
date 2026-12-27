@@ -9,7 +9,7 @@ import { startPocketBase } from "./instance.mjs";
 test("固定行情仅公开日汇总，缺报不回填且不允许路径穿越", async t => {
   const dir = await mkdtemp(join(tmpdir(), "lemo-market-"));
   t.after(() => rm(dir, {recursive:true, force:true}));
-  const {api} = await startPocketBase(t, {LEMO_PRICE_DIR:dir});
+  const {api,superuser} = await startPocketBase(t, {LEMO_PRICE_DIR:dir});
   const kit = "bandai002316367";
   const url = "/api/lemo/kit-market?kit=";
   assert.equal((await api.request("GET",url+"..")).status,400);
@@ -19,6 +19,26 @@ test("固定行情仅公开日汇总，缺报不回填且不允许路径穿越",
   await writeFile(join(dir,"reference-"+kit+".json"),
     JSON.stringify({kit,days:[{...day,count:1,comparable:true,shop:"private"}]}));
   assert.deepEqual((await api.request("GET",url+kit)).body,{days:[{...day,count:1}],reference:true});
+  const master = await superuser.get("kits",kit);
+  const edition = Object.fromEntries(["brand","name","productNo","version","grade","scale","productType"]
+    .map(key => [key,master[key] || ""]));
+  const writeQuote = row => writeFile(join(dir,"reference-"+kit+".json"),
+    JSON.stringify({kit,edition:row,days:[{...day,count:1}]}));
+  await writeQuote(edition);
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[{...day,count:1}],reference:true});
+  await superuser.update("kits",kit,{sourceUrl:""});
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[]});
+  await superuser.update("kits",kit,{sourceUrl:master.sourceUrl});
+  await writeQuote({...edition,version:"其他版本"});
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[]});
+  await writeQuote({...edition,scale:"1/999"});
+  assert.deepEqual((await api.request("GET",url+kit)).body,{days:[]});
+  await writeQuote({name:master.name});
+  assert.equal((await api.request("GET",url+kit)).status,503);
+  const absent = "missing00000000";
+  await writeFile(join(dir,"reference-"+absent+".json"),
+    JSON.stringify({kit:absent,edition,days:[{...day,count:1}]}));
+  assert.deepEqual((await api.request("GET",url+absent)).body,{days:[]});
   await writeFile(path,JSON.stringify({kit,days:[{...day,shop:"private"}]}));
   const response = await api.request("GET",url+kit);
   assert.equal(response.status,200);

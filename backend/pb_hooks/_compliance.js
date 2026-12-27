@@ -338,8 +338,8 @@ function handle(e, b, actor) {
       const r = tx.findRecordById(kind, b.id);
       if (kind === "comments") r.set("reviewKey", "wait_" + Date.now() + "_" + $security.randomString(16));
       else r.set("status", "pending");
-      if (kind !== "mod_parts") r.set("aiTicket", "");
-      else r.set("rev", r.getInt("rev") + 1);
+      r.set("aiTicket", "");
+      if (kind === "mod_parts") r.set("rev", r.getInt("rev") + 1);
       tx.save(r);
     }
     require(__hooks + "/_patrol.js").log(tx, actor, "attest", kind + "/" + b.id, note, {

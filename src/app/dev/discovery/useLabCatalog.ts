@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { kitsByIds, libraryCandidates } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds, libraryCandidates } from "@/lib/api/kits/search";
 import { apiConfig } from "@/lib/config";
 import { selectKits, type Facet, type MatchKind } from "@/lib/kitDiscovery";
 import { recommendKits } from "@/lib/kitRecommendations";

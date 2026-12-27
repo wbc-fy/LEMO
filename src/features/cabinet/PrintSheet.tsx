@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconArrowDown, IconArrowUp, IconCheck, IconPlus, IconGallery } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
 import { cabinetName } from "./ExhibitTools";
-import type { Ctx } from "./Journal";
+import type { Ctx } from "./JournalContext";
 import { download } from "./posterCanvas";
 import { perPrint, renderPrint, type PrintItem, type PrintJob } from "./cabinetPrint";
 import s from "./journal.module.css";

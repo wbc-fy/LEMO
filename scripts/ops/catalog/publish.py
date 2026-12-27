@@ -55,7 +55,7 @@ def snapshot():
     with sqlite3.connect(DB, uri=True, timeout=5) as db:
         db.row_factory = sqlite3.Row
         return [dict(row) for row in db.execute(
-            "SELECT id,name,brand,sourceUrl,manualUrl,jan,aliases,englishName,productNo,grade,scale,version,productType,"
+            "SELECT id,name,brand,sourceUrl,manualUrl,jan,extraBarcodes,aliases,englishName,productNo,grade,scale,version,productType,"
             "photo,photoCredit,photoSourceUrl FROM kits")]
 
 

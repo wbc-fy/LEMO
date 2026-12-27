@@ -17,7 +17,7 @@ import s from "./gallery.module.css";
 import dynamic from "next/dynamic";
 const PrintSheet=dynamic(()=>import("./PrintSheet"),{ssr:false});
 import {confirmAction} from "@/components/ui/ActionDialog";
-import {JournalContext} from "./Journal";
+import {JournalContext} from "./JournalContext";
 import {Settings,cabinetName,intro,stageStyle} from "./ExhibitTools";
 import { SharePanel } from "./SharePanel";
 import {ShareExtras} from "./CabinetExport";

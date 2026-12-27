@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { POST } from "../../src/app/api/search/kits/route";
+import { catalogUrl, unpackCatalog } from "@/lib/kitCatalog";
+import { GET, POST } from "../../src/app/api/search/kits/route";
 
 const { rows, covers, flash } = vi.hoisted(() => {
   const rows = Array.from({ length: 32 }, (_, i) => ({
@@ -48,6 +49,16 @@ it("模型公开图集标签在分页前命中，排除错版图片，仅返回�
   expect(summary.items[0]).not.toHaveProperty("sourceUrl");
   expect(summary.items[0]).not.toHaveProperty("text");
   expect((await (await request("library","其他厂商")).json()).facets).toEqual([]);
+  const catalog = () => GET(new Request("http://localhost" + catalogUrl));
+  const original = await (await POST(new Request("http://localhost/api/search/kits", {
+    method: "POST", body: JSON.stringify({ keyword: "", page: 1, view: "library", brand: "", grade: "", scale: "" }),
+  }))).json();
+  for (let i = 0; i < 2; i++) {
+    const response = await catalog();
+    expect(response.status).toBe(200);
+    expect(unpackCatalog(await response.json())).toEqual({ ...original, titles: { entries: {}, until: expect.any(Number) } });
+  }
+  expect((await GET(new Request("http://localhost" + catalogUrl + "&keyword=keyword"))).status).toBe(400);
   // 过期查询仍读上一版，后台分页阻塞不能让用户等待，也不触发并发重建。
   const now = Date.now();
   const clock = vi.spyOn(Date, "now").mockReturnValue(now + 61_000);

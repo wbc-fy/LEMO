@@ -787,14 +787,14 @@ function quotaError(status, message) {
  * 媒体 create/update 的 Request 钩子入口：**预留 → e.next() → 结算**（失败则释放预留）。
  * 调用位置在既有 handler 的最后一次 e.next() 处（放行前置校验都已跑完，失败不会漏预留）。
  */
-function commit(e, mode) {
+function commit(e, mode, write = () => e.next()) {
   const record = e && e.record ? e.record : null;
   const cname = e && e.collection && e.collection.name
     ? String(e.collection.name)
     : collectionNameOf(record);
   const rule = ruleOf(cname);
   if (!rule || !record) {
-    e.next();
+    write();
     return;
   }
 
@@ -834,7 +834,7 @@ function commit(e, mode) {
     ? (plan.newFiles > 0 || plan.unknownFiles > 0 || !!plan.suspiciousFiles)
     : Object.keys(plan.affected).length > 0 || !!plan.suspiciousFiles;
   if (!hasWork && mode !== "delete") {
-    e.next(); // 纯文本编辑：不碰账本、不查盘
+    write(); // 纯文本编辑：不碰账本、不查盘
     return;
   }
 
@@ -901,7 +901,7 @@ function commit(e, mode) {
   }
 
   try {
-    e.next();
+    write();
   } catch (err) {
     try {
       release(handle);
