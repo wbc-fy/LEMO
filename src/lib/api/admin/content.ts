@@ -12,7 +12,7 @@ import {
   uploadPhoto,
 } from "../core";
 import type { PhotoEdit, Row } from "../core";
-import { listAllRows, listRowsByIds } from "../core/records";
+import { getById, listAllRows, listRowsByIds } from "../core/records";
 import { pb, sessionUserId } from "../../pocketbase";
 
 /* ---------- 内容编辑：机体索引 / 改件 / 预拼装型号（「内容」页签） ----------
@@ -76,7 +76,7 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
     if (input.photoFiles.length > kitPhotoLimit) throw new Error("产品图数量超限");
     if (input.photoFiles.length && !input.photoCredit?.trim()) throw new Error("请填写图片署名");
     const old = id && input.photoFiles.some(f => typeof f === "string")
-      ? derivePhotoList(await pb().collection("kits").getOne(id,{requestKey:rk()})) : [];
+      ? derivePhotoList(await getById("kits", id)) : [];
     const files: File[] = [];
     for (const item of input.photoFiles) {
       if (typeof item !== "string") {
@@ -271,7 +271,7 @@ export async function adminUploadBuildModelCover(
   await requireRemote();
   const res = await uploadPhoto("build_models", id, file, "photo");
   if (!res) throw new Error("封面上传失败，请重试");
-  const row = await pb().collection("build_models").getOne<Row>(id, { requestKey: rk() });
+  const row = await getById("build_models", id);
   return { url: res.url, filename: derivePhotoList(row)[0]?.filename };
 }
 

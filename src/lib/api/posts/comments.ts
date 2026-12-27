@@ -1,3 +1,4 @@
+import { listPage } from "../core/records";
 import { requirePhone } from "@/lib/phoneGate";
 import type { CoverStyle, PostComment } from "../../types";
 import {
@@ -105,10 +106,9 @@ export async function getCommentsPage(
   const safePage = Math.max(1, Math.floor(page));
   const safePerPage = Math.min(target === "post" ? 200 : 50, Math.max(1, Math.floor(perPage)));
   const filter = targetFilter(postId, target);
-  const res = await pb().collection("comments").getList<Row>(safePage, safePerPage, {
+  const res = await listPage("comments", safePage, safePerPage, {
     filter,
     sort: "created,id",
-    requestKey: rk(),
   });
   const out: PostComment[] = [];
   for (const r of res.items) {

@@ -4,7 +4,7 @@ import type { OwnedModel } from "@/lib/types";
 import { storageGet, storageRemove, uid } from "@/lib/utils";
 import { originalPhoto } from "@/lib/cabinetPhotos";
 import type { PhotoEditState } from "./usePhotoEditState";
-import { transaction } from "./offline";
+import { transaction } from "./offline/db";
 
 type Field = keyof AddItemFormValues;
 export interface AlbumDraft {

@@ -1,5 +1,6 @@
-import { q, remoteBoot, rk } from "../core";
-import { pb, sessionUserId } from "../../pocketbase";
+import { countRows } from "../core/records";
+import { q, remoteBoot } from "../core";
+import { sessionUserId } from "../../pocketbase";
 import { fetchSelfFlags } from "../users";
 import type { AdminStats, TrendPoint } from "./types";
 import { fmtMD, fmtPB, requireRemote, utcMidnight } from "./shared";
@@ -32,19 +33,14 @@ export async function checkAdmin(): Promise<boolean> {
  */
 export async function getAdminStats(): Promise<AdminStats> {
   await requireRemote();
-  const count = (collection: string, filter: string): Promise<number> =>
-    pb()
-      .collection(collection)
-      .getList(1, 1, { filter, requestKey: rk() })
-      .then((r) => r.totalItems);
   const [users, posts, comments, pendingReports] = await Promise.all([
-    count("users", ""),
+    countRows("users", ""),
     // 只数线上可见的（迁移 1793132800）：概览的"帖子"是站点内容量，管理员移除一帖
     // 就该看到它掉下来。getPostTrend 刻意**不加**此过滤——那图量的是"当日新增发帖行为"，
     // 加了会让历史柱子随后续处置回缩，读图的人会以为数据丢了
-    count("posts", "status='published'"),
-    count("comments", ""),
-    count("reports", `status=${q("pending")}`),
+    countRows("posts", "status='published'"),
+    countRows("comments", ""),
+    countRows("reports", `status=${q("pending")}`),
   ]);
   return { users, posts, comments, pendingReports };
 }
@@ -63,11 +59,7 @@ export async function getPostTrend(days = 14): Promise<TrendPoint[]> {
   }
   const counts = await Promise.all(
     buckets.map((b) =>
-      pb()
-        .collection("posts")
-        .getList(1, 1, { filter: `created>=${q(b.start)} && created<${q(b.end)}`, requestKey: rk() })
-        .then((r) => r.totalItems)
-        .catch(() => 0)
+      countRows("posts", `created>=${q(b.start)} && created<${q(b.end)}`).catch(() => 0)
     )
   );
   return buckets.map((b, i) => ({ day: b.label, count: counts[i] }));
