@@ -9,6 +9,7 @@ Next.js 15 App Router + React 19 + TypeScript + Radix UI + react-hook-form/zod +
 - 改 UI 前必须执行 [控件与抽屉强制规范](docs/design/README.md)，包括副本。同页切换模块必须保持用户视角，禁止回顶或强制对齐固定高度，按设计规范实测往返切换。禁止系统默认按钮和原生下拉弹层。改 UI、样式、布局或响应式适配前加载项目技能 `lemo-responsive-ui`；设计规范、品牌系统与小乐角色规范索引见 [docs/design/](docs/design/README.md)，可执行视觉值以 `src/styles/tokens.css` 为准。
 - 本文的批次说明保留历史上下文。账号策略以生效迁移和最近发版记录核对：2026-11-17 推广期已切换用户名加密码注册、邮箱选填；同批上线 users 特权字段隐藏及 self-flags 查询。维护认证或判权时先查当期实现。
 - 产品方向、待办和发布历史分别维护在 PLAN、TODO 和 CHANGELOG；本地验证结果与线上验收分别标明环境。
+- 迭代任务从[项目看板](https://github.com/wbc-fy/LEMO/issues/371)核对已有卡片、分支和 PR，按[迭代指南](docs/planning/WORKFLOW.md)记录验收证据与下一步。已有关联卡用 `Refs #编号`，需要线上验收的任务不随合并自动关闭。
 
 ### 全站按压反馈红线（强制，含新增页面、抽屉和独立副本）
 

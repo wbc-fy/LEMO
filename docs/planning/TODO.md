@@ -1,5 +1,7 @@
 # LEMO 待做清单（未开工项）
 
+> [项目看板](https://github.com/wbc-fy/LEMO/issues/371) 汇总待核事项。§0、§1 和末尾散项见 [#369](https://github.com/wbc-fy/LEMO/issues/369)，§4、§6 见 [#368](https://github.com/wbc-fy/LEMO/issues/368)。以下为历史触发条件，开工前先核验，已标发版的条目不用再建卡。
+
 > 只收**还没动手**的事。开工了就挪出本文，成果与验证记 [`CHANGELOG.md`](../../CHANGELOG.md)，踩到的坑记 [`LESSONS.md`](../LESSONS.md)。
 > 每条写清：现状与代价 → 触发条件（什么时候必须做）→ 打算怎么做。**触发条件没到就别做**（防止为不会发生的问题上锁）。
 
