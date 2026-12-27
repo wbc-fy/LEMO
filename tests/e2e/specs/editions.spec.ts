@@ -48,14 +48,16 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   expect(network.requests.filter(url => url.startsWith(origin))).toEqual([]);
   expect(network.requests.some(url => /private_messages|lemo\/inbox/.test(url))).toBe(false);
   await accept.click();
-  const post = page.getByRole("button",{name:"发帖", exact:true});
+  const forum = page.getByRole("tabpanel", { name: "论坛" });
+  const mailbox = page.getByRole("tabpanel", { name: "私信" });
+  const post = forum.getByRole("button",{name:"发帖", exact:true});
   await expect(post).toBeEnabled();
   await post.click();
   await page.getByLabel("帖子标题").fill("新作交流");
   await page.getByLabel("帖子正文").fill("分享制作经验");
   await page.getByRole("button",{name:"提交审核"}).click();
   await layerClosed();
-  await expect(page.getByText("待审核",{exact:true})).toBeVisible();
+  await expect(forum.getByText("待审核",{exact:true})).toBeVisible();
   await page.getByRole("tab",{name:"审核"}).click();
   await page.getByRole("button",{name:"通过审核"}).click();
   await page.locator(".lm-confirm-actions").getByRole("button",{name:"通过审核"}).click();
@@ -63,7 +65,7 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await expect(page.getByRole("button",{name:"通过审核"})).toHaveCount(0);
   await page.getByRole("link",{name:"切回国内版"}).click();
   await page.getByRole("link",{name:/国际版/}).first().click();
-  await expect(page.getByText("新作交流",{exact:true})).toBeVisible();
+  await expect(forum.getByText("新作交流",{exact:true})).toBeVisible();
   await expect(accept).toHaveCount(0);
   for (const width of [360,390,960,1280]) {
     await page.setViewportSize({width,height:width === 360 ? 600 : 820});
@@ -74,7 +76,7 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.getByLabel("评论内容").fill("底漆用的哪种？");
   await page.getByRole("button",{name:"提交审核"}).click();
   await layerClosed();
-  await expect(page.getByText("底漆用的哪种？",{exact:true})).toBeVisible();
+  await expect(forum.getByText("底漆用的哪种？",{exact:true})).toBeVisible();
 
   // 用同一个浏览器依次切换两个真实测试账号。新账号必须独立授权，且不能读取前一账号的待审评论。
   await page.getByRole("link",{name:"切回国内版"}).click();
@@ -84,15 +86,15 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await page.goto("/community");
   await expect(accept).toBeVisible();
   await accept.click();
-  await expect(page.getByText("新作交流",{exact:true})).toBeVisible();
+  await expect(forum.getByText("新作交流",{exact:true})).toBeVisible();
   await expect(page.getByText("底漆用的哪种？",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("tab",{name:"审核"})).toHaveCount(0);
-  await page.locator(".lm-board__actions").getByRole("button",{name:"私信", exact:true}).first().click();
+  await forum.getByRole("button",{name:"私信", exact:true}).click();
   await page.getByLabel("私信内容").fill("方便分享一下材料清单吗？");
   await page.getByRole("button",{name:"发送私信"}).click();
   await layerClosed();
   await page.getByRole("tab",{name:"私信", exact:true}).click();
-  await expect(page.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
+  await expect(mailbox.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
 
   await page.getByRole("link",{name:"切回国内版"}).click();
   await expect(page).toHaveURL(/\/me$/);
@@ -100,7 +102,7 @@ test("国内消息只留通知，首次授权前不接触境外源，切换和�
   await loginAs(page, state.accounts.tagReviewer);
   await page.goto("/community");
   await page.getByRole("tab",{name:"私信", exact:true}).click();
-  await expect(page.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
+  await expect(mailbox.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"管理授权"}).click();
   await page.getByRole("button",{name:"撤回国际社区授权"}).click();
   await page.locator(".lm-confirm-actions").getByRole("button",{name:"撤回国际社区授权"}).click();
