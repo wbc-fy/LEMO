@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { IconBell, IconChevronRight } from "@/components/ui/Icons";
 import { acknowledge, releaseDays, releaseLabel } from "@/lib/kitWatch";
-import { modelBrands } from "@/lib/modelSync";
+import { modelBrands } from "@/lib/modelBrands.mjs";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { Card } from "./KitCard";
 import { FollowBrand } from "./WatchActions";

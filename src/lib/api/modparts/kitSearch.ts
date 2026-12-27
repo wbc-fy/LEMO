@@ -1,3 +1,4 @@
+import { catalogUrl, unpackCatalog, type CatalogTitles } from "../../kitCatalog";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { withKitTitle, type KitTitles } from "../../kitTitles";
 import { apiConfig } from "../../config";
@@ -52,7 +53,7 @@ export function kitFilter(query: KitQuery) {
 
 type SearchPage = { hints?: KitHints; items: Kit[]; total: number; kind?: MatchKind };
 // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
-type LibraryPage = { bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
+type LibraryPage = { titles?: CatalogTitles; bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
 async function requestIndex(query: KitQuery, page: number, view: "summary" | "library", signal?: AbortSignal) {
   // 兼容没有 AbortSignal.any 的 WebView。用户换词和索引超时走不同的回退路径。
@@ -74,6 +75,28 @@ async function requestIndex(query: KitQuery, page: number, view: "summary" | "li
   }
 }
 
+async function requestLibrary(filters: KitQuery & { trend: boolean }): Promise<LibraryPage> {
+  // 和 HTML、探索切换按钮发出的预加载保持相同 URL、凭据模式及请求头。
+  let signal: AbortSignal | undefined;
+  if (typeof window !== "undefined" && !Object.values(filters).some(Boolean)) {
+    signal = timeoutSignal(6000);
+    const response = await fetch(catalogUrl, { signal });
+    if (response.ok) {
+      try {
+        return unpackCatalog(await response.json());
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+    } else if (response.status !== 404 && response.status !== 405) {
+      throw Error("模型索引不可用");
+    }
+  }
+  // 仅旧服务不支持 GET 或格式不兼容时回退 POST，两次请求共用原有超时。
+  const data = await requestIndex(filters, 1, "library", signal);
+  if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
+  return data;
+}
+
 // 只在浏览器短暂保留最近一份公开目录。排序和偏好在本机应用，搜索和走势始终重新查询。
 let recentIndex: { key: string; until: number; task: Promise<LibraryPage> } | undefined;
 
@@ -82,10 +105,7 @@ function libraryIndex({ sort, ...filters }: KitQuery & { trend: boolean; sort?: 
   const key = JSON.stringify(filters);
   if (reuse && recentIndex?.key === key && Date.now() < recentIndex.until) return recentIndex.task;
 
-  const task = requestIndex(filters, 1, "library").then((data): LibraryPage => {
-    if (!Array.isArray(data.facets) || !Array.isArray(data.lines)) throw Error("索引版本不兼容");
-    return data;
-  });
+  const task = requestLibrary(filters);
   if (reuse) {
     recentIndex = { key, until: Date.now() + 30_000, task };
     task.catch(() => { if (recentIndex?.task === task) recentIndex = undefined; });

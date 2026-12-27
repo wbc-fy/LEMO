@@ -1,5 +1,8 @@
 "use client";
 
+import { preload } from "react-dom";
+import { apiConfig } from "@/lib/config";
+import { catalogPreload, catalogUrl } from "@/lib/kitCatalog";
 import { useEffect, useRef } from "react";
 import { conserveData } from "@/lib/experience";
 import { useRouter } from "next/navigation";
@@ -45,7 +48,10 @@ export default function ExploreHeader({ kits = false, searchReady, partsHref = "
       onClick={toggle}>{open ? "收起" : "页内筛选"}</button>}
     <button type="button" className="lm-explore-switch" aria-label={"切换到" + target}
       data-explore-channel={kits ? "previous" : "next"}
-      onClick={() => router.replace(kits ? lastPartsHref() : "/kits")}>
+      onClick={() => {
+        if (!kits && apiConfig.backend !== "mock") preload(catalogUrl, catalogPreload);
+        router.replace(kits ? lastPartsHref() : "/kits");
+      }}>
       <IconSwap size={17} />
       {target}
     </button>
