@@ -12,7 +12,9 @@ it("换词、清空后丢弃迟到的档案结果", async () => {
   search.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValueOnce({ items: [{ id: "new" }], total: 1 });
   const { result, rerender } = renderHook(q => useKitResults(q), { initialProps: "旧词" });
+  const first = search.mock.calls[0][2] as AbortSignal;
   rerender("新词");
+  expect(first.aborted).toBe(true);
   await waitFor(() => expect(result.current.page).toBe(1));
   await act(async () => finish({ items: [{ id: "old" }], total: 1 }));
   expect(result.current.items).toEqual([{ id: "new" }]);
@@ -34,5 +36,5 @@ it("首屏和翻页失败均可重试，保留已有结果并按档案 id 去重
   expect(result.current.items.map(m => m.id)).toEqual(["a", "b", "c"]);
   expect(result.current.more).toBe(false);
   expect(search.mock.calls.map(([, page]) => page)).toEqual([1, 1, 2, 2]);
-  expect(search).toHaveBeenCalledWith(expect.objectContaining({keyword:"RG", catalog:true}), 1);
+  expect(search).toHaveBeenCalledWith(expect.objectContaining({keyword:"RG", catalog:true}), 1, expect.any(AbortSignal));
 });

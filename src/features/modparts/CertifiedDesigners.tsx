@@ -9,6 +9,7 @@ import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { getPublishedModPartsByIds } from "@/lib/api/modparts";
 import { modPartCoverPalette } from "@/lib/config";
+import { getCertifiedDesigners, type Feed } from "@/lib/api/designerHonors";
 import { pb } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 import { honors, Insignia, Seal } from "./DesignerBadges";
@@ -16,14 +17,8 @@ import ModPartCard from "./ModPartCard";
 import { IconChevronLeft } from "@/components/ui/Icons";
 import styles from "./Honors.module.css";
 
-type Designer = { id: string; name: string; handle: string; avatar: string; codes: string };
-type Feed<T> = { designers: Designer[]; works: T[]; more: boolean };
-type Entry = { id: string; owner: string; rev: number };
-
 async function load(q: string, page: number): Promise<Feed<ModPart>> {
-  const feed = await pb().send<Feed<Entry>>("/api/lemo/designer-honors", {
-    method: "GET", query: { q, page }, requestKey: null,
-  });
+  const feed = await getCertifiedDesigners(q, page);
   const parts = await getPublishedModPartsByIds(feed.works.map(w => w.id));
   const works = feed.works.flatMap(w => parts.filter(p => p.id === w.id && p.authorId === w.owner && p.rev === w.rev));
   return { ...feed, works };

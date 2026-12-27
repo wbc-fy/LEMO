@@ -15,7 +15,8 @@ import { useToast } from "@/components/ui/Toast";
 import Sheet from "@/components/ui/Sheet";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { coverSource, exhibition } from "./featured";
-import type { Art, Ctx, Frame } from "./Journal";
+import type { Art, Frame } from "./journalTypes";
+import type { Ctx } from "./JournalContext";
 import s from "./journal.module.css";
 import a from "./exhibit.module.css";
 

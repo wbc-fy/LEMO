@@ -1,3 +1,4 @@
+import type { RecordListOptions } from "pocketbase";
 import { apiConfig } from "../../config";
 import { pb } from "../../pocketbase";
 
@@ -69,18 +70,85 @@ export function rk(): string {
   return `lemo_${Math.random().toString(36).slice(2)}`;
 }
 
-/** 远程列表查询（单页 200 条足够演示规模） */
-export async function listRows(collection: string, filter?: string, sort?: string, fields?: string): Promise<Row[]> {
-  const res = await pb()
-    .collection(collection)
-    .getList<Row>(1, 200, {
-      filter: filter ?? "",
-      sort: sort ?? "",
-      skipTotal: true, // 该辅助函数只返回 items，调用方不消费总数。
-      requestKey: rk(),
-      ...(fields ? { fields } : {}),
+/** 读操作只接收查询参数；可见范围、分页尺寸与异常降级由业务调用方决定。 */
+type ReadOptions = Pick<RecordListOptions, "fields" | "expand" | "cache" | "signal" | "requestKey">;
+type ListOptions = ReadOptions & Pick<RecordListOptions, "filter" | "sort">;
+
+function readOptions<T extends ReadOptions>(options: T) {
+  return { ...options, requestKey: options.requestKey === undefined ? rk() : options.requestKey };
+}
+
+/** 真实主键读取。404 和其他失败交给调用方，业务编号另走明确的归属与重号校验。 */
+export async function getById<T = Row>(collection: string, id: string, options: ReadOptions = {}, client = pb()) {
+  return client.collection(collection).getOne<T>(id, readOptions(options));
+}
+
+/** 需要总数的页面保留服务端实际页号、页大小和总页数。 */
+export async function listPage<T = Row>(
+  collection: string, page: number, perPage: number, options: ListOptions = {}, client = pb(),
+) {
+  return client.collection(collection).getList<T>(page, perPage, readOptions(options));
+}
+
+/** 只取前 limit 条，不查总数。适合预览和仅需两条的重号探测。 */
+export async function listPreview<T = Row>(
+  collection: string, limit: number, options: ListOptions = {}, client = pb(),
+): Promise<T[]> {
+  const result = await client.collection(collection).getList<T>(1, limit, {
+    ...readOptions(options), skipTotal: true,
+  });
+  return result.items;
+}
+
+/** 只请求最小投影。查询失败必须上抛，以便调用方区分无数据和不可用。 */
+export async function countRows(collection: string, filter = "", client = pb()): Promise<number> {
+  const page = await listPage(collection, 1, 1, { filter, fields: "id" }, client);
+  return page.totalItems;
+}
+
+/** 兼容原有首批 200 条的调用。新代码显式选择预览、分页或完整目录。 */
+export function listRows(collection: string, filter = "", sort = "", fields?: string): Promise<Row[]> {
+  return listPreview(collection, 200, { filter, sort, ...(fields ? { fields } : {}) });
+}
+
+/** 完整目录按真实行 id 决胜并去重。任何一页失败都向上传递，避免把残缺目录当作全量。 */
+export async function listAllRows(collection: string, filter = "", sort = "id"): Promise<Row[]> {
+  const source = pb().collection(collection);
+  const stableSort = sort.split(",").some((key) => /^[+-]?id$/.test(key.trim()))
+    ? sort : [sort, "id"].filter(Boolean).join(",");
+  const rows = new Map<string, Row>();
+  const pageSize = 200;
+  for (let page = 1; ; page++) {
+    const result = await source.getList<Row>(page, pageSize, {
+      filter, sort: stableSort, skipTotal: true, requestKey: rk(),
     });
-  return res.items;
+    const before = rows.size;
+    for (const row of result.items) {
+      if (typeof row.id !== "string" || !row.id) throw new Error("目录记录缺少标识");
+      if (!rows.has(row.id)) rows.set(row.id, row);
+    }
+    if (result.items.length < (result.perPage || pageSize)) return [...rows.values()];
+    if (rows.size === before) throw new Error("目录分页重复，请刷新后重试");
+  }
+}
+
+/** 仅按 PB 主键分批查关联行，避免超长过滤器。按输入首次出现的顺序返回，跳过已删除的记录。 */
+export async function listRowsByIds(collection: string, ids: readonly string[], fields?: string): Promise<Row[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const projection = fields && !fields.split(",").includes("id") ? `id,${fields}` : fields;
+  const rows: Row[] = [];
+  const batchSize = 25;
+  for (let offset = 0; offset < unique.length; offset += batchSize) {
+    const batch = unique.slice(offset, offset + batchSize);
+    const filter = `(${batch.map((id) => `id=${q(id)}`).join(" || ")})`;
+    const found = await listRows(collection, filter, "", projection);
+    const byId = new Map(found.map((row) => [row.id, row]));
+    for (const id of batch) {
+      const row = byId.get(id);
+      if (row) rows.push(row);
+    }
+  }
+  return rows;
 }
 
 /** 按 legacyId 查一行；仅记录不存在时返回 null。

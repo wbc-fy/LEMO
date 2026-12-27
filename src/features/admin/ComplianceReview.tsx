@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { pb, sessionUserId, persistedUserId } from "@/lib/pocketbase";
+import { requestCompliance as request } from "@/lib/api/admin/patrol";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 
@@ -73,21 +74,6 @@ type Page = {
   count: number;
   stats?: { total: number; unknown: number; bound: number; admins: number };
 };
-async function request<T>(accountId: string, body: Record<string, unknown>) {
-  const check = () => {
-    if (!accountId || accountId !== sessionUserId() || accountId !== persistedUserId()) throw new Error();
-  };
-  check();
-  const data = await pb().send<T>("/api/lemo/patrol", {
-    method: "POST",
-    cache: "no-store",
-    redirect: "error",
-    requestKey: null,
-    body: { ...body, accountId },
-  });
-  check();
-  return data;
-}
 function EntryLine({ entry }: { entry: Entry }) {
   return (
     <p className="lm-meta">

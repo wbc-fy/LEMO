@@ -6,11 +6,10 @@ import { changeAndroid, readAndroid } from "./androidSubscription";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { bindDevice, deviceSubscription, supportsPush } from "@/lib/devicePush";
-import { pb, sessionUserId } from "@/lib/pocketbase";
+import { sessionUserId } from "@/lib/pocketbase";
+import { changeDeviceChannels, getDeviceChannels, type Channels } from "@/lib/api/push";
 
-type Channels = { inbox: boolean; activity: boolean };
 const off: Channels = { inbox: false, activity: false };
-const path = "/api/lemo/push/device";
 
 export default function PushSettings() {
   const { user, isLoggedIn, ready } = useAuth();
@@ -47,7 +46,7 @@ function Device({ owner }: { owner: string }) {
       if (!supportsPush()) return setHint("此环境不支持浏览器推送，消息仍可在站内查看。");
       const subscription = await deviceSubscription();
       if (subscription) {
-        const prefs = await pb().send<Channels>(path, { method: "POST", body: { endpoint: subscription.endpoint, status: true }, requestKey: null });
+        const prefs = await getDeviceChannels(subscription.endpoint);
         if (active) setChannels(prefs);
       }
       const res = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
@@ -88,7 +87,7 @@ function Device({ owner }: { owner: string }) {
       }
       if (sessionUserId() !== owner) throw new Error();
       if (sub) {
-        await pb().send(path, { method: "POST", body: { ...next, endpoint: sub.endpoint, remove }, requestKey: null });
+        await changeDeviceChannels({ ...next, endpoint: sub.endpoint, remove });
         if (remove) await sub.unsubscribe();
         else bindDevice(owner);
       }

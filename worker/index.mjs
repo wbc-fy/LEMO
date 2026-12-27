@@ -21,6 +21,7 @@
  * / 解码卡死；现在父进程到点 `kill("SIGKILL")` 并**等 exit 确认**后才回写失败、才领下一件。
  * 租约（leaseToken/leaseUntil）与版本化产物键（*.processed.v1.glb）语义**未改动**。
  */
+import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { planOrphanSweep, summarizeKept, ORPHAN_RETENTION_DAYS } from "./orphans.mjs";
@@ -157,7 +158,7 @@ export async function runOnce(args) {
         );
       }
       const stlSettled = await bounded(
-        pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, outputKey: "", pieces: 1 }, leaseToken),
+        pb.succeed(job.id, { stage: "skipped", originalBytes: head.size, sourceTag: head.etag ?? "", outputKey: "", pieces: 1 }, leaseToken),
         "结算"
       );
       if (!stlSettled) return { id: job.id, ok: false, error: "租约已失效，STL 结算被拒" };
@@ -172,6 +173,7 @@ export async function runOnce(args) {
         `${Math.round(cfg.maxGlbBytes / 1024 / 1024)}MB（${cfg.maxGlbBytes} 字节）`
       );
     }
+    const sourceSha = createHash("sha256").update(bytes).digest("hex");
     /* 复杂度闸门：只读 GLB 头部 JSON 统计三角面/网格/顶点/图元/节点/accessor/纹理，**不解码 BIN**。
        任何读不懂的输入在这里 fail closed，绝不交给 draco/gltf-transform 赌它不 OOM。
        子进程里 task-child.mjs 会用同一份 limits 再闸一次（纵深防御）。 */
@@ -213,7 +215,7 @@ export async function runOnce(args) {
     const settled = await bounded(
       pb.succeed(job.id, {
         outputKey: outKey,
-        originalBytes: res.stats.inBytes,
+        originalBytes: res.stats.inBytes, sourceSha,
         optimizedBytes: res.stats.outBytes,
         pieces: res.stats.pieces,
       }, leaseToken),

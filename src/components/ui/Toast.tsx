@@ -14,6 +14,7 @@ import {
   useEffect,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -59,9 +60,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return ()=>window.removeEventListener("lemo-photo",update);
   },[show]);
 
+  // 提示进出只更新提示层，避免重绘模型卡片和重启消费方的计时器。
+  const actions = useMemo(() => ({ show }), [show]);
   return (
     <RadixToast.Provider swipeDirection="down">
-      <ToastContext.Provider value={{ show }}>{children}</ToastContext.Provider>
+      <ToastContext.Provider value={actions}>{children}</ToastContext.Provider>
       {/* Viewport 自带活区语义；lm-toast-wrap 负责定位在底部导航上方 */}
       <RadixToast.Viewport className="lm-toast-wrap">
         {toasts.map((t) => (

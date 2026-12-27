@@ -69,7 +69,7 @@ export default async function CollectiblePage({ params }: Props) {
   if (!user || !model) notFound();
 
   /* 使用的改件：关系表读取 + 只取仍在公开的改件；已下架的只留自由文本 */
-  const tags = await listModTagsByLegacy(model.id);
+  const tags = await listModTagsByLegacy(model.id, false, model.ownerId);
   const partIds = [...new Set(tags.map((t) => t.modPartId).filter(Boolean))];
   const parts = partIds.length ? await getPublishedModPartsByIds(partIds) : [];
   const noteTags = tags.map((t) => t.note).filter((note) => note.trim() !== "");

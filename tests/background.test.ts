@@ -61,6 +61,17 @@ it("导购追踪只在后台读取固定公开链接",()=>{
   expect(reader).not.toMatch(/launch|playwright|login|onebound/i);
 });
 
+it("帖子压测只连接临时实例且不继承业务配置，日志汇总只读标准输入", () => {
+  const bench = readFileSync("scripts/perf/post-capacity.mjs", "utf8");
+  expect(bench).toContain("await startPocketBase(");
+  expect(bench).toContain("baseEnv, onOutput:");
+  expect(bench).toContain("await cleanup()");
+  expect(bench).not.toMatch(/https?:|\b(fetch|spawn|exec|launch)\s*\(/);
+  const latency = readFileSync("scripts/perf/api-latency.mjs", "utf8");
+  expect(latency).toContain("apiLatency(process.stdin");
+  expect(latency).not.toMatch(/node:(?:fs|child_process|net|http)|\b(fetch|launch)\s*\(/);
+});
+
 it("禁止测试脚本直接启动 PB 安装程序或有头浏览器", () => {
   const files = globSync(["scripts/**/*.{mjs,cjs,js,ts}", "tests/**/*.{mjs,cjs,js,ts}"], { exclude: ["**/node_modules/**"] });
   const guarded: string[] = [];

@@ -1,10 +1,12 @@
 "use client";
 import ReviewImage from "@/components/ui/ReviewImage";
 import { canPublish } from "@/lib/phoneGate";
-import { useCloudJournal } from "./useCloudJournal";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import type { CabinetDataApi } from "./useCabinetData";
-import type { CabinetStatus, User, OwnedModel } from "@/lib/types";
+import { useContext, useState } from "react";
+import type { CabinetStatus, OwnedModel } from "@/lib/types";
+import type { Box, Entry, Story } from "./journalTypes";
+import { JournalContext, type Ctx } from "./JournalContext";
+import { TextField } from "./JournalTextField";
+import { emptyBox } from "./useJournal";
 import { apiConfig, cabinetStatusMeta, featureFlags } from "@/lib/config";
 import { saveOwnedModel } from "@/lib/api";
 import { compressImageFile } from "@/lib/image";
@@ -27,186 +29,6 @@ import { Compose, Curate } from "./ExhibitTools";
 import { SameKit } from "./SameKit";
 import { JoinAlbum } from "./Themes";
 
-type Entry = { id: string; type: string; date: string; text: string; image?: string; public: boolean };
-type Box = {
-  status: CabinetStatus;
-  price?: number;
-  date: string;
-  channel: string;
-  memo: string;
-  kind: string;
-  stage: string;
-  photo?: string;
-  logs: Entry[];
-};
-type Story = { text: string; images: string[]; public: boolean };
-export type Plan = { rank: string; budget: string; pre: boolean };
-export type Frame = { x: number; y: number; zoom: number };
-export type Art = { banner?: string; mobile: Frame; wide: Frame };
-export type Album = { id: string; title: string; intro: string; ids: string[]; published: boolean };
-export type Journal = {
-  tributes?: Record<string, { label: string; caption: string }>;
-  whole?: string[];
-  ownedKits?: string[];
-  tags: Record<string, string[]>;
-  name?: string;
-  intro?: string;
-  art: Record<string, Art>;
-  albums: Album[];
-  boxes: Record<string, Box[]>;
-  favorites: string[];
-  stories: Record<string, Story>;
-  goals: Record<string, string[]>;
-  plans: Record<string, Plan>;
-  following: string[];
-  virtual: string[];
-};
-const blank = (): Journal => ({
-  boxes: {},
-  favorites: [],
-  tags: {},
-  art: {},
-  albums: [],
-  stories: {},
-  plans: {},
-  goals: {},
-  following: ["万代 / RG 高达", "摩动核 / 星甲魂将传"],
-  virtual: [],
-});
-
-// 只复用数据库连接，数据仍按后端与账号分键。保存时直接开启事务，避免快速刷新打断异步开库。
-let journalDB: IDBDatabase | undefined;
-function store<T = Journal>(id: string, value?: T) {
-  return new Promise<T | undefined>((resolve, reject) => {
-    function run(db: IDBDatabase) {
-      try {
-        const write = value !== undefined;
-        const tx = db.transaction("entries", write ? "readwrite" : "readonly");
-        const table = tx.objectStore("entries");
-        const op = write ? table.put(value, id) : table.get(id);
-        tx.oncomplete = () => resolve(write ? value : op.result);
-        tx.onabort = () => reject(tx.error);
-        if (write) tx.commit?.();
-      } catch (error) {
-        reject(error);
-      }
-    }
-    if (journalDB) return run(journalDB);
-    const req = indexedDB.open("lemo.cabinet.journal", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("entries");
-    req.onerror = () => reject(req.error);
-    req.onsuccess = () => {
-      const db = req.result;
-      if (journalDB) {
-        db.close();
-        return run(journalDB);
-      }
-      journalDB = db;
-      const close = () => {
-        if (journalDB === db) journalDB = undefined;
-        window.removeEventListener("pagehide", close);
-        db.close();
-      };
-      db.onversionchange = close;
-      db.onclose = close;
-      window.addEventListener("pagehide", close);
-      run(db);
-    };
-  });
-}
-export function useJournal(id: string, own: boolean, preview = false, publicJournal?: Partial<Journal>) {
-  const mock = apiConfig.backend === "mock";
-  const cloud = useCloudJournal(!mock && own ? id : "", store, blank);
-  const [snap, set] = useState<{ key: string; state: Journal }>();
-  const ref = useRef(blank());
-  const { show } = useToast();
-  const key = (own ? "owner:" : "viewer:") + id;
-  useEffect(() => {
-    let active = true;
-    const accept = (state: Journal) => {
-      if (active) {
-        ref.current = state;
-        set({ key, state });
-      }
-    };
-    if (apiConfig.backend !== "mock") return;
-    else
-      store(id)
-        .then((value) => {
-          const state = { ...blank(), ...value };
-          if (
-            !value &&
-            id === "u1" &&
-            apiConfig.backend === "mock" &&
-            process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1"
-          ) {
-            state.favorites = ["om5", "om6", "om3"];
-            state.tributes = {
-              om5: { label: "入坑之作", caption: "第一台亲手喷涂的机甲，肩甲返工了七次。" },
-              om6: { label: "巅峰之作", caption: "从小时候的橱窗，到今天的书桌。" },
-              om3: { label: "非卖之作", caption: "蓝色是朋友替我调的，配方只有这一份。" },
-            };
-            state.stories = {
-              om5: { text: "试了七次配色，终于调出了黄昏时的暗红色。", images: [], public: true },
-              om6: { text: "小时候隔着橱窗看它，二十年后，把它停在了书桌上。", images: [], public: true },
-              om3: { text: "留了一盒做素组，另一盒留给第一次改造。", images: [], public: true },
-            };
-          }
-          if (!own) {
-            const view = blank();
-            view.favorites = state.favorites;
-            view.tributes = Object.fromEntries(
-              Object.entries(state.tributes ?? {}).filter(([id]) => state.favorites.includes(id)),
-            );
-            view.tags = state.tags;
-            view.name = state.name;
-            view.intro = state.intro;
-            view.art = state.art;
-            view.albums = state.albums.filter((a) => a.published);
-            view.following = state.following;
-
-            view.virtual = state.virtual;
-            for (const [k, v] of Object.entries(state.stories)) if (v.public) view.stories[k] = v;
-            for (const [k, v] of Object.entries(state.boxes))
-              view.boxes[k] = v.map((b) => ({ ...emptyBox(), logs: b.logs.filter((l) => l.public) }));
-            accept(view);
-          } else accept(state);
-        })
-        .catch(() => {
-          accept(blank());
-          show("附加档案暂时无法读取", "error");
-        });
-    return () => {
-      active = false;
-    };
-  }, [id, own, key, show, preview]);
-  const ready = snap?.key === key;
-  function save(patch: Partial<Journal>) {
-    if (!own || !ready) return;
-    const next = { ...ref.current, ...patch };
-    ref.current = next;
-    set({ key, state: next });
-    void store(id, next).catch(() => show("浏览器未保存附加档案，请检查剩余空间", "error"));
-  }
-  if (!mock && own) return cloud;
-  if (!mock)
-    return {
-      ...cloud,
-      state: { ...blank(), following: [], ...publicJournal },
-      ready: true,
-      status: "synced" as const,
-    };
-  return { ...cloud, state: ready ? snap.state : blank(), save, ready, status: "local" as const };
-}
-export type Ctx = ReturnType<typeof useJournal> & {
-  references?: (OwnedModel | import("@/lib/types").VirtualCollectible)[];
-  updateStage: (ids: string[]) => Promise<void>;
-  stage: string[];
-  owner: User;
-  data: CabinetDataApi;
-  own: boolean;
-};
-export const JournalContext = createContext<Ctx | null>(null);
 const today = () => {
   const d = new Date();
   return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -214,15 +36,6 @@ const today = () => {
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const pad = (i: number) => String(i + 1).padStart(2, "0");
 const stage = (b: Box) => b.stage || cabinetStatusMeta[b.status].label;
-const emptyBox = (): Box => ({
-  status: "stash",
-  kind: "待确认",
-  stage: "",
-  date: "",
-  channel: "",
-  memo: "",
-  logs: [],
-});
 function copies(c: Ctx, m: OwnedModel) {
   const prior = c.state.boxes[m.id] || [];
   return Array.from(
@@ -279,34 +92,6 @@ export function Photo({ value, onChange }: { value?: string; onChange: (v: strin
       </label>
       {value && <button onClick={() => onChange("")}>移除</button>}
     </div>
-  );
-}
-export function TextField({
-  label,
-  value,
-  set,
-  numeric = false,
-  placeholder = "",
-}: {
-  label: string;
-  value: string;
-  set: (v: string) => void;
-  numeric?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <label className={s.field}>
-      {label}
-      <input
-        className="lm-input"
-        placeholder={placeholder}
-        inputMode={numeric ? "decimal" : "text"}
-        value={value}
-        onChange={(e) => {
-          if (!numeric || /^\d{0,7}(\.\d{0,2})?$/.test(e.target.value)) set(e.target.value);
-        }}
-      />
-    </label>
   );
 }
 function Day({ value, set, label }: { value: string; set: (v: string) => void; label: string }) {

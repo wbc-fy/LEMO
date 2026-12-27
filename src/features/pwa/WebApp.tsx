@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { usePathname } from "next/navigation";
-import BrandMark from "@/components/ui/BrandMark";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import { IconArrowDown, IconChevronRight } from "@/components/ui/Icons";
@@ -36,12 +35,6 @@ export function AppEntry({ footer = false }: { footer?: boolean }) {
     <span className="lm-meta">{app.installed ? "检查更新" : "添加到桌面"}</span>
     <IconChevronRight size={15} />
   </button>;
-}
-
-function Launch() {
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
-  return ready ? null : <div className={styles.launch} aria-hidden><BrandMark size={76} /></div>;
 }
 
 export default function WebApp() {
@@ -178,7 +171,6 @@ export default function WebApp() {
 
   const canApply = safeRoute(path);
   return <>
-    <Launch />
     {visible && update && !later && !open && canApply &&
       <aside className={styles.notice} aria-label="应用更新">
         <strong>乐模有新版本</strong>

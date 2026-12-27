@@ -25,7 +25,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { saveSnapshot } from "./offline";
 import { rememberPhotos } from "./offlineAssets";
 import { CollectIntent } from "./SameKit";
-import { type Journal, useJournal, JournalContext, Treasures, NextBuild } from "./Journal";
+import { Treasures, NextBuild } from "./Journal";
+import { JournalContext } from "./JournalContext";
+import { useJournal } from "./useJournal";
+import type { Journal } from "./journalTypes";
 import { LibrarySection } from "./Series";
 import Button from "@/components/ui/Button";
 import AddItemSheet from "@/features/cabinet/AddItemSheet";
@@ -95,7 +98,7 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
       backY.current=0;
     }
   },[preview]);
-  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, initialModels, initialVirtual, initialSets, initialPaging });
+  const data = useCabinetData({ tags:journal.state.tags, archives:journal.state.boxes, mode, owner, pendingIds, initialModels, initialVirtual, initialSets, initialPaging });
   const { openAddNew } = data;
   const captureLayout = useRef<(() => void) | null>(null);
   const virtualVisited = useVisited(data.section === "virtual");
@@ -217,7 +220,7 @@ export default function CabinetView({ pendingIds, references, publicJournal, lea
     initialModels={data.models.filter(m=>m.isPublic && !m.reviewKey).map(({price,note,buildLog,...m})=>m)}
     initialSets={data.sets.filter(s=>s.isPublic && !s.reviewKey)} initialVirtual={data.virtual.filter(m=>m.isPublic && !m.reviewKey)}/>;
   return (
-    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids}}><div ref={gallery} className={styles.gallery}>
+    <JournalContext.Provider value={{...journal,references,data,owner,own,updateStage,stage:ids,pendingIds}}><div ref={gallery} className={styles.gallery}>
       <CabinetHeader10
         key={JSON.stringify([owner.id, exhibits[0]?.id, ids])}
         preview={own?()=>{if(journal.status!=="local"){navigateFromLayer("/u/"+encodeURIComponent(owner.handle)+"/cabinet");return}backY.current=window.scrollY;setPreview(true)}:undefined}

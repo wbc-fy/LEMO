@@ -77,6 +77,7 @@ export async function GET(req: Request) {
   let res: Response;
   try {
     res = await fetch(`${pbBase()}/api/collections/mod_parts/records/${encodeURIComponent(partId)}`, {
+      cache: "no-store",
       headers: token ? { authorization: `Bearer ${token}` } : {},
       signal: AbortSignal.timeout(5000),
     });
@@ -95,11 +96,14 @@ export async function GET(req: Request) {
   }
 
   const row = (await res.json().catch(() => null)) as {
+    rightsReview?: string;
+    rightsPaused?:boolean;
     glbKey?: string;
     processedKey?: string;
     authorId?: string;
     license?: string;
   } | null;
+  if(row?.rightsPaused || row?.rightsReview)return NextResponse.json({ok:false,error:"版权复核中，暂不提供预览或下载"},{status:403});
   const glbKey = row?.glbKey ?? "";
   const parts = glbKey.split("/");
   if (!row?.authorId || parts.length !== 3 || parts[0] !== "mod-parts" ||
@@ -135,7 +139,7 @@ export async function GET(req: Request) {
   const key = choice.key;
   const kind = choice.kind;
 
-  const link = resolveModGlbUrl(key);
+  const link = resolveModGlbUrl(key,300);
   if (!link) {
     return NextResponse.json(
       { ok: false, error: "播放通道未配置（桶凭据缺失），请联系管理员" },
@@ -143,5 +147,5 @@ export async function GET(req: Request) {
     );
   }
 
-  return NextResponse.json({ ok: true, kind, ...link });
+  return NextResponse.json({ ok: true, kind, ...link }, {headers:{"Cache-Control":"private, no-store"}});
 }

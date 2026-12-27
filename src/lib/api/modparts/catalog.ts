@@ -17,7 +17,7 @@ import type { Row } from "../core";
 import { kitSchema, modPartRowSchema, parseRow, parseRows, shopSchema } from "../../schemas";
 import { normalizeModPartCategories } from "../../config";
 import { localCatalog } from "./localCatalog";
-import { kitsByIds } from "./kitSearch";
+import { kitsByIds as queryKits } from "./kitSearch";
 import { fitOptions, isFitScope, kitFitScopes, matchesScope, scopeTargets } from "../../modPartFits";
 import { mockModParts, mockShops } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
@@ -220,6 +220,9 @@ export function mapPartRow(
     intro: p.intro,
     category: p.category,
     license: p.license,
+    usageGrant: String(raw.usageGrant ?? ''),
+    rightsReview: String(raw.rightsReview ?? ''),
+    rightsPaused: raw.rightsPaused === true || !!raw.rightsReview,
     status: p.status,
     shopIds: p.shopIds,
     buyUrl: p.buyUrl,
@@ -280,6 +283,8 @@ export async function listModPartsPage(
     categories?: string[];
     authorId?: string;
     kitId?: string;
+    /** 模型档案页已核对的当前型号，仅单款适配查询可复用。 */
+    currentKit?: Kit;
     kitIds?: string[];
     fitScope?: string;
     kind?: "all" | "model" | "photo";
@@ -291,8 +296,14 @@ export async function listModPartsPage(
 ): Promise<ModPartPage> {
   const { page = 1, perPage = 24, keyword = "", category = "", authorId = "", kitId = "", kind = "all", strict = false } = opts;
   const versions = opts.fitScope ? undefined : kitId ? [kitId] : opts.kitIds;
+  const current = opts.currentKit;
+  const kitsByIds = kitId && current?.id === kitId ? async () => [current] : queryKits;
   const targets = opts.fitScope ? scopeTargets(opts.fitScope) : versions
-    ? [...new Set((await kitsByIds(versions).catch(() => [])).flatMap(kitFitScopes))]
+    ? [...new Set((await kitsByIds(versions).catch(error => {
+        // 系列适配依赖机体档案，搜索时不能把查库失败显示成没有改件。
+        if (strict) throw error;
+        return [];
+      })).flatMap(kitFitScopes))]
     : undefined;
   const sortExpr = modPartSortExpr(opts.sort);
   const sortKey = resolveModPartSort(opts.sort);
