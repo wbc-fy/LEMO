@@ -1,7 +1,7 @@
 import ComplianceReview, { conclusions } from "./ComplianceReview";
 import DutyCenter, { dutyDetail } from "./DutyCenter";
 import { useEffect, useState } from "react";
-import { pb } from "@/lib/pocketbase";
+import { patrolControls as load, type Settings, type Entry, type Snapshot } from "@/lib/api/admin/patrol";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ChipRow from "@/components/ui/Chips";
@@ -10,35 +10,6 @@ import { errText } from "./shared";
 import { PublicQueue } from "./PublicQueue";
 import { PartReviewQueue } from "./PartReviewQueue";
 
-type Settings = { mode: string; night: boolean; start: number; end: number; media: boolean };
-type Entry = {
-  id: number;
-  at: number;
-  actor: string;
-  action: string;
-  scope: string;
-  note: string;
-  detail: string;
-};
-type Snapshot = {
-  ai?: {
-    mode: "off" | "manual" | "relaxed";
-    month: string;
-    texts: number;
-    images: number;
-    budget: number;
-    cap: number;
-    reserve: number;
-    reserved: number;
-    remaining: number;
-    legacy: number;
-  } | null;
-  mode: string;
-  settings: Settings;
-  revision: number;
-  items: Entry[];
-  more: boolean;
-};
 // 万分之一元，保留单张图片的计价精度。
 const yuan = (amount: number) => (amount / 10000).toFixed(4).replace(/0{1,2}$/, "");
 function ReviewBudget({ ai }: Pick<Snapshot, "ai">) {
@@ -110,9 +81,6 @@ function detail(row: Entry) {
   if (row.action === "inspect") return modes[data.mode] + " · " + data.count + " 条 · " + dutyDetail(data);
   if (row.action === "incident" || row.action === "resolveDuty") return dutyDetail(data);
   return data.images + " 张图片" + (data.attachment ? " · 含模型附件" : "") + " · 版本 " + data.version;
-}
-function load(body: Record<string, unknown> = {}) {
-  return pb().send<Snapshot>("/api/lemo/patrol", { method: "POST", body, requestKey: null });
 }
 export function PatrolControls() {
   const [state, setState] = useState<Snapshot>();

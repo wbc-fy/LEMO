@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { pb, sessionUserId, ensureSession } from "@/lib/pocketbase";
+import { sessionUserId, ensureSession } from "@/lib/pocketbase";
+import { readJournal, writeJournal } from "@/lib/api/cabinet/journal";
 import { featuredKey } from "./featured";
 import { storageGet } from "@/lib/utils";
 import { apiConfig } from "@/lib/config";
 import type { Journal } from "./journalTypes";
 
 type Snapshot = { state: Journal; version: number; dirty: boolean };
-type Wire = { owner: string; version: number; payload: string };
 type Status = "loading" | "synced" | "saving" | "failed" | "conflict" | "import" | "invalid";
 type Store = <T>(id: string, value?: T) => Promise<T | undefined>;
-const endpoint = "/api/lemo/cabinet/journal";
 
 // 单个页面串行提交，保存期间再编辑时只发送最新快照。版本由服务端在事务中比较。
 function connect(
@@ -52,13 +51,7 @@ function connect(
       if (refresh || !snap || snap.version < 0) {
         // 仅对当前页面已验证的快照使用条件读取，首次进入始终以服务端为准。
         const known = refresh && snap && !snap.dirty && verified ? snap.version : undefined;
-        const result = await pb().send<Wire>(endpoint, {
-          method: "GET",
-          query: known === undefined ? {} : { known },
-          cache: "no-store",
-          requestKey: null,
-        });
-        if (result.owner !== id || sessionUserId() !== id) throw Error();
+        const result = await readJournal(id, known);
         if (known !== undefined && result.version === known && result.payload === undefined) {
           if (!snap?.dirty) {
             publish("synced");
@@ -90,13 +83,7 @@ function connect(
         publish("saving");
         const current: Snapshot = snap;
         await persist();
-        if (sessionUserId() !== id) throw Error();
-        const result = await pb().send<Wire>(endpoint, {
-          method: "PUT",
-          requestKey: null,
-          body: { owner: id, version: current.version, payload: JSON.stringify(current.state) },
-        });
-        if (result.owner !== id || result.version !== current.version + 1) throw Error();
+        const result = await writeJournal(id, current.version, current.state);
         snap = { state: snap.state, version: result.version, dirty: snap.state !== current.state };
         await persist();
       }

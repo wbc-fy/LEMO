@@ -13,6 +13,10 @@
 
 **跨业务先查** [账号与客户端](#账号与客户端)。**查表和恢复范围** 用[数据地图](DATA-MAP.md)。**查运行位置** 用[部署与恢复](#部署与恢复)。
 
+### 网页数据读写
+
+页面负责编排交互、取消和本机草稿。PocketBase 的集合读写和业务请求集中到 [业务接口](../src/lib/api/)，例如[图集](../src/lib/api/cabinet/albums.ts)、[云端日志](../src/lib/api/cabinet/journal.ts)、[行情](../src/lib/api/kits/prices.ts)和[巡查](../src/lib/api/admin/patrol.ts)。会话监听和实时订阅仍跟随组件生命周期。新增功能先查[分层检查](../tests/lib/feature-boundaries.test.ts)，涉及跨账号或重试再查[展柜回归](../tests/lib/cabinet-access.test.ts)。
+
 ## 账号与客户端
 
 - [登录页](../src/app/login/) → [认证](../src/features/auth/) → [会话客户端](../src/lib/pocketbase.ts) → [用户读写](../src/lib/api/users.ts)。[个人页](../src/features/profile/)展示账号资料。PB（PocketBase）按当前身份及集合规则授权，[特权保护](../backend/pb_hooks/guard.pb.js)和[分龄规则](../backend/pb_hooks/_youth.js)在服务端执行。[分龄界面](../src/features/youth/)与[公共外壳](../src/components/ui/MainShell.tsx)负责展示与拦截。验收[重登和切号](../tests/e2e/specs/auth.spec.ts)、[手机登录](../tests/pocketbase/phone-login.integration.mjs)和[分龄限制](../tests/pocketbase/youth.integration.mjs)，脚本晚到也不能闪回上个账号。

@@ -1,29 +1,13 @@
 "use client";
 import { useState } from "react";
-import { pb } from "@/lib/pocketbase";
+export { load, save, type Row, type Result } from "@/lib/api/kits/tags";
 import {
   dictionary,
   scopes,
   type Scope,
-  type KitTagSnapshot,
   type Change,
 } from "@/lib/kitTags/model";
 import css from "./tags.module.css";
-export type Row = KitTagSnapshot & {
-  name: string;
-  brand: string;
-  images: string[];
-};
-export type Result = {
-  items: Row[];
-  total: number;
-  conflicts: number;
-  ai: number;
-  acceptedAI: number;
-  rejectedAI: number;
-  verified: number;
-  rejected: number;
-};
 export const label = (id: string) =>
   dictionary.find((d) => d.tagId === id)?.label || id;
 export const meanings = { present: "确认", absent: "否定", unknown: "存疑" };
@@ -38,27 +22,6 @@ export const describe = (changes: Change[]) =>
         (c.scope !== "unknown" ? " · " + scopes[c.scope] : ""),
     )
     .join("，");
-export async function load(query: Record<string, string>) {
-  const r = await fetch("/api/kit-tags?" + new URLSearchParams(query), {
-    cache: "no-store",
-    headers: query.fresh ? { Authorization: pb().authStore.token } : {},
-  });
-  if (!r.ok) throw Error();
-  return r.json() as Promise<Result>;
-}
-export function save(row: Row, action: string, data: Record<string, unknown>) {
-  return pb().send<{ head: string }>("/api/lemo/kit-tags", {
-    method: "POST",
-    body: {
-      kit: row.kitId,
-      edition: row.editionKey,
-      head: row.head,
-      action,
-      ...data,
-    },
-    requestKey: null,
-  });
-}
 export function Picker({
   value,
   onChange,

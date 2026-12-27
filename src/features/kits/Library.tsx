@@ -31,7 +31,7 @@ import { profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
 import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/modparts/kitSearch";
-import { pb } from "@/lib/pocketbase";
+import { submitKitRequest } from "@/lib/api/kits/requests";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 
@@ -53,7 +53,7 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
     if (!user || !isRemote || busy) return;
     setBusy(true);
     try {
-      await pb().collection("kit_requests").create({ ownerId: user.id, title: title.trim(), status: "pending" });
+      await submitKitRequest(user.id, title.trim());
       setStatus("已提交，等待管理员核对");
       setTitle("");
     } catch { setStatus("未提交，请检查是否重复申请或稍后重试"); }
