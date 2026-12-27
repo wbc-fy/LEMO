@@ -1,26 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ListResult } from "pocketbase";
 import Button from "@/components/ui/Button";
-import { pb } from "@/lib/pocketbase";
+import { pendingParts, type Part } from "@/lib/api/admin/partReview";
 import { timeAgo } from "@/lib/utils";
 import { MediaReview } from "./MediaReview";
 import { errText } from "./shared";
 
-type Part = {
-  id: string;
-  updated: string;
-  title: string;
-  intro: string;
-  fitText: string;
-  effectPhotos: string[];
-  glbKey: string;
-  processedKey: string;
-  buyUrl: string;
-  buyLabel: string;
-  shopIds: string[];
-};
-
-// 两个后台入口共用同一条待审查询。直接读作品状态，历史稿和未派单的稿件也能处理。
 export function PartReviewQueue({ onChange, refresh = 0 }: { onChange?: () => void; refresh?: number }) {
   const [list, setList] = useState<ListResult<Part>>();
   const [error, setError] = useState("");
@@ -31,9 +16,7 @@ export function PartReviewQueue({ onChange, refresh = 0 }: { onChange?: () => vo
     setBusy(true);
     setError("");
     try {
-      const result = await pb().collection("mod_parts").getList<Part>(page, 5, {
-        filter: "status='pending'", sort: "updated,id", requestKey: null,
-      });
+      const result = await pendingParts(page);
       if (current === request.current) setList(result);
     } catch (e) {
       if (current === request.current) setError(errText(e));

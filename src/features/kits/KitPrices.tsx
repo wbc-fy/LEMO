@@ -1,11 +1,10 @@
 "use client";
 
-import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import MarketChart from "./MarketChart";
 import DealerPrices from "./DealerPrices";
 import type { Observation } from "@/lib/kitMarketBars";
-import { pb } from "@/lib/pocketbase";
+import { getKitMarket, listKitQuotes, listDayQuotes, listQuotesForKits } from "@/lib/api/kits/prices";
 import { currentHour, dailyLowest, dailyPrices, dateLabel, dayStart, latestPlatformPrices, markets, platforms, type Quote } from "@/lib/kitPrices";
 import type { Kit } from "@/lib/types";
 
@@ -29,10 +28,7 @@ export function usePriceWindow() {
 
 async function readOrder() {
   const now = currentHour();
-  const quotes = await pb().collection("kit_prices").getFullList<Quote>({
-    filter: "hour >= " + dayStart(now), fields: "kit,hour,jd,taobao,pinduoduo",
-    sort: "id", batch: 1000, requestKey: null, signal: timeoutSignal(12000),
-  });
+  const quotes = await listDayQuotes(now);
   const amounts: Record<string, number> = {};
   const labels: Record<string, string> = {};
   for (const [id, { cents, market }] of Object.entries(dailyLowest(quotes, now))) {
@@ -71,14 +67,10 @@ export function useLatestPrices(rows: Kit[]) {
     }
     if (!rows.length) return;
     async function load() {
-      const db = pb();
       const result: Record<string, string> = append ? { ...previous.prices } : {};
       const now = currentHour();
       for (let i = start; i < rows.length && active; i += 40) {
-        const filter = rows.slice(i, i + 40).map(k => db.filter("kit={:id}", { id: k.id })).join(" || ");
-        const batch = await db.collection("kit_prices").getFullList<Quote>({
-          filter: "hour >= " + dayStart(now) + " && (" + filter + ")", requestKey: null,
-        });
+        const batch = await listQuotesForKits(rows.slice(i, i + 40).map(k => k.id), now);
         for (const [id, { cents, market }] of Object.entries(dailyLowest(batch, now))) {
           result[id] = money(cents) + " · " + markets[market] + "参考价";
         }
@@ -112,9 +104,7 @@ function PricePanel({ id, stamp, today, onInspect }: { id: string; stamp: number
   const [market, setMarket] = useState<{ days: Observation[]; reference?: boolean; failed?: boolean }>();
   useEffect(() => {
     let active = true;
-    void pb().send<{ days: Observation[]; reference?: boolean }>("/api/lemo/kit-market", {
-      method: "GET", query: { kit: id }, requestKey: null, signal: timeoutSignal(12000),
-    }).then(data => {
+    void getKitMarket(id).then(data => {
       if (!Array.isArray(data.days)) throw new Error("行情格式异常");
       if (active) setMarket({ days: data.days.filter(d => d.cents > 0 && d.hour <= today), reference: data.reference });
     }).catch(() => {
@@ -124,13 +114,8 @@ function PricePanel({ id, stamp, today, onInspect }: { id: string; stamp: number
   }, [id, stamp, today]);
   useEffect(() => {
     let active = true;
-    const db = pb();
-    // 最近报价可能早于图表窗口，只取当前型号的报价字段。
-    const filter = db.filter("kit={:id} && hour >= {:start}", { id, start: today - 90 * 24 });
-    void db.collection("kit_prices").getFullList<Quote>({
-      filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
-      signal: timeoutSignal(12000),
-    }).then(data => { if (active) setSnapshot({ id, data, failed: false }); })
+    void listKitQuotes(id, today, "recent")
+      .then(data => { if (active) setSnapshot({ id, data, failed: false }); })
       .catch(() => {
         if (active) setSnapshot(prev => ({ id, data: prev?.id === id ? prev.data : [], failed: true }));
       });
@@ -150,12 +135,8 @@ function PricePanel({ id, stamp, today, onInspect }: { id: string; stamp: number
   useEffect(() => {
     if (!loadOlder) return;
     let active = true;
-    const db = pb();
-    const filter = db.filter("kit={:id} && hour < {:start}", { id, start: today - 90 * 24 });
-    void db.collection("kit_prices").getFullList<Quote>({
-      filter, fields: "kit,hour,jd,taobao,pinduoduo", sort: "-hour", requestKey: null,
-      signal: timeoutSignal(12000),
-    }).then(data => { if (active) setArchive({ key, data }); })
+    void listKitQuotes(id, today, "archive")
+      .then(data => { if (active) setArchive({ key, data }); })
       .catch(() => { if (active) setArchive({ key, data: null }); });
     return () => { active = false; };
   }, [id, key, loadOlder, today]);
