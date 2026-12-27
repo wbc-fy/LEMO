@@ -145,7 +145,7 @@ describe("STL 不加工直播原始件（2026-11-15 批）", () => {
     const get = vi.fn();
     const transport = {
       name: "stub",
-      head: async () => ({ size: 2 * MB }),
+      head: async () => ({ size: 2 * MB, etag:"a".repeat(32) }),
       get,
       put: vi.fn(),
     };
@@ -156,6 +156,7 @@ describe("STL 不加工直播原始件（2026-11-15 批）", () => {
     expect(pb.calls.some((c) => c.fn === "setStage")).toBe(false);
     const ok = pb.calls.find((c) => c.fn === "succeed");
     const patch = ok?.patch as { stage?: string; originalBytes?: number; outputKey?: string; pieces?: number };
+    expect(patch).toMatchObject({sourceTag:"a".repeat(32)});
     expect(patch?.stage).toBe("skipped");
     expect(patch?.originalBytes).toBe(2 * MB);
     expect(patch?.outputKey).toBe("");

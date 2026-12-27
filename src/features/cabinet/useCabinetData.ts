@@ -40,7 +40,8 @@ import {
   getVirtualCollectiblesPage,
 } from "@/lib/api";
 import { emptyFilters, matches, type Filters } from "./browse";
-import { cabinetSections, cabinetSorts, storageKeys } from "@/lib/config";
+import { pendingRows, syncEvent } from "./offline";
+import { apiConfig, cabinetSections, cabinetSorts, storageKeys } from "@/lib/config";
 import { normalizeCabinetStatus } from "@/lib/schemas";
 import type {
   BuildModelSummary,
@@ -62,6 +63,7 @@ type PagingState = { page: number; totalItems: number; totalPages: number; perPa
 type CabinetKind = "models" | "virtual" | "sets";
 
 interface UseCabinetDataOptions {
+  pendingIds?: string[];
   tags?: Record<string,string[]>;
   archives?: Record<string, {status:OwnedModel["status"]}[]>;
   mode: "own" | "public";
@@ -110,6 +112,8 @@ export interface CabinetDataApi {
   catalogModels: BuildModelSummary[];
   /** 条件变化后的首屏重跑中（列表已清空，等待第 1 页返回） */
   refreshing: boolean;
+  queryFailed: boolean;
+  retryQuery: () => void;
   queryPending: boolean;
   /* ---- 抽屉开关态（添加/编辑/详情） ---- */
   addOpen: boolean;
@@ -146,7 +150,7 @@ export interface CabinetDataApi {
 }
 
 export default function useCabinetData({
-  tags, archives,
+  tags, archives, pendingIds,
   mode,
   owner,
   initialModels,
@@ -250,12 +254,20 @@ export default function useCabinetData({
   useEffect(() => setVirtual(initialVirtual ?? []), [initialVirtual]);
   useEffect(() => setSets(initialSets ?? []), [initialSets]);
 
-  /* 挂载后合并本机持久化数据：
-     服务端无法读取 localStorage，上次会话新增的藏品/虚拟收藏/收藏集
-     在客户端挂载后合并进列表（按 id 去重，保持最新在前）。
-     后端接入后此逻辑可整体移除，由接口统一返回。 */
+  // 补传回执只替换对应条目，避免整份旧快照冲掉同批已经在线保存的其他藏品。
   useEffect(() => {
     if (mode !== "own") return;
+    const sync = (event: Event) => {
+      const { saved } = (event as CustomEvent<{ saved?: OwnedModel }>).detail;
+      if (saved?.ownerId === owner.id) setModels(list => [saved, ...list.filter(m => m.id !== saved.id)]);
+    };
+    window.addEventListener(syncEvent, sync);
+    return () => window.removeEventListener(syncEvent, sync);
+  }, [mode, owner.id]);
+
+  // 真实账号由 Loader 合并服务器数据、快照与待上传队列，不能再混入已从云端删除的旧副本。
+  useEffect(() => {
+    if (mode !== "own" || apiConfig.backend !== "mock") return;
     /* localStorage 直读不经 zod 边界：旧状态值（building/sealed）在此归一为新四值 */
     const localModels = storageGet<OwnedModel[]>(storageKeys.addedModels, [])
       .filter((m) => m?.ownerId === owner.id)
@@ -270,7 +282,7 @@ export default function useCabinetData({
       setVirtual((prev) => [...localVirtual.filter((v) => !prev.some((p) => p.id === v.id)), ...prev]);
     }
     const localSets = storageGet<CollectionSet[]>(storageKeys.userSets, []).filter(
-      (s) => s?.ownerHandle === owner.handle
+      (s) => s?.ownerId === owner.id && s.ownerHandle === owner.handle
     );
     if (localSets.length > 0) {
       setSets((prev) => [...localSets.filter((s) => !prev.some((p) => p.id === s.id)), ...prev]);
@@ -289,6 +301,12 @@ export default function useCabinetData({
     ? JSON.stringify([owner.id, filters, debouncedQuery.trim(), sortKey, sortDir])
     : "";
   const appliedKey = useRef(conditionsKey);
+  const [queryFailed, setQueryFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retryQuery = () => {
+    appliedKey.current = "";
+    setAttempt(n => n + 1);
+  };
   /** 请求代次：迟到的旧条件响应不得覆盖新条件的结果（同 SearchView 异步生命周期纪律） */
   const requestSeq = useRef(0);
 
@@ -297,6 +315,7 @@ export default function useCabinetData({
     if (appliedKey.current === conditionsKey) return; // 条件未变（含首屏）：吃 RSC 数据，不白打一轮
     appliedKey.current = conditionsKey;
     const seq = ++requestSeq.current;
+    setQueryFailed(false);
     setRefreshing(true);
     /* 条件一变，旧的已加载页就不属于当前查询：清空列表 + 分页重置到第 1 页。
        不清会留下「新条件 + 旧页条目」混排，且分页页码会从旧位置续错。 */
@@ -321,14 +340,14 @@ export default function useCabinetData({
       })
       .catch(() => {
         if (seq !== requestSeq.current) return;
-        toast.show("展柜加载失败，请重试", "error");
+        setQueryFailed(true);
       })
       .finally(() => {
         if (seq === requestSeq.current) setRefreshing(false);
       });
     // 条件任一项变化都重跑（conditionsKey 已编码四项）；owner 切换同样重跑
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pagedMode, conditionsKey, owner.id]);
+  }, [pagedMode, conditionsKey, owner.id, attempt]);
 
   /* 实体藏品派生：真分页时服务端已按同一组条件过滤/排序 → 直接用 models 渲染；
      全量本地（own 模式 / 离线演示回落）走原三级管线：状态筛选 → 关键词 → 排序 */
@@ -402,7 +421,7 @@ export default function useCabinetData({
   );
 
   const onAdded = useCallback((item: OwnedModel) => {
-    setModels((list) => [item, ...list]);
+    setModels((list) => [item, ...list.filter(m => m.id !== item.id)]);
     setDetailModel(null);
   }, []);
 
@@ -419,10 +438,27 @@ export default function useCabinetData({
     setDetailModel(null);
   }, []);
 
+  // 详情和快捷菜单共用写入保护。待上传项尚无可靠的云端版本，删除空行也不会取消原队列。
+  const canChange = useCallback(async (model: OwnedModel, action: "编辑" | "删除") => {
+    if (mode !== "own" || model.ownerId !== owner.id) return false;
+    if (!pendingIds?.includes(model.id)) {
+      if (model.baseUpdated || apiConfig.backend === "mock") return true;
+      // 刚入队时列表可能先于队列角标刷新。仅对没有云端版本的条目再核对一次。
+      try {
+        if (!(await pendingRows(owner.id)).some(job => job.item.id === model.id)) return true;
+      } catch {
+        toast.show("暂时无法核对待上传队列，请刷新后重试", "error");
+        return false;
+      }
+    }
+    toast.show("藏品还在待上传队列中，请同步后再" + action, "info");
+    return false;
+  }, [mode, owner.id, pendingIds, toast]);
+
   /* 批次3：删除——调 api（本地落墓碑 + 删远程行），成功后移除列表项 + toast */
   const onDeleted = useCallback(
     async (model: OwnedModel) => {
-      if (!pinKey || model.ownerId !== owner.id) return;
+      if (!pinKey || !await canChange(model, "删除")) return;
       if (!await confirmAction("删除藏品", `删除「${model.modelName}」？此操作不可撤销。`)) return;
       try {
         await deleteOwnedModel(model.id, owner.id);
@@ -438,15 +474,16 @@ export default function useCabinetData({
         toast.show(err instanceof Error ? err.message : "删除失败，请重试", "error");
       }
     },
-    [toast, pinKey, owner.id]
+    [toast, pinKey, owner.id, canChange]
   );
 
   /* 批次3：详情 → 编辑（置顶 editModel、开添加抽屉、关详情） */
-  const onEditModel = useCallback((model: OwnedModel) => {
+  const onEditModel = useCallback(async (model: OwnedModel) => {
+    if (!await canChange(model, "编辑")) return;
     setEditingModel(model);
     setDetailModel(null);
     setAddOpen(true);
-  }, []);
+  }, [canChange]);
 
   /* 批次3：新建入口——先清编辑态，避免抽屉复用上次编辑的预填值 */
   const openAddNew = useCallback(() => {
@@ -475,12 +512,12 @@ export default function useCabinetData({
     const current = paging[kind];
     /* paged=false（全量本地/离线演示）没有续页；首屏重跑中也不许续页（条件正在换） */
     if (!current?.paged || current.page >= current.totalPages || loadingMore || refreshing) return;
+    const seq = requestSeq.current;
     setLoadingMore(kind);
     try {
       const next = current.page + 1;
       if (kind === "models") {
         /* 续页必须沿用当前搜索/筛选/排序，否则第 2 页会续进无关条目 */
-        const seq = requestSeq.current;
         const res = await getOwnedModelsPage(owner.id, next, current.perPage || modelsPerPage, {
           ...filters,
           q: debouncedQuery,
@@ -509,7 +546,8 @@ export default function useCabinetData({
         setPaging((p) => ({ ...p, sets: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged } }));
       }
     } catch {
-      toast.show("加载更多失败，请重试", "error", () => void loadMore(kind));
+      // 页码不前进，使用界面上的“加载更多”重试，避免旧提示重放过期查询。
+      if (kind !== "models" || seq === requestSeq.current) toast.show("加载失败，请再次点击加载更多", "error");
     } finally {
       setLoadingMore(null);
     }
@@ -540,6 +578,8 @@ export default function useCabinetData({
     totalBoxes,
     catalogModels,
     refreshing,
+    queryFailed,
+    retryQuery,
     queryPending: pagedMode && (debouncedQuery !== query || appliedKey.current !== conditionsKey),
     addOpen,
     setAddOpen,

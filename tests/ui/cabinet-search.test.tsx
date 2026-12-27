@@ -114,6 +114,7 @@ function Probe({
     createElement("button", { type: "button", onClick: () => data.setQuery("键盘") }, "search"),
     createElement("button", { type: "button", onClick: () => data.setQuery("") }, "clear"),
     createElement("button", { type: "button", onClick: () => data.setFilters({ statuses: ["done"], brands: [], tags: [] }) }, "filter"),
+    data.queryFailed && createElement("button", { type: "button", onClick: data.retryQuery }, "retry"),
     createElement("button", { type: "button", onClick: () => void data.loadMore("models") }, "more")
   );
 }
@@ -145,6 +146,32 @@ afterEach(async () => {
   });
   cleanup();
   vi.useRealTimers();
+});
+
+it("过滤请求失败后原条件可重试，续页失败保留列表与页码", async () => {
+  render(createElement(Probe, {
+    paged: true, initialModels: [model("m1")],
+    initialPaging: { models: { page: 1, totalItems: 42, totalPages: 2, perPage: 24, paged: true } },
+  }));
+  api.getOwnedModelsPage.mockRejectedValueOnce(Error("503"))
+    .mockResolvedValueOnce(page([model("a")], { totalPages: 2, totalItems: 27 }))
+    .mockRejectedValueOnce(Error("该页暂时不可用"))
+    .mockResolvedValueOnce(page([model("b")], { page: 2, totalPages: 2, totalItems: 27 }));
+  fireEvent.click(screen.getByText("search"));
+  await settle();
+  fireEvent.click(screen.getByText("retry"));
+  await settle();
+  expect(ids()).toBe("a");
+  expect(screen.queryByText("retry")).toBeNull();
+  fireEvent.click(screen.getByText("more"));
+  await settle();
+  expect(ids()).toBe("a");
+  expect(total()).toBe("27");
+  fireEvent.click(screen.getByText("more"));
+  await settle();
+  expect(ids()).toBe("a,b");
+  expect(api.getOwnedModelsPage.mock.calls.map(args => args[1])).toEqual([1, 1, 2, 2]);
+  expect(api.getOwnedModelsPage.mock.calls.every(args => args[3].q === "键盘")).toBe(true);
 });
 
 describe("公开展柜分页：计数语义", () => {

@@ -162,12 +162,56 @@ test("展柜同步、访客响应白名单、跨账号隔离与撤回", async ({
   ).json();
   expect(saved.items).toHaveLength(1);
   expect(JSON.stringify(saved.items)).not.toContain("secret-");
+  // 从同款入柜回到自己的展柜，主题应引用新藏品，不能串入来源展柜的档案。
+  const sets = page.getByRole("tablist", { name: "展柜分区" }).getByRole("tab", { name: "收藏集", exact: true });
+  await sets.click();
+  await expect(page).toHaveURL("/cabinet");
+  await page.getByRole("button", { name: "新建主题收藏集" }).click();
+  const editor = page.getByRole("dialog", { name: "新建主题收藏集" });
+  const title = "我的同款私藏";
+  await editor.getByLabel("名称", { exact: true }).fill(title);
+  await editor.getByRole("button", { name: saved.items[0].modelName, exact: true }).click();
+  await expect(editor.getByText("已选 1 件")).toBeVisible();
+  const synced = page.waitForResponse((r) => r.url() === journal && r.request().method() === "PUT");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  expect((await synced).ok()).toBeTruthy();
+  const own = await (await request.get(journal, { headers: outsider })).json();
+  expect(own.owner).toBe(alice.id);
+  expect(JSON.parse(own.payload).albums[0]).toMatchObject({
+    title, published: false, ids: [saved.items[0].legacyId || saved.items[0].id],
+  });
+  await page.reload();
+  await sets.click();
+  await expect(page.getByRole("dialog", { name: "同款入柜" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /我的同款私藏.*1 件.*仅自己/ })).toBeVisible();
+  const visitor = await request.get(origin + "/api/lemo/cabinet/showcase?owner=" + alice.id, { headers });
+  expect(visitor.ok()).toBeTruthy();
+  expect(await visitor.text()).not.toContain(title);
   await request.delete(models + "/" + saved.items[0].id, { headers: outsider });
   await page.goto(path);
   await expect(page.getByRole("button", { name: "关于展柜" })).toHaveText("云端工坊");
+  expect((await (await request.get(url)).json()).view.boxes).toEqual(data.view.boxes);
   entry.public = false;
   expect((await put(fresh.version + 1)).ok()).toBeTruthy();
   expect((await (await request.get(url)).json()).view.boxes).toEqual({});
   await request.delete(models + "/" + row.id, { headers });
   expect((await (await request.get(url)).json()).view.favorites).toEqual([]);
+});
+
+test("心愿单回跳只消费一次，系统返回后刷新保留其他参数且不写入", async ({ page }) => {
+  await loginAs(page, state.accounts.raceOld);
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "PUT" && req.url().endsWith("/api/lemo/cabinet/journal")) writes.push(req.url());
+  });
+  await page.goto("/cabinet?from=gallery&wishKit=gallerykit00001#view");
+  const sheet = page.getByRole("dialog", { name: "加入心愿单" });
+  await expect(sheet.getByRole("button", { name: "确认加入私人心愿单" })).toBeEnabled();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL("/cabinet?from=gallery#view");
+  await page.reload();
+  await expect(page.getByRole("tablist", { name: "展柜分区" })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { listPage } from "../core/records";
 import type { Row } from "../core";
 import type { AdminCommentRow, AdminPostRow, Paged } from "./types";
 import type { PostStatus } from "../../types";
@@ -34,10 +35,9 @@ function toAdminPostRow(r: Row): AdminPostRow {
  */
 export async function listPostsPaged(page: number, perPage = 20): Promise<Paged<AdminPostRow>> {
   await requireRemote();
-  const res = await pb().collection("posts").getList<Row>(page, perPage, {
+  const res = await listPage("posts", page, perPage, {
     filter: "status='published'",
     sort: "-created",
-    requestKey: rk(),
   });
   return {
     items: res.items.map(toAdminPostRow),
@@ -58,10 +58,9 @@ export async function listPostsByStatusPaged(
   perPage = 20
 ): Promise<Paged<AdminPostRow>> {
   await requireRemote();
-  const res = await pb().collection("posts").getList<Row>(page, perPage, {
+  const res = await listPage("posts", page, perPage, {
     filter: `status=${q(status)}`,
     sort: status === "removed" ? "removedAt" : "updated",
-    requestKey: rk(),
   });
   return {
     items: res.items.map(toAdminPostRow),
@@ -74,7 +73,7 @@ export async function listPostsByStatusPaged(
 /** 评论真分页（-created 新在前）；带父帖 legacyId 供跳转现场 */
 export async function listCommentsPaged(page: number, perPage = 20): Promise<Paged<AdminCommentRow>> {
   await requireRemote();
-  const res = await pb().collection("comments").getList<Row>(page, perPage, { sort: "-created", requestKey: rk() });
+  const res = await listPage("comments", page, perPage, { sort: "-created" });
   return {
     items: res.items.map((r) => ({
       id: String(r.id ?? ""),

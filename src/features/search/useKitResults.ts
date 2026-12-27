@@ -13,12 +13,16 @@ function initial(query: string, literal = false) {
 export function useKitResults(query: string, literal = false) {
   const [state, setState] = useState(() => initial(query));
   const generation = useRef(0);
+  const pending = useRef<AbortController | null>(null);
 
   async function load(keyword: string, page: number) {
     const request = ++generation.current;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     setState(prev => page === 1 ? initial(keyword, literal) : { ...prev, loading: true, error: false });
     try {
-      const result = await searchKits({ keyword, brand: "", grade: "", scale: "", catalog: true, literal }, page);
+      const result = await searchKits({ keyword, brand: "", grade: "", scale: "", catalog: true, literal }, page, controller.signal);
       if (generation.current !== request) return;
       setState(prev => {
         const items = new Map(prev.items.map(item => [item.id, item]));
@@ -33,7 +37,7 @@ export function useKitResults(query: string, literal = false) {
   useEffect(() => {
     if (query) void load(query, 1);
     else setState(initial(""));
-    return () => { generation.current++; };
+    return () => { generation.current++; pending.current?.abort(); };
   }, [query, literal]);
 
   const current = state.query === query && state.literal === literal ? state : initial(query, literal);

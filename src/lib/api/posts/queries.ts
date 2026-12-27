@@ -4,6 +4,7 @@ import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
   isIntentionalMock,
+  listPage,
   listRows,
   mergeById,
   mockReturn,
@@ -24,6 +25,7 @@ import type { Row } from "../core";
 import { FEED_POST_FIELDS, FORUM_POST_FIELDS, FORUM_USER_FIELDS, forumProjectionEnabled } from "../../forumProjection";
 import { adSlotSchema, parseRow, parseRows, postSchema } from "../../schemas";
 import { getVisibleLocalPosts } from "./local";
+import { plazaScope, pocketBasePostReader, type ForumQuery, type PlazaQuery } from "./postPage";
 
 /* ---------- 论坛 / 广场 ---------- */
 
@@ -111,17 +113,12 @@ export async function getPosts(board?: string): Promise<Post[]> {
 
 /* ---------- 论坛列表服务端分页（批次11⑥：贴吧化真分页） ---------- */
 
-/**
- * 排序 key → PB 服务端 sort（config.postSorts 三值；未知 key 兜底 lastReply）。
- * 三序统一 `-pinned` 前缀 = 置顶帖恒排最前（idx_posts_pinned 索引消费）。
- * newest 按显示时间 time 降序（11-19 由 created 改：与广场/最新回复同语义，
- * 真实帖优先的种子基底策略靠 time 承载；created 为 autodate 外部不可写）。
- */
-const SORT_MAP: Record<string, string> = {
-  lastReply: "-pinned,-lastReplyTime,id",
-  newest: "-pinned,-time,id",
-  hot: "-pinned,-repliesCount,-likes,id",
-};
+const readPostPage = pocketBasePostReader({
+  list: (page, perPage, options) => listPage("posts", page, perPage, options),
+  quote: value => q(value),
+  feedFilters: postFeedFilters,
+  fields: forumProjectionEnabled ? { forum: FORUM_POST_FIELDS, plaza: FEED_POST_FIELDS } : undefined,
+});
 
 /** getPostsPaged 返回形状（ForumFeedLoader / 首页 RSC 首屏共用） */
 export interface PostsPage {
@@ -140,7 +137,7 @@ export interface PostsPage {
  *   filter = isAd=false（论坛流不出广告帖，规范 §08.2）+ board（"全部"/空 = 不过滤）
  *   + category（分类筛选，见 categoryFilter；空 = 不过滤）
  *   + keyword（普通词按标题/作者，知识库特征词同时查摘要和复合话题，分类筛选仍按完整标签）；
- *   置顶帖**不单独查询**——SORT_MAP `-pinned` 前缀保证恒拼第一页头部（与计划
+ *   置顶帖**不单独查询**——论坛读取器的 `-pinned` 前缀保证恒拼第一页头部（与计划
  *   「单独查询拼头部」语义等价，省一次请求，置顶数超 perPage 时分页自然退化）。
  * - 回落路径（细节④离线/demoLocal、细节⑤开关关）：整段退回 getPosts(board)
  *   一次全量（含 mock 垫底门控与内部容错），keyword/分类/排序客户端做（HomeTabs 旧
@@ -150,7 +147,7 @@ export interface PostsPage {
  * - overlayAuthors 照常应用（批次10 读时作者覆盖，每页 +1 次 users 批查，R5 已接受）。
  */
 export async function getPostsPaged(
-  opts: { board?: string; sort?: string; keyword?: string; essenceOnly?: boolean; category?: string; page?: number; perPage?: number } = {}
+  opts: Partial<ForumQuery> = {}
 ): Promise<PostsPage> {
   const { board = "", sort = "lastReply", keyword = "", essenceOnly = false, category = "", page = 1, perPage = 20 } = opts;
   const remote = await remoteBoot();
@@ -163,19 +160,7 @@ export async function getPostsPaged(
     const items = sortPosts(filterByKeyword(base, keyword), sort);
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, "isAd=false"];
-  if (board && board !== "全部") filters.push(`board=${q(board)}`);
-  // 精华区（批次11 补充：贴吧式「只看精华」，管理员 /admin 内容巡查加精的帖）
-  if (essenceOnly) filters.push("essence=true");
-  filters.push(...postFeedFilters(keyword, category));
-  const res = await pb()
-    .collection("posts")
-    .getList<Row>(page, perPage, {
-      filter: filters.join(" && "),
-      sort: SORT_MAP[sort] ?? SORT_MAP.lastReply,
-      requestKey: rk(),
-      ...(forumProjectionEnabled ? { fields: FORUM_POST_FIELDS } : {}),
-    });
+  const res = await readPostPage({ channel: "forum", board, sort, keyword, essenceOnly, category, page, perPage });
   const items = await overlayAuthors(
     parsePostRows(res.items),
     forumProjectionEnabled ? FORUM_USER_FIELDS : undefined
@@ -294,7 +279,6 @@ export function sortPosts(posts: Post[], sort: string): Post[] {
 }
 
 // 普通帖需已发布，广告保持原精选门槛。两种分页方式共用同一范围。
-const plazaScope = "(isAd=false || featured=true)";
 export function plazaEligible(post: Post) {
   return (!post.status || post.status === "published") && (!post.isAd || !!post.featured);
 }
@@ -363,7 +347,7 @@ export interface PlazaPage {
  * - 广告不随分页（getPlazaAds 挂载期一次，PlazaFeedLoader 消费）。
  */
 export async function getPlazaFeedPaged(
-  opts: { keyword?: string; category?: string; page?: number; perPage?: number } = {}
+  opts: Partial<PlazaQuery> = {}
 ): Promise<PlazaPage> {
   const { keyword = "", category = "", page = 1, perPage = 20 } = opts;
   const remote = await remoteBoot();
@@ -372,16 +356,7 @@ export async function getPlazaFeedPaged(
     const items = filterByKeyword(feed.posts, keyword).filter((p) => matchCategory(p, category));
     return { items, totalItems: items.length, page: 1, totalPages: 1, paged: false, remote };
   }
-  const filters = [PUBLISHED, plazaScope];
-  filters.push(...postFeedFilters(keyword, category));
-  const res = await pb()
-    .collection("posts")
-    .getList<Row>(page, perPage, {
-      filter: filters.join(" && "),
-      sort: "-time,id",
-      ...(forumProjectionEnabled ? { fields: FEED_POST_FIELDS } : {}),
-      requestKey: rk(),
-    });
+  const res = await readPostPage({ channel: "plaza", keyword, category, page, perPage });
   const items = await overlayAuthors(parsePostRows(res.items), FORUM_USER_FIELDS);
   return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }

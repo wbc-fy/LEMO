@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { pb, sessionUserId, persistedUserId } from "@/lib/pocketbase";
+import { requestDuty as request } from "@/lib/api/admin/patrol";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import type { AdminTarget } from "./adminHomeModel";
@@ -51,19 +51,6 @@ export function dutyDetail(data: {
   if (!data.confirmed) return "旧版记录";
   if (data.outcome === "clear") return "本次未发现违规";
   return (data.drill ? "演练 · " : "") + labels[data.category] + " · " + data.caseId;
-}
-async function request<T>(body: Record<string, unknown>) {
-  const accountId = sessionUserId();
-  if (!accountId || persistedUserId() !== accountId) throw new Error("请重新登录");
-  const result = await pb().send<T>("/api/lemo/patrol", {
-    method: "POST",
-    body: { ...body, accountId },
-    requestKey: null,
-    cache: "no-store",
-    redirect: "error",
-  });
-  if (accountId !== sessionUserId() || accountId !== persistedUserId()) throw new Error("账号已切换");
-  return result;
 }
 type Props = { onOpen?: (tab: AdminTarget) => void; onSaved?: () => void; active?: boolean; revision?: number };
 export default function DutyCenter({ onOpen, onSaved, active = true, revision }: Props) {

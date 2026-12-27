@@ -87,6 +87,34 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     await alice.update("users", aid, { name: before.name });
   });
 
+  await t.test("管理员只能经专用接口授权，撤销后原会话立即失去跨账号查看权限", async () => {
+    const target = await account("int_flag_revoke");
+    const id = idOf(target);
+    const current = async () => {
+      const result = await target.request("GET", "/api/lemo/self-flags");
+      assert.equal(result.status, 200);
+      return result.body.isAdmin;
+    };
+    const setAdmin = async (isAdmin) => {
+      const response = await admin.request("POST", "/api/lemo/set-user-flag", { id, patch: { isAdmin } });
+      assert.equal(response.status, 200);
+      assert.equal(await current(), isAdmin);
+    };
+    await admin.update("users", id, { isAdmin: true });
+    assert.equal(await current(), false);
+    const report = (reporterId, targetId) => superuser.create("reports", {
+      targetKind: "post", targetId, postId: targetId, reason: "abuse", reporterId, status: "pending",
+    });
+    const own = await report(id, "flag-own");
+    const other = await report(idOf(bob), "flag-other");
+    await setAdmin(true);
+    assert.ok((await target.list("reports", "")).some(row => row.id === other.id));
+    await setAdmin(false);
+    assert.deepEqual((await target.list("reports", "")).map(row => row.id), [own.id]);
+    await superuser.remove("reports", own.id);
+    await superuser.remove("reports", other.id);
+  });
+
   await t.test("注销只允许本人验证当前密码，旧删除接口不可绕过", async () => {
     const leaving = await account("int_close_me");
     const uid = idOf(leaving);
@@ -251,6 +279,9 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
       assert.deepEqual(saved[key], value);
       assert.deepEqual(listed[key], value);
     }
+    const conflict = await alice.tryUpdate(collection, item.id, { expectedUpdatedAt: "stale", note: "错版" });
+    rejected(conflict, 400);
+    assert.equal(conflict.body.data.expectedUpdatedAt.code, "cabinet_conflict");
     const photoUpdate = new FormData();
     photoUpdate.set("expectedUpdatedAt", saved.updated);
     photoUpdate.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample.png");
@@ -273,6 +304,15 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     rejected(await bob.tryUpdate(collection, item.id, { craftNote: "别人改写" }), 400, 404);
   });
 
+  await t.test("同一用户并发新增相同编号仅一条，不影响其他用户", async () => {
+    const data = { legacyId: "integration-owner-race", modelName: "重试", status: "display", isPublic: false };
+    const create = user => user.tryCreate("owned_models", { ...data, ownerId: idOf(user) });
+    const results = await Promise.all([create(alice), create(alice)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+    assert.equal((await create(bob)).status, 200);
+    assert.equal((await alice.list("owned_models", scope("legacyId", data.legacyId))).length, 1);
+  });
+
   await t.test("公开收藏集游客可读，非作者不能改写", async () => {
     const collection = "collection_sets";
     const publicSet = await alice.create(collection, {
@@ -290,6 +330,10 @@ test("真实 PocketBase 的社区读写", { timeout: 240_000 }, async (t) => {
     rejected(await bob.tryUpdate(collection, publicSet.id, { title: "别人改写" }), 400, 404);
     const saved = await alice.update(collection, publicSet.id, { title: "作者更新后的标题" });
     assert.equal(saved.title, "作者更新后的标题");
+    const results = await Promise.all(["甲", "乙"].map(title =>
+      alice.tryUpdate(collection, publicSet.id, { title, expectedUpdatedAt: saved.updated })));
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+    assert.equal(results.find(r => r.status === 400).body.data.expectedUpdatedAt.code, "cabinet_conflict");
     await alice.remove(collection, publicSet.id);
   });
 

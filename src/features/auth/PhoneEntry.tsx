@@ -6,7 +6,8 @@ import Button from "@/components/ui/Button";
 import Policies from "@/components/ui/Policies";
 import policies from "../../../mobile/www/policies.json";
 import Turnstile from "@/components/ui/Turnstile";
-import { loginByPhone, pb } from "@/lib/pocketbase";
+import { loginByPhone } from "@/lib/pocketbase";
+import { requestLoginCode } from "@/lib/api/sms";
 import { authErrorMessage, safeReturnPath } from "./authFlow";
 
 export default function PhoneEntry() {
@@ -49,10 +50,7 @@ export default function PhoneEntry() {
       } else {
         sent("");
         code("");
-        const result = await pb().send<{ ok: boolean; signName: string }>("/api/lemo/sms/phone-send", {
-          method: "POST", requestKey: null, signal, redirect: "error",
-          body: { acceptedRevision: policies.revision, smsPhone, turnstileToken: token },
-        });
+        const result = await requestLoginCode(smsPhone, token, policies.revision, signal);
         if (signal.aborted) return;
         if (!result.ok || !result.signName) return fail("验证码发送失败，请重试");
         wait(60);

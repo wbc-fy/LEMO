@@ -5,6 +5,7 @@ import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import ChipRow from "@/components/ui/Chips";
@@ -201,6 +202,7 @@ function PublishForm() {
       setValue("siteTags", selectionKeys({ ...productTags(selectedKit), modPartIds: [], marketPartIds: [] }));
     }
   }, [siteTags, selectedKit, kitId, setValue]);
+  const [rights,setRights]=useState(blankRights);
   const dest = watch("dest");
   const coverIdx = watch("coverIdx");
   const art = noteArtCovers[coverIdx - LEGACY_COVERS.length];
@@ -550,6 +552,8 @@ function PublishForm() {
 
   const onPublish = handleSubmit(async (data) => {
     if (busyRef.current || pendingPhotos || pendingSnapRef.current || (isEdit && original?.id !== editId)) return;
+    const rightsPayload=data.dest==="发现"?declaration(rights):undefined;
+    if(data.dest==="发现"&&!rightsPayload){setSubmitError("请选择创作来源、填写许可依据并确认授权。");return;}
     setSubmitError("");
     /* 人机闸门已于 2026-10-24 摘掉（只留注册一处）：发帖前置=必须登录 + 拉黑/封禁由
        pb_hooks moderation 在服务端拦，风险面不在这里 */
@@ -594,7 +598,7 @@ function PublishForm() {
           featured: data.dest === "发现",
         };
         // 远程 upsert；非本人/弱网抛错 → catch 提示可重试
-        const res = await savePost(updated, edit, coverIndex, { requireExisting: Boolean(postsReturn), progress: setUploadStage });
+        const res = await savePost(updated, edit, coverIndex, { rightsPayload, requireExisting: Boolean(postsReturn), progress: setUploadStage });
         clearPostDraft(ownerId);
         draftDone = true;
         const savedHref = postsReturn ?? (original.status === "draft" ? "/me/drafts" : "/posts/" + encodeURIComponent(updated.id));
@@ -631,7 +635,7 @@ function PublishForm() {
         featured: data.dest === "发现",
       };
       const files = photos.entries.flatMap((entry) => entry.kind === "new" && entry.file ? [entry.file] : []);
-      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage);
+      const res = await publishPost(post, files, photos.coverIndexOf() ?? 0, setUploadStage, rightsPayload);
       /* 帖子已经落定（远程或本机暂存都算内容保住），清本机快照并收拾影子草稿：
          - 自动草稿的「发布」→ 删掉正在编辑的那条 draft 行；
          - 新建态曾自动建过草稿行 → 删掉它（先发布后删：反过来一旦发布被敏感词
@@ -934,6 +938,7 @@ function PublishForm() {
               </section>
 
             </div>
+            {dest==="发现"&&<Declaration value={rights} onChange={setRights}/>}
             <p className="lm-publish__policy">请隐去个人信息。公开图文可能经阿里云 AI 和人工审核。<Link href="/about">隐私政策</Link></p>
             {!isEdit ? <Link href="/publish/mod-part" className="lm-publish__part-link">上传改件作品</Link> : null}
           </fieldset>

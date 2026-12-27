@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { listCover } from "@/lib/listCover";
-import Lightbox from "@/components/ui/Lightbox";
+import dynamic from "next/dynamic";
 import { IconGallery } from "@/components/ui/Icons";
 import { kitArtSource } from "@/lib/kitArt";
 import type { KitPreview } from "@/lib/kitPreviews";
 import type { Kit } from "@/lib/types";
+
+const Lightbox = dynamic(() => import("@/components/ui/Lightbox"), { ssr: false });
 
 export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: KitPreview }) {
   const [index, setIndex] = useState(0);
@@ -65,8 +67,8 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
           <img src={p.url} alt="" loading="lazy" />
         </button>)}
       </div>}
-      <Lightbox open={open} onClose={() => setOpen(false)} images={usable.map(p => p.urlFull)}
-        index={current} onIndexChange={setIndex} alt={kit.name} />
+      {open && <Lightbox open onClose={() => setOpen(false)} images={usable.map(p => p.urlFull)}
+        index={current} onIndexChange={setIndex} alt={kit.name} />}
     </>}
     {!main && photos.length > 0 && <button className="lm-library-entry" type="button"
       onClick={() => { setIndex(0); setFailed([]); }}>图片加载失败，点击重试</button>}
