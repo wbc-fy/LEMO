@@ -62,6 +62,7 @@
 
 ## 运营与自动化
 
+- [版权复核与违规记录](../backend/pb_hooks/_rightsCases.js)使用[文件加工](../worker/index.mjs)的指纹，见[通知入口](../src/features/copyright/CaseBadge.tsx)、[版权规则](../src/app/copyright/rules/page.tsx)和[专项验收](../tests/pocketbase/copyright-p1.integration.mjs)。
 - [作品授权](../src/features/copyright/)与[版权通知、申辩和处置](../src/app/copyright/page.tsx)通过[版权钩子](../backend/pb_hooks/_copyright.js)处理，参见[处置步骤](COPYRIGHT.md)。
 - [运营后台](../src/features/admin/)先查当前管理员身份。[用户与敏感词](../src/lib/api/admin/users.ts)、[巡查](../src/lib/api/admin/moderation.ts)、[内容维护](../src/lib/api/admin/content.ts)、[举报](../src/features/reports/)和[处置](../src/lib/api/admin/governance.ts)分工。论坛笔记查 `posts`，图文作品查 `mod_parts`。核对[权限保护](../tests/hooks/guard.test.ts)、[待审列表](../tests/e2e/specs/part-review.spec.ts)和[审计](../tests/hooks/reportsaudit.test.ts)。
 - [官方机构](../src/features/official/)经[机构接口](../src/lib/api/orgs.ts)维护 `orgs` 和认领申请。验收时对照申请人、管理员和访客，申请期间不能获得已认证机构的权限。

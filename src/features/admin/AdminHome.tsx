@@ -1,5 +1,6 @@
 "use client";
 
+import CaseBadge from "@/features/copyright/CaseBadge";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -55,6 +56,7 @@ export default function AdminHome({ visible, onOpen }: Props) {
 
   return (
     <div className="lm-adminhome">
+      <CaseBadge />
       <div className="lm-adminhome__summary">
         <section className="lm-admin-block" aria-label="运营指标">
           <div className="lm-admin-heading">

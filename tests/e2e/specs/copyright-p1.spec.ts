@@ -1,0 +1,43 @@
+import { expect, test } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("投诉补证、值守提醒、导出与结案", async ({ page }) => {
+  const chunks: number[] = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/_next/static/chunks/")) chunks.push(r.status());
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/copyright?kind=mod_parts&target=" + state.parts.photoMulti.id);
+  await expect.poll(() => page.evaluate(() => "next" in window)).toBe(true);
+  expect(chunks).toContain(200);
+  await page.getByLabel(/权利人或代理人/).fill("样例作者");
+  await page.getByLabel("联系邮箱或电话").fill("test@example.invalid");
+  await page.getByLabel(/原作名称/).fill("补证测试作品");
+  await page.getByLabel(/权属或代理依据/).fill("初始证据样例无法重复");
+  await page.getByRole("checkbox", { name: /我保证身份/ }).check();
+  await page.getByRole("button", { name: "提交通知" }).click();
+  await expect(page.getByLabel("私人回执码")).toHaveValue(/^.{40}$/);
+  await page.getByRole("button", { name: "查处理结果" }).click();
+  const ticket = page.locator("article").filter({ hasText: "待核验" });
+  await ticket.getByLabel("补充投诉依据或证据链接").fill("仅对管理员可见的补充依据");
+  await ticket.getByRole("checkbox", { name: /我保证身份/ }).check();
+  await ticket.getByRole("button", { name: "提交补证" }).click();
+  await expect(page.getByText("已记录，请刷新列表查看最新状态。")).toBeVisible();
+  await loginAs(page, state.accounts.tagReviewer);
+  await page.goto("/copyright");
+  await expect(page.getByLabel("版权提醒")).toContainText("待办");
+  await page.getByRole("button", { name: "刷新版权处置队列" }).click();
+  const row = page.locator("article").filter({ hasText: "补证测试作品" });
+  await row.getByText("处置记录").click();
+  await expect(row).toContainText("仅对管理员可见的补充依据");
+  const file = page.waitForEvent("download");
+  await row.getByRole("button", { name: /导出案件材料/ }).click();
+  expect((await file).suggestedFilename()).toMatch(/版权案件.*json/);
+  await row.getByLabel(/核验依据/).fill("复核未发现侵权依据");
+  await row.getByLabel(/转达双方/).fill("争议情况已核实");
+  await row.getByRole("button", { name: "结案", exact: true }).click();
+  await expect(page.getByText("已记录，请刷新列表查看最新状态。")).toBeVisible();
+  await page.goto("/copyright/rules");
+  await expect(page.locator("#download")).toContainText("改件下载与使用许可");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

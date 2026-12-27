@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 
 export const blankRights = { origin: "", source: "", grant: "", agree: false };
@@ -66,7 +67,7 @@ export function Declaration({
         />
       )}
       <p className="lm-meta">
-        请确保所选范围符合原许可。下载不含商用、转售或再分发权。必要署名与许可链接请写入公开介绍。
+        <Link className="lm-product-link" href="/copyright/rules" target="_blank">查看投稿协议和使用许可</Link>。请确保所选范围符合原许可。下载不含商用、转售或再分发权。必要署名与许可链接请写入公开介绍。
       </p>
       <label className="lm-mod-publish__confirm">
         <input type="checkbox" checked={value.agree} onChange={(e) => update({ agree: e.target.checked })} />

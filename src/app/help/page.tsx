@@ -41,6 +41,7 @@ export default function HelpPage() {
       <div className="lm-page lm-col" style={{ gap: 16, maxWidth: 720 }}>
         <FamilyEntry />
         <Link className="lm-product-link" href="/copyright">版权投诉、查询与作者申辩</Link>
+        <Link className="lm-product-link" href="/copyright/rules">作品投稿与版权保护规则</Link>
         <SafetyTickets />
         <section className="lm-col" style={{ gap: 8 }}>
           <h2 className="lm-section-title">常见问题</h2>
