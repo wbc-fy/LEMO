@@ -62,14 +62,14 @@ export function editorPictures(photos: ModelPhoto[], signal: AbortSignal) {
   );
 }
 
-// 受限云图必须直达签发端，不能携带凭据走国际站的公开图片跳转。
+// 受限预览和跨站画布都直接向签发端取地址。只接受由展柜派生的相对路径。
 export async function resolvePicture(source: string, signal: AbortSignal) {
-  let url;
-  if (/^\/api\/cabinet\/photos\?id=[a-zA-Z0-9]{28}&edge=(480|1440|2560)#lemo-review$/.test(source)) {
+  if (/^\/api\/cabinet\/photos\?id=[a-zA-Z0-9]{28}&edge=(480|1440|2560)(?:#lemo-review)?$/.test(source)) {
+    signal.throwIfAborted();
     const session = pb().authStore.token;
-    if (!session) throw Error("请先登录");
+    if (!session && source.endsWith("#lemo-review")) throw Error("请先登录");
     const res = await fetch(businessApi(source.split("#")[0] + "&preview=1"), {
-      headers: { Authorization: session },
+      headers: session ? { Authorization: session } : {},
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
@@ -79,9 +79,7 @@ export async function resolvePicture(source: string, signal: AbortSignal) {
     const parsed = new URL((await res.json()).url);
     signal.throwIfAborted();
     if (pb().authStore.token !== session || parsed.protocol !== "https:" || parsed.username || parsed.password) throw Error();
-    url = parsed.href;
-  } else {
-    url = await privatePicture(source, signal);
+    return parsed.href;
   }
-  return url;
+  return privatePicture(source, signal);
 }

@@ -79,7 +79,8 @@ export async function GET(req: Request) {
     if (typeof data?.hd !== "boolean") return fail(502);
     const size = edge === "2560" && !data.hd ? "1440" : edge;
     const url = new URL(base + "/" + object + "/" + size + ".jpg");
-    if (params.get("preview") === "1" && req.headers.get("authorization")) {
+    // 上面的 PB 读取已核验当前身份和照片绑定。游客分享公开藏品也需要避免画布跨站跳转。
+    if (params.get("preview") === "1") {
       return Response.json({ url: signPhoto(url, key) }, { headers });
     }
     return new Response(null, { status: 307, headers: { ...headers, Location: signPhoto(url, key) } });
