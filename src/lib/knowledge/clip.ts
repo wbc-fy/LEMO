@@ -19,23 +19,17 @@ export function similarity(a: Vector, b: Vector) {
   return dot / (a.norm * b.norm);
 }
 
-// 只编码正向外观词，不把聊天历史、账号或排除项发送给编码器。
-async function liveVector(traits: string[][], signal: AbortSignal) {
+async function encode(input: { text: string } | { image: string }, signal: AbortSignal) {
   const port = Number(process.env.LEMO_CLIP_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
-  const text = traits
-    .map((g) => g.find((t) => /\p{Script=Han}/u.test(t)) ?? g[0])
-    .filter(Boolean)
-    .join("，");
-  if (!text) return;
   try {
     const res = await fetch("http://127.0.0.1:" + port + "/encode", {
       method: "POST",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(1500)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout("image" in input ? 4500 : 1500)]),
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(input),
     });
     if (!res.ok) return;
     const data = await res.json();
@@ -43,6 +37,10 @@ async function liveVector(traits: string[][], signal: AbortSignal) {
   } catch {
     signal.throwIfAborted();
   }
+}
+
+export function imageVector(jpeg: Buffer, signal: AbortSignal) {
+  return encode({ image: jpeg.toString("base64") }, signal);
 }
 
 let cache: { version: string; vectors: Map<string, Vector> } | undefined;
@@ -70,7 +68,9 @@ async function bank() {
 export async function textVector(traits: string[][], signal: AbortSignal) {
   signal.throwIfAborted();
   if (!traits.length) return;
-  const live = await liveVector(traits, signal);
+  // 仅编码正向外观词，不发送账号、聊天历史或排除项。
+  const text = traits.map(g => g.find(t => /\p{Script=Han}/u.test(t)) ?? g[0]).filter(Boolean).join("，");
+  const live = text ? await encode({ text }, signal) : undefined;
   if (live) return live;
   const vectors = await bank().catch(() => undefined);
   if (!vectors) return;

@@ -62,7 +62,7 @@ export async function palette(bytes) {
     .map(([c]) => c);
 }
 
-export async function inspectFile(file, dirs) {
+export async function inspectFile(file, dirs, inspect = palette) {
   for (const dir of dirs) {
     try {
       const [raw, thumb] = await Promise.all([
@@ -74,7 +74,7 @@ export async function inspectFile(file, dirs) {
         file.split("-")[1].slice(0, 20)
       )
         continue;
-      return await palette(thumb);
+      return await inspect(thumb);
     } catch {
       continue;
     }

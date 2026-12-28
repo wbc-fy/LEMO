@@ -144,6 +144,8 @@ function UserStrip({ works }: { works: ModPart[] }) {
   );
 }
 
+export { KitHit };
+
 function PartsGrid({ parts }: { parts: ModPart[] }) {
   return (
     <div className="lm-grid-2col">
@@ -154,7 +156,7 @@ function PartsGrid({ parts }: { parts: ModPart[] }) {
   );
 }
 
-function KitHit({ kit, priority }: { kit: Kit; priority: boolean }) {
+function KitHit({ kit, priority, detail }: { kit: Kit; priority: boolean; detail?: string }) {
   const preview = useKitCover(kit);
   const original = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
   const [failed, setFailed] = useState<string>();
@@ -170,6 +172,7 @@ function KitHit({ kit, priority }: { kit: Kit; priority: boolean }) {
     </span>
     <div>
       <strong>{title}</strong>
+      {detail && <span>{detail}</span>}
       <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
         kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
       {credit && <span>图源 · {credit}</span>}

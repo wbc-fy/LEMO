@@ -29,6 +29,7 @@ import SearchInput from "@/components/ui/SearchInput";
 import SearchTabs from "@/features/search/SearchTabs";
 import SearchResults from "@/features/search/SearchResults";
 import SearchStart from "@/features/search/SearchStart";
+import DiscoveryTools, { type DiscoveryMode } from "./DiscoveryTools";
 import SearchSuggest from "@/features/search/SearchSuggest";
 import type { SearchUserState, SearchNoteState, SearchPartState } from "@/features/search/SearchResults";
 import { useSearchHistory } from "@/features/search/useSearchHistory";
@@ -77,7 +78,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   /* 联想面板只在用户真的打字时展开：带 ?q= 落地时不弹（否则会盖住结果首屏） */
   const [suggestOpen, setSuggestOpen] = useState(false);
   // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
-  const [{ query, tab, tabs }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
+  const [{ query, tab, tabs: opened }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
+  const [mode, setMode] = useState<DiscoveryMode>("");
+  const tabs = mode ? [] : opened;
   const [literal, setLiteral] = useState(false);
   function setQuery(next: string) {
     if (next !== query) setLiteral(false);
@@ -175,15 +178,15 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     };
   }, [query, tab, partCategory]);
 
-  /* 输入防抖 65ms → 查询词 */
+  /* 语义模式需对照整库特征，等短句输完再查询。 */
   useEffect(() => {
     if (composing) return;
     const timer = setTimeout(() => {
       if (input.trim() !== query) setPartCategory("");
       setQuery(input.trim());
-    }, 65);
+    }, mode === "text" ? 360 : 65);
     return () => clearTimeout(timer);
-  }, [input, composing, query]);
+  }, [input, composing, query, mode]);
 
   /* 提交后同步 URL（不新增历史栈：返回键应回上一页，而不是在搜索态里倒退） */
   useEffect(() => {
@@ -301,6 +304,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   function submit() {
     if (composing) return;
+    if (mode !== "text") setMode("");
     const next = input.trim();
     if (!next) return;
     if (next !== query) setPartCategory("");
@@ -471,9 +475,10 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             value={input}
             onChange={(value) => {
               setInput(value);
-              setSuggestOpen(true);
+              if (mode !== "text") setMode("");
+              setSuggestOpen(mode !== "text");
             }}
-            placeholder="搜索改件、用户、笔记、模型"
+            placeholder={mode === "text" ? "描述想找的模型，例如白毛猫耳机娘" : "搜索改件、用户、笔记、模型"}
             ariaLabel="搜索"
             autoFocus
           />
@@ -483,6 +488,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           tab={tab}
           onChange={(next) => {
             setSuggestOpen(false);
+            setMode("");
             setTab(next);
           }}
         />
@@ -492,7 +498,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             kits={visible("models") && kits.query === input.trim() ? kits.items : []} onOpen={() => remember(input.trim())} />
         ) : null}
 
-        {!query ? (
+        <DiscoveryTools mode={mode} onChange={next => { setSuggestOpen(false); setMode(next); }}
+          keyword={composing || input.trim() !== query ? "" : query} onPick={pickHistory} />
+        {mode ? null : !query ? (
           <SearchStart history={history} onPick={pickHistory} onRemove={remove} onClear={clear} />
         ) : (
           /* 点任一结果 = 完成一次搜索：离开前把当前词写进本机历史（提交按钮之外的第二条入口） */
