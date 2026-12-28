@@ -3,6 +3,7 @@ import type { Post } from "@/lib/types";
 import { addLocalPost, deletePost, publishPost, republishDraft, savePost } from "@/lib/api/posts/publishing";
 import { dropServerDraft, isDraftOnServer, saveDraftPost } from "@/lib/api/posts/drafts";
 import { connectAccount, loadSession } from "@/lib/edition/session";
+import { readPending } from "@/lib/edition/publications";
 
 const mock = vi.hoisted(() => ({
   owner: "private-user", send: vi.fn(), pb: vi.fn(), boot: vi.fn(), compress: vi.fn(),
@@ -46,6 +47,20 @@ afterEach(() => {
   expect(mock.boot).not.toHaveBeenCalled();
   expect(mock.pb).not.toHaveBeenCalled();
   vi.resetAllMocks();
+});
+
+it("本人预览绑定稿件版本和账号，拒绝错图且换号后不再取图", async () => {
+  const row = { id: post.id, status: "pending", post, updated: 12, images: 2, coverIndex: 1 };
+  mock.send.mockResolvedValueOnce(response(row));
+  await expect(readPending(post.authorId, post.id, 11)).rejects.toThrow("稿件");
+  mock.send.mockResolvedValueOnce(response(row));
+  const note = await readPending(post.authorId, post.id, 12);
+  expect(note.first).toBe(1);
+  mock.send.mockResolvedValueOnce(response({ id: post.id, updated: 12, slot: 0, jpeg: "/9j/AA==" }));
+  await expect(note.image(1)).rejects.toThrow("预览");
+  mock.owner = "other";
+  await expect(note.image(1)).rejects.toThrow("账号");
+  expect(mock.send).toHaveBeenCalledTimes(3);
 });
 
 it("同源图文失败后保留原编号、图片顺序和封面，重试不重压，不携带国内身份", async () => {

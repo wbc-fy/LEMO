@@ -10,11 +10,12 @@ import { EmptyState, SkeletonRows } from "@/components/ui/States";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
+import { PublicationPreview } from "@/features/publish/PublicationPreview";
 import { loadMyModParts } from "@/lib/api/modparts";
 import {
   clearPostDraft, deletePost, loadMyPosts, postDraftOwnerId, readPostDraft, republishDraft, type ManagedPost,
 } from "@/lib/api/posts";
-import { featureFlags, storageKeys } from "@/lib/config";
+import { featureFlags, internationalEdition, storageKeys } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 import { parsePBDate, storageGet, storageRemove, timeAgo } from "@/lib/utils";
@@ -153,6 +154,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
   }
 
   const matchingPost = posts.rows?.find((post) => post.id === localNote?.legacyId);
+  const localPending = internationalEdition && matchingPost?.status === "pending";
 
   return (
     <div className="lm-page lm-draft-box">
@@ -164,11 +166,12 @@ function DraftBox({ authorId }: { authorId: string | null }) {
         <>
           <section className="lm-draft-box__section" aria-labelledby="local-note-drafts">
             <h2 id="local-note-drafts">本机笔记</h2>
-            <p className="lm-meta">本机只恢复文字，未上传的图片需要重新选择。</p>
+            {(!internationalEdition || (localNote && !localPending)) ? <p className="lm-meta">本机只恢复文字，未上传的图片需要重新选择。</p> : null}
             {localNote ? (
               <ul className="lm-draft-box__list">
                 <DraftRow title={localNote.title || localNote.content} source={"本机草稿 · " + savedLabel(localNote.savedAt)}>
-                  <Link className="lm-btn lm-btn--primary" href={matchingPost ? "/publish?edit=" + encodeURIComponent(matchingPost.id) : "/publish"}>继续编辑</Link>
+                  {localPending ? <span className="lm-meta">待审核</span> :
+                    <Link className="lm-btn lm-btn--primary" href={matchingPost ? "/publish?edit=" + encodeURIComponent(matchingPost.id) : "/publish"}>继续编辑</Link>}
                   <Button variant="soft" disabled={busy} onClick={(event) => {
                     startRemoval(event.currentTarget, localNote.title || "本机笔记", () => {
                       const current = readPostDraft(localId);
@@ -196,15 +199,18 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                   <ul className="lm-draft-box__list">
                     {posts.rows.map((post, index) => {
                       const returned = post.status === "draft" && Boolean(post.modNote);
+                      const pendingReview = internationalEdition && post.status === "pending";
                       const status = post.status === "pending" ? "待审核" : returned ? "已退回" : "未提交";
                       return (
                         <DraftRow
                           key={post.id + ":" + index}
                           title={post.title}
                           source={`账号草稿 · ${status} · ${savedLabel(post.updatedAt)}`}
-                          detail={returned ? "退回原因：" + post.modNote : !post.photos?.length ? "未上传的图片需要重新选择。" : undefined}
+                          detail={returned ? "退回原因：" + post.modNote : !pendingReview && !post.photos?.length ? "未上传的图片需要重新选择。" : undefined}
                         >
-                          <Link className="lm-btn lm-btn--primary" href={"/publish?edit=" + encodeURIComponent(post.id)}>继续编辑</Link>
+                          {pendingReview ? (
+                            post.id.startsWith("intl_") ? <PublicationPreview post={post} /> : null
+                          ) : <Link className="lm-btn lm-btn--primary" href={"/publish?edit=" + encodeURIComponent(post.id)}>继续编辑</Link>}
                           {returned ? <div>
                       {post.board === "广场" && (
                         <Declaration value={rights.id === post.id ? rights.value : blankRights}

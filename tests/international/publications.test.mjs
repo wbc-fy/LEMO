@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { crc32, deflateSync } from "node:zlib";
+import sharp from "sharp";
 import { createCommunityServer } from "../../international/server.mjs";
 
 const origin = "http://127.0.0.1:12001";
@@ -127,6 +128,36 @@ async function fixture(t) {
   }
   return { call, relay, restart, originals };
 }
+
+test("私有预览只返回本人当前版本的静态缩略图，撤稿后不可再读", async t => {
+  const { call } = await fixture(t);
+  const png = await sharp({ create: { width: 1280, height: 240, channels: 3, background: "red" } })
+    .withMetadata().png().toBuffer();
+  const { updated } = await call(alice, submit, [new Blob([png], {type:"image/png"}), photos[1]]);
+  const preview = { action: "preview", id, updated, slot: 0 };
+  await call(bob, preview, [], 404);
+  await call(alice, { ...preview, author: alice }, [], 400);
+  await call(alice, { ...preview, updated: updated + 1 }, [], 409);
+  await call(alice, { ...preview, slot: -1 }, [], 400);
+  await call(alice, { ...preview, slot: 2 }, [], 404);
+  const result = await call(alice, preview);
+  assert.deepEqual(Object.keys(result).sort(), ["id", "jpeg", "slot", "updated"]);
+  const image = await sharp(Buffer.from(result.jpeg, "base64")).metadata();
+  assert.deepEqual([image.format, image.width, image.height, image.exif, image.icc], ["jpeg",640,120,undefined,undefined]);
+  assert.notEqual((await call(alice, { ...preview, slot: 1 })).jpeg, result.jpeg);
+  await call(alice, { action: "delete", id });
+  await call(alice, preview, [], 404);
+});
+
+test("损坏的图片不返回原件，文字和列表仍可读取", async t => {
+  const { call } = await fixture(t);
+  const bad = photos[0].slice(0, 20, "image/png");
+  const { updated } = await call(alice, submit, [bad]);
+  await call(alice, { action: "preview", id, updated, slot: 0 }, [], 422);
+  const result = await call(alice, { action: "list" });
+  assert.equal(result.items[0].post.title, post.title);
+  assert.doesNotMatch(JSON.stringify(result), /base64|original|jpeg/);
+});
 
 test("图文投稿待审，重试幂等，重开后保留封面和内容，不得用同一编号替换稿件", async t => {
   const { call, restart, originals } = await fixture(t);

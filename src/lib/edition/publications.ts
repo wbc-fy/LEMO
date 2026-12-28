@@ -88,6 +88,27 @@ export async function inspectPublication(id: string) {
   return asPost(row, owner);
 }
 
+// 预览只按本人列表给出的版本读取，图片不经过共享照片服务或持久化缓存。
+export async function readPending(owner: string, id: string, updated: number) {
+  const send = account(owner);
+  const row = await send<Receipt>({ action: "inspect", id });
+  if (row.id !== id || row.status !== "pending" || row.updated !== updated ||
+      !Number.isInteger(row.images) || row.images < 0 || row.images > 9 ||
+      (row.images && (row.coverIndex === null || !Number.isInteger(row.coverIndex) ||
+        row.coverIndex < 0 || row.coverIndex >= row.images))) throw Error("稿件已变化，请刷新列表");
+  return {
+    title: row.post.title, text: row.post.excerpt, count: row.images, first: row.coverIndex ?? 0,
+    async image(slot: number) {
+      if (!Number.isInteger(slot) || slot < 0 || slot >= row.images) throw Error("图片不存在");
+      const data = await send<{id:string; slot:number; updated:number; jpeg:string}>({ action: "preview", id, slot, updated });
+      if (data.id !== id || data.updated !== updated || data.slot !== slot ||
+          typeof data.jpeg !== "string" || data.jpeg.length > 2_000_000 ||
+          !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(data.jpeg)) throw Error("图片预览不可用");
+      return "data:image/jpeg;base64," + data.jpeg;
+    },
+  };
+}
+
 export async function ownPublications(owner: string) {
   const result = await account(owner)<{ items: Receipt[] }>({ action: "list" });
   return result.items.map(row => asPost(row, owner));
