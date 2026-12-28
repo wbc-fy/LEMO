@@ -3,6 +3,32 @@ import { loginAs, logout, state, settleFrames } from "../support/helpers";
 
 test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔离环境执行");
 
+test("国际版隔离业务接口，旧图片仍回原站，签发接口允许国际站浏览器预检", async ({ page }) => {
+  const origin = process.env.E2E_COMMUNITY_URL!;
+  const domestic = process.env.E2E_BASE_URL!;
+  await page.goto(origin + "/me/settings");
+  const photo = "/api/cabinet/photos?id=0123456789abcdefghijklmnopqr&edge=480";
+  for (const path of [photo, "/api/post-cover/a/b.jpg", "/api/kit-covers/example.jpg"]) {
+    const response = await page.request.get(origin + path, { maxRedirects: 0 });
+    expect(response.status()).toBe(302);
+    expect(response.headers().location).toBe(domestic + path);
+  }
+  expect((await page.request.post(origin + photo, { maxRedirects: 0 })).status()).toBe(404);
+  expect((await page.request.get(origin + "/api/mod-parts/play-url")).status()).toBe(404);
+  // 只传无效测试值。浏览器要能读取国内接口的拒绝响应，不能因 CORS 被拦或跳转。
+  const codes = await page.evaluate(async base => {
+    const headers = { Authorization: "Bearer invalid", "Content-Type": "application/json" };
+    const read = (path: string, method = "GET") =>
+      fetch(base + path, { method, headers, redirect: "error", credentials: "omit" }).then(r => r.status);
+    return Promise.all([
+      read("/api/cabinet/photos?id=invalid&edge=480&preview=1"),
+      read("/api/mod-parts/play-url"),
+      read("/api/mod-parts/upload-ticket", "POST"),
+    ]);
+  }, domestic);
+  expect(codes).toEqual([400, 400, 401]);
+});
+
 test("国内消息和评论入口由小乐提示，仅从设置切换，授权和撤回生效", async ({ page, network }) => {
   test.setTimeout(120000);
   const origin = process.env.E2E_COMMUNITY_URL!;

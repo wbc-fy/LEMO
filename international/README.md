@@ -17,6 +17,41 @@
 | DB_PATH | 容器默认 `/data/community.sqlite`，挂载整个 `/data` 目录。直接运行需指定独立持久路径 |
 | HOST、PORT | 容器监听 `0.0.0.0:8787`，直接运行默认仅监听回环 |
 
+## 双站媒体和网关核验
+
+现有模型、照片和改件留在国内。以下操作只检查本地配置，无需启动容器。使用 Node.js 22 或更高版本，配置文件放在仓库及 Docker 构建上下文之外。在国内部署配置所在目录生成三项公开媒体参数，检查成功后才可带到国际站。不要把完整 Compose 输出写入文件或日志。
+
+```sh
+docker compose config --format json | node scripts/check-edition-compat.mjs --media > ../cn-media.env
+```
+
+国际站仅导入上述公开文件。另一个文件由国际站单独管理，存放运营方信息及运行时凭据。用将要构建的同一组参数核对配置，包括所有覆盖文件。预演时保留临时解析，检查应阻止把它当正式配置。预构建镜像须在构建阶段检查，并记录对应镜像摘要。
+
+```sh
+docker compose --env-file ../international.env --env-file ../cn-media.env -f international/compose.yml config --format json |
+  node scripts/check-edition-compat.mjs --check ../cn-media.env
+```
+
+核对实际镜像中的媒体路径和开关。国际站不设置国内 `NEXT_PUBLIC_ASSET_PREFIX`，两份网页的 `/_next/static` 内容可能不同。清点以下访问路径，任何必需项未通过时保持原有入口。
+
+| 路径 | 切换前核验 |
+| --- | --- |
+| 国内网页和账号 | 两站的站点源分别是 `https://lemo67.com`、`https://lemo67.net`。核验国内网页的业务接口预检、原站账号换票和撤回，国际站禁止本地代理带凭据的业务请求。 |
+| 照片 | 两站均可向私有照片桶 POST。照片桶无需浏览器 GET。检查旧 PB 图、公开云图跳转、本人待审图、缩略图、高清确认与删除。照片 CDN 须兼容签发端跳转后的空 Referer，保留签名验证。 |
+| 拼装和改件 | 两站均可 POST 到改件桶，保留签名 GET 回退。分别检查拼装、改件 CDN 的 GET、分段响应、Origin 和防盗链。交替使用两站来源检查缓存命中，不能把一站的跨域响应头返回给另一站。 |
+| 预演与回退 | 核对两个容器的国内域名解析及回环端口。正式配置不能保留预演的 hosts 覆盖。核对旧站未同步数据、备份与回退镜像。先验证测试账号，最后开放设置入口。异常时关入口、停签发、保全增量，按双版说明回退。 |
+
+### 离线准备 OSS 规则
+
+使用已有的两个桶的完整 CORS XML 导出文件。下面的命令只输出候选 XML，不访问云端。保持原文件独立，逐条比较新增项，避免覆盖其他来源。若原规则含通配来源、额外国际站权限或缺少对应国内方法，生成会终止，需逐项复核。
+
+```sh
+python3 -B scripts/edition-oss-cors.py photos < ../photos.original.xml > ../photos.candidate.xml
+python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.candidate.xml
+```
+
+只给精确来源 `https://lemo67.net` 补照片 POST、改件 POST 和 GET，沿用对应规则的请求头与暴露头。不要修改桶 ACL、RAM 或签名有效期。经授权后再应用和验证，回退时仅移除本次增量。预检成功仍须用测试作品验证签发、直传、浏览器能读到响应、入库、播放及清理。真实计费调用须先按项目规则取得授权。
+
 ## 入口与登录
 
 - 核验域名归属并启用 HTTPS。按 [Caddyfile](Caddyfile) 把 `/sso`、`/v1/*` 送至 `127.0.0.1:8787`，网页送至 `127.0.0.1:8788`。旧相对图片地址回国内读取，浏览器的业务 API 直接请求国内站，境外主机不开放国内 Next API。保留 Origin、Cookie 和 Set-Cookie，不缓存会话、授权和用户数据。按来源限频并限制请求体、超时和连接数。禁止记录凭据、请求体、Cookie、原始查询参数。限制数据库、备份与代理日志访问权限。

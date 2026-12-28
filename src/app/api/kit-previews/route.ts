@@ -19,7 +19,6 @@ export async function GET(request:Request) {
     if (link && link.via === "cdn_auth") row.thumbnail = link.url;
   }
   return Response.json(rows,{headers:{
-    "Cache-Control":process.env.NEXT_PUBLIC_LEMO_BACKEND==="mock" || Object.keys(rows).length!==ids.length
-      ? "no-store" : "private, max-age=60"
+    "Cache-Control":"private, no-store"
   }});
 }
