@@ -9,9 +9,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   if (!key) return new Response(null, { status:404 });
   const link = resolveModGlbUrl(key);
   if (!link) return new Response(null, { status:503 });
-  // 站内地址稳定，短期缓存跳转。长时间停留后新进入视口的图片仍能拿到有效签名。
-  const ttl = Math.max(0, Math.min(900, link.expiresAt - Math.floor(Date.now()/1000) - 60));
+  // 站内地址稳定。长时间停留后新进入视口的图片仍能拿到有效签名。
+  // 不在浏览器缓存重定向，投诉处置后重新访问必须再检查。
   return new Response(null, { status:302, headers:{
-    Location:link.url, "Cache-Control":"private, max-age=" + ttl, "Referrer-Policy":"no-referrer"
+    Location:link.url, "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer"
   } });
 }

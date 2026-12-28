@@ -4,6 +4,7 @@ import type { Kit } from "./types";
 export function coverForKit(kit: Kit, cover?: KitPreviews[string]) {
   const match = cover?.identity;
   if (match && (match.brand !== kit.brand || match.name !== kit.name || match.productNo !== (kit.productNo ?? ""))) return;
+  if (match?.version !== undefined && match.version !== (kit.version ?? "")) return;
   return cover;
 }
 
@@ -13,7 +14,7 @@ export const coverId = /^[a-zA-Z0-9_-]{1,64}$/;
 export function coverSubset(index:KitPreviews, ids:string[]):KitPreviews {
   return Object.fromEntries(ids.filter(id=>Object.hasOwn(index,id)).map(id=>{
     const {image,site,page,identity}=index[id];
-    return [id,{image,site,page,identity}];
+    return [id,{image,site,page,identity,...(index[id].mark ? { mark:index[id].mark } : {})}];
   }));
 }
 

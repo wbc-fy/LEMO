@@ -1,3 +1,4 @@
+import { officialCovers, visibleCovers } from "./kitRights.server";
 import { liveReader } from "./liveCovers";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -21,11 +22,12 @@ export function makerCovers() {
 const live = liveReader(resolve(process.env.LEMO_SYNC_DIR || ".model-sync","public-covers"));
 
 // 读取器仅在清单切换时返回新对象。签名请求复用当前索引，仍逐次检查增量指针。
-let snapshot: { base:KitPreviews; extra:KitPreviews; incremental:KitPreviews; rows:KitPreviews } | undefined;
+let snapshot: { base:KitPreviews; extra:KitPreviews; officials?:KitPreviews; incremental:KitPreviews; rows:KitPreviews; empty:boolean } | undefined;
 export async function allCovers(): Promise<KitPreviews> {
-  const [base, extra, incremental] = await Promise.all([publicCovers(), makerCovers(), live()]);
-  if (snapshot?.base === base && snapshot.extra === extra && snapshot.incremental === incremental) return snapshot.rows;
-  const rows={ ...incremental, ...extra, ...base };
-  snapshot={base,extra,incremental,rows};
-  return rows;
+  const [base, extra, incremental, officials] = await Promise.all([publicCovers(), makerCovers(), live(), officialCovers()]);
+  if (snapshot?.base !== base || snapshot.extra !== extra || snapshot.incremental !== incremental || snapshot.officials !== officials) {
+    const rows={ ...incremental, ...extra, ...base, ...officials };
+    snapshot={base,extra,incremental,officials,rows,empty:!Object.keys(rows).length};
+  }
+  return snapshot.empty ? snapshot.rows : visibleCovers(snapshot.rows);
 }

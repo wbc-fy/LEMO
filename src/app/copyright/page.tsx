@@ -15,6 +15,7 @@ const kinds = [
   { value: "mod_parts", label: "改件" },
   { value: "posts", label: "广场作品" },
   { value: "owned_models", label: "公开展品" },
+  { value: "kits", label: "模型库图片" },
 ];
 type Audit = { id: string; actor: string; action: string; note: string; reply: string; created: number };
 type Item = {
@@ -119,7 +120,7 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
         <p className="lm-meta">
           无需登录即可投诉。请从作品详情进入以自动填写编号。材料仅供核验，管理员会向双方转达必要的争议事实和处理结果。请勿提交身份证号码、密码或无关个人信息。
         </p>
-        <details open={!!q.get("target")}>
+        <details open={!!q.get("target") || q.get("kind") === "kits"}>
           <summary>提交版权投诉</summary>
           <form
             className="lm-auth__field lm-flow-wrap"
@@ -129,6 +130,7 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
             }}
           >
             <ChoiceMenu label="作品类型" options={kinds} value={kind} onChange={setKind} />
+            {kind === "kits" && <p className="lm-meta">请填写模型档案编号，并在争议位置注明档案网址、第几张图、原始出处和请求。核验期间可单独暂停该型号的整组图片，型号和个人收藏保留。</p>}
             <label>
               作品编号
               <input
@@ -238,6 +240,7 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
                   </p>
                 )}
                 {owners[i.id] && <Limits history={owners[i.id]} />}
+                {i.kind === "kits" && <Link className="lm-product-link" href={"/kits/" + i.target}>核对模型档案</Link>}
                 <ExportEvidence id={i.id} />
               </>
             )}
@@ -335,13 +338,17 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
                       转达双方的说明（含作品名称、争议事实和复核方式，请隐去隐私）
                       <textarea name="reply" required className="lm-textarea" minLength={5} maxLength={500} />
                     </label>
-                    <Button type="submit" value="notify" disabled={busy}>
+                    {i.kind !== "kits" && <Button type="submit" value="notify" disabled={busy}>
                       转达说明
-                    </Button>
+                    </Button>}
                     <Button type="submit" variant="soft" value="request" disabled={busy}>
                       请求补充材料
                     </Button>
-                    {i.hold && <ReviewDecision busy={busy} upheld={i.verdict === "upheld"} />}
+                    {i.kind === "kits" && i.hold && (i.verdict !== "upheld" || i.due > 0) && <>
+                      <label><input type="checkbox" name="confirm" /> 已核对图源和权利证明，确认维持下架</label>
+                      <Button type="submit" variant="danger" value="uphold" disabled={busy}>维持下架并结案</Button>
+                    </>}
+                    {i.kind !== "kits" && i.hold && <ReviewDecision busy={busy} upheld={i.verdict === "upheld"} />}
                     {i.kind === "mod_parts" && !i.hold && (
                       <Button type="submit" value="pause" disabled={busy}>
                         停发预览与下载
@@ -349,12 +356,12 @@ function Center({ userId, admin }: { userId?: string; admin: boolean }) {
                     )}
                     {i.hold !== "hide" && (
                       <Button type="submit" variant="danger" value="hide" disabled={busy}>
-                        暂停展示
+                        {i.kind === "kits" ? "暂停该型号整组图片" : "暂停展示"}
                       </Button>
                     )}
                     {i.hold ? (
                       <Button type="submit" value="restore" disabled={busy}>
-                        解除限制（隐藏作品转待审，展品保持私密）
+                        {i.kind === "kits" ? "已复核，恢复该型号图片" : "解除限制（隐藏作品转待审，展品保持私密）"}
                       </Button>
                     ) : (
                       <Button type="submit" value="close" disabled={busy}>
