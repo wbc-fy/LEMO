@@ -63,7 +63,7 @@ export default function VisualSearch({ keyword }: { keyword?: string }) {
     {failed ? <p role="alert">图片无法读取，请换一张 10 MB 以内的 JPG、PNG 或 WebP 图片。</p>
       : file && !preview && <p role="status">正在压缩图片…</p>}
     {preview && <>
-      <img className="lm-discovery__preview" src={preview.url} alt="待匹配的模型图" />
+      <img className="lm-search-discovery__preview" src={preview.url} alt="待匹配的模型图" />
       {submitted ? <Results source={preview.blob} />
         : <Button type="button" block onClick={() => submit(true)}>开始找模型</Button>}
     </>}

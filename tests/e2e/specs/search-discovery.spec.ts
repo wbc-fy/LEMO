@@ -19,7 +19,7 @@ test("语义检索匹配档案同义词，选图只在确认后提交，换图�
   });
   await page.goto("/search?q=" + encodeURIComponent("御姐"));
   await page.waitForFunction(() => "next" in window && Object.keys(document.querySelector("input") ?? {}).some(k => k.startsWith("__react")));
-  const panel = page.locator(".lm-discovery");
+  const panel = page.locator(".lm-search-discovery");
   const semantic = panel.getByRole("button", { name: "语义检索" });
   const cdp = await page.context().newCDPSession(page);
   const box = (await semantic.boundingBox())!;
@@ -78,7 +78,7 @@ test("展柜适配按需读取当前账号的型号，切换到无适配型号�
       { id: "ownedmodel00001", kitId }, { id: "ownedmodel00002", kitId: "gallerykit00001" },
     ] } });
   });
-  const panel = page.locator(".lm-discovery");
+  const panel = page.locator(".lm-search-discovery");
   expect(reads).toHaveLength(0);
   await panel.getByRole("button", { name: "展柜适配" }).click();
   const part = panel.getByRole("link", { name: /查看改件：新星改件/ });

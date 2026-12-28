@@ -13,7 +13,7 @@ type Props = {
 };
 
 export default function DiscoveryTools({ mode, onChange, keyword, onPick }: Props) {
-  return <div className="lm-discovery">
+  return <div className="lm-search-discovery">
     <div className="lm-kit-query-tools" role="group" aria-label="更多搜索方式">
       {modes.map(([id, label]) => <button key={id} type="button"
         className={"lm-chip" + (mode === id ? " lm-chip--active" : "")}
