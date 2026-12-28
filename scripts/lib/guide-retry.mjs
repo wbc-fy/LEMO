@@ -214,15 +214,3 @@ export async function retryMissing({read,save,get,reserved,order,state,today,lim
   }
   return eligible.length>limit;
 }
-// 只采信登记页本体的独立人民币字段，现货与资料定价分别入账。
-export function catalogCny(kit,row){
-  if(!kit||kit.sourceUrl!==row.url||!/^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(row.url)
-    ||!row.title||tight(row.title)!==tight(kit.name)) return [];
-  const prices=[];
-  const list=/^(\d+(?:\.\d{1,2})?)人民币$/.exec(row.list)?.[1];
-  if(Number(list)>0) prices.push(["资料定价",list]);
-  const stock=(row.offer||[]).filter(x=>x.startsWith("淘宝现货"));
-  const amount=stock.length===1?/^淘宝现货\s+(\d+(?:\.\d{1,2})?)元(?:包邮)?$/.exec(stock[0])?.[1]:null;
-  if(Number(amount)>0) prices.push(["资料页现货标价",amount]);
-  return prices;
-}
