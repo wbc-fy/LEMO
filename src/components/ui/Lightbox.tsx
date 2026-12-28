@@ -38,9 +38,10 @@ interface LightboxProps {
   onIndexChange?: (next: number) => void;
   /** 图片替代文本（默认「原图」） */
   alt?: string;
+  watermark?: string;
 }
 
-export default function Lightbox({ open, onClose, images, index, onIndexChange, alt }: LightboxProps) {
+export default function Lightbox({ open, onClose, images, index, onIndexChange, alt, watermark }: LightboxProps) {
   const safe = images.filter((u) => Boolean(u));
   const multi = safe.length > 1;
   const cur = safe[Math.min(Math.max(index, 0), safe.length - 1)] ?? "";
@@ -85,7 +86,10 @@ export default function Lightbox({ open, onClose, images, index, onIndexChange, 
               on={{ view: ({ index: next }) => onIndexChange?.(next) }}
               plugins={[Zoom, Counter]}
               controller={{ closeOnBackdropClick: true, closeOnPullDown: true }}
-              render={multi ? undefined : { buttonPrev: () => null, buttonNext: () => null }}
+              render={{
+                ...(!multi && { buttonPrev: () => null, buttonNext: () => null }),
+                ...(watermark && { controls: () => <small className="lm-kit-mark lm-kit-mark--full">{watermark}</small> }),
+              }}
               labels={{
                 Close: "关闭",
                 Previous: "上一张",

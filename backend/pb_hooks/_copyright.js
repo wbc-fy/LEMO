@@ -68,6 +68,11 @@ function target(app, b) {
   const id = field(b.target, 1, 150),
     k = b.kind;
   let r;
+  if (k === "kits") {
+    const kit = app.findRecordsByFilter(k, "id={:id}", "", 1, 0, { id })[0];
+    if (!kit) throw new BadRequestError("请检查模型编号");
+    return kit;
+  }
   if (k === "mod_parts") r = app.findRecordById(k, id);
   else if (k === "posts") r = app.findFirstRecordByFilter(k, "legacyId={:id} && board='广场'", { id });
   else if (k === "owned_models")
@@ -82,6 +87,11 @@ function target(app, b) {
   return r;
 }
 function snapshot(r, app, kind) {
+  if (kind === "kits") return JSON.stringify({
+    title: r.getString("name"), brand: r.getString("brand"), version: r.getString("version"),
+    productNo: r.getString("productNo"), source: r.getString("sourceUrl"), photos: r.getStringSlice("photo"),
+    credit: r.getString("photoCredit"), page: r.getString("photoSourceUrl"), updated: r.getString("updated"),
+  });
   return JSON.stringify({
     title: r.getString("title") || r.getString("modelName"),
     legacy: r.getString("legacyId"),
@@ -113,7 +123,7 @@ function submit(e, b) {
       proof: $security.sha256(ticket),
       kind: b.kind,
       target: r.id,
-      owner: r.getString(b.kind === "owned_models" ? "ownerId" : "authorId"),
+      owner: b.kind === "kits" ? "" : r.getString(b.kind === "owned_models" ? "ownerId" : "authorId"),
       identity: field(b.identity, 2, 100),
       contact: field(b.contact, 5, 150),
       work: field(b.work, 5, 500),
@@ -189,6 +199,17 @@ function change(e, b, user, admin) {
       ? cases(tx, "proof={:proof}", { proof: $security.sha256(field(b.ticket, 40, 40)), offset: 0 }, true)[0]
       : cases(tx, "id={:id}", { id: field(b.id, 18, 18), offset: 0 }, true)[0];
     if (!c || c.revision !== b.revision) throw new ApiError(409, "请刷新记录");
+    // 型号没有投稿作者。处置只针对这条档案的图片，不牵连收藏者或管理员。
+    const kit = c.kind === "kits";
+    if (kit && !["provide", "request", "hide", "restore", "close", "uphold"].includes(action))
+      throw new BadRequestError("模型图片不支持此操作");
+    if (kit && action === "uphold" && (!c.hold || (c.verdict === "upheld" && !c.due) || b.confirm !== true))
+      throw new BadRequestError("请先暂停图片展示");
+    if (kit && action === "hide") {
+      if (kitHeld(tx, c.target)) throw new ApiError(409, "该型号图片已由其他案件暂停，请合并复核");
+      const current = tx.findRecordById("kits", c.target);
+      if (snapshot(current, tx, "kits") !== c.snapshot) throw new ApiError(409, "档案已变更，请核对并重新提交通知");
+    }
     if (counter && (user !== c.owner || !c.reply || c.counter || b.agree !== true)) throw new ForbiddenError();
     if (inbound && b.agree !== true) throw new BadRequestError("请确认材料真实");
     if (supplement && (user !== c.owner || !c.reply || !c.counter)) throw new ForbiddenError();
@@ -213,7 +234,7 @@ function change(e, b, user, admin) {
       reply,
       actor: provide ? "回执持有人" : user,
       action,
-      note: ["adjust", "uphold"].includes(action) ? note + "（处置：" + b.penalty + "）" : note,
+      note: !kit && ["adjust", "uphold"].includes(action) ? note + "（处置：" + b.penalty + "）" : note,
       now: Date.now(),
       counter: counter ? note : c.counter,
     };
@@ -226,7 +247,7 @@ function change(e, b, user, admin) {
       .bind(data)
       .execute();
     if (!result.rowsAffected()) throw new ApiError(409, "请刷新记录");
-    if (hold !== c.hold) {
+    if (!kit && hold !== c.hold) {
       const r = tx.findRecordById(c.kind, c.target);
       if (
         r.getString(owned ? "ownerId" : "authorId") !== c.owner ||
@@ -309,7 +330,7 @@ function handle(e) {
         .bind({ offset })
         .all(events);
       const owners = {};
-      for (const item of items) owners[item.id] = require(__hooks + "/_rightsCases.js").history(e.app, item.owner);
+      for (const item of items) if (item.owner) owners[item.id] = require(__hooks + "/_rightsCases.js").history(e.app, item.owner);
       return { items, events, owners };
     }
     const items = cases(e.app, "owner={:user} AND reply!=''", { user, offset }, false);
@@ -340,4 +361,10 @@ function timeline(app, items) {
   }
   return out;
 }
-module.exports = { handle, guard };
+function kitHeld(app, id) {
+  const rows = arrayOf(new DynamicModel({ target: "" }));
+  app.db().newQuery("SELECT target FROM lemo_claims WHERE kind='kits' AND target={:id} AND hold!=''")
+    .bind({ id }).all(rows);
+  return rows.length > 0;
+}
+module.exports = { handle, guard, kitHeld };
