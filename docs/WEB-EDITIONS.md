@@ -41,6 +41,8 @@
 
 ## 隔离验证
 
+- 用 `npx vitest run tests/lib/poster-source.test.ts tests/lib/edition-photo.test.ts` 检查画布取图。国际版对展柜相对地址直接向原站请求 `preview=1`，登录凭据只发给原站。两站均匿名读取签名图。实测时分别用常规展柜地址、受限照片和签名直链导出海报，核对 PNG 尺寸和照片内容。
+- 游客分享公开藏品时不发送登录凭据。原站先校验照片绑定和访问权限，再按 `preview=1` 返回同一张图的签名地址。上线时先更新原站签发接口，再更新国际站前端。旧接口对游客返回跳转，分享卡片会缺图。
 - 在功能工作树按项目流程运行类型检查、单元测试和构建。
 - `node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs` 验证真实临时库和独立服务。
 - 设置 `E2E_EDITIONS=1` 后执行 `npm run test:e2e -- editions.spec.ts`。编排器只使用回环地址、临时账号与内存社区库。国内用 `127.0.0.1`，国际站用 `localhost`，分别构建完整站点，验证原站频道、资料库、展柜、原帖评论、站内私信、跨账号隔离、授权撤回及返回路径。检查普通页面无版本字样、点击受限入口仅触发小乐提示，收起小乐和直达聊天页面也没有私信请求。清除该开关后验证原版流程。

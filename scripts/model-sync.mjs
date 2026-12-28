@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, rename, rmdir, stat, unlink } from "node:fs
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { refreshReleases } from "./lib/kit-releases.mjs";
 import { inScope } from "./lib/model-focus.mjs";
 import { makerDigest } from "../src/lib/makerRelease.ts";
 import { makers, catalogs as makerCatalogs } from "./lib/makers.mjs";
@@ -45,7 +46,7 @@ async function run(depth) {
   try { state = snapshotSchema.parse(JSON.parse(await readFile(resolve(dir,file),"utf8"))); }
   catch (e) { if(e.code!=="ENOENT") throw Error("旧快照损坏，停止写入"); }
   const db = usePB ? await connect() : null;
-  const known = db ? await db.getFullList({fields:"id,brand,name,productNo,sourceUrl,manualUrl,photo"}) : [...mockKits,...state.products.map(x=>x.kit)];
+  const known = db ? await db.getFullList({fields:"id,brand,name,productNo,sourceUrl,manualUrl,photo,jan"}) : [...mockKits,...state.products.map(x=>x.kit)];
   const news = new Map(state.news.map(n=>[n.source,n]));
   const seen = new Set([...curated,...state.news].map(n=>n.source));
   const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -194,6 +195,11 @@ async function run(depth) {
         }
       });
     }
+  }
+  if (!options.has("--import-makers") && (watch || options.has("--releases"))) {
+    const facts = usePB ? process.env.LEMO_KIT_FACTS_DIR || resolve(dir,"kit-facts") : resolve(dir,"mock-facts");
+    try { console.log("新品档期",await refreshReleases(facts,known,today)); }
+    catch (error) { console.warn("新品档期保持上轮记录",error.message); }
   }
   const updated=new Date().toISOString();
   if (sources) {

@@ -1,0 +1,45 @@
+.head, .head a, .tabs, .months, .meta, .page footer, .page footer a, .page button {
+  display: flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+}
+.head, .meta { justify-content: space-between; }
+.page h1 { font-size: var(--lemo-fs-h1); }
+.page h2 { font-size: var(--lemo-fs-h2); margin-bottom: var(--lemo-space-3); }
+.page h3 { font-size: var(--lemo-fs-body); line-height: 1.5; flex: 1; }
+.page p, .page small, .meta, .page a, .page button { font-size: var(--lemo-fs-aux); line-height: 1.6; }
+.page p, .page small, .meta { color: var(--lemo-text-secondary); font-weight: 400; }
+.page small { font-size: var(--lemo-fs-meta); }
+.page button, .page a { min-height: var(--lemo-touch-min); }
+.page a { color: var(--lemo-link); }
+.page button { border: none; background: transparent; color: var(--lemo-text-secondary); cursor: pointer; }
+.page button[aria-pressed=true] { font-weight: 700; color: var(--lemo-text); }
+.tabs, .months { overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.tabs button, .months button { flex: none; padding-inline: var(--lemo-space-2); }
+.tabs button { flex: 1 0 auto; justify-content: center; }
+.tabs button[aria-pressed=true] { text-decoration: underline; text-decoration-color: var(--lemo-primary); text-underline-offset: var(--lemo-space-2); }
+.months button[aria-pressed=true] { border-radius: var(--lemo-radius-md); background: var(--lemo-primary-soft); }
+.grid { display: grid; gap: var(--lemo-space-3); }
+.grid article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lemo-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-radius: var(--lemo-radius-md);
+  background: var(--lemo-surface);
+  padding: var(--lemo-space-4) var(--lemo-space-4) var(--lemo-space-1);
+}
+.grid article:target { outline: 2px solid var(--lemo-primary); }
+.page footer { border-top: 1px solid var(--lemo-border); gap: var(--lemo-space-4); flex-wrap: wrap; }
+.page footer button { margin-left: auto; color: var(--lemo-primary); }
+@media (max-width: 959px) {
+  .months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: calc(2 * var(--lemo-touch-min) + var(--lemo-space-1)); overflow-y: auto; }
+  .months button { padding-inline: 0; justify-content: center; white-space: nowrap; }
+  .page footer button { margin-left: 0; order: -1; min-width: var(--lemo-touch-min); }
+}
+@media (min-width: 960px) {
+  .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--lemo-space-4); }
+  .tabs { align-self: flex-start; gap: var(--lemo-space-4); }
+  .grid article { border: 1px solid var(--lemo-border); border-radius: var(--lemo-radius-sm); }
+}
