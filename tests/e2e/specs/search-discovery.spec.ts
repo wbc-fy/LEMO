@@ -1,0 +1,94 @@
+import { expect, test } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+import { pbRouteMatcher } from "../support/pb-route";
+
+test("语义检索匹配档案同义词，选图只在确认后提交，换图清掉旧结果", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const chunks: number[] = [];
+  let submitted = 0;
+  page.on("response", r => { if (r.url().includes("/_next/static/chunks/")) chunks.push(r.status()); });
+  await page.route("/api/search/discover", async route => {
+    const req = route.request();
+    if (req.headers()["content-type"] !== "image/jpeg") return route.fallback();
+    submitted++;
+    const body = req.postDataBuffer()!;
+    expect(body.subarray(0, 3).toString("hex")).toBe("ffd8ff");
+    expect(body.length).toBeLessThanOrEqual(524288);
+    if (submitted === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { mode: "grid", hits: [{ id: "gallerykit00001", reasons: ["构图与配色相近"] }] } });
+  });
+  await page.goto("/search?q=" + encodeURIComponent("御姐"));
+  await page.waitForFunction(() => "next" in window && Object.keys(document.querySelector("input") ?? {}).some(k => k.startsWith("__react")));
+  const panel = page.locator(".lm-search-discovery");
+  const semantic = panel.getByRole("button", { name: "语义检索" });
+  const cdp = await page.context().newCDPSession(page);
+  const box = (await semantic.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  const point = { x: box.x + 18, y: box.y + 18 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await page.waitForTimeout(750);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point, y: point.y - 70 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(semantic).toHaveAttribute("aria-pressed", "false");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await semantic.dispatchEvent("pointerdown", { isPrimary: true, pointerType: "touch", pointerId: 1 });
+  await expect(semantic).toHaveCSS("scale", "1");
+  await semantic.dispatchEvent("pointercancel", { isPrimary: true, pointerType: "touch", pointerId: 1 });
+  await semantic.click();
+  expect(Math.abs((await semantic.boundingBox())!.y - box.y)).toBeLessThanOrEqual(1);
+  const kit = panel.locator('a[href="/kits/gallerykit00001"]');
+  await expect(kit).toContainText("御姐");
+  await expect(kit).toContainText("图库测试机甲");
+  await panel.getByRole("button", { name: "以图搜模型" }).click();
+  await expect(kit).toHaveCount(0);
+  const input = panel.getByLabel("选择模型图片");
+  await input.setInputFiles("public/cabinet/gt.webp");
+  await expect(panel.getByAltText("待匹配的模型图")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(submitted).toBe(0);
+  await panel.getByRole("button", { name: "开始找模型" }).click();
+  await expect(panel.getByRole("alert")).toContainText("图片索引暂不可用");
+  await panel.getByRole("button", { name: "重试" }).click();
+  await expect(kit).toContainText("构图与配色相近");
+  await input.setInputFiles({ name: "bad.jpg", mimeType: "image/jpeg", buffer: Buffer.from("bad") });
+  await expect(panel.getByRole("alert")).toContainText("图片无法读取");
+  await expect(kit).toHaveCount(0);
+  expect(submitted).toBe(2);
+  await panel.getByRole("button", { name: "展柜适配" }).click();
+  await expect(panel.getByRole("link", { name: "去登录" })).toBeVisible();
+  await panel.getByRole("button", { name: "返回普通搜索" }).click();
+  expect(Math.abs((await semantic.boundingBox())!.y - box.y)).toBeLessThanOrEqual(1);
+  await expect(page.locator(".lm-search-page__summary")).toContainText("御姐");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(chunks).toContain(200);
+  expect(chunks.every(status => status < 400)).toBe(true);
+});
+
+test("展柜适配按需读取当前账号的型号，切换到无适配型号清空上一款改件", async ({ page }) => {
+  await loginAs(page, state.accounts.alice);
+  await page.goto("/search?tab=models&q=" + encodeURIComponent("样机 31"));
+  const link = page.locator('.lm-search-page__kits a').filter({ hasText: "样机 31" }).first();
+  const kitId = (await link.getAttribute("href"))!.split("/").pop();
+  const reads: string[] = [];
+  await page.route(pbRouteMatcher("/api/collections/owned_models/records"), async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("fields") !== "id,legacyId,kitId") return route.fallback();
+    reads.push(params.get("filter") || "");
+    return route.fulfill({ json: { page: 1, perPage: 500, totalItems: 2, totalPages: 1, items: [
+      { id: "ownedmodel00001", kitId }, { id: "ownedmodel00002", kitId: "gallerykit00001" },
+    ] } });
+  });
+  const panel = page.locator(".lm-search-discovery");
+  expect(reads).toHaveLength(0);
+  await panel.getByRole("button", { name: "展柜适配" }).click();
+  const part = panel.getByRole("link", { name: /查看改件：新星改件/ });
+  await expect(part).toContainText("指定型号");
+  await expect(part).toContainText("样机 31");
+  expect(reads[0]).toContain(state.accounts.alice.id);
+  await panel.getByRole("button", { name: /图库测试机甲/ }).click();
+  await expect(part).toHaveCount(0);
+  await expect(panel.getByRole("status")).toContainText("暂无明确适配");
+  await panel.getByRole("button", { name: /样机 31/ }).click();
+  await expect(part).toBeVisible();
+  await expect(panel.getByRole("link", { name: "查看这款模型的全部改件" })).toHaveAttribute("href", "/mod-parts?kit=" + kitId);
+});
