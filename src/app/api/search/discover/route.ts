@@ -48,13 +48,17 @@ export async function POST(request: Request) {
       .rotate().resize(512, 512, { fit: "inside", withoutEnlargement: true }).jpeg().toBuffer().catch(() => null);
     if (!jpeg) return fail(400);
     const [index, bank] = await Promise.all([kitIndex(), pictureBank()]);
-    const vector = bank?.size ? await imageVector(jpeg, signal) : undefined;
-    if (vector && bank) {
-      return Response.json({ hits: await imageHits(index.looks, { vector, bank }, signal), mode: "image" }, { headers });
+    const [encoded, grids, signature] = await Promise.all([
+      bank?.size ? imageVector(jpeg, signal) : undefined,
+      gridIndex().catch(() => undefined),
+      visualSignature(jpeg),
+    ]);
+    const grid = Buffer.from(signature, "base64");
+    if (encoded && bank) {
+      const hits = await imageHits(index.looks, { ...encoded, bank, grid, grids }, signal);
+      return Response.json({ hits, mode: "image" }, { headers });
     }
-    const grids = await gridIndex();
-    if (!grids.size) return fail(503);
-    const grid = Buffer.from(await visualSignature(jpeg), "base64");
+    if (!grids?.size) return fail(503);
     return Response.json({ hits: await imageHits(index.looks, { grid, bank: grids }, signal), mode: "grid" }, { headers });
   } catch {
     return fail(503);

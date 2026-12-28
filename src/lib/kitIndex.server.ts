@@ -1,4 +1,5 @@
 import { sameEdition } from "./knowledge/kit-specs";
+import { photoIdentity, splitConflictingScales } from "./photoRank.server";
 import { category, accessory } from "./knowledge/appearanceKind";
 import { displayKitTitle } from "./kitText";
 import { lookFiles, thumb, type Appearance } from "./kitLooks.server";
@@ -105,6 +106,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
           const kind = category(record, row.intro || "");
           looks.set(kit.id, {
             id: kit.id,
+            identity: files.length ? photoIdentity(kit) : undefined,
             brand: record.brand,
             name: displayKitTitle(kit),
             kind: kind === "其他" ? "" : kind,
@@ -136,6 +138,7 @@ async function buildIndex(live: Live, previous?: Snapshot): Promise<Snapshot> {
     }
     entries.push({ kit, text: kitSearchText(kit, tags), phonetic: phonetics(kit) });
   }
+  splitConflictingScales(looks);
   entries.sort(
     (a, b) =>
       a.kit.name.localeCompare(b.kit.name) || a.kit.id.localeCompare(b.kit.id),

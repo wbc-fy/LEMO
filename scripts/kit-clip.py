@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import torch
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 from transformers import ChineseCLIPModel, ChineseCLIPProcessor
 
 root = Path(sys.argv[1])
@@ -23,21 +24,103 @@ processor = ChineseCLIPProcessor.from_pretrained(root, local_files_only=True)
 model = ChineseCLIPModel.from_pretrained(root, local_files_only=True, use_safetensors=False).eval()
 
 
+def local_ocr():
+    # 仅显式启用时读取本地安装包附带的权重，缺文件不走自动下载。
+    if os.environ.get("LEMO_CLIP_OCR") != "1":
+        return None
+    import rapidocr
+    folder = Path(rapidocr.__file__).parent / "models"
+    paths = {"Det": "ch_PP-OCRv4_det_infer.onnx", "Rec": "ch_PP-OCRv4_rec_infer.onnx",
+             "Cls": "ch_ppocr_mobile_v2.0_cls_infer.onnx"}
+    if not all((folder / f).is_file() for f in paths.values()):
+        raise FileNotFoundError("缺少本机 OCR 模型")
+    return rapidocr.RapidOCR(params={
+        **{k + ".model_path": str(folder / f) for k, f in paths.items()},
+        "Global.log_level": "error", "Global.text_score": 0.78,
+        "Det.limit_side_len": 512, "Det.limit_type": "max",
+        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+    })
+
+
+ocr = None
+
+
+def subject_view(image):
+    """估计主体区域。平滑背景按两侧颜色抠出前景，复杂场景保留原图上下文。"""
+    if min(image.size) < 48:
+        return None
+    side = 96
+    pixels = np.asarray(image.resize((side, side)), dtype=np.float32)
+    left = np.median(pixels[:, :5], axis=1, keepdims=True)
+    right = np.median(pixels[:, -5:], axis=1, keepdims=True)
+    # 渐变摄影棚背景随行变化。两侧不一致时用外圈中位数，避免擦掉贴边的武器。
+    agreed = np.max(np.abs(left - right), axis=2) < 32
+    edge = np.concatenate((pixels[:, :5], pixels[:, -5:]), axis=1)
+    default = np.median(edge, axis=(0, 1))
+    background = np.where(agreed[:, :, None], (left + right) / 2, default)
+    diff = np.max(np.abs(pixels - background), axis=2)
+    mask = Image.fromarray(np.uint8(diff > 28) * 255).filter(ImageFilter.MedianFilter(5))
+    active = np.asarray(mask) > 0
+    if active.mean() < 0.035 or active.mean() > 0.86:
+        return None
+    # 弱化边角水印和横幅的权重，不能仅凭一个孤立像素决定取景范围。
+    axis = np.linspace(-1, 1, side)
+    central = 1 - 0.8 * axis**2
+    mass = active * np.outer(central, central)
+
+    def bounds(weights):
+        cumulative = weights.cumsum() / weights.sum()
+        lo, hi = np.searchsorted(cumulative, [0.02, 0.98])
+        return max(0, lo - 6), min(side, hi + 7)
+
+    x0, x1 = bounds(mass.sum(axis=0))
+    y0, y1 = bounds(mass.sum(axis=1))
+    if (x1 - x0) * (y1 - y0) < side**2 * 0.09:
+        return None
+    # 仅背景估计可靠时换白底。保留主体内部白色及其细部，整图仍单独编码。
+    isolate = agreed.mean() > 0.6 and default.mean() < 220
+    if not isolate and (x1 - x0) * (y1 - y0) > side**2 * 0.94:
+        return None
+    if isolate:
+        alpha = mask.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1))
+        image = Image.composite(image, Image.new("RGB", image.size, "white"), alpha.resize(image.size))
+    return image.crop((x0 * image.width // side, y0 * image.height // side,
+                       x1 * image.width // side, y1 * image.height // side))
+
+
+def quantized(features):
+    vector = (features * (127 / features.abs().max())).round().to(torch.int8)
+    return base64.b64encode(vector.numpy().tobytes()).decode()
+
+
 @torch.inference_mode()
 def encode(data):
+    extra = {}
     if "image" in data:
         image = Image.open(io.BytesIO(base64.b64decode(data["image"], validate=True)))
         if image.width * image.height > 4000000:
             raise ValueError()
-        features = model.get_image_features(**processor(images=image.convert("RGB"), return_tensors="pt"))
+        image = image.convert("RGB")
+        features = model.get_image_features(**processor(images=image, return_tensors="pt"))
+        if data.get("discover") is True:
+            subject = subject_view(image)
+            if subject is not None:
+                extra["subject"] = quantized(model.get_image_features(**processor(images=subject, return_tensors="pt")))
+            if ocr is not None:
+                try:
+                    lines = ocr(image).txts or ()
+                    extra["words"] = [s[:64] for s in lines[:24] if 2 <= len(s) <= 64]
+                except Exception:
+                    # 文字是可选的重排信号，不记录图片或识别出的原文。
+                    pass
     else:
         text = data["text"]
         if not isinstance(text, str) or not 0 < len(text) <= 512:
             raise ValueError()
         features = model.get_text_features(**processor(text=[text], truncation=True, max_length=52, return_tensors="pt"))
     # 每向量独立量化，检索时余弦归一化，避免缩放影响排名。
-    vector = (features * (127 / features.abs().max())).round().to(torch.int8)
-    return {"model": revision, "vector": base64.b64encode(vector.numpy().tobytes()).decode()}
+    return {"model": revision, "vector": quantized(features), **extra}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -143,4 +226,8 @@ if __name__ == "__main__":
     elif len(sys.argv) > 3 and sys.argv[2] == "--batch":
         batch([Path(d) for d in sys.argv[3:]])
     else:
+        try:
+            ocr = local_ocr()
+        except Exception:
+            print("本机 OCR 不可用，仅使用视觉检索", file=sys.stderr, flush=True)
         HTTPServer(("127.0.0.1", int(os.environ.get("LEMO_CLIP_PORT", 18436))), Handler).serve_forever()

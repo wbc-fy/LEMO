@@ -95,29 +95,4 @@ export async function gridIndex() {
   return rows;
 }
 
-type Photo = { vector: Vector; bank: Map<string, Vector> } | { grid: Buffer; bank: Map<string, Buffer> };
-export async function imageHits(looks: Map<string, Appearance>, photo: Photo, signal?: AbortSignal) {
-  const hits: Hit[] = [];
-  let seen = 0;
-  for (const row of looks.values()) {
-    if (seen++ % 256 === 0) {
-      await setImmediate();
-      signal?.throwIfAborted();
-    }
-    if ("vector" in photo) {
-      const score = bestView(row, photo.vector, photo.bank);
-      if (score >= 0.65) hits.push({ id: row.id, reasons: ["外观相似"], score });
-    } else {
-      let distance = Infinity;
-      for (const file of row.files) {
-        const grid = photo.bank.get(file);
-        if (!grid) continue;
-        let delta = 0;
-        for (let i = 0; i < grid.length; i++) delta += Math.abs(photo.grid[i] - grid[i]);
-        distance = Math.min(distance, delta / grid.length);
-      }
-      if (distance <= 36) hits.push({ id: row.id, reasons: ["构图与配色相近"], score: -distance });
-    }
-  }
-  return top(hits);
-}
+export { imageHits } from "./photoRank.server";

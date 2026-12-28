@@ -72,13 +72,15 @@ it("仅向本机编码器发送重编码图片，模型版本不一致时不比�
     await writeFile(join(dir, "public-covers/clip-images.json"), JSON.stringify({ model, vectors: { "2a": vector } }));
     const jpeg = await sharp({ create: { width: 700, height: 400, channels: 3, background: "green" } })
       .withMetadata().jpeg().toBuffer();
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ model, vector }))
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ model, vector, subject: "invalid", words: [null, "私人备注"] }))
       .mockResolvedValueOnce(Response.json({ model: "old", vector }));
     vi.stubGlobal("fetch", fetch);
     expect(await (await post(jpeg)).json()).toEqual({ mode: "image", hits: [{ id: "2", reasons: ["外观相似"] }] });
     expect(fetch.mock.calls[0][0]).toBe("http://127.0.0.1:18436/encode");
     const { body, redirect } = fetch.mock.calls[0][1];
     expect(redirect).toBe("error");
+    expect(Object.keys(JSON.parse(body)).sort()).toEqual(["discover", "image"]);
+    expect(JSON.parse(body).discover).toBe(true);
     const metadata = await sharp(Buffer.from(JSON.parse(body).image, "base64")).metadata();
     expect(metadata.width).toBe(512);
     expect(metadata.exif).toBeUndefined();

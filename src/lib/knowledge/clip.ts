@@ -19,7 +19,7 @@ export function similarity(a: Vector, b: Vector) {
   return dot / (a.norm * b.norm);
 }
 
-async function encode(input: { text: string } | { image: string }, signal: AbortSignal) {
+async function encode(input: { text: string } | { image: string; discover: true }, signal: AbortSignal) {
   const port = Number(process.env.LEMO_CLIP_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
   try {
@@ -33,14 +33,19 @@ async function encode(input: { text: string } | { image: string }, signal: Abort
     });
     if (!res.ok) return;
     const data = await res.json();
-    if (data.model === revision) return decodeVector(data.vector);
+    if (data.model !== revision) return;
+    const vector = decodeVector(data.vector);
+    if (!vector) return;
+    const words: string[] = Array.isArray(data.words)
+      ? data.words.slice(0, 24).filter((s: unknown) => typeof s === "string" && s.length <= 64) : [];
+    return { vector, subject: decodeVector(data.subject), words };
   } catch {
     signal.throwIfAborted();
   }
 }
 
 export function imageVector(jpeg: Buffer, signal: AbortSignal) {
-  return encode({ image: jpeg.toString("base64") }, signal);
+  return encode({ image: jpeg.toString("base64"), discover: true }, signal);
 }
 
 let cache: { version: string; vectors: Map<string, Vector> } | undefined;
@@ -71,7 +76,7 @@ export async function textVector(traits: string[][], signal: AbortSignal) {
   // 仅编码正向外观词，不发送账号、聊天历史或排除项。
   const text = traits.map(g => g.find(t => /\p{Script=Han}/u.test(t)) ?? g[0]).filter(Boolean).join("，");
   const live = text ? await encode({ text }, signal) : undefined;
-  if (live) return live;
+  if (live) return live.vector;
   const vectors = await bank().catch(() => undefined);
   if (!vectors) return;
   const terms = new Set<Vector>();
