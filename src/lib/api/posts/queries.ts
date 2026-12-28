@@ -2,7 +2,7 @@ import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
 import { searchPage } from "../searchPage";
 import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
-import { apiConfig, featureFlags, postCategories } from "../../config";
+import { apiConfig, featureFlags, internationalEdition, postCategories } from "../../config";
 import {
   demoLocal,
   isIntentionalMock,
@@ -372,6 +372,10 @@ export async function getPlazaFeedPaged(
 }
 
 export async function getPostById(id: string): Promise<Post | undefined> {
+  if (internationalEdition && id.startsWith("intl_")) {
+    if (isServer()) return;
+    return (await import("../../edition/publications")).inspectPublication(id);
+  }
   const remote = await remoteBoot();
   if (remote) {
     try {
@@ -426,6 +430,20 @@ export type ManagedPost = Post & { updatedAt: string; rowId?: string };
 
 /** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
 export async function loadMyPosts(authorId: string, { draftsOnly = false }: { draftsOnly?: boolean } = {}): Promise<ManagedPost[]> {
+  if (internationalEdition) {
+    const current = await (await import("../../edition/publications")).ownPublications(authorId);
+    const archive = await originalManagedPosts(authorId, draftsOnly).catch(error => {
+      if (!current.length) throw error;
+      return [];
+    });
+    if (sessionUserId() !== authorId) throw Error("登录状态已变化，请重新登录。");
+    return [...current, ...archive.filter(item => !item.id.startsWith("intl_"))]
+      .sort((a,b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+  return originalManagedPosts(authorId, draftsOnly);
+}
+
+async function originalManagedPosts(authorId: string, draftsOnly: boolean): Promise<ManagedPost[]> {
   if (apiConfig.backend === "mock") {
     return draftsOnly ? [] : (await getPostsByAuthor(authorId)).map((post) => ({ ...post, updatedAt: post.time }));
   }
@@ -532,7 +550,7 @@ export async function getPublicLikes(userId: string): Promise<Post[]> {
  * - 展示值不乐观 +1：浏览数无即时反馈需求，刷新见真值。
  */
 export function recordPostView(legacyId: string): void {
-  if (!legacyId || isServer()) return;
+  if (!legacyId || isServer() || (internationalEdition && legacyId.startsWith("intl_"))) return;
   const KEY = "lemo.viewed.v1";
   try {
     const seen = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]") as unknown;

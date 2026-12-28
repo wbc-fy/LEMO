@@ -177,7 +177,7 @@ function batchQuery(batch?: PostBatch) {
   const index = batch?.coverIndex;
   return index != null && index >= 0 ? { postCoverIndex: String(index) } : undefined;
 }
-async function prepareUpload(file: File, index: number, total: number, batch?: PostBatch) {
+export async function prepareUpload(file: File, index: number, total: number, batch?: PostBatch) {
   if (!batch) return compressImageFile(file);
   const cached = batch.prepared.get(file);
   if (cached) return cached;

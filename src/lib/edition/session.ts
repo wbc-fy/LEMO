@@ -7,6 +7,10 @@ export type ActiveSession = Session & { revision: string };
 export class SessionEnded extends Error {}
 
 let subject: string | null = null;
+let binding: { subject: string; owner: string; revision: string } | undefined;
+export function connectedSubject(owner: string | null) {
+  return binding && binding.owner === owner && binding.subject === subject ? subject : "";
+}
 let verification = 0;
 export function communitySubject() { return subject ?? ""; }
 
@@ -16,15 +20,16 @@ export function domesticUrl(path: "/community" | "/community?manage=1" | "/me" |
 
 // 国际站只请求同源相对路径。浏览器只发送本站会话 Cookie，脚本不接触凭证。
 async function request<T>(path: string, body: unknown, owner?: string): Promise<T> {
+  const multipart = path === "/v1/publications" && body instanceof FormData;
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     mode: "same-origin", credentials: "same-origin", referrerPolicy: "same-origin",
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
     headers: {
       ...(owner ? { "X-Lemo-Subject": owner } : {}),
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.status === 401) throw new SessionEnded("社区登录已失效，请重新进入");
   const result = await response.json();
@@ -40,6 +45,7 @@ export async function loadSession(): Promise<ActiveSession> {
         typeof state.revision !== "string" || !/^[0-9a-f]{32}$/.test(state.revision) ||
         typeof state.subject !== "string" || !/^[a-zA-Z0-9]{32}$/.test(state.subject))
       throw new SessionEnded("登录状态已变化，请重新进入");
+    if (binding?.subject !== state.subject || binding.revision !== state.revision) binding = undefined;
     subject = state.subject;
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
@@ -51,7 +57,7 @@ export async function loadSession(): Promise<ActiveSession> {
 export async function communityCall<T>(owner: string, path: string, body?: unknown) {
   const n = verification;
   if (!owner || subject !== owner) throw new SessionEnded("当前账号已切换");
-  if (!/^\/v1\/(feed|posts|comments|messages|block|report|remove|moderate|mail|mail\/read|mail\/hide|blocks|discussion|reply|reactions|engagement|web|signout|reports)$/.test(path))
+  if (!/^\/v1\/(feed|posts|publications|comments|messages|block|report|remove|moderate|mail|mail\/read|mail\/hide|blocks|discussion|reply|reactions|engagement|web|signout|reports)$/.test(path))
     throw new Error("无效的社区请求");
   try {
     const data = await request<T>(path, body, owner);
@@ -71,13 +77,14 @@ export function internationalCall<T>(path: string, body?: unknown) {
 }
 
 export function clearIdentity() {
+  binding = undefined;
   verification++;
   subject = null;
   pb().authStore.clear();
 }
 
 // 国际站只参与一次性换票。账号资料和短期访问权由浏览器直接向国内签发端领取。
-export async function connectAccount(session: Session, current: () => boolean) {
+export async function connectAccount(session: ActiveSession, current: () => boolean) {
   const community = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
   const local = /^http:\/\/localhost:\d+$/.test(community ?? "") && /^http:\/\/127\.0\.0\.1:\d+$/.test(apiConfig.pbUrl);
   if (!internationalEdition || location.origin !== community ||
@@ -95,6 +102,7 @@ export async function connectAccount(session: Session, current: () => boolean) {
   if (!current() || subject !== data.subject || subject !== session.subject ||
       !data.token?.startsWith("lweb_") || !data.record?.id) throw new SessionEnded();
   pb().authStore.save(data.token, data.record);
+  binding = { subject: data.subject, owner: data.record.id, revision: session.revision };
 }
 
 export async function resolvePeople(ids: string[], direction: "toCommunity" | "toDomestic") {

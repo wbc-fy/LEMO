@@ -1,5 +1,5 @@
 import { readTagKey } from "../../siteTags";
-import { featureFlags, storageKeys } from "../../config";
+import { featureFlags, internationalEdition, storageKeys } from "../../config";
 import { pb, persistedUserId } from "../../pocketbase";
 import { currentOwnerId, remoteBoot, rk, rowByLegacyId, serializeDraftPost, serializePost } from "../core";
 import type { Post, PostDraftSnapshot } from "../../types";
@@ -80,6 +80,11 @@ export function clearPostDraft(ownerId: string): void {
  */
 export async function saveDraftPost(post: Post): Promise<{ ok: boolean; error?: string }> {
   if (!featureFlags.postDraftAutosave) return { ok: false, error: "自动草稿已关闭" };
+  if (internationalEdition) {
+    if (!post.id.startsWith("intl_")) return { ok: false, error: "旧稿仅在本机暂存" };
+    try { return await (await import("../../edition/publications")).savePublicationDraft(post); }
+    catch { return { ok: false, error: "服务器草稿未保存，请保留本机草稿" }; }
+  }
   if (!(await remoteBoot())) return { ok: false, error: "服务器暂不可达" };
   try {
     const existing = await rowByLegacyId("posts", post.id);
@@ -109,6 +114,10 @@ export async function saveDraftPost(post: Post): Promise<{ ok: boolean; error?: 
  *  游客/他人读到的是 200-空 → false，不会把一个不存在的编辑目标塞进 URL */
 export async function isDraftOnServer(legacyId: string): Promise<boolean> {
   if (!legacyId || !featureFlags.postDraftAutosave) return false;
+  if (internationalEdition) {
+    try { return (await (await import("../../edition/publications")).inspectPublication(legacyId))?.status === "draft"; }
+    catch { return false; }
+  }
   if (!(await remoteBoot())) return false;
   try {
     const row = await rowByLegacyId("posts", legacyId);
@@ -125,6 +134,11 @@ export async function isDraftOnServer(legacyId: string): Promise<boolean> {
 export async function dropServerDraft(legacyId: string): Promise<void> {
   if (!legacyId) return;
   try {
+    if (internationalEdition) {
+      const owner = persistedUserId();
+      await (await import("../../edition/publications")).removePublication(legacyId, owner, true);
+      return;
+    }
     await deletePost(legacyId);
   } catch { /* 静默：影子草稿滞留不影响新帖已发布 */ }
 }

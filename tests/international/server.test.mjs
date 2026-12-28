@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+// CI 入口同时覆盖国际图文隔离、上传限额和独立持久化。
+import "./publication-files.test.mjs";
+import "./publications.test.mjs";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";

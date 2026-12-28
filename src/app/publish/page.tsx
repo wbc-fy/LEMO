@@ -27,7 +27,7 @@ import { usePendingPhotos } from "@/features/publish/usePendingPhotos";
 import {
   LEGACY_COVERS, COVER_PRESETS, categoryOfTags, extractTags, mergeCategoryTags, postToForm,
 } from "@/features/publish/draftModel";
-import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
+import { featureFlags, forumEnabled, forumBoards, internationalEdition, postCategories, storageKeys, uploadConfig } from "@/lib/config";
 import dynamic from "next/dynamic";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { useKitRecords } from "@/features/modparts/KitSelector";
@@ -259,7 +259,7 @@ function PublishForm() {
       const me = await getCurrentUser().catch(() => null);
       if (!isOwner()) throw Error("账号已切换，请重新打开发布页。");
       const now = new Date().toISOString();
-      if (!newPostIdRef.current) newPostIdRef.current = uid("local");
+      if (!newPostIdRef.current) newPostIdRef.current = uid(internationalEdition ? "intl_post" : "local");
       const post: Post = {
         kitId: data.kitId,
         siteTags: data.siteTags,
@@ -300,7 +300,7 @@ function PublishForm() {
         });
         return;
       }
-      if (res.mode === "remote") toast.show(res.pending ? "提交成功，审核通过后自动公开" : "笔记已发布", "success");
+      if (res.mode === "remote") toast.show(res.pending ? (internationalEdition ? "图文已保存，等待审核" : "提交成功，审核通过后自动公开") : "笔记已发布", "success");
       else toast.show("文字已暂存本机，仅在本设备可见", "info");
       finishTo(postsReturn ?? "/");
     } catch (err) {

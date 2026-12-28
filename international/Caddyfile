@@ -8,6 +8,12 @@ lemo67.net {
 		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
 		Strict-Transport-Security "max-age=31536000"
 	}
+	handle /v1/publications {
+		request_body {
+			max_size 46MiB
+		}
+		reverse_proxy 127.0.0.1:8787
+	}
 	@community path /sso /v1/*
 	handle @community {
 		request_body {

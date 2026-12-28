@@ -4,6 +4,7 @@ import { apiCredential, protect, setCommunityCookie, signIn } from "./http.mjs";
 import { discussionTarget } from "./comments.mjs";
 import { checkOrigins, Failure, isSubject, makeBridge, readJson, requireValue } from "./protocol.mjs";
 import { communityStore } from "./store.mjs";
+import { readPublication } from "./publication-files.mjs";
 
 const fields = new Map([
   ["/v1/session", []],
@@ -71,6 +72,20 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
 
   async function api(req, res) {
     const path = req.url;
+    if (path === "/v1/publications") {
+      requireValue(req.method === "POST", 405, "请求方式不支持");
+      const token = apiCredential(req, communityOrigin);
+      const subject = req.headers["x-lemo-subject"];
+      requireValue(isSubject(subject), 401, "请重新进入国际社区");
+      const actor = await verify(false, token);
+      requireValue(actor.subject === subject, 401, "社区账号已切换");
+      limit(subject, path);
+      const input = await readPublication(req);
+      // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
+      const checked = await verify(false, token);
+      requireValue(checked.subject === subject, 401, "社区账号已切换");
+      return store.publication(checked, input);
+    }
     const expected = fields.get(path);
     requireValue(["/v1/feed", "/v1/blocks", "/v1/reports"].includes(path) || !!expected, 404, "接口不存在");
     requireValue(req.method === (expected ? "POST" : "GET"), 405, "请求方式不支持");

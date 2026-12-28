@@ -1,4 +1,5 @@
 import { test, expect } from "../support/fixtures";
+import sharp from "sharp";
 import { loginAs, logout, state, settleFrames } from "../support/helpers";
 
 test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔离环境执行");
@@ -44,6 +45,8 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
       if (action === "accept" || action === "issue") issued.push(action);
     }
     const url = new URL(request.url());
+    if (["POST","PATCH","DELETE"].includes(request.method()) && url.pathname.includes("/collections/posts/records"))
+      writes.push(url.pathname);
     if (request.method() === "POST" && /\/collections\/(comments|private_messages)\/records$/.test(url.pathname))
       writes.push(url.pathname);
     if (url.origin !== origin) return;
@@ -233,6 +236,31 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await page.goto(origin + "/cabinet");
   await expect(page.getByRole("button", { name: /^(拍照入柜|入柜)$/ }).first()).toBeVisible();
   await expect(page).toHaveURL(origin + "/cabinet");
+  // 与国内共用展柜，图文则走同源私有待审区，不能写到国内 posts 集合。
+  await page.goto(origin + "/publish");
+  const article = page.locator("form").filter({ has: page.getByLabel("标题（必填）") });
+  const title = "独立图文 " + state.runId;
+  await article.getByLabel("标题（必填）").fill(title);
+  await article.getByLabel("正文").fill("仅国际站接收本稿");
+  const images = await Promise.all(["red", "blue"].map(async background => ({
+    name: background + ".png", mimeType: "image/png",
+    buffer: await sharp({ create: { width: 320, height: 240, channels: 3, background } }).png().toBuffer(),
+  })));
+  await article.locator(".lm-mpp-file-input").first().setInputFiles(images);
+  await expect(article.getByText(/点图设封面/)).toHaveCount(1);
+  await article.getByRole("button", { name: /^创作来源/ }).click();
+  await page.getByRole("menuitemradio", { name: "本人原创" }).click();
+  await article.getByRole("checkbox", { name: /我有权发布/ }).check();
+  const receipt = page.waitForResponse(async r => r.url() === origin + "/v1/publications" &&
+    (!r.ok() || (await r.json()).status === "pending"));
+  await article.getByRole("button", { name: "发布笔记" }).click();
+  const submitted = await receipt;
+  expect(submitted.status()).toBe(200);
+  expect(await submitted.json()).toMatchObject({ status: "pending", images: 2, coverIndex: 0 });
+  await expect(page).toHaveURL(origin + "/");
+  await page.goto(origin + "/me/posts");
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  expect(writes).toEqual([]);
   await page.goto(origin + "/");
   await page.reload();
   await goForum();
