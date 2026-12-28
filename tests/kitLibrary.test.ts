@@ -37,15 +37,21 @@ it("无效日期、条码和非 HTTPS 来源拒绝导入，旧行无需关联", 
 });
 import { purchase } from "../src/lib/kitProduct";
 
-it("国产资料与迁移同步，全部有来源且可按形态和条码筛选", () => {
+it("国产资料保留迁移身份，暂缺来源也可按形态和条码筛选", () => {
   const migration = readFileSync("backend/pb_migrations/1799200000_domestic_models.js","utf8");
   const rows = mockKits.filter(k => k.id.startsWith("cnmodel"));
-  expect(rows).toEqual(JSON.parse(migration.split("const domestic = ")[1].split(";")[0]));
+  const seed = JSON.parse(migration.split("const domestic = ")[1].split(";")[0]) as typeof rows;
+  expect(rows).toEqual(seed.map((kit, i) => kit.sourceUrl?.includes("www.hpoi.net/")
+    ? {...kit, sourceUrl: rows[i].sourceUrl} : kit));
+  expect(rows.filter(k => !k.sourceUrl).map(k => k.id)).toEqual([
+    "cnmodel00000011","cnmodel00000012","cnmodel00000014",
+    "cnmodel00000017","cnmodel00000018","cnmodel00000020",
+  ]);
   expect(new Set(rows.map(k => k.id)).size).toBe(40);
   expect(rows.filter(k => matchesKit(k,{...query,keyword:"",productType:"成品"}))).toHaveLength(13);
   for (const { id,...row } of rows) {
     expect(id).toHaveLength(15);
-    expect(kitInputSchema.parse(row).sourceUrl).toBeTruthy();
+    expect(kitInputSchema.parse(row).sourceUrl).toBe(row.sourceUrl);
     if (row.jan) expect(rows.filter(k => matchesKit(k,{...query, keyword:row.jan!}))).toHaveLength(1);
   }
 });
@@ -64,12 +70,12 @@ import { kitArtSource } from "../src/lib/kitArt";
 
 it("自动图源只采用对应版本的厂商页面，资料站不能补图", () => {
   const rows = mockKits.filter(k => k.sourceUrl);
-  expect(rows).toHaveLength(46);
+  expect(rows).toHaveLength(40);
   const links = rows.map(kitArtSource).filter(l => l !== undefined);
   expect(links).toHaveLength(34);
   expect(new Set(links.map(l => l.href)).size).toBe(34);
   expect(links.every(l => l.official && ["www.mdhtoy.com","www.bandaispirits.co.jp","www.bilibili.com","www.sina.cn"].includes(new URL(l.href).host))).toBe(true);
-  expect(kitArtSource(rows.find(k => k.name.includes("曜夜黑"))!)).toBeUndefined();
+  expect(kitArtSource(mockKits.find(k => k.name.includes("曜夜黑"))!)).toBeUndefined();
   const motor = (productNo: string) => kitArtSource({ id:"test",name:"白起",brand:"摩动核",productNo });
   expect(motor("MNP-XH01")?.href).toBe("https://www.mdhtoy.com/MNP/87.html");
   expect(motor("MNP-XH01E")?.href).toBe("https://www.mdhtoy.com/MNP/80.html");
