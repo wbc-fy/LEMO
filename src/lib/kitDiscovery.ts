@@ -26,6 +26,10 @@ function identity(kit: Kit) {
     kit.aliases, kit.machineCode, kit.productNo, ...kitNameAliases(kit)].join("\0"));
 }
 
+// 明确点名的机体不能在相近结果里当成可省略的特征，或把「强自高达」纠成「强袭高达」。
+const entityName = /^(处刑者|处刑人|元祖|元祖高达|强自|强自高达|自由高达|强袭高达|强袭自由|强袭自由高达|全能强袭自由高达|扎古|沙扎比)$/;
+const hasEntityName = (group: string[]) => group.some(term => entityName.test(term));
+
 // 只允许一个汉字的编辑距离，避免单字重叠把随机输入变成一整页推荐。
 function closeName(query: string, title: string) {
   for (const word of title.match(/[一-龥]{3,}/g) ?? []) {
@@ -54,7 +58,7 @@ function relevance(kit: Kit, groups: string[][], query: string) {
     else if (intro && group.some(term => intro.includes(term))) score += 25;
     // 名称相互包含的不同机体要区分，尤其是自由、强袭自由和全能强袭自由。
     if (group.includes("自由高达") && /强袭自由|strike freedom/i.test(title)) score -= 45;
-    if (group.includes("强袭自由") && /(?:全能|惊异|完美)强袭自由/.test(title)) score -= 30;
+    if (group.includes("强袭自由") && /(?:全能|惊异|完美|mighty|amazing|perfect)\s*(?:强袭自由|strike freedom)/i.test(title)) score -= 30;
   }
   if (specialEdition.test([title, kit.name, kit.version].join(" ")) && !specialEdition.test(query)) score -= 15;
   return score;
@@ -72,7 +76,7 @@ export function selectKits(pool: Candidate[], keyword: string, suggest: boolean,
   let exact = eligible.filter(({ kit, text, phonetic }) => titles.has(kit) || words.every(group => group.some(term =>
     text.includes(term) || (/^[a-z]{3,}$/.test(term) && phonetic?.includes(term)))));
   // 处刑者等商品名也可能是其他角色简介中的普通名词。确有同名商品时优先保留名称命中。
-  const entity = words.find(([word]) => /^(处刑者|处刑人|元祖|元祖高达|强自|自由高达|强袭自由)$/.test(word));
+  const entity = words.find(hasEntityName);
   if (entity && exact.length > 1) {
     const named = exact.filter(({ kit }) => {
       if (titles.has(kit)) return true;
@@ -98,7 +102,7 @@ export function selectKits(pool: Candidate[], keyword: string, suggest: boolean,
     const missing = words.filter(group => !group.some(term => text.includes(term)));
     if (missing.length !== 1) continue;
     const term = missing[0][0];
-    if (/^(万代|寿屋|元祖|初音|限定版|拼装|成品|机娘|鸡娘|机甲|女神装置)$/.test(term)) continue;
+    if (hasEntityName(missing[0]) || /^(万代|寿屋|初音|限定版|拼装|成品|机娘|鸡娘|机甲|女神装置)$/.test(term)) continue;
     const typo = /^[一-龥]{3,24}$/.test(term) && closeName(term, identity(kit));
     if (!typo && !(words.length >= 3 && missing[0].length > 1)) continue;
     near.push({ kit, score: relevance(kit, groups, query) + (typo ? 100 : 0) });

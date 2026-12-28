@@ -93,5 +93,6 @@
 
 1. 在[项目看板](https://github.com/wbc-fy/LEMO/issues/371)跟踪在办风险、产品验收和发布决定。[待办清单](planning/TODO.md)只放尚未开工的事项。按用户动作选主责模块，注明数据归属、失败时用户看到什么、如何复验。
 2. 同一字段、迁移、钩子或跨端存储格式由一方先确定兼容约定，各业务依序接入。公共读写能力见 [API 核心层](../src/lib/api/core/)。包内直接引用具体实现，保留页面已有导入路径。遵循[并行协议](PARALLEL.md)与[提交流程](CONTRIBUTING.md)。
-3. 改业务入口、账号规则、同步方式或部署单元时，在同一 PR 更新本页。集合归属、关联或恢复范围变化时更新[数据地图](DATA-MAP.md)。[地图检查](../tests/module-map.test.ts)核对本地链接和业务目录覆盖。按[工作守则](../CLAUDE.md)执行相应验证，测试入口见[检查工作流](../.github/workflows/pr-checks.yml)。
+3. 改业务入口、账号规则、同步方式或部署单元时，在同一 PR 更新本页。集合归属、关联或恢复范围变化时更新[数据地图](DATA-MAP.md)。[地图检查](../tests/module-map.test.ts)核对本地链接、业务目录与数据访问目录。[项目健康检查](PROJECT-HEALTH.md)列出依赖、页面体积、同步、加工和恢复的检查依据。按[工作守则](../CLAUDE.md)执行相应验证，测试入口见[检查工作流](../.github/workflows/pr-checks.yml)。
 4. [成果日志](../CHANGELOG.md)记录变更和验证环境。上线后再记日期、版本、线上结果和回退依据，区分隔离验证、人工验收和正式发布。
+5. 宿主机[定时器](../scripts/ops/lemo-project-health.timer)每 15 分钟调用[只读巡检服务](../scripts/ops/lemo-project-health.service)。输入来自现有卷，输出仅限本机报告和系统日志。[报告检查工具](../scripts/ops/health_status.py)识别过期和未知项，异常时按[巡检手册](PROJECT-HEALTH.md)人工复核。

@@ -101,3 +101,5 @@ export {
   isModPartLiked,
   setModPartLiked,
 } from "./modparts/likes";
+
+export { searchUsersPage, sortUsers, type UserEntry, type UserPage } from "./modparts/userSearch";
