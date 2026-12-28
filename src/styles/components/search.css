@@ -570,6 +570,8 @@
   font-size: var(--lemo-fs-aux);
 }
 .lm-kit-query-tools > * { flex: none; }
+.lm-search-conditions .lm-chip { max-width: 100%; gap: var(--lemo-space-1); }
+.lm-search-conditions .lm-chip > .lm-ellipsis-1 { min-width: 0; }
 .lm-kit-query-tools :is(button, a) { min-height: var(--lemo-touch-min); }
 .lm-kit-query-tools .lm-product-link { padding-inline: var(--lemo-space-1); }
 @media (min-width: 960px) {

@@ -12,7 +12,8 @@
  * - 翻页用 state.page / totalPages 判断，失败保留已加载结果并给「重试」；
  * - 改件筛选无结果时筛选器仍然可见（否则用户无法改回）。
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { firstGroup, searchIntent } from "@/lib/searchIntent";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { listCover } from "@/lib/listCover";
 import type { Kit } from "@/lib/types";
@@ -181,18 +182,27 @@ function KitHit({ kit, priority, detail }: { kit: Kit; priority: boolean; detail
 }
 
 function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolean; onMore: () => void }) {
-  if (kits.error && !kits.page) return <GroupError what="模型档案" onRetry={kits.next} />;
+  const { filter } = searchIntent(kits.query);
+  if (kits.error && !kits.page) return <GroupError what={filter?.budget ? "模型或今日报价" : "模型档案"} onRetry={kits.next} />;
   if (!kits.page) return <SkeletonRows count={1} />;
-  if (!kits.items.length) return null;
+  if (!kits.items.length && !filter) return null;
+  const snapshot = kits.snapshot;
   return (
     <section className="lm-search-page__section">
       <SectionHeader title={kits.kind === "similar" ? "未找到完全匹配的模型 · 相近型号" :
         kits.kind === "suggested" ? "未找到相关模型 · 试试这些" : "模型档案"} extra={preview && kits.total > 3 ? (
         <button type="button" className="lm-search-page__more" onClick={onMore}>查看全部 {kits.total} 款 ›</button>
       ) : null} />
+      {filter?.budget && snapshot && <p className="lm-meta">
+        按今日各平台最低参考价筛选{snapshot.missing > 0 && `，${snapshot.missing} 款暂无报价，未计入结果`}
+      </p>}
+      {!kits.items.length && <p className="lm-meta" role="status">
+        {!snapshot?.candidates ? filter?.recent ? "近 30 天没有匹配的发售记录" : "没有找到匹配的型号" :
+          snapshot.missing === snapshot.candidates ? "匹配型号今天均无有效报价" : "没有符合预算的型号"}
+      </p>}
       <div className="lm-search-page__kits">
         {(preview ? kits.items.slice(0, 3) : kits.items).map((kit, i) => (
-          <KitHit key={kit.id} kit={kit} priority={i < 4} />
+          <KitHit key={kit.id} kit={kit} priority={i < 4} detail={snapshot?.labels.get(kit.id)} />
         ))}
       </div>
       {!preview && kits.error && <GroupError what="更多模型档案" onRetry={kits.next} />}
@@ -206,6 +216,7 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
 }
 
 export default function SearchResults({
+  selectedKit,
   tab,
   query,
   models,
@@ -224,6 +235,7 @@ export default function SearchResults({
   onRetryUsers,
   onClear,
 }: {
+  selectedKit?: boolean;
   tab: SearchTab;
   query: string;
   models: BuildModelSummary[];
@@ -305,10 +317,16 @@ export default function SearchResults({
     </>
   );
 
+  if ((tab === "all" || tab === "models") && searchIntent(query).filter) {
+    return <div className="lm-search-page__groups">
+      <KitGroup kits={kits} preview={tab === "all"} onMore={() => onSeeMore("models")} />
+    </div>;
+  }
   if (tab === "all") {
-    return (
-      <div className="lm-search-page__groups">
-        <KitGroup kits={kits} preview onMore={() => onSeeMore("models")} />
+    const first = firstGroup(query, d.items[0], selectedKit);
+    const groups = {
+      models: <KitGroup kits={kits} preview onMore={() => onSeeMore("models")} />,
+      users: <>
         {d.items.length ? (
           <section className="lm-search-page__section lm-search-page__section--designer">
             <SectionHeader
@@ -327,7 +345,8 @@ export default function SearchResults({
 
         {d.loading && !d.items.length ? <SkeletonRows count={2} /> : null}
         {usersError && !d.items.length ? <GroupError what="用户" onRetry={onRetryUsers} /> : null}
-
+      </>,
+      parts: <>
         {/* 改件分组：筛选器与分组头常驻，内部独立展示 loading / error / empty */}
         <section className="lm-search-page__section lm-search-page__section--parts">
           <SectionHeader title="改件作品" extra={<PartCategoryFilter category={partCategory} onChange={onPartCategory} />} />
@@ -338,7 +357,8 @@ export default function SearchResults({
             <p className="lm-meta">没有找到「{query}」相关的改件</p>
           ) : null}
         </section>
-
+      </>,
+      notes: <>
         {n.items.length ? (
           <section className="lm-search-page__section">
             <SectionHeader
@@ -358,6 +378,13 @@ export default function SearchResults({
         ) : null}
         {n.loading && !n.items.length ? <SkeletonGrid count={2} ratio="4-5" /> : null}
         {notesError && !n.items.length ? <GroupError what="笔记" onRetry={onRetryNotes} /> : null}
+      </>,
+    };
+    const order = ["models", "users", "parts", "notes"] as const;
+    return (
+      <div className="lm-search-page__groups">
+        {[first, ...order.filter(key => key !== first)].map(key =>
+          <Fragment key={key}>{groups[key]}</Fragment>)}
 
         {models.length ? (
           <section className="lm-search-page__section">

@@ -38,6 +38,8 @@ import { KitSearchTools } from "./KitSearchTools";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
+import SearchConditions from "./SearchConditions";
+import { searchIntent, userKeyword } from "@/lib/searchIntent";
 import {
   filterSearchModels,
   parseSearchUrl,
@@ -90,7 +92,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     setSearch(prev => ({ ...prev, tab: next, tabs: prev.tabs.includes(next) ? prev.tabs : [...prev.tabs, next] }));
   }
   const visible = (key: SearchTab) => tab === "all" || key === tab;
-  const requested = (key: SearchTab) => tabs.includes("all") || tabs.includes(key);
+  const intent = useMemo(() => searchIntent(query), [query]);
+  // 预算和发售日只约束模型。其他分区仍可单独打开进行原词检索。
+  const requested = (key: SearchTab) => tabs.includes(key) || (tabs.includes("all") && (!intent.filter || key === "models"));
   const partsQuery = requested("parts") ? query : "";
   const notesQuery = requested("notes") ? query : "";
   const usersQuery = requested("users") ? query : "";
@@ -99,8 +103,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, users: 0 });
   const { history, remember, clear, remove } = useSearchHistory();
 
-  const kits = useKitResults(modelsQuery || partsQuery, literal);
-  const target = usePartTarget(partsQuery || modelsQuery, kits);
+  const kits = useKitResults(modelsQuery || (intent.filter ? "" : partsQuery), literal);
+  const target = usePartTarget(intent.filter ? "" : partsQuery || modelsQuery, kits);
   const kitId = target.selected?.id;
   const partKeyword = kitId ? target.accessory : partsQuery;
   const partKey = partsQuery && kitId ? JSON.stringify([partsQuery, kitId]) : partsQuery;
@@ -270,7 +274,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     setUsers(emptyUsers(q, true));
     /* V3.1.6：用户分组走服务端聚合（关键词/排序/分页在 SQL 完成），
        第一页只取 20 条，其余按需翻页；代表作随响应带回，无 N+1。 */
-    void searchUsersPage({ page: 1, perPage: USERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+    void searchUsersPage({ page: 1, perPage: USERS_PER_PAGE, keyword: userKeyword(q), sort: "recommend", strict: true })
       .then((res) => {
         if (my !== seq.current.users) return;
         setUsers({
@@ -290,7 +294,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       });
   }, [usersQuery, attempt.users]);
 
-  const filteredModels = useMemo(() => filterSearchModels(models, modelsQuery), [models, modelsQuery]);
+  const filteredModels = useMemo(() => intent.filter ? [] : filterSearchModels(models, modelsQuery), [models, modelsQuery, intent]);
 
   const suggestions = useMemo(() => {
     const prefix = input.trim().toLowerCase();
@@ -374,7 +378,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     const q = query;
     const my = ++seq.current.users;
     setUsers((prev) => ({ ...prev, loadingMore: true, error: false }));
-    void searchUsersPage({ page: nextPage, perPage: USERS_PER_PAGE, keyword: q, sort: "recommend", strict: true })
+    void searchUsersPage({ page: nextPage, perPage: USERS_PER_PAGE, keyword: userKeyword(q), sort: "recommend", strict: true })
       .then((res) => {
         if (my !== seq.current.users) return;
         setUsers((prev) => {
@@ -437,7 +441,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     ["notes", "笔记", notes],
     ["users", "用户", users],
   ] as const)
-    .filter(([key]) => visible(key))
+    .filter(([key]) => visible(key) && !(tab === "all" && intent.filter))
     .map(([, label, state]) => ({
       label,
       value: state.query !== query || state.loading
@@ -528,7 +532,14 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 </span>
               ) : null}
             </p>
-            {visible("models") && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
+            {visible("models") && !composing && input.trim() === query && <SearchConditions intent={intent}
+              onChange={word => {
+                setPartCategory("");
+                setInput(word);
+                setQuery(word);
+                setSuggestOpen(false);
+              }} />}
+            {visible("models") && !intent.filter && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
               empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             {(visible("models") || visible("parts")) && <PartTarget target={target} modelsOnly={tab === "models"}
@@ -538,6 +549,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 if (tab === "models") setTab("parts");
               }} />}
             <SearchResults
+              selectedKit={!!kitId}
               tab={tab}
               query={query}
               models={filteredModels}
