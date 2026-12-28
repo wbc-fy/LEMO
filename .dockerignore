@@ -41,6 +41,14 @@ proxy/
 #  且顶部的 `node_modules` 只匹配根级，worker/node_modules 不会被排除）
 worker/
 
+# 国际互动服务与两份浏览器临时构建不进 Next 镜像。
+international/
+.e2e-next/
+.e2e-international/
+e2e-artifacts/
+playwright-report/
+test-results/
+
 # Java 备选后端使用独立上下文
 experiments/
 _lab-archive/

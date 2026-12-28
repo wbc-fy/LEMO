@@ -34,6 +34,9 @@ test.describe("核心作品业务链路", () => {
     const createdResponse = page.waitForResponse(
       (res) => res.request().method() === "POST" && res.url().includes("/api/collections/posts/records"),
     );
+    await form.getByRole("button", { name: /^创作来源/ }).click();
+    await page.getByRole("menuitemradio", { name: "本人原创" }).click();
+    await form.getByRole("checkbox", { name: /我有权发布/ }).check();
     await form.getByRole("button", { name: "发布笔记" }).click();
     const response = await createdResponse;
     expect(response.status()).toBe(200);
@@ -94,6 +97,9 @@ test("多图发布展示上传状态并一次写入封面", async ({ page }) => 
     await route.continue();
   });
   const receipt = page.waitForResponse((res) => res.url().includes("postCoverIndex"));
+  await form.getByRole("button", { name: /^创作来源/ }).click();
+  await page.getByRole("menuitemradio", { name: "本人原创" }).click();
+  await form.getByRole("checkbox", { name: /我有权发布/ }).check();
   await form.getByRole("button", { name: "发布笔记" }).click();
   try {
     await expect(page.getByText("图片上传中，请保留当前页面")).toBeVisible();

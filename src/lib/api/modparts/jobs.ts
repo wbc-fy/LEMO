@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { pb, persistedToken } from "../../pocketbase";
 import { apiConfig } from "../../config";
 
@@ -15,7 +16,7 @@ export async function loadMyUploadJobs(): Promise<ModJobBrief[] | null> {
   const token = pb().authStore.token || persistedToken();
   if (!token) return null;
   try {
-    const res = await fetch("/api/mod-parts/job-status?mode=history", {
+    const res = await fetch(businessApi("/api/mod-parts/job-status?mode=history"), {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8_000),
     });
@@ -95,7 +96,7 @@ export async function loadJobSummaries(partId?: string): Promise<ModJobSummary[]
   if (!token) return null;
   try {
     const qs = partId ? `?partId=${encodeURIComponent(partId)}` : "";
-    const res = await fetch(`/api/mod-parts/job-status${qs}`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(businessApi(`/api/mod-parts/job-status${qs}`), { headers: { Authorization: `Bearer ${token}` } });
     const body = (await res.json().catch(() => null)) as { ok?: boolean; summaries?: ModJobSummary[] } | null;
     return res.ok && body?.ok && Array.isArray(body.summaries) ? body.summaries : null;
   } catch {

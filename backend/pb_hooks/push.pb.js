@@ -7,17 +7,19 @@ routerAdd("POST", "/api/lemo/push/device", e => {
     throw new BadRequestError("暂不支持此推送服务");
   const owner = e.auth.id;
   const youth = require(__hooks + "/_youth.js");
+  const domestic = require(__hooks + "/_edition.js").domestic();
   if (body.status === true) {
     if (youth.minor(e.auth)) return e.json(200, { inbox: false, activity: false });
     const device = e.app.findRecordsByFilter("push_devices",
       "owner={:owner} && endpoint={:endpoint} && expires>{:now}", "", 1, 0, { owner, endpoint, now: Date.now() })[0];
-    return e.json(200, { inbox: !!device && device.getBool("inbox"), activity: !!device && device.getBool("activity") });
+    return e.json(200, { inbox: !domestic && !!device && device.getBool("inbox"), activity: !!device && device.getBool("activity") });
   }
   if (body.remove === true) {
     e.app.db().newQuery("DELETE FROM push_devices WHERE owner={:owner} AND endpoint={:endpoint}").bind({ owner, endpoint }).execute();
     return e.json(200, { enabled: false });
   }
   if (String($os.getenv("LEMO_PUSH_SECRET") || "").length < 32) throw new ApiError(503, "推送服务尚未启用");
+  if (domestic && body.inbox === true && body.activity !== true) throw new ForbiddenError("国内版未开放私信提醒");
   if (body.inbox !== true && body.activity !== true) throw new BadRequestError("请选择提醒类型");
   require(__hooks + "/_ratecounters.js").enforce(e, [{
     bucket: "push:user:" + owner, windowSeconds: 3600, limitEnv: "LEMO_LIMIT_PUSH_PER_HOUR",
@@ -37,7 +39,7 @@ routerAdd("POST", "/api/lemo/push/device", e => {
     const row = found[0] || new Record(tx.findCollectionByNameOrId("push_devices"));
     row.set("owner", owner);
     row.set("endpoint", endpoint);
-    row.set("inbox", body.inbox === true);
+    row.set("inbox", !domestic && body.inbox === true);
     row.set("activity", body.activity === true);
     row.set("expires", Date.now() + 90 * 86400000);
     row.set("queued", 0);

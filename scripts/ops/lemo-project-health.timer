@@ -1,0 +1,11 @@
+[Unit]
+Description=LEMO scheduled read-only health checks
+
+[Timer]
+OnCalendar=*-*-* *:04,19,34,49:00
+AccuracySec=15s
+Persistent=yes
+Unit=lemo-project-health.service
+
+[Install]
+WantedBy=timers.target

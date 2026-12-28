@@ -155,6 +155,10 @@ jobs:
           printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
           unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
           printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - name: 双版权限、单点登录与独立国际社区
+        # 分级流程跳过整个后端作业内容时，检出代码和准备测试实例也会跳过。
+        if: env.PB_BINARY != ''
+        run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
       - run: npm run test:pb
         if: needs.impact.outputs.pocketbase == 'full'
       - name: 服务端契约回归
@@ -243,7 +247,8 @@ jobs:
     needs: impact
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 除原站外，双版联测分别构建国内和国际两个完整 Next 站点。
+    timeout-minutes: 32
     # 改件发现页视觉证据：spec 在 E2E_EVIDENCE=1 时额外产出六档宽度截图与首屏指标
     env:
       E2E_EVIDENCE: "1"
@@ -302,6 +307,11 @@ jobs:
           path: e2e-artifacts/modparts-evidence/
           retention-days: 14
           if-no-files-found: warn
+      - name: 双版授权和切换（独立构建）
+        if: env.PB_BINARY != ''
+        env:
+          E2E_EDITIONS: "1"
+        run: npm run test:e2e -- editions.spec.ts
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
         if: failure() && needs.impact.outputs.browser != 'skip'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

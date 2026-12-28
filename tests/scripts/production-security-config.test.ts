@@ -36,6 +36,7 @@ describe("生产站点安全头（Caddyfile）", () => {
   });
 
   it("API 子域至少包含 HSTS / nosniff / frame-ancestors", () => {
+    expect(caddy.match(/request>headers>X-Lemo-Bridge delete/g)).toHaveLength(2);
     const apiStart = caddy.indexOf("{$LEMO_API_DOMAIN}");
     expect(apiStart).toBeGreaterThan(-1);
     const apiBlock = caddy.slice(apiStart, apiStart + 2500);

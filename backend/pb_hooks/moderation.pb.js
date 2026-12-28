@@ -85,6 +85,7 @@
 
 /* ---------- 创建拦截：posts + comments ---------- */
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_edition.js").guardWrite(e, false);
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
   const superuser = !!(e.auth && e.auth.isSuperuser());
@@ -329,6 +330,7 @@ onRecordCreateRequest((e) => {
   }
   /* R-11：帖子配图计入用户媒体总容量（create/update 同一入口：原子预留 → 放行 → 结算）。
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
+  if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, false, false);
   if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   require(__hooks + "/_mediaquota.js").commit(e, "create");
   if (!superuser && e.collection.name !== "private_messages") require(__hooks + "/_ipRegion.js").remember(e);
@@ -336,6 +338,7 @@ onRecordCreateRequest((e) => {
 
 /* ---------- 更新拦截：posts + comments（防"编辑改成违规"绕过） ---------- */
 onRecordUpdateRequest((e) => {
+  require(__hooks + "/_edition.js").guardWrite(e, true);
   // 超管豁免（同 create：置于 try 外，下游错误不被吞、不二次 next）
   if (e.auth && e.auth.isSuperuser()) {
     /* R-11：超管/运营改帖不拦配额，但换图时照常结算入账。 */
@@ -464,6 +467,7 @@ onRecordUpdateRequest((e) => {
       }
     }
   }
+  if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, true, false);
   require(__hooks + "/_patrol.js").content(e, true);
   require(__hooks + "/_mediaquota.js").commit(e, "update");
   require(__hooks + "/_ipRegion.js").remember(e);

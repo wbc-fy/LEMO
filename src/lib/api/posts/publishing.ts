@@ -88,6 +88,7 @@ export async function publishPost(
   files: File[] = [],
   coverIndex = 0,
   progress?: (message: string) => void,
+  rightsPayload?: string,
 ): Promise<{ mode: "remote" | "local"; pending?: boolean; retryPhotos?: RetryPostPhotos }> {
   function saveLocally() {
     if (files.length) throw new Error("暂时无法连接服务器，图片仍在表单中，请联网后重试");
@@ -105,7 +106,8 @@ export async function publishPost(
       if (previous.authorId !== post.authorId) throw new Error("这篇笔记不属于当前账号");
       row = previous;
     } else {
-      row = await pb().collection("posts").create<Row & { id: string }>({ ...serializeNewPost(post), ...(files.length ? { hasImages: true } : {}) });
+      row = await pb().collection("posts").create<Row & { id: string }>({ ...serializeNewPost(post),
+      ...(rightsPayload ? { rightsPayload } : {}), ...(files.length ? { hasImages: true } : {}) });
     }
   } catch (error) {
     const status = (error as { status?: number })?.status;
@@ -138,7 +140,7 @@ export async function savePost(
   post: Post,
   edit?: PhotoEdit | null,
   coverIndex?: number | null,
-  { requireExisting = false, progress }: { requireExisting?: boolean; progress?: (message: string) => void } = {},
+  { requireExisting = false, progress, rightsPayload }: { rightsPayload?:string; requireExisting?: boolean; progress?: (message: string) => void } = {},
 ): Promise<{ pending?: boolean; retryPhotos?: RetryPostPhotos }> {
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
@@ -151,7 +153,7 @@ export async function savePost(
     // 批次4：likes/views 是服务端权威字段（interactions.pb.js/counters.pb.js 钩子计数），
     // 编辑回写必须剥离，防客户端陈旧快照把真实计数覆盖回去（创建路径保留：新帖从 0 起）。
     const { likes: _likes, views: _views, ...body } = serializePost(post);
-    const saved = await pb().collection("posts").update(existing.id, edit?.add.length ? { ...body, hasImages: true } : body);
+    const saved = await pb().collection("posts").update(existing.id, { ...body, ...(rightsPayload?{rightsPayload}:{}), ...(edit?.add.length?{hasImages:true}:{}) });
     if (saved?.status === "pending") post = { ...post, status: "pending" };
     rowId = existing.id;
   } else {
@@ -160,6 +162,7 @@ export async function savePost(
     }
     const created = await pb().collection("posts").create<{ id: string; status?: string }>({
       ...serializeNewPost(post),
+      ...(rightsPayload ? { rightsPayload } : {}),
       ...(edit?.add.length ? { hasImages: true } : {}),
     });
     if (created.status === "pending") post = { ...post, status: "pending" };
@@ -219,7 +222,7 @@ export async function deletePost(id: string, { rowId }: { rowId?: string } = {})
  */
 export async function republishDraft(
   id: string,
-  { rowId }: { rowId?: string } = {}
+  { rowId, rightsPayload }: { rowId?: string; rightsPayload?:string } = {}
 ): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
   if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
   let existing: (Row & { id: string }) | null = null;
@@ -240,7 +243,7 @@ export async function republishDraft(
   if (!forumEnabled && forumBoards.some(board => board === existing.board))
     return { ok: false, error: "原板块已封存，请先编辑草稿并确认发布到发现" };
   await requirePhone();
-  const saved = await pb().collection("posts").update(existing.id, { status: "pending" }, { requestKey: rk() });
+  const saved = await pb().collection("posts").update(existing.id, { status: "pending", ...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
   if (saved.status !== "pending") return { ok: false, error: "稿件状态已变化，请刷新后重试" };
   return { ok: true, updatedAt: saved.updated };
 }

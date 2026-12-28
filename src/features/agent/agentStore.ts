@@ -1,8 +1,10 @@
+import { businessApi } from "@/lib/edition/business";
 import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 import { readAgentState, type AgentState } from "./readState";
 export type { AgentState } from "./readState";
 import { create } from "zustand";
 import { pb } from "@/lib/pocketbase";
+import { timeoutSignal } from "@/lib/timeoutSignal";
 import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
 import { uid } from "@/lib/utils";
 import { replyExpression } from "@/lib/agent/kaomoji";
@@ -60,6 +62,9 @@ const CLIENT_TIMEOUT_MS = 65_000;
 let controller: AbortController | null = null;
 /** 会话/生成生命周期：历史加载、新会话、发送都会推进；过期异步响应必须丢弃。 */
 let lifecycle = 0;
+/** 切号和成功删除会使尚未返回的历史快照失效。 */
+let historyVersion = 0;
+const deleting = new Set<string>();
 
 /** PocketBase 记录 id：15 位字母数字。重新生成只有收到此形态且非空 messageId 才允许替换。 */
 const PERSISTED_MESSAGE_ID = /^[a-zA-Z0-9]{15}$/;
@@ -79,6 +84,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (owner === get().owner) return;
     // 账号切换使对话、附件、旧请求和历史列表一起失效。
     lifecycle++;
+    historyVersion++;
     controller?.abort();
     mascotReact(null);
     set({ owner, messages: [], streaming:false, conversationId:null, error:null,
@@ -97,6 +103,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   send: async (text, opts) => {
     const s = get();
     if (s.streaming || !text.trim()) return;
+    if (s.conversationId && deleting.has(s.conversationId)) {
+      set({ error: "正在删除该会话，请稍后再试" });
+      return;
+    }
     if (!pb().authStore.isValid) {
       set({ error: "请先登录后再和小乐对话" });
       return;
@@ -144,7 +154,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     };
 
     try {
-      const res = await fetch("/api/agent/chat", {
+      const res = await fetch(businessApi("/api/agent/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({
@@ -316,8 +326,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     /* 请求世代：两个历史请求乱序返回、历史加载与生成交错时，过期响应不得覆盖新状态。 */
     mascotReact(null);
     const life = ++lifecycle;
+    const version = historyVersion;
     try {
-      const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
+      const res = await fetch(businessApi(`/api/agent/history?id=${cid}`), { headers: authHeader() });
       const body = (await res.json()) as {
         ok: boolean;
         messages?: {
@@ -329,7 +340,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           citations?: unknown;
         }[];
       };
-      if (life !== lifecycle || get().streaming) return;
+      if (life !== lifecycle || version !== historyVersion || get().streaming) return;
       if (!body.ok) {
         set({ error: "历史读取失败" });
         return;
@@ -350,27 +361,39 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           })),
       });
     } catch {
-      if (life === lifecycle) set({ error: "历史读取失败" });
+      if (life === lifecycle && version === historyVersion) set({ error: "历史读取失败" });
     }
   },
 
   deleteConversation: async (cid) => {
-    if (get().streaming) return;
+    if (get().streaming || deleting.has(cid)) return;
+    const owner = get().owner;
+    const version = historyVersion;
+    deleting.add(cid);
     try {
-      await fetch(`/api/agent/history?id=${cid}`, { method: "DELETE", headers: authHeader() });
+      const response = await fetch(businessApi(`/api/agent/history?id=${encodeURIComponent(cid)}`), {
+        method: "DELETE", headers: authHeader(), signal: timeoutSignal(20_000),
+      });
+      if (!response.ok || (await response.json())?.ok !== true) throw Error("未确认删除");
+      if (owner !== get().owner) return;
+      historyVersion++;
+      set(s => ({ conversations: s.conversations.filter(row => row.id !== cid) }));
       if (get().conversationId === cid) get().newChat();
       await get().refreshHistory();
     } catch {
-      set({ error: "删除失败" });
+      if (owner === get().owner && version === historyVersion) set({ error: "未能确认删除，请刷新后重试" });
+    } finally {
+      deleting.delete(cid);
     }
   },
 
   refreshHistory: async () => {
     const owner = get().owner;
+    const version = historyVersion;
     try {
-      const res = await fetch("/api/agent/history", { headers: authHeader() });
+      const res = await fetch(businessApi("/api/agent/history"), { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean; conversations?: ConversationRow[] };
-      if (owner === get().owner && body.ok) set({ conversations: body.conversations ?? [] });
+      if (owner === get().owner && version === historyVersion && body.ok) set({ conversations: body.conversations ?? [] });
     } catch {
       /* 历史列表失败不挡对话 */
     }
@@ -378,7 +401,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   renameConversation: async (cid, title) => {
     try {
-      const res = await fetch(`/api/agent/history?id=${cid}`, {
+      const res = await fetch(businessApi(`/api/agent/history?id=${cid}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({ title }),

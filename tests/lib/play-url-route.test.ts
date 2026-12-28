@@ -61,6 +61,32 @@ describe("R-09 play-url 授权矩阵", () => {
     delete process.env.OSS_MODS_ENDPOINT;
   });
 
+  it("版权停发同时拦截展示档和原始档，正常签名最长五分钟", async () => {
+    const paused = { ...BASE_ROW, rightsPaused: true };
+    vi.stubGlobal("fetch", mockFetch(paused));
+    for (const prefer of ["processed", "original"] as const) {
+      expect((await callRoute({}, prefer)).status).toBe(403);
+    }
+    vi.stubGlobal("fetch", mockFetch(BASE_ROW));
+    const res = await callRoute({}, "original");
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const oss = await res.json();
+    expect(oss.expiresAt - Date.now() / 1000).toBeLessThanOrEqual(300);
+    expect(Number(new URL(oss.url).searchParams.get("Expires"))).toBeCloseTo(oss.expiresAt, -1);
+    vi.stubEnv("LEMO_MOD_DELIVERY", "cdn_auth");
+    vi.stubEnv("CDN_MODS_BASE", "https://cdn.example.invalid");
+    vi.stubEnv("CDN_MODS_AUTH_KEY", "test-key");
+    try {
+      const cdn = await (await callRoute({}, "processed")).json();
+      const issued = Number(new URL(cdn.url).searchParams.get("auth_key")?.split("-")[0]);
+      const { modGlbConfig } = await import("../../src/lib/config");
+      expect(issued + modGlbConfig.readExpiresSec).toBe(cdn.expiresAt);
+      expect(cdn.expiresAt - Date.now() / 1000).toBeLessThanOrEqual(300);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("游客 online + prefer=original → 403", async () => {
     vi.stubGlobal("fetch", mockFetch({ ...BASE_ROW, license: "online" }));
     const res = await callRoute({ "x-forwarded-for": "198.51.100.1" }, "original");

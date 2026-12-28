@@ -1,7 +1,9 @@
+import { businessApi } from "@/lib/edition/business";
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { pb } from "@/lib/pocketbase";
+import { publicQueue, type PublicEntry as Entry, type PublicPage as Page } from "@/lib/api/admin/patrol";
 import { MediaReview } from "./MediaReview";
 import { errText } from "./shared";
 
@@ -18,15 +20,6 @@ const labels: Record<string, string> = {
   mod_part_kits: "改件适配",
   owned_model_parts: "藏品改件",
 };
-type Entry = {
-  kind: string;
-  id: string;
-  updated: string;
-  data: Record<string, unknown>;
-  files: string[];
-  cloud: string;
-};
-type Page = { items: Entry[]; cursor: string };
 function projection(row: Entry) {
   const images: string[] = [];
   const text = JSON.stringify(
@@ -76,7 +69,7 @@ function EntryView({ row, done }: { row: Entry; done: () => void }) {
         ids.map(async (value) => {
           const id = value.slice(0, 28);
           if (!/^[a-zA-Z0-9]{28}$/.test(id)) throw Error();
-          const res = await fetch("/api/cabinet/photos?preview=1&edge=2560&id=" + id, {
+          const res = await fetch(businessApi("/api/cabinet/photos?preview=1&edge=2560&id=" + id), {
             headers: { Authorization: pb().authStore.token },
             cache: "no-store",
             redirect: "error",
@@ -134,13 +127,7 @@ export function PublicQueue({ onChange }: { onChange: () => void }) {
     lock(true);
     fail("");
     try {
-      set(
-        await pb().send<Page>("/api/lemo/patrol", {
-          method: "POST",
-          body: { action: "queue", cursor },
-          requestKey: null,
-        }),
-      );
+      set(await publicQueue(cursor));
     } catch (e) {
       fail(errText(e));
     } finally {

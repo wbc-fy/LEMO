@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { kitsByIds, libraryCandidates } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds, libraryCandidates } from "@/lib/api/kits/search";
 import { apiConfig } from "@/lib/config";
-import { orderLibrary, selectKits, type Facet, type MatchKind } from "@/lib/kitDiscovery";
+import { selectKits, type Facet, type MatchKind } from "@/lib/kitDiscovery";
+import { recommendKits } from "@/lib/kitRecommendations";
 import { kitSearchText } from "@/lib/kitMatching";
 import { emptyWatch } from "@/lib/kitWatch";
 import type { Interests } from "@/lib/discovery";
@@ -58,8 +59,8 @@ export function useLabCatalog(examples: Kit[], query: string, interests: Interes
     return () => { active = false; clearTimeout(timer); };
   }, [catalog, keyword, pool]);
 
-  const ordered = useMemo(() => keyword ? (matches?.keyword === keyword ? matches.facets : undefined) : catalog && orderLibrary(catalog.facets, "", {
-    seed, interests, interestWeight, watch: emptyWatch, owned: new Set(),
+  const ordered = useMemo(() => keyword ? (matches?.keyword === keyword ? matches.facets : undefined) : catalog && recommendKits(catalog.facets, {
+    seed, interests, interestWeight, now: Date.now(), watch: emptyWatch, owned: new Set(),
   }), [keyword, matches, catalog, seed, interests, interestWeight]);
   const pages = Math.ceil((ordered?.length ?? 0) / size);
   const current = Math.min(page, Math.max(0, pages - 1));

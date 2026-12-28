@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 指南 02 搜索分区 tab：综合 / 改件 / 设计师 / 笔记 / 模型。
+ * 指南 02 搜索分区 tab：综合 / 改件 / 用户 / 笔记 / 模型。
  * 五个 tab 等分页面宽度（与 03 改件发现的四等分同一套语言）。
  */
 import type { SearchTab } from "@/features/search/searchUtils";

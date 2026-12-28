@@ -7,6 +7,8 @@
 
 ## 一、上线验收清单（按顺序执行）
 
+按[项目健康检查](PROJECT-HEALTH.md)查看本次依赖、首载脚本和文档覆盖结果。上线后确认生产定时器实际触发，核对发版后采集且未满 20 分钟的报告。逐项复核展柜写入、加工等待、备份、异地复制与最近一次生产恢复演练。单独标明需复核项和证据缺失项。报告过期时查服务日志并手动复查。
+
 ### 1. 代码与检查
 
 | # | 项目 | 方式 | 证据 |
@@ -37,7 +39,7 @@
 |---|---|---|---|
 | 3.1 | 备份产物可恢复 | [自动] | `node scripts/restore-drill.mjs`：播种 → PB 原生备份 → 解包到**全新临时目录** → 独立实例校验账号/计数/字段/文件 sha256 |
 | 3.2 | 异地（OSS/R2）备份覆盖 storage | [自动] | compose `backup` 服务同时同步 `pb_data/backups` 与 `pb_data/storage`，失败即容器重启并打 `BACKUP_FAILED` |
-| 3.3 | 生产备份桶真实可读 | [人工] | 在服务器 `docker compose logs backup` 找最近一次 `BACKUP_OK`，并核对 `/state/last-success` 时间戳 |
+| 3.3 | 异地复制最近成功时间 | [人工] | 在服务器 `docker compose logs backup` 找最近一次 `BACKUP_OK`，并核对 `/state/last-success` 时间戳。真实可读性另以 3.4 的隔离演练为准 |
 | 3.4 | 生产恢复演练 | [人工] | `sh scripts/recovery-drill.sh`（宿主机，独立端口 8099，落 `ops_snapshots(kind=drill)`） |
 | 3.5 | 只读快照/对象版本 | [未覆盖] | 依赖云厂商桶版本与生命周期策略，仓库无法验证 |
 

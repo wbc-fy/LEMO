@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -19,7 +20,7 @@ export default function SyncPanel() {
   const load = useCallback(async (submit=false)=>{
     setBusy(true);
     try {
-      const res = await fetch("/api/model-sync/admin", {method:submit?"POST":"GET",
+      const res = await fetch(businessApi("/api/model-sync/admin"), {method:submit?"POST":"GET",
         headers:{"X-Lemo-Sync":"1",Authorization:"Bearer "+pb().authStore.token},signal:timeoutSignal(8000)});
       if (!res.ok) throw Error(res.status===403?"请使用管理员账号重新登录":"采集服务暂时不可用");
       setState(await res.json());

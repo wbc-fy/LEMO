@@ -8,18 +8,14 @@ import { ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { type Honor, honors, Insignia, titles } from "@/features/modparts/DesignerBadges";
 import styles from "@/features/modparts/Honors.module.css";
-import { pb } from "@/lib/pocketbase";
+import { getPrimaryAdmin, getDesignerReview, setDesignerHonor, type Review, type Work } from "@/lib/api/designerHonors";
 import type { User } from "@/lib/types";
-
-type Work = { id: string; title: string; rev: number; updated: string; approved: number };
-type Review = { codes: Honor[]; works: Work[]; more: boolean };
-const path = "/api/lemo/admin/honors";
 
 export function usePrimaryAdmin() {
   const [primary, setPrimary] = useState(false);
   useEffect(() => {
     let live = true;
-    pb().send<{primary: boolean}>(path, { method: "GET", requestKey: null })
+    getPrimaryAdmin()
       .then(data => { if (live) setPrimary(data.primary); }).catch(() => {});
     return () => { live = false; };
   }, []);
@@ -40,7 +36,7 @@ export default function DesignerManager({ user, close }: { user: User; close: ()
     setFailed(false);
     setData(undefined);
     const timer = setTimeout(() => {
-      pb().send<Review>(path, {method: "GET", query: {owner, page, q}, requestKey: null})
+      getDesignerReview(owner, page, q)
         .then(review => { if (live) setData(review); }).catch(() => { if (live) setFailed(true); });
     }, q ? 250 : 0);
     return () => { live = false; clearTimeout(timer); };
@@ -54,7 +50,7 @@ export default function DesignerManager({ user, close }: { user: User; close: ()
     if (!await confirmAction(action + (work ? "作品" : "头衔"), message)) return;
     setBusy(true);
     try {
-      await pb().send(path, {method: "POST", body: {owner, code, on, part: work?.id, rev: work?.rev, updated: work?.updated}});
+      await setDesignerHonor(owner, code, on, work);
       toast.show("已" + action + "「" + label + "」", "success");
       if (code === "certified") { setQuery(""); setPage(1); }
     } catch {

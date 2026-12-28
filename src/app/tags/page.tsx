@@ -5,7 +5,7 @@ import Cover from "@/components/ui/Cover";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { siteTag, tagHref, type SiteTag } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
-import { kitsByIds } from "@/lib/api/modparts/kitSearch";
+import { kitsByIds } from "@/lib/api/kits/search";
 import { getModPartPublic } from "@/lib/api/modparts/catalog";
 import { size, taggedModels, taggedParts, taggedPosts, type Entry } from "@/lib/api/tagHub";
 import type { Kit } from "@/lib/types";
@@ -13,6 +13,7 @@ import s from "./page.module.css";
 
 export const metadata = { title: "站内标签" };
 const tabs = [["posts", "帖子"], ["models", "藏品"], ["parts", "改件"]] as const;
+const loadMarket = () => import("@/features/modparts/MarketParts");
 const types = { brand: "品牌", line: "产品线", kit: "具体型号", part: "站内改件", market: "市场收录" };
 
 async function describeTag(tag: SiteTag): Promise<{ title: string; kit?: Kit; href?: string } | null> {
@@ -26,7 +27,7 @@ async function describeTag(tag: SiteTag): Promise<{ title: string; kit?: Kit; hr
     return part && (!part.status || part.status === "published") ? { title: part.title, href: "/mod-parts/" + value } : null;
   }
   if (kind === "market") {
-    const { marketByIds } = await import("@/features/modparts/MarketParts");
+    const { marketByIds } = await loadMarket();
     const [item] = marketByIds([value]);
     return item ? { title: item.title } : null;
   }
@@ -62,7 +63,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   const info = await describeTag(tag);
   if (!info) notFound();
   const load = () => current[0] === "posts" ? taggedPosts(tag, index)
-    : current[0] === "models" ? taggedModels(tag, index) : taggedParts(tag, index, info.kit);
+    : current[0] === "models" ? taggedModels(tag, index) : taggedParts(tag, index, loadMarket, info.kit);
   const result = await load().catch(() => null);
   const total = Math.ceil((result?.total ?? 0) / size);
   return <>

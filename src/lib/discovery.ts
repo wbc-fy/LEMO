@@ -32,7 +32,8 @@ export function postFeatures(p: Pick<Post, "kitId" | "authorId" | "tags" | "boar
   return [p.kitId && "kit:"+p.kitId, p.authorId && "author:"+p.authorId, p.board && "board:"+p.board,
     ...new Set((p.tags ?? []).slice(0, 5).map(t => "topic:"+t))].filter(Boolean) as string[];
 }
-export type Visit = { id: string; at: number; keys: string[] };
+// 旧记录没有 level，按普通浏览处理。广场仍使用原有的去重和衰减规则。
+export type Visit = { look?:import("./kitLooks").LookMemory; id: string; at: number; keys: string[]; level?: 2 | 3 };
 export type Interests = Map<string, number>;
 export function profile(visits: Visit[], now: number) {
   const scores: Interests = new Map();

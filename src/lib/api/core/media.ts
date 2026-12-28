@@ -67,8 +67,8 @@ export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
       urlLg: fileUrl(row, filename, "1080x0")+preview,
       urlFull: pbPublic().files.getURL(row, filename)+preview,
     }));
-    const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
-    if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
+    // 读图只依赖原站签发入口。国际站未配置 CDN 或停用直传时也要保留已绑定的云图。
+    if (fieldKey !== "photo" || typeof row.cloudPhotos !== "string") return legacy;
     return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
       const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
       return {filename:"oss:"+id,url:path+"480"+preview,urlLg:path+"1440"+preview,urlFull:path+"2560"+preview};
@@ -199,12 +199,13 @@ export async function uploadPhotoMulti(
   files: File[],
   fieldKey = "photo",
   batch?: PostBatch,
+  baseUpdated?: string,
 ): Promise<{ photos: ModelPhoto[]; cover?: string; row?: Row } | null> {
   if (!files.length) return { photos: [] };
   const direct = collection==="owned_models" ? await import("../../cabinetPhotos") : null;
   try {
     if (direct?.hasDirect(files)) {
-      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files});
+      const row=await direct.commitDirect(collection,recordId,{keep:[],remove:[],add:files},baseUpdated);
       return {photos:derivePhotoList(row), row};
     }
     const fd = new FormData();
@@ -215,7 +216,7 @@ export async function uploadPhotoMulti(
     batch?.progress?.("图片上传中，请保留当前页面");
     const row = await pb()
       .collection(collection)
-      .update<Row>(recordId, fd, { requestKey: rk(), query: batchQuery(batch) });
+      .update<Row>(recordId, fd, { requestKey: rk(), query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : batchQuery(batch) });
     const photos = derivePhotoList(row, fieldKey);
     if (batch) return { photos, cover: Array.isArray(row.covers) ? row.covers[0]?.photo : undefined };
     return collection === "owned_models" ? { photos, row } : { photos };

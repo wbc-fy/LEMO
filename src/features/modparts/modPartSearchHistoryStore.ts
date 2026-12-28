@@ -9,11 +9,13 @@
  * - 隐私模式或存储被禁用：读返回空、写静默失败，本会话内仍可用（内存态由调用方持有）。
  *
  * 与全局搜索（`lemo.search.history.v1`）分开存：两处是不同发现入口，
- * 共享一份会互相稀释 10 条上限。解析/置顶复用 searchUtils 的同一套纯函数。
+ * 共享一份会互相稀释 10 条上限。解析/置顶复用 searchHistory 的同一套纯函数。
  */
-import { parseSearchHistory, pushSearchHistory, SEARCH_HISTORY_LIMIT } from "@/features/search/searchUtils";
+import {
+  MODPART_SEARCH_HISTORY_KEY, parseSearchHistory, pushSearchHistory, SEARCH_HISTORY_LIMIT,
+} from "@/lib/searchHistory";
 
-export const MODPART_SEARCH_HISTORY_KEY = "lemo.modparts.search.history.v1";
+export { MODPART_SEARCH_HISTORY_KEY };
 export const MODPART_SEARCH_HISTORY_LIMIT = SEARCH_HISTORY_LIMIT;
 /** 单条上限与全局搜索一致（超长垃圾词不占位置） */
 const MAX_TERM_LENGTH = 40;

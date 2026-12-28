@@ -62,13 +62,19 @@ function orderedTerms(name) {
 export function identities(kits) {
   const catalogTerms=new Set();
   const numbers=new Set(),ids=new Set(),names=new Set(),pages=new Set(),codes=new Set(),titles=new Map();
+  const packaging=new Set();
   function add(kit) {
     ids.add(kit.id);
     if(kit.productNo)numbers.add(kit.brand+":"+kit.productNo);
     for(const url of [kit.sourceUrl,kit.manualUrl]) if(url) pages.add(url.includes("bandaispirits.co.jp/products/search/detail.php")?url:url.split("?")[0]);
     for(const name of [kit.name,kit.englishName]) if(name) names.add(key(name));
-    // 旧批次的条码也可能只存于别名或官网路径，不能只查 jan。
-    for(const field of [kit.jan,kit.aliases,kit.sourceUrl?.split("/").pop()]) {
+    // 同一发行版可有多种包装。条码只用于拦截重复候选，不能据此改写型号编号。
+    for(const value of [kit.jan,...String(kit.extraBarcodes??"").split(/\s+/)]) {
+      const code=gtin(value);
+      if(code)packaging.add(code);
+    }
+    // 旧批次的条码也可能只存于别名或官网路径。
+    for(const field of [kit.aliases,kit.sourceUrl?.split("/").pop()]) {
       for(const value of String(field??"").match(/(?<!\d)\d{12,13}(?!\d)/g)??[]) {
         if(gtin(value)) codes.add(gtin(value));
       }
@@ -81,11 +87,15 @@ export function identities(kits) {
       if(terms)catalogTerms.add(kit.brand+":"+terms);
     }
   }
-  for(const kit of kits) add(kit);
-  return {add,hasPage:page=>pages.has(page),has(r) {
+  function has(r) {
     if(r.productNo && numbers.has(r.brand+":"+r.productNo))return true;
+    const code=r.code&&gtin(r.code);
+    if(code&&(packaging.has(code)||codes.has(code)))return true;
     const name=key(r.name);
-    return catalogTerms.has(r.brand+":"+orderedTerms(r.name))||ids.has(rowId(r))||pages.has(r.page)||names.has(name)||codes.has(r.code)||
+    return catalogTerms.has(r.brand+":"+orderedTerms(r.name))||ids.has(rowId(r))||pages.has(r.page)||names.has(name)||
       (name.length>=8&&titles.get(r.brand)?.some(t=>t.includes(name)||(t.length>=8&&name.includes(t))));
-  }};
+  }
+  for(const kit of kits) add(kit);
+  return {add,has,hasPage:page=>pages.has(page),
+    needsBarcodeReview:r=>!pages.has(r.page)&&packaging.has(gtin(r.code))};
 }

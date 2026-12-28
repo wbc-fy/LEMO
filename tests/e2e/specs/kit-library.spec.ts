@@ -110,6 +110,26 @@ test("模型详情返回时保持两页顺序和原卡片位置，刷新只轮�
   expect((await links()).filter(id => before.slice(0, 30).includes(id))).toEqual([]);
 });
 
+test("首批轮换与真实曝光分开，滚到末尾再进入后才保留末款曝光", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.goto("/kits");
+  const cards = page.locator(".lm-library-open");
+  await expect(cards).toHaveCount(30);
+  const last = (await cards.last().getAttribute("href"))!.split("/").pop()!;
+  const rounds = () => page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find(k => k.startsWith("lemo.kits.firstPage."));
+    return (key ? JSON.parse(sessionStorage.getItem(key)!).rounds : []) as { seen: string[] }[];
+  });
+  await expect.poll(async () => (await rounds())[0]?.seen.length).toBeGreaterThan(0);
+  expect((await rounds())[0].seen).not.toContain(last);
+  await cards.last().scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await rounds())[0]?.seen).toContain(last);
+  await page.reload();
+  await expect(cards).toHaveCount(30);
+  expect((await rounds())[1].seen).toContain(last);
+  expect(await cards.evaluateAll(nodes => nodes.map(n => n.getAttribute("href")))).not.toContain("/kits/" + last);
+});
+
 test("暂停搜索记录时不在当前标签页写入推荐型号", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("lemo.search.paused.v1", "1"));
   await page.goto("/kits");

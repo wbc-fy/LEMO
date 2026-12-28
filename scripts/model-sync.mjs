@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, rename, rmdir, stat, unlink } from "node:fs
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { refreshReleases } from "./lib/kit-releases.mjs";
 import { inScope } from "./lib/model-focus.mjs";
 import { makerDigest } from "../src/lib/makerRelease.ts";
 import { makers, catalogs as makerCatalogs } from "./lib/makers.mjs";
@@ -11,8 +12,8 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { mockKits } from "../src/lib/mock/kits.ts";
 import { candyCatalog, candyUrl, catalogs, catalogCards, officialProduct, bandaiCover } from "./lib/official-catalogs.mjs";
-import { companies, catalogBrands, supplementSource, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
-import { brands, download, companyLinks, hpoiProduct, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
+import { catalogBrands, collectedSchema, supplementSource, makerPages, modelBrands, snapshotSchema } from "../src/lib/modelSync.ts";
+import { brands, download, motorCatalog, timeline, parsePost, duplicate, norm } from "./lib/model-sources.mjs";
 
 const dir = resolve(process.env.LEMO_SYNC_DIR || ".model-sync");
 const options = new Set(process.argv.slice(2));
@@ -20,9 +21,6 @@ const usePB = options.has("--pb");
 const watch = options.has("--watch");
 const file = usePB ? "pb.json" : "mock.json";
 const curated = JSON.parse(await readFile(new URL("../src/lib/modelBriefs.json",import.meta.url),"utf8"));
-// 同一商品的条码页与图片页可能不同。前七款的原始资料页不在 Hpoi。
-const secondary = new Set(["99646","111641","114560","107373","99484","98642"].map(id=>"https://www.hpoi.net/hobby/"+id));
-
 async function save(name,data) {
   const dst = resolve(dir,name);
   const tmp = dst+"."+process.pid+".tmp";
@@ -48,7 +46,7 @@ async function run(depth) {
   try { state = snapshotSchema.parse(JSON.parse(await readFile(resolve(dir,file),"utf8"))); }
   catch (e) { if(e.code!=="ENOENT") throw Error("旧快照损坏，停止写入"); }
   const db = usePB ? await connect() : null;
-  const known = db ? await db.getFullList({fields:"id,brand,name,productNo,sourceUrl,manualUrl,photo"}) : [...mockKits,...state.products.map(x=>x.kit)];
+  const known = db ? await db.getFullList({fields:"id,brand,name,productNo,sourceUrl,manualUrl,photo,jan"}) : [...mockKits,...state.products.map(x=>x.kit)];
   const news = new Map(state.news.map(n=>[n.source,n]));
   const seen = new Set([...curated,...state.news].map(n=>n.source));
   const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
@@ -92,8 +90,8 @@ async function run(depth) {
       id,brand:r.brand,name:r.name,sourceUrl:r.page,aliases:r.aliases,scale:r.scale,
       productType:r.productType??"成品",grade:r.grade??"other",productNo:r.productNo||undefined
     }}));
-    const validated=snapshotSchema.parse({updated:new Date().toISOString(),news:[],products:records});
-    for(const row of validated.products){
+    const validated=records.map(row=>collectedSchema.parse(row));
+    for(const row of validated){
       approvedIds.add(row.kit.id);
       current=row.kit.brand;
       await accept(row,true);
@@ -197,26 +195,11 @@ async function run(depth) {
         }
       });
     }
-    for(const [brand,company] of Object.entries(companies)){
-      current=brand;
-      const catalog="https://www.hpoi.net/company/"+company;
-      await attempt(catalog,async()=>{
-        const links=companyLinks(await download(catalog),brand);
-        sources++;
-        const selected=[...links].filter(([url,name])=>inScope({brand,name}) &&
-          !secondary.has(url) && !known.some(k=>k.sourceUrl===url));
-        for (const [url,name] of selected.slice(0,10)) {
-          await sleep(600);
-          await attempt(url,async()=>{
-            const html=await download(url);
-            let row;
-            try { row=hpoiProduct(html,brand,url,name); }
-            catch(e) { review.push({brand:current,url,name,reason:e.name==="ZodError"?"商品字段未通过校验":e.message}); return; }
-            await accept(row);
-          });
-        }
-      });
-    }
+  }
+  if (!options.has("--import-makers") && (watch || options.has("--releases"))) {
+    const facts = usePB ? process.env.LEMO_KIT_FACTS_DIR || resolve(dir,"kit-facts") : resolve(dir,"mock-facts");
+    try { console.log("新品档期",await refreshReleases(facts,known,today)); }
+    catch (error) { console.warn("新品档期保持上轮记录",error.message); }
   }
   const updated=new Date().toISOString();
   if (sources) {

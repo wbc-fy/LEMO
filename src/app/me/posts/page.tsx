@@ -1,4 +1,6 @@
 "use client";
+import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
+
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -12,8 +14,10 @@ import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
+import { showUnsupported } from "@/features/mascot/unsupported";
+import { isArchivedForumPost } from "@/lib/edition";
 import { deletePost, loadMyPosts, republishDraft, type ManagedPost } from "@/lib/api/posts";
-import { apiConfig, postStatusMeta, storageKeys } from "@/lib/config";
+import { apiConfig, domesticEdition, postStatusMeta, storageKeys } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import { parsePBDate, timeAgo } from "@/lib/utils";
 
@@ -56,6 +60,7 @@ function PostList({ authorId }: { authorId: string }) {
   const [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState<ManagedPost | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [rights,setRights]=useState<{id:string;value:typeof blankRights}>({id:"",value:blankRights});
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const fallbackFocus = useRef<HTMLElement>(null);
@@ -125,7 +130,7 @@ function PostList({ authorId }: { authorId: string }) {
         setPosts((current) => current?.filter((row) => row.id !== post.id) ?? null);
         toast.show("已删除", "success");
       } else {
-        const result = await republishDraft(post.id, { rowId: post.rowId });
+        const result = await republishDraft(post.id, { rowId: post.rowId, rightsPayload: post.board === "广场" && rights.id === post.id ? declaration(rights.value) : undefined });
         if (!result.ok) throw new Error(result.error || "提交审核失败，请重试。");
         setPosts((current) => current ? [
           { ...post, status: "pending", updatedAt: result.updatedAt ?? post.updatedAt },
@@ -194,7 +199,7 @@ function PostList({ authorId }: { authorId: string }) {
             );
             return (
               <li className="lm-my-posts__item" key={post.id}>
-                {status === "removed" ? <div className="lm-my-posts__summary">{summary}</div> : (
+                {status === "removed" || (status !== "published" && isArchivedForumPost(post)) ? <div className="lm-my-posts__summary">{summary}</div> : (
                   <Link className="lm-my-posts__summary" href={href} onNavigate={rememberPosition}>{summary}</Link>
                 )}
                 <button className="lm-icon-btn" type="button" aria-label={"更多操作：" + title} aria-haspopup="dialog"
@@ -226,13 +231,21 @@ function PostList({ authorId }: { authorId: string }) {
               </>
             ) : (
               <>
-                {menu.status !== "removed" ? (
+                {menu.status === "removed" ? <p className="lm-meta">下架笔记可由运营在回收站恢复。</p> :
+                  isArchivedForumPost(menu) ? (
+                    <Button variant="soft" onClick={() => { closeMenu(); showUnsupported(); }}>编辑笔记</Button>
+                  ) : (
                   <Link href={editHref(menu.id)} className="lm-btn lm-btn--soft" onNavigate={rememberPosition}>
                     {menu.status === "draft" ? "继续编辑" : "编辑笔记"}
                   </Link>
-                ) : <p className="lm-meta">下架笔记可由运营在回收站恢复。</p>}
-                {menu.status === "draft" && menu.modNote ? (
-                  <Button variant="soft" disabled={busy} onClick={() => void changePost(menu, "resubmit")}>{busy ? "正在提交…" : "重新提交审核"}</Button>
+                )}
+                {menu.status === "draft" && menu.modNote && (!domesticEdition || menu.board === "广场") ? (
+                  <div>
+                      {menu.board === "广场" && (
+                        <Declaration value={rights.id === menu.id ? rights.value : blankRights}
+                          onChange={value => setRights({ id: menu.id, value })} />
+                      )}
+                      <Button variant="soft" disabled={busy || (menu.board === "广场" && (rights.id !== menu.id || !declaration(rights.value)))} onClick={() => void changePost(menu, "resubmit")}>{busy ? "正在提交…" : "重新提交审核"}</Button></div>
                 ) : null}
                 <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>删除笔记</Button>
               </>

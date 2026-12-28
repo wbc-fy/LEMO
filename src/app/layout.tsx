@@ -5,23 +5,28 @@
  * - MainShell + BottomNav：四个一级入口，工作台路由自动全屏
  */
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { preconnect } from "react-dom";
 import BottomNav from "@/components/ui/BottomNav";
-import MainShell, { YouthBoundary } from "@/components/ui/MainShell";
+import MainShell, { WebApp, YouthBoundary } from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
 import MascotLoader from "@/features/mascot/MascotLoader";
-import { apiConfig, siteConfig } from "@/lib/config";
+import dynamic from "next/dynamic";
+import { apiConfig, internationalEdition, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
+
+const InternationalSite = dynamic(() => import("@/features/edition/InternationalSite"));
 
 export const metadata: Metadata = {
   title: {
     default: `${siteConfig.name} ${siteConfig.en} · ${siteConfig.slogan}`,
     template: `%s · ${siteConfig.name} ${siteConfig.en}`,
   },
+  appleWebApp: { capable: true, title: "乐模", statusBarStyle: "default" },
+  other: { "lemo-build": process.env.NEXT_PUBLIC_LEMO_WEB_BUILD || "" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "32x32" },
@@ -50,20 +55,23 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const assetsBase = process.env.NEXT_PUBLIC_ASSETS_BASE?.trim();
   if (assetsBase) preconnect(assetsBase);
 
+  const app = (
+        <ToastProvider>
+          <ActionDialogHost />
+          {/* 安装状态变化不应触发尚在等待页面脚本的路由重新渲染。 */}
+          <Suspense fallback={null}><WebApp /></Suspense>
+          <BanKickListener />
+          <YouthBoundary>
+            <MainShell>{children}</MainShell>
+            <BottomNav />
+            <MascotLoader />
+          </YouthBoundary>
+        </ToastProvider>
+  );
   return (
     <html lang="zh-CN">
       <body>
-        <ToastProvider>
-          <ActionDialogHost />
-          {/* 封禁实时踢出（批次13 问题2）：全局常驻监听本人 users 行封禁广播，
-              命中即 logout+toast+跳登录页；渲染 null 零视觉，离线/未登录 noop */}
-          <BanKickListener />
-          <YouthBoundary>
-          <MainShell>{children}</MainShell>
-          <BottomNav />
-          <MascotLoader />
-          </YouthBoundary>
-        </ToastProvider>
+        {internationalEdition ? <InternationalSite>{app}</InternationalSite> : app}
       </body>
     </html>
   );

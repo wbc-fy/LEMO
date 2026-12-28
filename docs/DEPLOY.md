@@ -1,5 +1,7 @@
 # LEMO 部署手册（本地生产化 批次5⑦ + 公网内测 批次6④）
 
+> 双站沿用国内 CDN 与 OSS，切换前完成[双站媒体和网关核验](../international/README.md)。本页单机步骤只适用于原站。外运镜像和服务器构建均从 Compose 配置读取版本、入口、静态前缀和媒体参数。修改这些公开参数后重新构建对应网页。
+
 > 部署前体检 `npm run preflight`、迁移演练 `npm run drill:migrations`、备份恢复演练 `npm run drill:restore`；完整验收与回滚清单见 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)。
 
 > 目标形态：**一台机器（或 VPS）上 `docker compose up --build` 一条命令拉起全站**。
@@ -200,7 +202,9 @@ npm run deploy -- --host root@<公网IP>        # pull + compose up -d --build +
 **上线必测闸门**（2026-10-19 首部署定型；2026-10-28 阶段2 收口后地址改域名，坑源详见 LESSONS §八.22–25）：
 1. 本机（非服务器）`curl https://api.<域名>/api/health` = 200（收口前是 `http://<公网IP>:8090/…`，
    现在 8090/3000 只绑 loopback，公网打必拒——见 §9.3；服务器上自检仍可 `curl 127.0.0.1:8090/api/health`）；
-2. **超管外部登录** = 200（内部 127.0.0.1 通≠外部通，§八.25；不一致 → 文件级 PATCH 重置纯字母数字密码 + 同步 .env）；
+2. **超管访问按来源验收**。按 [Caddy 规则](../proxy/Caddyfile) 核对 `LEMO_ADMIN_ALLOW_IPS`。
+   非白名单访问 `/_/` 和 `/api/collections/_superusers/*` 均应返回 404，不能据此重置口令或放宽白名单。
+   通过授权来源或 SSH 隧道验证超管登录返回 200。口令和令牌不输出、不落盘。
 3. SMTP 闭环：文件级 `--data-binary @utf8.json` 建测试号（中文名可测，§八.24）→ `request-verification` 2xx（授权码真实有效）→ 登录态按**当期 authRule** 断言 → 超管删测试记录；
    **推广期口径（1795600000，2026-11-17 起）**：authRule 已摘 verified 子句 → 未验证登录 **200 是预期**（旧文案 403 过期）；闭环 = 建号 200 / 发信 204 / 登录 200 / 删 204。推广期结束 down 还原验证门槛后回 403 口径；
 4. 浏览器抽查首页/登录页：localStorage 空（demo 未自动登录）、登录页无演示按钮/明文凭据、应用 console 0 error（浏览器扩展噪声除外）。
@@ -293,8 +297,11 @@ npm run release -- --host root@<IP> --only 0            # 只盘点工作区归�
   ① 普通用户 token PATCH 自己 `{official:true}` → 200 但回读仍 false（guard 回滚）；
   ② 注册 body 自带 `isAdmin/official/verified:true` → 201 且三字段全 false；
   ③ guest 拉 sensitive_words → **200 items=[]**（不是 403——list 拒绝即空集语义）；
-  ④ 普通 token 删他人帖 → 404；⑤ admin PATCH 他人 isAdmin 生效，撤销后其旧 token
-  立刻降级（拉 reports 只剩本人行）。
+  ④ 普通 token 删他人帖 → 404；
+  ⑤ 在临时库用站内管理员通过 `POST /api/lemo/set-user-flag` 传入
+  `{ id, patch: { isAdmin: true } }`，再用同一接口传 `false` 撤销。目标账号沿用原 token 调
+  `GET /api/lemo/self-flags`，应先获得再失去权限，撤销后拉 reports 只剩本人行。
+  直接 PATCH users 不会授予管理员权限，不能只看 HTTP 200。见[社区集成测试](../tests/pocketbase/community.integration.mjs)。
 - 症状速查：**普通用户挂上「已认证」徽章 = guard 未加载/失效信号**（查 serve 日志，
   `docker compose up -d --force-recreate pocketbase`）；应急可 `/_/` 临时收紧
   users.updateRule 为 `id = @request.auth.id`。

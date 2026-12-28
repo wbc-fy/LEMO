@@ -162,6 +162,14 @@ function MySubmissions() {
   const all = rows ?? [];
   const counts: Record<Filter, number> = { all: all.length, published: 0, draft: 0, pending: 0, hidden: 0 };
   for (const part of all) counts[part.status ?? "draft"]++;
+  useEffect(() => {
+    if (!counts.pending) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !busyRef.current && !loading) setAttempt((value) => value + 1);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [counts.pending, loading]);
   const keyword = query.trim().toLowerCase();
   const visible = all.filter((part) =>
     (filter === "all" || (part.status ?? "draft") === filter)
@@ -202,6 +210,14 @@ function MySubmissions() {
               ))}
             </div>
             <SearchInput value={query} onChange={setQuery} placeholder="搜索我的作品" ariaLabel="搜索我的作品" />
+            {counts.pending > 0 && (filter === "pending" || filter === "all") && !error && (
+              <div className="lm-own-parts__notice">
+                <span className="lm-meta">待审作品已收到，通过后公开，无需重复提交。</span>
+                <Button variant="soft" disabled={loading || !!busy} onClick={() => setAttempt((value) => value + 1)}>
+                  刷新审核状态
+                </Button>
+              </div>
+            )}
             {!visible.length ? (
               <EmptyState text={all.length ? "没有符合条件的作品。" : "你还没有投稿。"}
                 action={!all.length && uploadOpen ? <Link className="lm-btn lm-btn--primary" href="/publish/mod-part">新建作品</Link> : undefined} />
@@ -218,9 +234,12 @@ function MySubmissions() {
                     <li key={part.id} className="lm-own-parts__item">
                       <Cover cover={modPartCover(part)} height={64} artSize={26} className="lm-own-parts__cover" />
                       <div className="lm-own-parts__details">
+                        {part.rightsReview==="match"&&<p className="lm-meta">文件待复核，请在版权中心查看通知。</p>}
+                        {status==="published"&&part.glbKey&&(!part.usageGrant||part.rightsReview==="legacy")&&<Link className="lm-product-link" href={editHref}>{part.rightsReview==="legacy"?"文件停发中，补签后请等待人工复核":"补充作品来源和用途授权"}</Link>}
                         <h2>{mainHref ? <Link href={mainHref}>{part.title}</Link> : part.title}</h2>
                         <p><span className="lm-own-parts__status" data-status={status}>{statusLabels[status]}</span></p>
                         <p className="lm-meta">{fileLabel(part, job)}</p>
+                        {status === "draft" && <p className="lm-meta">发布后，公开图文可能由阿里云 AI 或人工审核。</p>}
                         {status === "hidden" ? <p className="lm-meta">平台已下架，需运营复核。</p> : null}
                         {job?.status === "failed" ? <p className="lm-meta">{job.nextStep}</p> : null}
                       </div>
@@ -233,7 +252,7 @@ function MySubmissions() {
                             {uploadOpen && status === "published" ? <a href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</a> : null}
                             {part.glbKey ? <a href={"/me/parts/" + id + "/place"}>编辑摆位</a> : null}
                             {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
-                              <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "published")}>发布上架</button>
+                              <Link href={editHref}>确认授权并上架</Link>
                             ) : null}
                             {status === "published" || status === "pending" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
                             {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (

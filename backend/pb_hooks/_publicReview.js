@@ -109,6 +109,7 @@ function decide(tx, b, actor, note) {
     approve = b.action === "approve",
     entry = describe(kind, r);
   if (approve) {
+    require(__hooks + "/_edition.js").guardPublish(kind, r);
     api.guard(tx, "reaction");
     if (
       kind === "mod_part_kits" &&

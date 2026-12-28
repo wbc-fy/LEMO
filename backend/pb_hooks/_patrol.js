@@ -50,18 +50,15 @@ function content(e, editing, collection) {
   const part = col === "mod_parts",
     status = r.getString("status"),
     old = editing ? r.original().getString("status") : "";
+  // 改件分步保存，改稿、撤回及客户端自带的票据都不能沿用上个版本的审核。
+  if (part) r.set("aiTicket", "");
   if (["draft", "removed", "hidden"].includes(status)) return;
   if (r.getString("authorId") && e.auth && e.auth.id !== r.getString("authorId"))
     require(__hooks+"/_phoneGate.js").check(e.app.findRecordById("users",r.getString("authorId")));
   if (old === "pending" && status !== "pending") throw new ForbiddenError("请在待审队列中复核");
   const c = config(e.app);
   if (c.mode === "stop") throw new ForbiddenError("社区紧急停写中，请先保留草稿");
-  if (status === "pending") {
-    if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
-      enqueue(r, c.mode, e.requestInfo().body.hasImages === true);
-    return;
-  }
-  if (
+  if (status !== "pending" && (
     aiMode() !== "off" ||
     c.mode !== "normal" ||
     (c.settings.media &&
@@ -69,11 +66,18 @@ function content(e, editing, collection) {
         r.getString("photo") ||
         r.getUnsavedFiles("photo").length ||
         e.requestInfo().body.hasImages === true))
-  ) {
+  )) {
     if (old === "removed" || old === "hidden") throw new ForbiddenError("审核期间暂停直接恢复");
     r.set("status", "pending");
-    if (!part && (aiMode() !== "off" || r.getString("aiTicket")))
-      enqueue(r, c.mode, e.requestInfo().body.hasImages === true);
+  }
+  if (r.getString("status") !== "pending") return;
+  if (part) {
+    // 只在作者明确提交完整新稿时派单。后台暂停展示、待审修改等留给人工。
+    if (status === "published" && (!editing || old === "draft") && e.auth?.id === r.getString("authorId") &&
+        !r.getString("glbKey") && !r.getString("processedKey") && !r.getString("buyUrl"))
+      enqueue(r, c.mode);
+  } else if (aiMode() !== "off" || r.getString("aiTicket")) {
+    enqueue(r, c.mode, e.requestInfo().body.hasImages === true);
   }
 }
 function log(tx, actor, action, scope, note, detail) {
@@ -94,6 +98,7 @@ function decide(tx, b, actor, note) {
   const files = r.getStringSlice(part ? "effectPhotos" : "photo");
   const attachment = part && !!(r.getString("glbKey") || r.getString("processedKey"));
   if (b.action === "approve") {
+    require(__hooks + "/_edition.js").guardPublish(b.kind, r);
     guard(tx, "reaction");
     if (b.checked !== true || (attachment && b.attachmentChecked !== true))
       throw new BadRequestError("请先完成人工审核");
@@ -114,7 +119,10 @@ function decide(tx, b, actor, note) {
     r.set("status", "draft");
     if (!part) r.set("modNote", note);
   }
-  if (part) r.set("rev", r.getInt("rev") + 1);
+  if (part) {
+    r.set("aiTicket", "");
+    r.set("rev", r.getInt("rev") + 1);
+  }
   tx.save(r);
   log(tx, actor, b.action, b.kind + "/" + r.id, note, {
     version: b.updated,

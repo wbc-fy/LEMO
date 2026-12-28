@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
-import { pb } from "@/lib/pocketbase";
+import { submitSafetyTicket, reviewSafetyTickets } from "@/lib/api/safetyTickets";
 
-const path = "/api/lemo/safety";
 const kinds = { guardian:"监护人举报与权益请求", guardianAppeal:"监护人申诉", bullying:"网络欺凌求助", report: "违法有害信息举报", complaint: "服务或权益投诉", appeal: "账号或内容申诉" };
 const states = { pending: "等待处理", reviewing: "正在核查", closed: "已结案" };
 const conclusions = {
@@ -25,9 +24,6 @@ type Result = {
   canAppeal: boolean;
   decision: keyof typeof decisions;
 };
-function send<T>(body: object, admin = false) {
-  return pb().send<T>(admin ? path + "/review" : path, { method: "POST", body, requestKey: null });
-}
 
 export function SafetyTickets() {
   const [detail, setDetail] = useState("");
@@ -49,12 +45,12 @@ export function SafetyTickets() {
     setMessage("");
     try {
       if (mode === "new") {
-        const data = await send<{ ticket: string }>({ kind, detail: detail.trim() });
+        const data = await submitSafetyTicket<{ ticket: string }>({ kind, detail: detail.trim() });
         reset(data.ticket);
         setDetail("");
         setMessage("已受理。请复制下方回执码，丢失后无法补发。");
       } else {
-        const data = await send<Result>(mode === "query" ? { ticket } : { ticket, appeal: appeal.trim() });
+        const data = await submitSafetyTicket<Result>(mode === "query" ? { ticket } : { ticket, appeal: appeal.trim() });
         setResult(data);
         setAppeal("");
         if (mode === "appeal") setMessage("已申请复核，请保留原回执码。");
@@ -272,8 +268,8 @@ export function SafetyReview() {
     setBusy(true);
     setError("");
     try {
-      if (action) await send(action, true);
-      const data = await send<Queue>({ closed: history, page: index, changes }, true);
+      if (action) await reviewSafetyTickets(action);
+      const data = await reviewSafetyTickets<Queue>({ closed: history, page: index, changes });
       setClosed(history);
       setPage(index);
       setQueue(data);

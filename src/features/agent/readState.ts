@@ -1,5 +1,7 @@
+import { businessApi } from "@/lib/edition/business";
 import { DAILY_TAP_LIMIT, levelInfo } from "@/lib/agent/level";
 import { pb } from "@/lib/pocketbase";
+import { recordPetTap } from "@/lib/api/growth";
 
 export type AgentState = {
   exp: number;
@@ -54,9 +56,7 @@ export async function rewardTap() {
   if ((p.day === day ? p.today : 0) + p.pending >= DAILY_TAP_LIMIT) return;
   p.pending++;
   try {
-    const result = await pb().send<{ total: number; day: string; today: number }>(
-      "/api/lemo/agent/pet-tap", { method: "POST", requestKey: null },
-    );
+    const result = await recordPetTap();
     if (p === account()) accept(result.total, result.day, result.today);
   } catch {
     // 离线不补发、不阻塞气泡，也不在本地虚增亲密度。
@@ -70,7 +70,7 @@ export async function readAgentState() {
   const p = account();
   if (!auth.isValid) return;
   const request = ++sequence;
-  const response = await fetch("/api/agent/state", {
+  const response = await fetch(businessApi("/api/agent/state"), {
     headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!response.ok) return;

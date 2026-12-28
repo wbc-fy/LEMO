@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { kitHints, selectKits } from "@/lib/kitDiscovery";
-import { kitSearchText } from "@/lib/kitMatching";
+import { kitSearchText, matchesKit } from "@/lib/kitMatching";
 import { phoneticIndex } from "@/lib/kitPinyin.server";
 import type { Kit } from "@/lib/types";
-import { contentGroups } from "@/lib/kitQuery";
+import { contentGroups, kitTerms, partSearchTerms } from "@/lib/kitQuery";
 import { matchesGroups } from "@/lib/searchTerms";
 import notes from "@/lib/kitCatalogNotes.json";
 
@@ -66,6 +66,59 @@ it("改件和笔记的型号、简称和厂商跨字段命中", () => {
   expect(matchesGroups(contentGroups("万代元祖2.0水贴"), ["Bandai", "RX-78-2 Ver.2.0", "水贴"])).toBe(true);
   expect(matchesGroups(contentGroups("寿屋处刑者"), ["Kotobukiya", "子弹骑士 处刑人"])).toBe(true);
   expect(matchesGroups(contentGroups("RX782"), ["RX-178"])).toBe(false);
+});
+
+it("连写配件和教程只拆已知机体，保留陌生商品名和完整尾词", () => {
+  for (const [q, model, suffix, name] of [
+    ["强自水贴", "强自", "水贴", "强袭自由高达"],
+    ["RX782水贴", "RX-78-2", "水贴", "RX-78-2"],
+    ["扎古水贴", "扎古", "水贴", "Zaku II"],
+    ["强自教程", "强自", "教程", "Strike Freedom"],
+    ["沙扎比改件", "沙扎比", "改件", "山楂饼"],
+    ["强自高达大翅膀", "强自高达", "大翅膀", "强袭自由"],
+  ]) {
+    expect(kitTerms(q), q).toEqual([model, suffix]);
+    expect(matchesGroups(contentGroups(q), [name, suffix]), q).toBe(true);
+    expect(matchesGroups(contentGroups(q), [name]), q).toBe(false);
+  }
+  expect(partSearchTerms.has("教程")).toBe(false);
+  for (const suffix of partSearchTerms) {
+    expect(kitTerms("MGEX强自" + suffix)).toEqual(["MGEX", "强自", suffix]);
+  }
+  expect(kitTerms("星尘幻想背包")).toEqual(["星尘幻想背包"]);
+  const title = indexed({ id: "item", name: "强自水贴" });
+  expect(selectKits([...kits, title], "强自水贴", true).rows[0].id).toBe("item");
+});
+
+it("强自高达优先原机体，无匹配时不能纠成强袭高达", () => {
+  const strike = indexed({ id: "strike", name: "强袭高达", brand: "万代" });
+  const mighty = indexed({ id: "mighty", name: "Mighty Strike Freedom Gundam" });
+  const result = selectKits([strike, mighty, ...kits], "强自高达", true);
+  expect(result.kind).toBe("exact");
+  expect(result.rows[0].id).toBe("7");
+  expect(result.rows.map(row => row.id)).not.toContain("strike");
+  expect(selectKits([strike], "强自高达", true).rows).toEqual([]);
+  expect(selectKits([strike], "万代 强自 高达", true).rows).toEqual([]);
+});
+
+it("等级和型号排除与正选共用词界，保留相似但不同的型号", () => {
+  const pool = [
+    indexed({ id: "mg", name: "MG 高达 RX782" }),
+    indexed({ id: "ex", name: "MGEX 高达 RX-78-20" }),
+    indexed({ id: "other", name: "高达 RX-178", grade: "MGEX", intro: "与 MG 对比" }),
+    indexed({ id: "rg", name: "RG 高达 RX-78-2" }),
+  ];
+  for (const [keyword, expected] of [
+    ["高达 -MG", ["ex", "other", "rg"]],
+    ["高达 不要ＭＧＥＸ", ["mg", "rg"]],
+    ["高达 -RX782", ["ex", "other"]],
+    ["高达 不要RX-78-2", ["ex", "other"]],
+    ["高达 -RX-78-2 -MGEX", []],
+  ] as const) {
+    const query = { keyword, grade: "", brand: "", scale: "" };
+    expect(selectKits(pool, keyword, true).rows.map(row => row.id).sort(), keyword).toEqual(expected);
+    expect(pool.filter(({ kit }) => matchesKit(kit, query)).map(row => row.kit.id), keyword).toEqual(expected);
+  }
 });
 
 // 固定抽取档案原有编号，不采集用户搜索记录。每个查询都在完整候选池上执行。

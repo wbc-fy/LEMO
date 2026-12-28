@@ -1,4 +1,6 @@
 "use client";
+import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
+
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -89,6 +91,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
   const [postsAttempt, setPostsAttempt] = useState(0);
   const [partsAttempt, setPartsAttempt] = useState(0);
   const [removal, setRemoval] = useState<Removal | null>(null);
+  const [rights,setRights]=useState<{id:string;value:typeof blankRights}>({id:"",value:blankRights});
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const removeTrigger = useRef<HTMLButtonElement>(null);
@@ -202,13 +205,18 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                           detail={returned ? "退回原因：" + post.modNote : !post.photos?.length ? "未上传的图片需要重新选择。" : undefined}
                         >
                           <Link className="lm-btn lm-btn--primary" href={"/publish?edit=" + encodeURIComponent(post.id)}>继续编辑</Link>
-                          {returned ? <Button variant="soft" disabled={busy} onClick={() => void run(async () => {
+                          {returned ? <div>
+                      {post.board === "广场" && (
+                        <Declaration value={rights.id === post.id ? rights.value : blankRights}
+                          onChange={value => setRights({ id: post.id, value })} />
+                      )}
+                      <Button variant="soft" disabled={busy || (post.board === "广场" && (rights.id !== post.id || !declaration(rights.value)))} onClick={() => void run(async () => {
                             checkAuthor();
-                            const result = await republishDraft(post.id, { rowId: post.rowId });
+                            const result = await republishDraft(post.id, { rowId: post.rowId, rightsPayload: post.board === "广场" && rights.id === post.id ? declaration(rights.value) : undefined });
                             if (!result.ok) throw new Error(result.error || "提交失败，请重试。");
                             toast.show("已提交，等待审核", "success");
                             setPostsAttempt((value) => value + 1);
-                          })}>重新提交审核</Button> : null}
+                          })}>重新提交审核</Button></div> : null}
                           <Button variant="soft" disabled={busy} onClick={(event) => {
                             startRemoval(event.currentTarget, post.title || "账号笔记", async () => {
                               checkAuthor();

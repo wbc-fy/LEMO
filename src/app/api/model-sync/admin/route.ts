@@ -50,7 +50,9 @@ export async function GET(req: Request) {
 // 只能请求固定任务。常驻进程消费单个标记文件，网页没有执行命令、传 URL 或写库的权限。
 export async function POST(req: Request) {
   const origin = req.headers.get("origin");
-  if (!origin || URL.parse(origin)?.host !== req.headers.get("host") || req.headers.get("x-lemo-sync") !== "1"
+  const shared = process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" &&
+    process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN === "https://lemo67.net" && origin === "https://lemo67.net";
+  if (!origin || (!shared && URL.parse(origin)?.host !== req.headers.get("host")) || req.headers.get("x-lemo-sync") !== "1"
     || !await authorized(req)) return new Response(null,{status:403});
   try {
     await mkdir(dir,{recursive:true});

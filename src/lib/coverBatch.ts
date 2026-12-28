@@ -4,6 +4,7 @@ import type { Kit } from "./types";
 export function coverForKit(kit: Kit, cover?: KitPreviews[string]) {
   const match = cover?.identity;
   if (match && (match.brand !== kit.brand || match.name !== kit.name || match.productNo !== (kit.productNo ?? ""))) return;
+  if (match?.version !== undefined && match.version !== (kit.version ?? "")) return;
   return cover;
 }
 
@@ -13,7 +14,7 @@ export const coverId = /^[a-zA-Z0-9_-]{1,64}$/;
 export function coverSubset(index:KitPreviews, ids:string[]):KitPreviews {
   return Object.fromEntries(ids.filter(id=>Object.hasOwn(index,id)).map(id=>{
     const {image,site,page,identity}=index[id];
-    return [id,{image,site,page,identity}];
+    return [id,{image,site,page,identity,...(index[id].mark ? { mark:index[id].mark } : {})}];
   }));
 }
 
@@ -42,7 +43,7 @@ export function batchReader(read:(ids:string[])=>Promise<KitPreviews>, ttl = 0) 
     }
     queue.clear();
   }
-  return (id:string)=>{
+  const reader = (id:string)=>{
     const saved = recent.get(id);
     if (saved && saved.until > Date.now()) return Promise.resolve(saved.row);
     recent.delete(id);
@@ -53,4 +54,10 @@ export function batchReader(read:(ids:string[])=>Promise<KitPreviews>, ttl = 0) 
     pending.set(id,task);
     return task;
   };
+  // 已经预热的卡片可在第一次绘制时拿到封面。未命中仍走原有的批量读取。
+  reader.peek = (id: string) => {
+    const saved = recent.get(id);
+    return saved && saved.until > Date.now() ? saved.row : undefined;
+  };
+  return reader;
 }

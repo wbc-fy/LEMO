@@ -2,7 +2,7 @@ import type { CoverStyle, User } from "../../types";
 import type { Row } from "./records";
 import { deriveAvatarCover, deriveCoverUrl } from "./media";
 import { findUserByHandle } from "../../mock/users";
-import { listRows, q } from "./records";
+import { listRowsByIds } from "./records";
 
 /* ---------- 共享映射：PB users 行 → 前端 User（批次4 沉底） ---------- */
 /* 为什么放 core：users.mapRecordToUser 与 follows.getFollowUsers 都需要同一份
@@ -46,10 +46,10 @@ export function mapUserRow(rec: Row): User {
 
 /* ---------- 读时作者覆盖（批次10：贴吧式实时联动） ----------
    帖子/评论行的 authorName/authorAvatar/authorHandle 是**发布时快照**，改名/换头像
-   后历史内容不联动（贴吧是实时的）。overlayAuthors 收集 authorId 去重后单次
-   in-filter 批量查 users（follows.getFollowUsers 先例），命中者用 DB 现值覆盖快照。
+   后历史内容不联动（贴吧是实时的）。overlayAuthors 以 authorId 分批查 users，
+   命中者用 DB 现值覆盖快照。
    降级教义（R5）：查无此人（mock id/seed 哨兵/已删用户）保留快照——离线兜底；
-   查询失败原样返回——快照列就是兜底；每列表 +1 次 users 查询，演示规模可接受。
+   任一批查询失败原样返回，快照列就是兜底。
    应用点：getPosts/getPlazaFeed/getPostById/getPostsByAuthor/getPostsByIds/getComments。 */
 
 /** 带作者快照三件套的行（Post/PostComment 均满足；结构约束只为泛型推导） */
@@ -62,10 +62,9 @@ interface AuthorStamped {
 
 export async function overlayAuthors<T extends AuthorStamped>(rows: T[], userFields?: string): Promise<T[]> {
   if (!rows.length) return rows;
-  const ids = [...new Set(rows.map((r) => r.authorId).filter((v): v is string => Boolean(v)))];
-  if (!ids.length) return rows;
+  const ids = rows.map((r) => r.authorId ?? "");
   try {
-    const userRows = await listRows("users", `(${ids.map((id) => `id=${q(id)}`).join(" || ")})`, "", userFields);
+    const userRows = await listRowsByIds("users", ids, userFields);
     if (!userRows.length) return rows;
     const byId = new Map(userRows.map((u) => [String(u.id), mapUserRow(u)]));
     return rows.map((r) => {

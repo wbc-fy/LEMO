@@ -1,3 +1,5 @@
+import { listPage } from "../core/records";
+import { domesticEdition, internationalEdition } from "../../config";
 import { requirePhone } from "@/lib/phoneGate";
 import type { CoverStyle, PostComment } from "../../types";
 import {
@@ -14,7 +16,7 @@ import {
   serializeComment,
   withId,
 } from "../core";
-import { pb, sessionHandle } from "../../pocketbase";
+import { pb, sessionHandle, sessionUserId } from "../../pocketbase";
 import type { Row } from "../core";
 import { commentSchema, parseRow } from "../../schemas";
 import { findPostById } from "../../mock/posts";
@@ -105,26 +107,44 @@ export async function getCommentsPage(
   const safePage = Math.max(1, Math.floor(page));
   const safePerPage = Math.min(target === "post" ? 200 : 50, Math.max(1, Math.floor(perPage)));
   const filter = targetFilter(postId, target);
-  const res = await pb().collection("comments").getList<Row>(safePage, safePerPage, {
-    filter,
-    sort: "created,id",
-    requestKey: rk(),
-  });
+  // 国际版先取最新讨论，再接原有楼层。跨库边界可能落在页内，按旧库偏移补齐，
+  // 避免两库分别读第 n 页后直接截断，导致旧评论永久漏读。
+  const network = internationalEdition && sessionUserId()
+    ? await (await import("@/lib/edition/discussion")).discussionPage(target, postId, safePage, safePerPage)
+    : undefined;
+  const skip = Math.max(0, (safePage - 1) * safePerPage - (network?.totalItems ?? 0));
+  const oldPage = Math.floor(skip / safePerPage) + 1;
+  const offset = skip % safePerPage;
+  const need = safePerPage - (network?.items.length ?? 0);
+  const read = (n: number) => listPage("comments", n, safePerPage, { filter, sort: "created,id" });
+  const res = need ? await read(oldPage) : await listPage("comments", 1, 1, { filter, fields: "id" });
+  const rows = res.items.slice(offset, offset + need);
+  if (offset && rows.length < need && oldPage < res.totalPages) {
+    rows.push(...(await read(oldPage + 1)).items.slice(0, need - rows.length));
+  }
   const out: PostComment[] = [];
-  for (const r of res.items) {
+  for (const r of rows) {
     const parsed = parseRow(commentSchema, withId(r));
     if (parsed) out.push({ ...parsed, rowId: typeof r.id === "string" ? r.id : "" });
   }
-  return {
-    items: await overlayAuthors(out),
-    page: res.page,
-    perPage: res.perPage,
-    totalItems: res.totalItems,
-    totalPages: res.totalPages,
-  };
+  const items = await overlayAuthors(out);
+  if (!network) return { items, page: res.page, perPage: res.perPage, totalItems: res.totalItems, totalPages: res.totalPages };
+  const totalItems = res.totalItems + network.totalItems;
+  return { items: [...network.items, ...items], page: safePage, perPage: safePerPage, totalItems,
+    totalPages: Math.ceil(totalItems / safePerPage) };
 }
 
 export async function getComments(postId: string, target: CommentTarget = "post"): Promise<PostComment[]> {
+  if (internationalEdition) {
+    const first = await getCommentsPage(postId, target, 1, 200);
+    if (target === "post") return first.items;
+    const all = new Map(first.items.map(item => [item.id, item]));
+    for (let page = 2; page <= first.totalPages; page++) {
+      const next = await getCommentsPage(postId, target, page, first.perPage);
+      for (const item of next.items) all.set(item.id, item);
+    }
+    return [...all.values()];
+  }
   const remote = await remoteBoot();
   if (!remote) {
     if (target !== "post") throw new Error("暂时无法连接评论服务");
@@ -165,9 +185,12 @@ export async function addComment(input: {
   parentId?: string;
   /** 批次9：楼中楼内被回复者 handle（「回复 @x：」前缀） */
   replyToHandle?: string;
+  /** 国际版的被回复者社区编号。旧评论没有这个字段。 */
+  replyToSubject?: string;
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
 }): Promise<PostComment & { pendingReview?: boolean }> {
+  if (domesticEdition) throw new Error("此功能目前还不被支持");
   const comment = {
     id: uid("cmt"),
     postId: input.postId,
@@ -181,6 +204,13 @@ export async function addComment(input: {
     // 作者 handle 快照：本地 append 立即可链（serializeComment 同款缺省会话 handle）
     authorHandle: sessionHandle() ?? "",
   };
+  if (internationalEdition) {
+    const authorId = currentOwnerId();
+    const { sendReply } = await import("@/lib/edition/discussion");
+    if (authorId !== currentOwnerId()) throw Error("账号已切换，请重新打开讨论");
+    const id = await sendReply(comment.targetType, input.postId, input.text, comment.parentId, input.replyToSubject);
+    return { ...comment, id, rowId: id, authorId, pendingReview: true };
+  }
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法发表评论，请检查网络后重试");
   }
@@ -193,6 +223,13 @@ export async function addComment(input: {
 
 /** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */
 export async function deleteComment(commentId: string): Promise<boolean> {
+  if (internationalEdition && commentId.startsWith("net_")) {
+    try {
+      const { withdrawComment } = await import("@/lib/edition/discussion");
+      await withdrawComment(commentId);
+      return true;
+    } catch { return false; }
+  }
   if (!(await remoteBoot())) return false;
   const existing = await rowByLegacyId("comments", commentId);
   if (!existing) return false;

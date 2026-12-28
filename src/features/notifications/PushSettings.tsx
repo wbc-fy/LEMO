@@ -1,16 +1,18 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
+import { featureFlags } from "@/lib/config";
+
 import { useEffect, useState } from "react";
 import { androidBridge } from "@/lib/nativePush";
 import { changeAndroid, readAndroid } from "./androidSubscription";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { bindDevice, deviceSubscription, supportsPush } from "@/lib/devicePush";
-import { pb, sessionUserId } from "@/lib/pocketbase";
+import { sessionUserId } from "@/lib/pocketbase";
+import { changeDeviceChannels, getDeviceChannels, type Channels } from "@/lib/api/push";
 
-type Channels = { inbox: boolean; activity: boolean };
 const off: Channels = { inbox: false, activity: false };
-const path = "/api/lemo/push/device";
 
 export default function PushSettings() {
   const { user, isLoggedIn, ready } = useAuth();
@@ -35,7 +37,7 @@ function Device({ owner }: { owner: string }) {
         if (!active) return;
         setPrevious(device.endpoint);
         setChannels(channels);
-        const response = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        const response = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
         if (!response.ok) throw new Error();
         const enabled = device.available && (await response.json()).android;
         if (!active) return;
@@ -47,10 +49,10 @@ function Device({ owner }: { owner: string }) {
       if (!supportsPush()) return setHint("此环境不支持浏览器推送，消息仍可在站内查看。");
       const subscription = await deviceSubscription();
       if (subscription) {
-        const prefs = await pb().send<Channels>(path, { method: "POST", body: { endpoint: subscription.endpoint, status: true }, requestKey: null });
+        const prefs = await getDeviceChannels(subscription.endpoint);
         if (active) setChannels(prefs);
       }
-      const res = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      const res = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
       if (!res.ok) throw new Error();
       const config = await res.json();
       if (!active) return;
@@ -65,6 +67,7 @@ function Device({ owner }: { owner: string }) {
   async function change(field: keyof Channels) {
     if (busy || sessionUserId() !== owner) return;
     const next = { ...channels, [field]: !channels[field] };
+    if (!featureFlags.privateMessages) next.inbox = false;
     const remove = !next.inbox && !next.activity;
     setBusy(true);
     let created: PushSubscription | null = null;
@@ -88,7 +91,7 @@ function Device({ owner }: { owner: string }) {
       }
       if (sessionUserId() !== owner) throw new Error();
       if (sub) {
-        await pb().send(path, { method: "POST", body: { ...next, endpoint: sub.endpoint, remove }, requestKey: null });
+        await changeDeviceChannels({ ...next, endpoint: sub.endpoint, remove });
         if (remove) await sub.unsubscribe();
         else bindDevice(owner);
       }
@@ -108,7 +111,7 @@ function Device({ owner }: { owner: string }) {
     {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
       {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
     <div className="lm-panel">
-      {(["inbox", "activity"] as const).map(field =>
+      {(["inbox", "activity"] as const).filter(field => field !== "inbox" || featureFlags.privateMessages).map(field =>
         <button key={field} className="lm-list-item" role="switch" aria-checked={channels[field]}
           disabled={busy || (!channels[field] && (!key || !!hint))}
           onClick={() => void change(field)}>

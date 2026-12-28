@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { rewardTap, tapLevel, watchTapLevel } from "@/features/agent/readState";
 import { createTapLines } from "./tapLines";
 import MascotBubble from "./MascotBubble";
+import { useToast } from "@/components/ui/Toast";
+import { unsupportedMessage } from "./unsupported";
 import { useMascotStore, type MascotMood, type MascotPos } from "./mascotStore";
 
 const SLEEP_AFTER_MS = mascotConfig.sleepAfterMs;
@@ -240,17 +242,6 @@ export default function MascotPet() {
     showBubble("react", line, REACT_BUBBLE_MS);
   }, [bubble, revertMoodAfter, scatter, showBubble]);
 
-  // 入柜用短提示，不显示操作按钮，也不拦截后面的触控。
-  useEffect(() => useMascotStore.subscribe((state, previous) => {
-    if (!state.bubble || state.bubble === previous.bubble) return;
-    state.setBubble(null);
-    if (state.enabled && !document.hidden && !dragRef.current) {
-      state.setMood("greet");
-      revertMoodAfter("greet", WELCOME_MS);
-      showBubble("hint", state.bubble, WELCOME_MS);
-    }
-  }), [revertMoodAfter, showBubble]);
-
   useEffect(() => {
     const timers = burstTimers.current;
     return () => {
@@ -274,6 +265,24 @@ export default function MascotPet() {
     else setRecall(false);
   }, [enabled]);
 
+
+  // 首屏有可能先点击、再懒加载小乐。挂载后读取尚未消费的短提示。
+  const toast = useToast();
+  const hint = useMascotStore(s => s.bubble);
+  useEffect(() => {
+    if (!hint) return;
+    const pet = useMascotStore.getState();
+    if (pet.bubble !== hint) return;
+    pet.setBubble(null);
+    if (document.hidden || dragRef.current) return;
+    if (!enabled || keyboardOpen || !showPet) {
+      if (hint === unsupportedMessage) toast.show(hint, "info");
+      return;
+    }
+    pet.setMood("greet");
+    revertMoodAfter("greet", WELCOME_MS);
+    showBubble("hint", hint, WELCOME_MS);
+  }, [hint, enabled, keyboardOpen, showPet, revertMoodAfter, showBubble, toast]);
 
   /* 表情图预载（首屏只加载 idle）：挂载后等主线程空闲补最常用的一张；
      其余在首次指针接触/点击时才取，弱网下不抢首屏带宽。 */
@@ -477,6 +486,7 @@ export default function MascotPet() {
       ref={rootRef}
       className={cn(
         "lm-mascot",
+        bubble?.text === unsupportedMessage && "lm-mascot--notice",
         placed && "lm-mascot--placed",
         left && "lm-mascot--left",
         placed && placed.y < 160 && "lm-mascot--below",

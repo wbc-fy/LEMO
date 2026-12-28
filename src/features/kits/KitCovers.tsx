@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import { batchReader, coverForKit, coverId } from "@/lib/coverBatch";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { KitPreviews } from "@/lib/kitPreviews";
@@ -11,7 +12,7 @@ export function KitCoverProvider({ covers, children }: { covers: KitPreviews; ch
 }
 
 const readCover=batchReader(async ids=>{
-  const response=await fetch("/api/kit-previews?ids="+ids.join(","));
+  const response=await fetch(businessApi("/api/kit-previews?ids="+ids.join(",")));
   if(!response.ok)throw Error("封面暂不可用");
   return response.json();
 }, 30_000);
@@ -27,17 +28,21 @@ export function warmKitCovers(ids: string[]) {
   for (const id of ids) if (coverId.test(id)) void readCover(id);
 }
 
-export function useKitCover(kit?: Kit) {
+export function useKitCover(kit?: Kit, fromList = false) {
   const covers = useContext(Covers);
   const id=kit && !kit.imageUrl && !kit.photos?.length ? kit.id : undefined;
   const initial=id && Object.hasOwn(covers,id) ? covers[id] : undefined;
-  const [loaded,setLoaded]=useState<{id:string;row:KitPreviews[string]}>();
+  // 列表卡片仅在客户端取数后挂载。服务端渲染的入口仍以传入的首屏为准。
+  const [loaded,setLoaded]=useState(() => {
+    const row = fromList && id && !initial ? readCover.peek(id) : undefined;
+    return row && id ? { id, row } : undefined;
+  });
   useEffect(()=>{
-    if(!id || initial || !coverId.test(id))return;
+    if(!id || initial || loaded?.id === id || !coverId.test(id))return;
     let active=true;
     void readCover(id).then(row=>{ if(active && row)setLoaded({id,row}); });
     return ()=>{active=false;};
-  },[id,initial]);
+  },[id,initial,loaded?.id]);
   if (!kit || !id) return;
   const cover = initial ?? (loaded?.id===id ? loaded.row : undefined);
   return coverForKit(kit, cover);

@@ -35,6 +35,7 @@
 @import "./components/lightbox.css";
 @import "./components/mascot.css";
 @import "./components/agent.css";
+@import "./components/stickers.css";
 @import "./components/toolbox.css";
 /* 改件作品详情页（指南 05，1:1）：只含 .lm-work* / .lm-v31-work-actions 等本页专属选择器，
    不含整站换皮；必须排在 feed-desktop 之前（那是桌面覆盖层）。 */
@@ -76,4 +77,5 @@
 @import "./components/mobile-experience.css";
 @import "./components/community-flow.css";
 @import "./components/community-service.css";
+@import "./components/edition.css";
 @import "./components/feed-desktop.css";

@@ -2,10 +2,36 @@
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定
  */
+import { randomUUID } from "node:crypto";
+
+// 同一次构建的浏览器代码、静态版本接口和展柜文档共用一个版本。
+const webBuild = process.env.LEMO_WEB_BUILD ||= randomUUID();
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // 严格模式：开发期自动检测副作用与不安全生命周期，提升鲁棒性
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_LEMO_WEB_BUILD: webBuild },
+  async headers() {
+    const rules = ["/web-version", "/lemo-push.js"].map(source => ({
+      source, headers: [{ key: "Cache-Control", value: "no-cache, must-revalidate" }],
+    }));
+    const origin = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
+    const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
+      /^http:\/\/localhost:\d+$/.test(origin ?? "");
+    if (process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" && (origin === "https://lemo67.net" || local)) {
+      // 仅开放原有网页使用的路由。无跨站 Cookie，接口仍逐个核验显式凭证。
+      const shared = ["agent/chat", "agent/history", "agent/state", "cabinet/photos", "admin/automation",
+        "mod-parts/play-url", "mod-parts/job-status", "mod-parts/upload-ticket", "model-sync", "model-sync/admin",
+        "kit-titles", "kit-tags", "kit-previews", "kit-releases", "search/kits", "kits/trends", "kits/similar", "push/deliver"];
+      for (const path of shared) rules.push({ source: "/api/" + path, headers: [
+        { key: "Access-Control-Allow-Origin", value: origin },
+        { key: "Access-Control-Allow-Methods", value: "GET, POST, PATCH, DELETE, OPTIONS" },
+        { key: "Access-Control-Allow-Headers", value: "Authorization, Content-Type, X-Lemo-Sync, X-Lemo-Automation" },
+      ] });
+    }
+    return rules;
+  },
   // 生产响应压缩（Next 默认即 true）：首屏 HTML 实测 145KB → 18.6KB（gzip）。
   // 显式写出来是为了让「压缩是否生效」成为可审计的配置事实，而不是隐含默认值。
   compress: true,

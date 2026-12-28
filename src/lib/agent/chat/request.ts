@@ -1,0 +1,100 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { imageLimit, PHOTO_MARK, CABINET_MARK } from "../memory";
+import type PocketBase from "pocketbase";
+import type { PageContext } from "../context";
+
+const bodySchema = z.object({
+  conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
+  requestId: z.string().min(8).max(64),
+  message: z.string().trim().min(1).max(2000),
+  image: z.string().min(1).max(imageLimit).optional(),
+  cabinet: z.object({ keyword: z.string().trim().max(40) }).strict().optional(),
+  /** 重新生成：不重复写 user 消息；成功后替换上一条 assistant */
+  regenerate: z.boolean().optional(),
+  context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
+});
+
+/** 必须在校验身份和限流之后调用。分块和定长请求使用相同的大小上限。 */
+export async function readChatRequest(req: Request) {
+  const reader = req.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > imageLimit + 32000) {
+        await reader.cancel();
+        return NextResponse.json({ ok:false, error:"图片过大，请缩小后再发" }, { status:413 });
+      }
+      chunks.push(value);
+    }
+  }
+  let body: unknown;
+  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { body = null; }
+  const parsed = bodySchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ ok: false, error: "请求参数不对" }, { status: 400 });
+  const { conversationId, regenerate, image, cabinet } = parsed.data;
+  const privateTurn = !!(image || cabinet);
+  const label = (image ? PHOTO_MARK : "") + (cabinet ? CABINET_MARK : "");
+  if (privateTurn && regenerate) return NextResponse.json({ ok:false, error:"请重新附上资料后发送" }, {status:400});
+  if (image && (process.env.LEMO_AI_PROVIDER?.trim().toLowerCase() !== "deepseek" ||
+      (process.env.LEMO_AI_MODEL?.trim() || "deepseek-flash") !== "deepseek-flash")) {
+    return NextResponse.json({ ok:false, error:"当前通道不支持识图，请切换到 DeepSeek Flash" }, {status:422});
+  }
+  /* 重新生成只在已有会话上成立：没有会话 id 时按普通发送补 user 行 */
+  const isRegen = Boolean(regenerate && conversationId);
+  return { data: parsed.data, privateTurn, label, isRegen };
+}
+
+/**
+ * 页面上下文只认白名单路由：客户端上报的值只用来查表，本身绝不进提示词。
+ * 资源名（模型/改件标题）一律按 id 由服务端重查，走用户 token 的 PB 行级权限——
+ * 未发布或无权访问的对象自然查不到，也就不会出现在上下文里。
+ */
+const PAGE_LABELS: Record<string, string> = {
+  "/": "首页",
+  "/build": "3D 预拼装",
+  "/cabinet": "我的展柜",
+  "/me": "个人中心",
+  "/me/likes": "我的喜欢",
+  "/me/favorites": "我的收藏",
+  "/me/follows": "关注与粉丝",
+  "/me/posts": "我的笔记",
+  "/notifications": "通知中心",
+  "/messages": "私信",
+  "/posts": "帖子详情",
+  "/mod-parts": "改件详情",
+  "/publish": "发布",
+  "/tools": "工具箱",
+  "/u": "用户主页",
+};
+
+const RESOURCE_COLLECTIONS: Record<string, { collection: string; field: string }> = {
+  "/build": { collection: "build_models", field: "name" },
+  "/mod-parts": { collection: "mod_parts", field: "title" },
+};
+
+const PB_ID = /^[a-zA-Z0-9]{15}$/;
+
+export async function resolvePageContext(
+  pb: PocketBase,
+  raw?: { page?: string; modelId?: string },
+): Promise<PageContext | undefined> {
+  const page = raw?.page && Object.hasOwn(PAGE_LABELS, raw.page) ? raw.page : "";
+  if (!page) return undefined;
+  const ctx: PageContext = { page: PAGE_LABELS[page] };
+  const target = RESOURCE_COLLECTIONS[page];
+  const id = raw?.modelId ?? "";
+  if (!target || !PB_ID.test(id)) return ctx;
+  try {
+    const row = await pb.collection(target.collection).getOne(id);
+    const name = String(row[target.field] ?? "").trim();
+    if (name) ctx.resourceName = name.slice(0, 60);
+  } catch {
+    /* 查不到或无权访问：只保留页面名，不把错误推给对话 */
+  }
+  return ctx;
+}

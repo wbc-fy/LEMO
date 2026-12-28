@@ -5,7 +5,7 @@ import { pb } from "../pocketbase";
 import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk, type Row } from "./core";
 import { parsePostRows } from "./posts/photos";
 import { getPublishedModPartsByIds, listModPartsPage } from "./modparts/catalog";
-import { kitsByIds } from "./modparts/kitSearch";
+import { kitsByIds } from "./kits/search";
 import type { CoverStyle, Kit, ModPart } from "../types";
 
 export const size = 18;
@@ -176,12 +176,22 @@ function matchesFamily(tag: SiteTag, kit: Kit) {
   return tag.kind === "brand" ? kit.brand === tag.value : kitLines(kit).some(line => kit.brand + " · " + line === tag.value);
 }
 
-export async function taggedParts(tag: SiteTag, page: number, kit?: Kit): Promise<Results> {
+// 页面按需提供市场目录。这里只依赖查询和链接生成，不加载改件界面。
+type Offer = { title: string; platform: "jd" | "xianyu" | "taobao"; price?: string; image: string; via?: unknown };
+type Market<T extends Offer> = {
+  marketByIds(ids: string[]): T[];
+  familyOffers(matches: (scope: string) => boolean): T[];
+  marketHref(product: T): string;
+};
+
+export async function taggedParts<T extends Offer>(
+  tag: SiteTag, page: number, loadMarket: () => Promise<Market<T>>, kit?: Kit,
+): Promise<Results> {
   if (tag.kind === "part") {
     const parts = await getPublishedModPartsByIds([tag.value]);
     return slice(parts.map(partEntry), page);
   }
-  const market = await import("@/features/modparts/MarketParts");
+  const market = await loadMarket();
   const offers = tag.kind === "market" ? market.marketByIds([tag.value])
     : market.familyOffers(scope => kit ? kitFitScopes(kit).includes(scope) : inFamily(tag, scope));
   const remote = tag.kind === "kit" ? await listModPartsPage({ kitId: tag.value, page, perPage: size, strict: true })

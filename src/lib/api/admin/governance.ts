@@ -1,3 +1,4 @@
+import { getById, listPage } from "../core/records";
 import type { DesignerShop, MessageContext, PrivateMessage, ReportRecord, ReportStatus } from "../../types";
 import { reportReasonLabel } from "../../config";
 import { utcDayStart, waitingSince } from "./home";
@@ -33,8 +34,8 @@ export async function reportQueue(options: {
     options.overdue && status === "pending" && "created<=" + q(waitingSince()),
     options.today && status === "resolved" && "resolvedAt>=" + q(utcDayStart()),
   ].filter(Boolean).join(" && ");
-  const result = await pb().collection("reports").getList(page, 25, {
-    filter, sort: oldest ? "created,id" : "-created,-id", requestKey: rk(),
+  const result = await listPage("reports", page, 25, {
+    filter, sort: oldest ? "created,id" : "-created,-id",
   });
   const rows = parseRows(reportSchema, result.items);
   if (rows.length !== result.items.length) throw new Error("举报数据不完整，请检查服务端记录");
@@ -159,8 +160,8 @@ export async function setOrgClaimStatus(id: string, status: "approved" | "reject
 export async function deleteReportTarget(report: ReportRecord): Promise<"deleted" | "missing"> {
   await requireRemote();
   // 执行动作前复核队列快照，防止过期页面直接处置已结案的目标。
-  const current = await pb().collection("reports").getOne(report.id, {
-    fields: "status,targetId,targetKind", requestKey: rk(),
+  const current = await getById("reports", report.id, {
+    fields: "status,targetId,targetKind",
   });
   if (current.status !== "pending" || current.targetId !== report.targetId || current.targetKind !== report.targetKind)
     throw new Error("这条举报已被处理或目标已变化，请刷新查看");

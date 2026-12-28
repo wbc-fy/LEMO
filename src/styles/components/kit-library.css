@@ -41,6 +41,7 @@
 .lm-library-open { display: flex; align-items: center; gap: var(--lemo-space-3); flex: 1; min-width: 0; min-height: var(--lemo-touch-min); }
 .lm-library-open > svg { flex: none; color: var(--lemo-text-muted); }
 .lm-library-art {
+  position: relative;
   flex: none;
   width: clamp(5rem, 28vw, 7rem);
   aspect-ratio: 1;
@@ -409,6 +410,36 @@
 .lm-product .lm-product-spec { order: 0; }
 
 .lm-product-image { touch-action: pan-y pinch-zoom; }
+/* 原图完整保留，右下角署名与计数独立排布。 */
+.lm-product-image[data-official=true] { padding-bottom: var(--lemo-space-10); }
+.lm-product-image[data-official=true] span { right: auto; left: var(--lemo-space-2); }
+.lm-kit-mark {
+  position: absolute;
+  right: var(--lemo-space-2);
+  bottom: var(--lemo-space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lemo-space-1);
+  padding: var(--lemo-space-1) var(--lemo-space-2);
+  color: var(--lemo-text);
+  background: var(--lemo-surface-float);
+  border-radius: var(--lemo-radius-sm);
+  font-size: var(--lemo-fs-meta);
+  font-weight: 600;
+  pointer-events: none;
+}
+.lm-kit-mark::before {
+  content: "";
+  width: var(--lemo-space-4);
+  height: var(--lemo-space-4);
+  background: url("/brand/lemo-m15.svg") center / contain no-repeat;
+}
+.lm-library-art .lm-kit-mark { right: 0; bottom: 0; }
+.lm-library-art:has(.lm-kit-mark) img { padding-bottom: var(--lemo-space-6); }
+.lm-kit-mark--full { bottom: calc(var(--lemo-space-2) + env(safe-area-inset-bottom, 0px)); }
+.lm-kit-rights { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--lemo-space-4); order: 3; }
+.lm-kit-rights small { width: 100%; color: var(--lemo-text-secondary); font-size: var(--lemo-fs-meta); }
+.lm-kit-rights a { display: inline-flex; align-items: center; min-height: var(--lemo-touch-min); }
 
 .lm-prices { min-width: 0; font-size: var(--lemo-fs-aux); color: var(--lemo-text-secondary); font-variant-numeric: tabular-nums; display: grid; gap: var(--lemo-space-2); }
 .lm-prices h2 { color: var(--lemo-text); }

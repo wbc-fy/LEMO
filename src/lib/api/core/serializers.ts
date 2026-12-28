@@ -14,8 +14,7 @@ import { sessionHandle } from "../../pocketbase";
 /* 约定：可选字段一律补默认值（空串/空数组/0/true），PB 列不接受 undefined；
    legacyId 恒为前端稳定 ID，读取端经 withId 映射回 id（规范 §04.2）。
    归属字段（ownerId/authorId/ownerHandle）一律盖当前会话身份（currentOwnerId），
-   不信任传入对象的值——保证"我的数据"恒归当前登录用户，且一次性迁移的存量
-   localStorage 行（ownerId 曾是 u1）也在写穿时重新归属到会话 ID。 */
+   不信任传入对象的值。调用方负责在写之前确认会话与源记录的明确归属一致。 */
 
 /** 实体藏品 → PB 行：brand/note 空串兜底、boxes 默认 1、price/progress/buildLog 允许 null。
  *  批次3④：cover 列剔除 url —— 图片唯一真相源是 photo 文件字段（读取时 getURL 派生），

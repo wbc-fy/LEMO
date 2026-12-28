@@ -2,7 +2,8 @@ import { it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { liveReader } from "../src/lib/liveCovers";
 import { gtin,compatible,detailCode,identities,line,hold,official } from "../scripts/lib/catalog-rules.mjs";
 
@@ -35,6 +36,57 @@ it("独立来源不能有比例或条码冲突，去重覆盖老库和批内",()
   expect(index.has(row)).toBe(true);
   index.add({sourceUrl:page,name:row.name});
   expect(index.has({...row,page:page+"2",code:"",name:"FRAME-ARMS-GIRL Gourai"})).toBe(true);
+});
+
+const upc="036000291452",ean="0"+upc;
+it("再版包装兼容 UPC-A 和 EAN-13，不同页面撞码待核，同页照常去重",()=>{
+  const old={id:"old",name:"另一种包装",sourceUrl:page+"-old",jan:row.code,
+    extraBarcodes:"4573102630575\t"+upc};
+  const index=identities([Object.freeze(old)]);
+  for(const code of [upc,ean,row.code,"4573102630575"]){
+    expect(index.has({...row,code})).toBe(true);
+    expect(index.needsBarcodeReview({...row,code})).toBe(true);
+    expect(index.needsBarcodeReview({...row,code,page:old.sourceUrl})).toBe(false);
+  }
+  const batch=identities([]);
+  batch.add({name:"先入库",jan:ean});
+  expect(batch.has({...row,code:upc})).toBe(true);
+  for(const extraBarcodes of ["1"+ean,ean+"1","0000000000000","036000291453"]){
+    expect(identities([{extraBarcodes}]).has({...row,code:ean})).toBeFalsy();
+  }
+});
+
+// 仅在 VM 中替代 PocketBase 的读写接口，覆盖采集快照生成后才补录条码的情形。
+function insert(jan:string,existing:Record<string,string>[]){
+  let inserted=0;
+  const app={
+    findCollectionByNameOrId:()=> "kits",
+    findRecordsByFilter(_table:string,filter:string,_sort:string,limit:number,_offset:number,
+      params:Record<string,string>){
+      if(!filter.includes("extraBarcodes"))return [];
+      expect(filter).toContain("extraBarcodes~{:short}");
+      expect(limit).toBe(0);
+      return existing.filter(r=>r.jan===params.full||r.jan===params.short||r.extraBarcodes?.includes(params.short))
+        .map(r=>({getString:(key:string)=>r[key]??""}));
+    },
+    save:()=>{inserted++;},
+  };
+  runInNewContext(readFileSync("scripts/ops/catalog/insert.js","utf8"),{
+    migrate:(up:(api:typeof app)=>void)=>up(app),
+    $os:{readFile:()=>JSON.stringify([{id:"new",name:"另一款",jan}])},
+    toString:String,Record:class {set(){}},
+  });
+  return inserted;
+}
+
+it("入库前按完整包装条码再次核对，略过包含相同数字的长串",()=>{
+  for(const [jan,other] of [[upc,ean],[ean,upc]]){
+    expect(()=>insert(jan,[{jan:other}])).toThrow("包装条码已收录");
+    const substring={extraBarcodes:"1"+ean};
+    expect(()=>insert(jan,[substring,{extraBarcodes:row.code+" "+other}])).toThrow("包装条码已收录");
+    expect(insert(jan,[substring])).toBe(1);
+  }
+  expect(insert("",[{extraBarcodes:ean}])).toBe(1);
 });
 
 it("同一进程热载新图库，摘要错误保留上版",async()=>{

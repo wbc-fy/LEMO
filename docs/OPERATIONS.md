@@ -20,7 +20,8 @@
 | 超管账号密码 | 服务器 `/opt/lemo/.env` 的 `SUPERUSER_EMAIL/PASSWORD` | **唯一真相源是 .env**，见下方头号红线 |
 | 运营管理员邮箱 | 同上 `.env` 的 `ADMIN_USER_EMAIL`（批次7） | 只放 email 不放密码；setup 据此给该站内账号打 isAdmin 标记，日常运营走 `https://lemo67.com/admin` 中文后台（DEPLOY §8.5） |
 | QQ SMTP 授权码 | 同上 `.env` 的 `SMTP_PASSWORD` | 是授权码不是 QQ 密码；**永不进仓库** |
-| 全部业务数据 | docker 卷 `pb_data`（SQLite + 上传照片 + 自动备份） | `down -v` 会连锅端，见 §四 |
+| 主站业务库与 PB 文件 | docker 卷 `pb_data`（SQLite + 上传照片 + 自动备份） | `down -v` 会连锅端，见 §四 |
+| 卷外资产 | 私有改件、厂商图库、采价账本、模型发布快照等 | 分别核对保管位置与恢复证据，见[数据地图](DATA-MAP.md) |
 
 > **仓库纪律**：`.env*`（除两个 example 模板）已 gitignore；任何真实密码、
 > 授权码、公网凭据**一律不写进仓库任何文件**（包括本文）。本文出现
@@ -82,8 +83,8 @@ ssh 里直接前台跑会随本地断线而死——用 nohup 子 shell 脱管�
 
 ## 四、数据与备份（唯一不可再生的东西）
 
-- 一切都在卷 `pb_data`：SQLite（账号/帖子/评论/举报）+ `storage/`（上传照片原件）
-  + `backups/`（自动备份落点）。**`docker compose down -v` 的 `-v` 会删卷 = 删全部数据**，
+- 主站卷 `pb_data` 包括 SQLite（账号、帖子、评论、举报等）、`storage/`（PB 上传照片原件）
+  和 `backups/`（自动备份落点）。**`docker compose down -v` 会删除项目卷及其中的数据**，
   日常起停用 `docker:down`（不带 -v），永远别顺手加 -v。
 - 自动备份已开（setup.mjs 注入 cron `6 19 * * *`，PB 容器 UTC = 北京次日 03:06，滚动保留 7 份），
   `/_/` → Settings → Backups 可手动触发/下载。
@@ -282,6 +283,10 @@ grep -E '^BACKUP_CRON=' /opt/lemo/.env
 `
 
 > PB 容器时区是 UTC：北京 03:00–05:59 = UTC 19:00–21:59（前一天）。改 PB cron 时不要直接写北京时间。
+
+## 宿主机只读巡检
+
+按[项目健康检查](PROJECT-HEALTH.md)核对定时器、报告时效和各项结果。宿主机每 15 分钟汇总展柜写入、加工队列、备份、异地复制和最近的生产恢复记录。报告只保存在本机，未接入后台控制接口，不增加 Web 权限。更新脚本、停用和恢复定时器均独立于 Web 发版。
 
 ## 自动化管理中心
 

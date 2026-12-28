@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconBell, IconChevronRight, IconHeart } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { watchedKits } from "@/lib/api/modparts/kitSearch";
-import { modelBrands } from "@/lib/modelSync";
+import { watchedKits } from "@/lib/api/kits/search";
+import { modelBrands } from "@/lib/modelBrands.mjs";
 import type { Kit } from "@/lib/types";
-import { useKitWatch, useWatchUpdates } from "./useKitWatch";
+import { wishFor } from "@/lib/kitWatch";
+import { releaseKey } from "@/lib/kitReleases";
+import { useKitWatch, useReleases, useWatchUpdates } from "./useKitWatch";
 import s from "./watch.module.css";
 
 export function FollowBrand({ brand, state, detail }: { detail?: boolean; brand: string; state: ReturnType<typeof useKitWatch> }) {
@@ -41,9 +43,11 @@ export function FollowBrand({ brand, state, detail }: { detail?: boolean; brand:
 export function WishButton({ kit }: { kit: Kit }) {
   const state = useKitWatch();
   const { watch, key, toggle } = state;
-  const wished = watch.wishes.some(w => w.id === kit.id);
+  const feed = useReleases(watch.wishes.some(w=>!!w.release));
+  const item = feed.entries?.find(row=>row.kitId===kit.id);
+  const wished = !!wishFor(watch,kit.id,item && releaseKey(item));
   return <div className={s.productActions}>
-    <button type="button" disabled={!key} aria-pressed={wished} onClick={() => toggle(kit)}>
+    <button type="button" disabled={!key} aria-pressed={wished} onClick={() => toggle(kit,item)}>
       <IconHeart size={18} filled={wished} />{wished ? "已加入" : "想买"}
     </button>
     {kit.brand && modelBrands.includes(kit.brand) && <FollowBrand detail key={key} brand={kit.brand} state={state} />}
@@ -53,12 +57,12 @@ export function WishButton({ kit }: { kit: Kit }) {
 
 export function WatchNotice() {
   const { updates } = useWatchUpdates();
-  const { alerts, fresh } = updates;
-  if (!alerts.length && !fresh.length) return null;
+  const { alerts, fresh, changes } = updates;
+  if (!alerts.length && !fresh.length && !changes.length) return null;
   const first = alerts[0];
   return <Link className={s.notice} href="/kits/watch">
     <IconBell size={18} />
-    <span className="lm-ellipsis-1">{first ? first.label + " · " + first.kit.name : fresh[0].brand + " · " + fresh[0].name}</span>
-    <strong>{alerts.length + fresh.length} 条动态</strong><IconChevronRight size={14} />
+    <span className="lm-ellipsis-1">{changes.length ? changes[0].name+" · "+changes[0].label : first ? first.label + " · " + first.kit.name : fresh[0].brand + " · " + fresh[0].name}</span>
+    <strong>{changes.length + alerts.length + fresh.length} 条动态</strong><IconChevronRight size={14} />
   </Link>;
 }

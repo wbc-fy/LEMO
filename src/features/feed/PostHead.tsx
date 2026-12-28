@@ -1,5 +1,8 @@
 "use client";
 
+import { domesticEdition, featureFlags } from "@/lib/config";
+import { showUnsupported } from "@/features/mascot/unsupported";
+
 /**
  * 帖子详情作者顶栏（2026-12-03 移动端小红书排版对齐）：
  * 返回 + 作者头像/名字 + 红描边「关注」胶囊（本人帖不渲染）+ 分享箭头 + ⋮ 菜单
@@ -37,6 +40,7 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import PostManage from "@/features/feed/PostManage";
+import { isArchivedForumPost } from "@/lib/edition";
 import ReportSheet from "@/features/feed/ReportSheet";
 import { deletePost, getFollowState, toggleFollow } from "@/lib/api";
 import { copyText } from "@/lib/utils";
@@ -110,6 +114,12 @@ export default function PostHead({ post }: { post: Post }) {
   };
 
   const onPrivateShare = async () => {
+    if (domesticEdition) {
+      // 先卸下模态遮罩，再让小乐提示。此分支不复制链接、不跳转。
+      setShareOpen(false);
+      requestAnimationFrame(() => showUnsupported());
+      return;
+    }
     const ok = await copyWithToast(pageUrl(), "链接已复制，去私信里粘贴给好友");
     if (!ok) return;
     setShareOpen(false);
@@ -259,12 +269,12 @@ export default function PostHead({ post }: { post: Post }) {
         <div className="lm-sharesheet__divider" />
 
         <div className="lm-sharesheet__grid lm-sharesheet__grid--tools">
-          <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
+          {(domesticEdition || featureFlags.privateMessages) && <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
             <span className="lm-sharesheet__tool">
               <IconSend size={22} />
             </span>
             <span>私信好友</span>
-          </button>
+          </button>}
           <button
             type="button"
             className="lm-sharesheet__item"
@@ -281,12 +291,12 @@ export default function PostHead({ post }: { post: Post }) {
           </button>
           {isOwn && isRemote ? (
             <>
-              <button type="button" className="lm-sharesheet__item" onClick={onEdit}>
+              {!isArchivedForumPost(post) && <button type="button" className="lm-sharesheet__item" onClick={onEdit}>
                 <span className="lm-sharesheet__tool">
                   <IconEdit size={22} />
                 </span>
                 <span>编辑帖子</span>
-              </button>
+              </button>}
               <button
                 type="button"
                 className="lm-sharesheet__item"

@@ -37,7 +37,7 @@ function ModPartCard({
   typeLabel,
   variant = "default",
 }: {
-  part: ModPart;
+  part: ModPart & { searchFit?: string };
   fit?: string;
   showLiked?: boolean;
   /** 指南 03 列表：始终显示点赞数（含 0），与概念图一致 */
@@ -65,7 +65,7 @@ function ModPartCard({
       href={`/mod-parts/${part.id}`}
       className={discovery ? "lm-note lm-note--discovery" : "lm-note"}
       aria-label={a11yLabel}
-      aria-description={fit ? [part.category, fit].filter(Boolean).join("，") : undefined}
+      aria-description={part.searchFit ?? (fit ? [part.category, fit].filter(Boolean).join("，") : undefined)}
     >
       <div className="lm-part-visual" style={{ position: "relative" }}>
         {/* 类型角标：作品状态（3D 体验）属于封面属性，移到封面上给作者行腾出宽度；
@@ -93,6 +93,7 @@ function ModPartCard({
           {discovery && <span className="lm-part-label">{part.category || "改件"}</span>}
           {part.title}
         </div>
+        {!discovery && part.searchFit && <div className="lm-kit-spec">{part.searchFit}</div>}
         {discovery && ((fit && photoCount > 0) || pieces > 0) && (
           <div className="lm-kit-spec" data-owned={matched || undefined}>
             {pieces > 0 && <span className="lm-part-pieces">{pieces} 个分件</span>}

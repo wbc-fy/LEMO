@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
-import { watchedKits } from "@/lib/api/modparts/kitSearch";
-import { parseWatch, today, watchUpdates, type Watch } from "@/lib/kitWatch";
+import { watchedKits } from "@/lib/api/kits/search";
+import { releaseFeed } from "@/lib/api/kits/releases";
+import { releaseKey, type Release } from "@/lib/kitReleases";
+import { parseWatch, today, watchUpdates, wishFor, type Watch } from "@/lib/kitWatch";
 import type { Kit } from "@/lib/types";
 
 function subscribe(refresh: () => void) {
@@ -37,14 +39,16 @@ export function useKitWatch() {
       return false;
     }
   }
-  function toggle(kit: Kit) {
-    const exists = watch.wishes.some(w => w.id === kit.id);
+  function toggle(kit: Kit, entry?: Release) {
+    const ref = entry ? releaseKey(entry) : undefined;
+    const exists = wishFor(watch,kit.id,ref);
+    const id = exists?.id ?? kit.id;
     const ok = save(prev => {
-      const rest = prev.wishes.filter(w => w.id !== kit.id);
+      const rest = prev.wishes.filter(w => w.id !== id);
       return {
         ...prev,
-        wishes: exists ? rest : [{ id: kit.id, name: kit.name, remind: true, since: today() }, ...rest],
-        read: prev.read.filter(k => !k.startsWith(kit.id + "/")),
+        wishes: exists ? rest : [{ id, name: kit.name, remind: true, since: today(), release:ref, plan:entry?.date ?? kit.releaseDate ?? "" }, ...rest],
+        read: prev.read.filter(k => !k.startsWith(id + "/")),
       };
     });
     if (ok) toast.show(exists ? "已移出想买清单" : "已加入本机想买清单", "success");
@@ -52,10 +56,33 @@ export function useKitWatch() {
   return { watch, key, save, toggle };
 }
 
+export function useReleases(active=true) {
+  const [entries,setEntries]=useState<Release[]>();
+  const [failed,setFailed]=useState(false);
+  const [tick,setTick]=useState(0);
+  useEffect(()=>{
+    if(!active) return;
+    let live=true;
+    function load(){
+      void releaseFeed().then(items=>{
+        if(live){setEntries(items);setFailed(false);}
+      }).catch(()=>{if(live)setFailed(true);});
+    }
+    load();
+    const timer=setInterval(load,30*60*1000);
+    window.addEventListener("focus",load);
+    return ()=>{live=false;clearInterval(timer);window.removeEventListener("focus",load);};
+  },[active,tick]);
+  return {entries,failed,retry:()=>setTick(n=>n+1)};
+}
+
 export function useWatchUpdates() {
   const state = useKitWatch();
   const { key, watch } = state;
-  const query = JSON.stringify([watch.brands.map(b => b.name), watch.wishes.map(w => w.id)]);
+  const feed=useReleases(watch.wishes.length>0);
+  const related = new Map(feed.entries?.map(row=>[releaseKey(row),row.kitId]));
+  const query = JSON.stringify([watch.brands.map(b => b.name), watch.wishes.flatMap(w =>
+    w.id===w.release ? related.get(w.id) ?? [] : [w.id])]);
   const identity = JSON.stringify([key, query]);
   const empty = !watch.brands.length && !watch.wishes.length;
   const [data, setData] = useState<{ identity: string; rows: Kit[]; failed: boolean }>();
@@ -80,7 +107,7 @@ export function useWatchUpdates() {
     };
   }, [key, empty, identity, query, tick, day]);
   const current = data?.identity === identity ? data : undefined;
-  const updates = useMemo(() => watchUpdates(watch, current?.rows ?? [], day), [watch, current, day]);
-  return { ...state, updates, day, retry: () => setTick(t => t + 1), failed: current?.failed,
-    loading: !key || (!current && !empty) };
+  const updates = useMemo(() => watchUpdates(watch, current?.rows ?? [], day, feed.entries), [watch, current, day, feed.entries]);
+  return { ...state, updates, day, retry: () => { setTick(t => t + 1); feed.retry(); }, failed: current?.failed || feed.failed,
+    loading: !key || (!current && !empty) || (!!watch.wishes.length && !feed.entries && !feed.failed) };
 }

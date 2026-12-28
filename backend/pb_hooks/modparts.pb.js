@@ -125,6 +125,7 @@ onRecordCreateRequest(
       require(__hooks + "/_phoneGate.js").check(e.auth);
       require(__hooks + "/_wordFilter.js").checkPart(e);
     }
+    if (e.auth && !e.auth.isSuperuser()) require(__hooks + "/_copyright.js").guard(e, false, true);
     if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, false, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "create");
     require(__hooks + "/_ipRegion.js").remember(e);
@@ -220,6 +221,7 @@ onRecordUpdateRequest(
       require(__hooks + "/_phoneGate.js").check(e.auth);
       require(__hooks + "/_wordFilter.js").checkPart(e);
     }
+    if (e.auth && !e.auth.isSuperuser()) require(__hooks + "/_copyright.js").guard(e, true, true);
     if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, true, "mod_parts");
     require(__hooks + "/_mediaquota.js").commit(e, "update");
     require(__hooks + "/_ipRegion.js").remember(e);
