@@ -9,7 +9,7 @@
  *
  * 不变契约：
  * - 仅本人可访问（useAuth 门控 + PB list 规则仅本人可见，被拉黑方 200-空=反枚举）；
- * - 私信功能关闭时整页空态、/me 入口同步隐藏（featureFlags.privateMessages）；
+ * - 黑名单功能关闭时整页空态、/me 入口同步隐藏（featureFlags.userBlocks）；
  * - 解除二次确认后再调 unblockUser，失败回滚保留原记录。
  */
 import { useEffect, useRef, useState } from "react";
@@ -55,7 +55,7 @@ export default function MyBlocksPage() {
     <>
       <TopBar title="黑名单" showBack backHref="/me" />
       <div className="lm-page lm-blocks">
-        {!featureFlags.privateMessages ? (
+        {!featureFlags.userBlocks ? (
           <EmptyState icon={<IconBan size={40} strokeWidth={1.5} />} text="黑名单功能暂未开放" />
         ) : (
           <>

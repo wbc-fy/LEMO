@@ -14,6 +14,8 @@ import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
 import NoteBody from "@/components/post/NoteBody";
 import Sheet from "@/components/ui/Sheet";
 import PostGallery from "@/features/feed/PostGallery";
+import { showUnsupported, unsupportedMessage } from "@/features/mascot/unsupported";
+import { isArchivedForumPost } from "@/lib/edition";
 import { noteArtCovers, noteArtNames, selectableCovers } from "@/lib/noteCovers";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
@@ -163,6 +165,11 @@ function PublishForm() {
       }
       if (found.authorId !== currentOwnerId()) {
         setLoadError("只能编辑自己发布的帖子");
+        return;
+      }
+      if (isArchivedForumPost(found)) {
+        showUnsupported();
+        setLoadError(unsupportedMessage);
         return;
       }
       const previews = found.status && found.status !== "published" && found.photos

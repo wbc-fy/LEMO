@@ -20,10 +20,10 @@ it("首页问题能跳转到对应的业务章节", () => {
   expect(anchors.filter(anchor => !headings.has(anchor))).toEqual([]);
 });
 
-it("从项目地图能找到每个前端业务目录或其中的具体入口", () => {
-  const features = readdirSync("src/features", { withFileTypes: true }).filter(entry => entry.isDirectory());
+it.each(["src/features", "src/lib/api"])("项目地图覆盖 %s 的每个业务目录或具体入口", root => {
+  const features = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory());
   const missing = features.filter(entry => {
-    const dir = resolve("src/features", entry.name);
+    const dir = resolve(root, entry.name);
     return !links.some(path => path === dir || path.startsWith(dir + sep));
   });
   expect(missing.map(entry => entry.name)).toEqual([]);

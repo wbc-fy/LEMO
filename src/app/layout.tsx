@@ -13,9 +13,12 @@ import ActionDialogHost from "@/components/ui/ActionDialogHost";
 import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
 import MascotLoader from "@/features/mascot/MascotLoader";
-import { apiConfig, siteConfig } from "@/lib/config";
+import dynamic from "next/dynamic";
+import { apiConfig, internationalEdition, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
+
+const InternationalSite = dynamic(() => import("@/features/edition/InternationalSite"));
 
 export const metadata: Metadata = {
   title: {
@@ -52,9 +55,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const assetsBase = process.env.NEXT_PUBLIC_ASSETS_BASE?.trim();
   if (assetsBase) preconnect(assetsBase);
 
-  return (
-    <html lang="zh-CN">
-      <body>
+  const app = (
         <ToastProvider>
           <ActionDialogHost />
           {/* 安装状态变化不应触发尚在等待页面脚本的路由重新渲染。 */}
@@ -66,6 +67,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <MascotLoader />
           </YouthBoundary>
         </ToastProvider>
+  );
+  return (
+    <html lang="zh-CN">
+      <body>
+        {internationalEdition ? <InternationalSite>{app}</InternationalSite> : app}
       </body>
     </html>
   );

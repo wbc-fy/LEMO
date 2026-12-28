@@ -1,5 +1,5 @@
 import { reviewedEditions } from "./reviewedEditions.mjs";
-import { companies, existingBrands, makerPages } from "./modelBrands.mjs";
+import { domesticBrands, existingBrands, makerPages } from "./modelBrands.mjs";
 import { brands, catalogSource } from "./catalogRegistry.mjs";
 import { z } from "zod";
 
@@ -12,7 +12,7 @@ export const newsSchema = z.object({
 export type Brief = z.infer<typeof newsSchema>;
 
 export const catalogBrands = brands.filter(brand => !existingBrands.includes(brand));
-export { companies, makerPages, modelBrands } from "./modelBrands.mjs";
+export { makerPages, modelBrands } from "./modelBrands.mjs";
 
 // 有独立采集器的厂商只接受以下补充来源。不能借此导入站外图片。
 export function supplementSource(brand:string, url:string) {
@@ -35,7 +35,7 @@ export function reviewedEdition(kit:Edition) {
     kit.productType === type && kit.grade === grade && (kit.scale ?? "") === scale;
 }
 
-export const collectedSchema = z.object({
+const productRow = z.object({
   kit: z.object({
     id: z.string().regex(/^auto[a-f0-9]{11}$/),
     name: z.string().min(1).max(60).regex(/^[^<>\r\n]+$/),
@@ -49,12 +49,9 @@ export const collectedSchema = z.object({
   }).strict(),
   image: z.string().optional(),
   imagePage: z.string().optional(),
-}).transform(({kit,image,imagePage}): {kit:typeof kit; image?:string; imagePage?:string} => {
-  // 已核验版本保留原始输入供下方校验，避免兼容逻辑提前吞掉外链。
-  if (Object.hasOwn(reviewedEditions, kit.id)) return {kit, image, imagePage};
-  // 老快照可能含资料站缩略图。保留型号，读取与下次落盘时一并去掉旧图。
-  return Object.hasOwn(companies,kit.brand) && !supplementSource(kit.brand,kit.sourceUrl) ? {kit} : {kit,image,...(imagePage ? {imagePage} : {})};
-}).refine(({kit,image,imagePage}) => {
+});
+
+export const collectedSchema = productRow.refine(({kit,image,imagePage}) => {
   const {brand,sourceUrl,productNo,grade} = kit;
   if (Object.hasOwn(reviewedEditions, kit.id)) return !image && !imagePage && reviewedEdition(kit);
   if (!image && supplementSource(brand,sourceUrl)) {
@@ -90,12 +87,22 @@ export const collectedSchema = z.object({
     && /^https:\/\/kotobukiya-us\.com\/cdn\/shop\/files\/[\w.%+-]+\.(?:png|jpe?g|webp)\?v=\d+&width=\d+$/i.test(image ?? "");
   if (brand === "藏玩阁") return /^https:\/\/www\.cangtoys\.com\/products\/\w+\.html$/.test(sourceUrl)
     && /^https:\/\/www\.cangtoys\.com\/resource\/images\/\w+\.(?:jpg|png)$/i.test(image ?? "");
-  return Object.hasOwn(companies,brand) && /^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(sourceUrl);
+  return false;
 });
+
+// 只兼容已经存在的本地快照，保留展柜依赖的型号和 ID。
+// 旧链接、缩略图不再返回或写回。新增和导入只允许 collectedSchema。
+const legacyProduct = productRow.extend({
+  kit: productRow.shape.kit.extend({
+    sourceUrl: z.union([z.literal(""), z.string().regex(/^https:\/\/www\.hpoi\.net\/hobby\/\d+$/)]),
+  }),
+}).refine(({kit}) => domesticBrands.includes(kit.brand) && kit.grade === "other" &&
+  !kit.productNo && !Object.hasOwn(reviewedEditions, kit.id))
+  .transform(({kit}) => ({kit: {...kit, sourceUrl: ""}, image: undefined, imagePage: undefined}));
 
 export const snapshotSchema = z.object({
   cursors: z.record(z.string(),z.number().int().min(2).max(9999)).optional(),
-  updated: z.iso.datetime(), news: z.array(newsSchema), products: z.array(collectedSchema),
+  updated: z.iso.datetime(), news: z.array(newsSchema), products: z.array(z.union([collectedSchema, legacyProduct])),
 });
 export type ModelSnapshot = z.infer<typeof snapshotSchema>;
 

@@ -1,0 +1,180 @@
+/* 国际版与国内版共用网站框架和导航。 */
+.lm-community-gate {
+  width: 100%;
+  max-width: var(--lemo-thread-w);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.lm-international-login {
+  max-width: var(--lemo-collectible-w);
+  margin: var(--lemo-space-10) auto;
+  padding: var(--lemo-space-6);
+}
+:root[data-community-check] body > * { visibility: hidden; }
+:root[data-community-check] .lm-community__checking {
+  visibility: visible;
+  display: grid;
+  position: fixed;
+  inset: 0;
+  place-items: center;
+  color: var(--lemo-text-secondary);
+  background: var(--lemo-bg-page);
+}
+.lm-community__checking { display: none; }
+.lm-board {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  gap: var(--lemo-space-2);
+  overflow-wrap: anywhere;
+}
+
+/* 各标签只滚动自己的阅读区域，短列表或空状态不会改变切换栏位置。 */
+.lm-board .lm-tab-panel {
+  min-width: 0;
+  padding: var(--lemo-space-1) 0 var(--lemo-space-6);
+}
+
+.lm-board__form {
+  width: 100%;
+  max-width: var(--lemo-thread-w);
+  margin-inline: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lm-board__identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 var(--lemo-space-3) var(--lemo-space-3);
+  min-width: 0;
+  column-gap: var(--lemo-space-2);
+  border-radius: var(--lemo-radius-card);
+}
+
+.lm-board__number {
+  grid-column: 1 / -1;
+  user-select: all;
+}
+
+.lm-board__manage {
+  grid-area: 1 / 2;
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+
+.lm-board__help {
+  display: none;
+}
+
+.lm-board__toolbar .lm-btn--secondary {
+  min-width: calc(3em + var(--lemo-space-10));
+}
+
+.lm-board__caption {
+  font-size: var(--lemo-fs-aux);
+  color: var(--lemo-text-secondary);
+}
+
+.lm-board__entry,
+.lm-board__replies {
+  gap: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-card);
+}
+
+.lm-board__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lemo-space-2);
+}
+
+.lm-board__text {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.lm-board__actions {
+  column-gap: var(--lemo-space-1);
+  row-gap: 0;
+}
+
+.lm-board__actions .lm-btn {
+  padding-inline: var(--lemo-space-2);
+  color: var(--lemo-text-secondary);
+}
+
+.lm-board__replies {
+  background: var(--lemo-surface-soft);
+  padding: var(--lemo-space-3);
+  border-radius: var(--lemo-radius-md);
+}
+
+.lm-board__replies > .lm-col + .lm-col {
+  padding-top: var(--lemo-space-3);
+  border-top: 1px solid var(--lemo-border);
+}
+
+.lm-board .lm-btn {
+  flex: none;
+  min-height: var(--lemo-touch-min);
+}
+
+.lm-board__tabs {
+  flex-wrap: wrap;
+  gap: var(--lemo-space-4);
+  justify-content: space-evenly;
+  border-bottom: 1px solid var(--lemo-border);
+}
+
+.lm-board__tabs .lm-tab {
+  min-height: var(--lemo-touch-min);
+  min-width: var(--lemo-touch-min);
+  font-size: var(--lemo-fs-body);
+}
+
+@media (min-width: 960px) {
+  .lm-board {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-rows: auto minmax(calc(4 * var(--lemo-touch-min)), 1fr);
+    gap: var(--lemo-space-3) var(--lemo-space-6);
+  }
+
+  .lm-board__identity {
+    grid-area: 1 / 2 / -1;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--lemo-space-3) var(--lemo-space-4);
+    row-gap: var(--lemo-space-2);
+  }
+
+  .lm-board__manage {
+    grid-area: auto;
+    justify-content: start;
+    border-top: 1px solid var(--lemo-border);
+    border-radius: 0;
+    padding-inline: 0;
+    color: var(--lemo-text);
+    font-size: var(--lemo-fs-body);
+  }
+
+  .lm-board__help {
+    display: block;
+    padding-block: var(--lemo-space-2);
+  }
+
+  .lm-board__entry {
+    padding: var(--lemo-space-6);
+  }
+
+  .lm-board__tabs {
+    gap: var(--lemo-space-8);
+    justify-content: start;
+  }
+
+  .lm-board__tabs .lm-tab {
+    font-size: var(--lemo-fs-h2);
+  }
+}

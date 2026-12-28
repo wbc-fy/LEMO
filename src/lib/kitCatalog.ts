@@ -1,8 +1,9 @@
+import { businessApi } from "@/lib/edition/business";
 import type { Facet } from "./kitDiscovery";
 import type { KitTitles } from "./kitTitles";
 import type { Kit } from "./types";
 
-export const catalogUrl = "/api/search/kits?catalog=1";
+export const catalogUrl = businessApi("/api/search/kits?catalog=1");
 export const catalogPreload = { as: "fetch", crossOrigin: "anonymous", fetchPriority: "high" } as const;
 export type CatalogTitles = { entries: KitTitles; until: number };
 type Row = Facet & { line?: string; machineCode?: string };

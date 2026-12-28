@@ -8,7 +8,7 @@ import type { Kit } from "../src/lib/types";
 it("单品资料按档案匹配，每款有独立中文正文和可追溯的来源", () => {
   const texts = new Set<string>();
   for (const [id, entry] of Object.entries(entries)) {
-    const kit = { id, name: entry.name, brand: entry.brand };
+    const kit = { id, name: entry.name, brand: entry.brand, sourceUrl: entry.url };
     const ref = kitReference(kit, [], catalogNote(id));
     expect(ref?.specific, id).toBe(true);
     expect(kitTitle(kit.name).replaceAll("版", ""), id).toMatch(/[一-龥]/);

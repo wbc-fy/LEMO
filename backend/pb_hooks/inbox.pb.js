@@ -2,6 +2,7 @@
 
 /** 以会话为单位分页。先按本人可见性筛消息，再计算最新消息和未读数。 */
 routerAdd("GET", "/api/lemo/messages/conversations", (e) => {
+  require(__hooks + "/_edition.js").guardMessages();
   const me = e.auth.id;
   const query = e.requestInfo().query || {};
   const time = query.time || "";

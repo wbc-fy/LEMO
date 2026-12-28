@@ -547,6 +547,18 @@
   color: var(--lemo-primary);
 }
 
+.lm-search-discovery {
+  display: grid;
+  gap: var(--lemo-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--lemo-text-secondary);
+  overflow-wrap: anywhere;
+}
+.lm-search-discovery > .lm-kit-query-tools { flex-wrap: wrap; }
+.lm-search-discovery .lm-chip { max-width: 100%; white-space: normal; }
+.lm-search-discovery :is(button, a) { min-height: var(--lemo-touch-min); }
+.lm-search-discovery__preview { width: 100%; height: 164px; object-fit: contain; }
+
 /* 手机横滑，桌面在可用列宽内展开。使用统一的触控和按压样式。 */
 .lm-kit-query-tools {
   display: flex;
@@ -558,6 +570,8 @@
   font-size: var(--lemo-fs-aux);
 }
 .lm-kit-query-tools > * { flex: none; }
+.lm-search-conditions .lm-chip { max-width: 100%; gap: var(--lemo-space-1); }
+.lm-search-conditions .lm-chip > .lm-ellipsis-1 { min-width: 0; }
 .lm-kit-query-tools :is(button, a) { min-height: var(--lemo-touch-min); }
 .lm-kit-query-tools .lm-product-link { padding-inline: var(--lemo-space-1); }
 @media (min-width: 960px) {

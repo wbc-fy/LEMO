@@ -1,3 +1,4 @@
+import { localOfficials } from "@/lib/kitRights.server";
 import { cache } from "react";
 import type { KitPreviews } from "@/lib/kitPreviews";
 import { allCovers, makerCovers } from "@/lib/makerCovers";
@@ -16,7 +17,7 @@ export async function localKitPreviews() {
     if (previews[kit.id] || !image || (kit.sourceUrl?.startsWith("https://manual.bandai-hobby.net/") && !imagePage)) continue;
     previews[kit.id] = { image, page:imagePage ?? kit.sourceUrl, site:imagePage ? "BANDAI SPIRITS" : kit.brand === "万代" ? "万代食玩" : kit.brand };
   }
-  return previews;
+  return { ...previews, ...await localOfficials(host,backend) };
 }
 
 export const kitCovers = cache(async function kitCovers(): Promise<KitPreviews> {

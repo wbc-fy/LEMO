@@ -56,6 +56,7 @@
 | --- | --- | --- |
 | [发布笔记](../src/app/publish/)、[看广场](../src/features/feed/)与[读帖](../src/app/posts/) | [草稿恢复](../src/features/publish/usePublishDraft.ts)与[照片重试](../src/features/publish/usePendingPhotos.ts)独立处理。[草稿接口](../src/lib/api/posts/drafts.ts)、[本机副本](../src/lib/api/posts/local.ts)、[提交](../src/lib/api/posts/publishing.ts)和[查询](../src/lib/api/posts/queries.ts)分开。`posts` 由[审核钩子](../backend/pb_hooks/moderation.pb.js)控制公开状态 | [发布](../tests/e2e/specs/publish.spec.ts)失败后可继续编辑。本人可见的草稿或待审记录不能从[公开列表](../tests/e2e/specs/patrol.spec.ts)泄露 |
 | 回复、点赞、关注 | [分页与订阅合并](../src/features/feed/useCommentPages.ts)和[回复状态](../src/features/feed/useCommentReply.ts)使用[评论接口](../src/lib/api/posts/comments.ts)、[互动](../src/lib/api/interactions.ts)、[关注](../src/lib/api/follows.ts)写各自关系。[本机互动](../src/lib/api/interaction-storage.ts)经[会话同步](../src/lib/api/core/interaction-sync.ts)核对，计数由 PB 钩子维护 | [讨论回归](../tests/e2e/specs/post-discussion.spec.ts)和[账号切换](../tests/lib/interaction-account.test.ts)检查目标、重复操作和旧账号状态 |
+| [双站入口](../src/features/edition/)与[共用网站](../src/app/) | [国内授权](../backend/pb_hooks/international.pb.js)签发一次性票据，[临时访问](../backend/pb_hooks/webSession.pb.js)沿用国内账号和展柜，lemo67.net 的[独立服务](../international/)处理论坛、评论与私信 | [双版部署与回退](WEB-EDITIONS.md)和[浏览器验收](../tests/e2e/specs/editions.spec.ts)核对同账号切换与撤回 |
 | [收发私信](../src/features/messages/)、[通知](../src/features/notifications/)与[拉黑](../src/features/blocks/) | [私信](../src/lib/api/messages.ts)与[通知接口](../src/lib/api/notifications.ts)依赖 PB 身份和实时事件，设备推送另走[推送接口](../src/app/api/push/) | 离线后取消订阅不反复重连。[订阅回归](../tests/lib/messages-realtime.test.ts)和[社区集成](../tests/pocketbase/community.integration.mjs)核对消息边界 |
 
 ## 小乐与工具
@@ -92,5 +93,6 @@
 
 1. 在[项目看板](https://github.com/wbc-fy/LEMO/issues/371)跟踪在办风险、产品验收和发布决定。[待办清单](planning/TODO.md)只放尚未开工的事项。按用户动作选主责模块，注明数据归属、失败时用户看到什么、如何复验。
 2. 同一字段、迁移、钩子或跨端存储格式由一方先确定兼容约定，各业务依序接入。公共读写能力见 [API 核心层](../src/lib/api/core/)。包内直接引用具体实现，保留页面已有导入路径。遵循[并行协议](PARALLEL.md)与[提交流程](CONTRIBUTING.md)。
-3. 改业务入口、账号规则、同步方式或部署单元时，在同一 PR 更新本页。集合归属、关联或恢复范围变化时更新[数据地图](DATA-MAP.md)。[地图检查](../tests/module-map.test.ts)核对本地链接和业务目录覆盖。按[工作守则](../CLAUDE.md)执行相应验证，测试入口见[检查工作流](../.github/workflows/pr-checks.yml)。
+3. 改业务入口、账号规则、同步方式或部署单元时，在同一 PR 更新本页。集合归属、关联或恢复范围变化时更新[数据地图](DATA-MAP.md)。[地图检查](../tests/module-map.test.ts)核对本地链接、业务目录与数据访问目录。[项目健康检查](PROJECT-HEALTH.md)列出依赖、页面体积、同步、加工和恢复的检查依据。按[工作守则](../CLAUDE.md)执行相应验证，测试入口见[检查工作流](../.github/workflows/pr-checks.yml)。
 4. [成果日志](../CHANGELOG.md)记录变更和验证环境。上线后再记日期、版本、线上结果和回退依据，区分隔离验证、人工验收和正式发布。
+5. 宿主机[定时器](../scripts/ops/lemo-project-health.timer)每 15 分钟调用[只读巡检服务](../scripts/ops/lemo-project-health.service)。输入来自现有卷，输出仅限本机报告和系统日志。[报告检查工具](../scripts/ops/health_status.py)识别过期和未知项，异常时按[巡检手册](PROJECT-HEALTH.md)人工复核。

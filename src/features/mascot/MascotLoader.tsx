@@ -29,5 +29,13 @@ export default function MascotLoader() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // 受限操作不用等到浏览器空闲。气泡内容由小乐挂载后读取。
+  useEffect(() => {
+    if (mounted) return;
+    const show = () => setMounted(true);
+    window.addEventListener("lemo:mascot-hint", show);
+    return () => window.removeEventListener("lemo:mascot-hint", show);
+  }, [mounted]);
+
   return featureFlags.mascot && mounted ? <Suspense fallback={null}><Pet /></Suspense> : null;
 }

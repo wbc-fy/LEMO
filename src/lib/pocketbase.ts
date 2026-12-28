@@ -26,10 +26,28 @@ import { timeoutSignal } from "@/lib/timeoutSignal";
 import { releaseDevice } from "./devicePush";
 import PocketBase, { AsyncAuthStore, type RecordModel } from "pocketbase";
 import { readWithRetry } from "./network";
-import { apiConfig } from "./config";
+import { apiConfig, domesticEdition, internationalEdition } from "./config";
 
 let client: PocketBase | null = null;
 let health = false;
+let communityLogout: Promise<boolean> | undefined;
+
+// 换号和退出都立即清理本机登录。国内签发端确认后，旧社区 Cookie 才会失效。
+// 短时失败只重试一次，不把旧登录令牌存到离线队列。
+async function endCommunitySession(token: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await fetch(apiConfig.pbUrl + "/api/lemo/international/account", {
+        method: "POST", headers: { Authorization: token, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }), keepalive: true, redirect: "error",
+        cache: "no-store", credentials: "omit", signal: timeoutSignal(3000),
+      });
+      if (result.ok) return true;
+      if (result.status < 500) return false;
+    } catch { /* 网络故障时仍须完成国内退出 */ }
+  }
+  return false;
+}
 
 /** 客户端会话持久化键（AsyncAuthStore 序列化到此 localStorage 键） */
 const AUTH_STORE_KEY = "lemo.pb.auth";
@@ -91,19 +109,31 @@ export function pb(): PocketBase {
       const store = new AsyncAuthStore({
         // save/clear 须返回 Promise<void>（AsyncSaveFunc/AsyncClearFunc 契约）；localStorage 本身同步，包成 async 即可
         save: async (serialized) => {
+          if (internationalEdition) return;
           lsSet(AUTH_STORE_KEY, serialized);
         },
         clear: async () => {
+          if (internationalEdition) return;
           try {
             window.localStorage.removeItem(AUTH_STORE_KEY);
           } catch {
             /* 忽略 */
           }
         },
-        initial: lsGet(AUTH_STORE_KEY) ?? undefined,
+        initial: internationalEdition ? undefined : lsGet(AUTH_STORE_KEY) ?? undefined,
       });
       client = new PocketBase(apiConfig.pbUrl, store);
       store.onChange((_token, record) => { void releaseDevice(record?.id); });
+      if (domesticEdition) {
+        let previous = store.token;
+        store.onChange(token => {
+          const old = previous;
+          previous = token;
+          if (!old || old === token) return;
+          // 退出、直接换号和更换令牌都要回收旧登录签发的会话。只向国内站发送旧凭证。
+          communityLogout = endCommunitySession(old);
+        });
+      }
       client.beforeSend = (url, options) => {
         if (!options.fetch && (options.method ?? "GET").toUpperCase() === "GET" &&
             url.includes("/api/collections/") && url.includes("/records")) {
@@ -168,7 +198,7 @@ export async function remoteAvailable(force = false): Promise<boolean> {
 export async function ensureSession(): Promise<string | null> {
   const p = pb();
   if (p.authStore.isValid) return (p.authStore.record?.id as string) ?? null;
-  if (isServer()) return null;
+  if (isServer() || internationalEdition) return null;
   const choice = lsGet(AUTH_CHOICE_KEY);
   if (choice === "out" || choice === "user") return null;
   if (!isLocalBackend()) return null; // 生产后端不做 demo 自动登录（批次6①门控）
@@ -229,9 +259,23 @@ export async function register(input: {
 }
 
 /** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */
-export function logout(): void {
+export function logout(): Promise<boolean> | undefined {
+  communityLogout = undefined;
+  if (internationalEdition && !isServer()) {
+    communityLogout = import("@/lib/edition/session").then(async ({ communitySubject, communityCall }) => {
+      const owner = communitySubject();
+      try {
+        await communityCall(owner, "/v1/signout", {});
+        return true;
+      } catch { return false; }
+      finally {
+        if (!communitySubject() || owner === communitySubject()) window.dispatchEvent(new Event("lemo:community-expired"));
+      }
+    });
+  }
   pb().authStore.clear();
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "out");
+  return communityLogout;
 }
 
 /** 当前登录用户 ID（未登录/未初始化返回 null） */
@@ -247,6 +291,7 @@ export function sessionUserId(): string | null {
  * 发布页存进 A 键、草稿箱去读 B 键，草稿就会凭空"不存在"。
  */
 export function persistedUserId(): string | null {
+  if (internationalEdition) return sessionUserId();
   if (isServer()) return null;
   try {
     const raw = lsGet(AUTH_STORE_KEY);
@@ -265,6 +310,7 @@ export function persistedUserId(): string | null {
  * 教义：首帧就要身份的场景直读落盘值，不等 store 水合）。
  */
 export function persistedToken(): string | null {
+  if (internationalEdition) return client?.authStore.token || null;
   if (isServer()) return null;
   try {
     const raw = lsGet(AUTH_STORE_KEY);

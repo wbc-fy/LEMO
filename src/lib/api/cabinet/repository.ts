@@ -100,8 +100,11 @@ export async function removeRemoteModel(id: string, ownerId: string) {
     }
   } else {
     // 列表规则可能把失效身份过滤成 200 空页。验真当前凭据，不能覆盖期间切换的会话。
-    const auth = await client.send<{ record?: { id?: string } }>("/api/collections/users/auth-refresh", {
-      method: "POST", requestKey: rk(), query: { fields: "record.id" },
+    const token = client.authStore?.token;
+    const path = token?.startsWith("lweb_") ? "/api/lemo/international/identity" : "/api/collections/users/auth-refresh";
+    const auth = await client.send<{ record?: { id?: string } }>(path, {
+      method: "POST", requestKey: rk(), query: { fields: "record.id" }, cache: "no-store", redirect: "error",
+      ...(token ? { headers: { Authorization: token } } : {}),
     }).catch(() => null);
     if (auth?.record?.id !== ownerId) throw new Error("无法确认当前账号，已保留本机记录，请重新登录后再试");
   }

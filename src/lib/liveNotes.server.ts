@@ -31,8 +31,12 @@ export async function liveNotes(): Promise<Notes> {
       if (!/^[a-z0-9]{15}$/.test(id)) continue;
       const parsed = note.safeParse(row);
       if (!parsed.success) continue;
+      // 防止旧增量包抢在已核对的官方介绍前面，或重新发布停用来源。
+      if ([parsed.data.sourceUrl, parsed.data.url].some(value =>
+        /(^|\.)hpoi\.(net|cn)(\.cn)?\.?$/i.test(URL.parse(value)?.hostname ?? ""))) continue;
       const fixed = catalogNote(id);
       if (fixed?.name === parsed.data.name && fixed.brand === parsed.data.brand) {
+        if (fixed.sourceUrl && fixed.sourceUrl !== parsed.data.sourceUrl) continue;
         // 旧资料可能只有正文。增量译名不能替换已审校的介绍和出处。
         data[id] = { ...parsed.data, text: fixed.text, url: fixed.url };
         continue;

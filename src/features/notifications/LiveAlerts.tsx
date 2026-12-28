@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { featureFlags, internationalEdition } from "@/lib/config";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { createIsolatedRealtime } from "@/lib/isolatedRealtime";
 import { useToast } from "@/components/ui/Toast";
@@ -21,9 +22,17 @@ export default function LiveAlerts() {
       previous = Date.now();
       show(text, "info");
     };
+    let stopMail: (() => void) | undefined;
+    if (internationalEdition && featureFlags.privateMessages) {
+      void import("@/lib/edition/mail").then(({ watchInbox }) => {
+        if (active && sessionUserId() === owner) {
+          stopMail = watchInbox(owner, "alert", () => alert("收到新私信"));
+        }
+      }).catch(() => { if (active) show("私信提醒暂不可用", "info"); });
+    }
     const { client, stop } = createIsolatedRealtime();
     void Promise.all([
-      client.collection("private_messages").subscribe("*", event => {
+      !internationalEdition && featureFlags.privateMessages && client.collection("private_messages").subscribe("*", event => {
         if (event.action === "create" && event.record.recipientId === owner &&
             !event.record.read && !event.record.deletedForRecipient) alert("收到新私信");
       }, { filter: 'recipientId="' + owner + '"' }),
@@ -35,7 +44,7 @@ export default function LiveAlerts() {
       stop();
       if (active) show("实时提醒暂不可用", "info");
     });
-    return () => { active = false; stop(); };
+    return () => { active = false; stopMail?.(); stop(); };
   }, [owner, show]);
   return null;
 }

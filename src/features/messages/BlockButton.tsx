@@ -87,7 +87,7 @@ export default function BlockButton({ profileUserId, displayName }: BlockButtonP
     };
   }, [owner, profileUserId, isSelf]);
 
-  if (!featureFlags.privateMessages || isSelf) return null;
+  if (!featureFlags.userBlocks || isSelf) return null;
 
   /* 四态：认证初始化 / 游客 / 离线 / 已登录（关系态可能未知） */
   const authPending = !ready;

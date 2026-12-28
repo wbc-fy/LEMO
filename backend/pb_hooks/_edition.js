@@ -1,0 +1,38 @@
+// 部署级限制。空配置和明确的 legacy 兼容旧站，拼错的非空值不能放开发言。
+function domestic() {
+  const value = $os.getenv("LEMO_EDITION");
+  return !!value && value !== "legacy";
+}
+
+function guardMessages() {
+  if (domestic()) throw new ForbiddenError("国内版未开放用户私信");
+}
+
+function guardPublish(kind, record) {
+  if (!domestic()) return;
+  if (kind === "comments") throw new ForbiddenError("国内版评论与留言只供浏览");
+  if (kind === "posts" && record.getString("board") !== "广场")
+    throw new ForbiddenError("国内版仅支持广场作品投稿");
+}
+
+function guardWrite(e, editing) {
+  if (!domestic()) return;
+  const kind = e.collection.name;
+  if (kind === "private_messages") return guardMessages();
+  const record = e.record;
+  if (kind === "posts") {
+    const old = editing && record.original();
+    const status = record.getString("status");
+    // 私有草稿可继续保存，旧论坛草稿改投广场仍须走版权及审核检查。
+    if (status === "draft" && (!old || old.getString("status") === "draft")) return;
+    if (old) {
+      // 只允许管理员退回或下架；作者伪造 status 会被后续钩子回滚，不能据此放行。
+      if (["removed", "draft"].includes(status) && (e.auth?.isSuperuser() || e.auth?.getBool("isAdmin")))
+        return;
+      if (old.getString("status") !== "draft") guardPublish(kind, old);
+    }
+  }
+  guardPublish(kind, record);
+}
+
+module.exports = { domestic, guardMessages, guardPublish, guardWrite };

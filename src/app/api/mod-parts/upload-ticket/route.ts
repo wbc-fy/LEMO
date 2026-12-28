@@ -1,42 +1,11 @@
 /** 浏览器直传入口：向 PB 验证用户并原子预留件数和字节，再签发限时 OSS 表单。 */
 import { NextResponse } from "next/server";
 
-import { apiConfig, featureFlags, modGlbConfig, modModelContentType, modModelExt } from "@/lib/config";
+import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
+import { featureFlags, modGlbConfig, modModelContentType, modModelExt } from "@/lib/config";
 import { buildModKey, ossCreds, signUploadForm } from "@/lib/oss";
 import { uploadTicketSchema } from "@/lib/schemas";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
-
-/** RSC/服务端侧的 PocketBase 基址（容器内网优先，与 pb() 的取值式同源） */
-function pbBase(): string {
-  return process.env.LEMO_PB_SERVER_URL ?? apiConfig.pbUrl;
-}
-
-/**
- * 把 Bearer token 交给 PocketBase 验真。三种结局分开返回——
- * "token 不对"（401，用户的锅）与"后端连不上"（503，运维的锅）绝不能共用一个值，
- * 共用就等于把服务端故障报成用户登录问题（turnstile 路由 500 那次同款误诊面）。
- * 用 fetch 而不是 pb() SDK：pb() 是进程级单例、服务端那份故意不带用户会话
- * （防 SSR 跨请求污染，pocketbase.ts:82 注释在案），这里要验的是**别人的** token。
- */
-type BearerResult = { kind: "ok"; uid: string } | { kind: "invalid" } | { kind: "unreachable" };
-
-async function verifyBearer(token: string): Promise<BearerResult> {
-  let res: Response;
-  try {
-    res = await fetch(`${pbBase()}/api/collections/users/auth-refresh`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    });
-  } catch {
-    return { kind: "unreachable" };
-  }
-  if (res.status >= 500 || res.status === 429) return { kind: "unreachable" };
-  if (!res.ok) return { kind: "invalid" };
-  const body = (await res.json().catch(() => null)) as { record?: { id?: string } } | null;
-  const uid = body?.record?.id;
-  return typeof uid === "string" && uid ? { kind: "ok", uid } : { kind: "invalid" };
-}
 
 export async function POST(req: Request) {
   const limited = rateLimitResponse(req, "mod-upload-ticket", 20, 60_000);
@@ -46,7 +15,7 @@ export async function POST(req: Request) {
   }
 
   const authHeader = req.headers.get("authorization") ?? "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const token = bearerFrom(req);
   if (!token) {
     return NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 });
   }

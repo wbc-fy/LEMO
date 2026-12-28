@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { DAILY_TAP_LIMIT, levelInfo } from "@/lib/agent/level";
 import { pb } from "@/lib/pocketbase";
 import { recordPetTap } from "@/lib/api/growth";
@@ -69,7 +70,7 @@ export async function readAgentState() {
   const p = account();
   if (!auth.isValid) return;
   const request = ++sequence;
-  const response = await fetch("/api/agent/state", {
+  const response = await fetch(businessApi("/api/agent/state"), {
     headers: { Authorization: `Bearer ${auth.token}` },
   });
   if (!response.ok) return;

@@ -2,6 +2,7 @@ import { storageGet, storageSet } from "@/lib/utils";
 import type { OwnedModel } from "@/lib/types";
 import { removeBackground } from "./matte";
 import { gradePhoto, themes } from "./photoGrade";
+import { load } from "./posterCanvas";
 export type Print = { src: string; title: string; id: string; preset?: Settings };
 export type Settings = { theme: number; original: boolean; cuts: [number, number][] };
 export const defaults: Settings = { theme: 0, original: true, cuts: [] };
@@ -28,33 +29,6 @@ export function preset(m: OwnedModel) {
   )
     return defaults;
   return s;
-}
-
-function load(src: string, signal: AbortSignal) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    const stop = () => {
-      clean();
-      img.src = "";
-      reject(new Error("图片加载中断"));
-    };
-    const timer = window.setTimeout(stop, 12000);
-    signal.addEventListener("abort", stop);
-    function clean() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-    }
-    img.onload = () => {
-      clean();
-      resolve(img);
-    };
-    img.onerror = () => {
-      clean();
-      reject(new Error("照片未加载"));
-    };
-    img.src = src;
-  });
 }
 
 function prepare(image: HTMLImageElement, settings: Settings, bound: number) {

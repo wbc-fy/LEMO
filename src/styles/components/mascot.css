@@ -29,6 +29,9 @@
   right: auto;
   bottom: auto;
 }
+/* 藏品留言位于抽屉内，短提示需要在抽屉上方展示，不抢占操作。 */
+.lm-mascot--notice { z-index: 92; }
+.lm-mascot--notice .lm-mascot__pet { pointer-events: none; }
 .lm-mascot[data-edge="right"] { right: 0; }
 .lm-mascot[data-edge="left"] { left: 0; --pet-x: 0px; }
 .lm-mascot__pet {

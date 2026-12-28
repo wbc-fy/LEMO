@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import type { CatalogTitles } from "@/lib/kitCatalog";
 import type { Kit } from "@/lib/types";
 import type { KitHints } from "@/lib/kitDiscovery";
@@ -183,7 +184,7 @@ export function Library({ request }: { request?: string }) {
     let active = true;
     availableTrends.current = [];
     const timer = window.setTimeout(() => controller.abort(), 15000);
-    fetch("/api/kits/trends", { signal: controller.signal })
+    fetch(businessApi("/api/kits/trends"), { signal: controller.signal })
       .then(async res => {
         if (!res.ok) throw Error();
         const ids: string[] = await res.json();
@@ -320,6 +321,7 @@ export function Library({ request }: { request?: string }) {
     </div>}
     <div className="lm-catalog-actions">
       <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
+      <Link className="lm-product-link" href="/kits/new">新品区</Link>
       <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
       <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
     </div>

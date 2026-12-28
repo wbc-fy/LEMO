@@ -16,6 +16,7 @@ import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { deletePost } from "@/lib/api";
+import { isArchivedForumPost } from "@/lib/edition";
 import type { Post } from "@/lib/types";
 
 export default function PostManage({ post }: { post: Post }) {
@@ -45,14 +46,14 @@ export default function PostManage({ post }: { post: Post }) {
 
   return (
     <div className="lm-row" style={{ gap: 10 }}>
-      <Button
+      {!isArchivedForumPost(post) && <Button
         variant="secondary"
         size="sm"
         style={{ flex: 1 }}
         onClick={() => router.push(`/publish?edit=${post.id}`)}
       >
         编辑
-      </Button>
+      </Button>}
       <Button variant="danger" size="sm" style={{ flex: 1 }} loading={busy} onClick={() => void onDelete()}>
         删除
       </Button>

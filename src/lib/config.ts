@@ -75,6 +75,18 @@ export function isFullscreenRoute(pathname: string): boolean {
 
 /** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
 export const forumEnabled = false;
+
+// 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
+const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;
+export const internationalEdition = edition === "international";
+export const domesticEdition = !!edition && edition !== "legacy" && !internationalEdition;
+const localReturn = process.env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN;
+export const domesticOrigin = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
+  localReturn && /^http:\/\/127\.0\.0\.1:\d+$/.test(localReturn) ? localReturn : "https://lemo67.com";
+const communityOrigin = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
+export const communityEntry = edition === "cn" && (communityOrigin === "https://lemo67.net" ||
+  (/^http:\/\/localhost:\d{1,5}$/.test(communityOrigin ?? "") &&
+    /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "")));
 export const homeTabs = [
   { key: "plaza", label: "发现" },
   forumEnabled ? { key: "forum", label: "论坛" } : { key: "news", label: "资讯" },
@@ -445,10 +457,9 @@ export const featureFlags = {
    *  回退只翻本开关不进代码 diff——计划细节⑤；离线/demoLocal 恒走旧路径，细节④）。
    *  原 adInsertIndex 死配置已删（批次11 清理：全仓零消费，广场已有固定顶部广告位）。 */
   serverPagedForum: true,
-  /** 批次12：私信 + 拉黑总开关（可分离性验收 Q4——false = 首页信封红点/me 菜单
-   *  「私信」「黑名单」两项/u/[handle] DM 与拉黑按钮全部隐藏，直访 /messages 与
-   *  /me/blocks 给空态不崩；回退只翻本开关不进代码 diff，serverPagedForum 同款语义）。 */
-  privateMessages: true,
+  /** 国内版仅保留通知与拉黑。私信开关独立控制收发、实时订阅与推送入口。 */
+  privateMessages: !domesticEdition,
+  userBlocks: true,
   /** 批次13③：广场列表服务端分页（getPlazaFeedPaged + PlazaFeedLoader 真分页，
    *  ForumFeedLoader/serverPagedForum 同款范本）。false = 一键回旧路径
    *  （getPlazaFeed 一次 ≤200 条 + HomeTabs 全量渲染）；离线/demoLocal 恒走旧路径。

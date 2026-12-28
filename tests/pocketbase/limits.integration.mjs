@@ -31,6 +31,28 @@ const PRODUCTION_DEFAULTS = {
   LEMO_LIMIT_WINDOW_SCALE: "",
 };
 
+// PB 按 UTC 整分、整点或整日划分固定窗口。准备账号后再看剩余时间。
+// 只在第一条请求之前等待，绝不重发或忽略已经返回的结果。
+function windowWaitMs(seconds, now) {
+  const length = seconds * 1000;
+  const left = length - now % length;
+  return left < 12_000 ? left + 100 : 0;
+}
+
+async function startInWindow(seconds) {
+  const wait = windowWaitMs(seconds, Date.now());
+  if (wait) await delay(wait);
+}
+
+test("固定窗口用例只在当前窗口剩余时间不足时等待", () => {
+  for (const seconds of [60, 3600, 86400]) {
+    const boundary = seconds * 1000 * 100;
+    assert.equal(windowWaitMs(seconds, boundary - 12_000), 0);
+    assert.equal(windowWaitMs(seconds, boundary - 150), 250);
+    assert.equal(windowWaitMs(seconds, boundary), 0);
+  }
+});
+
 function helpers(baseUrl, superuser) {
   const stamp = randomBytes(4).toString("hex");
   let seq = 0;
@@ -92,6 +114,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
       postId: legacyId, text: "限流测试评论", authorId: actor.id,
     });
     const statuses = [];
+    await startInWindow(60);
     for (let i = 0; i < 11; i += 1) statuses.push((await send()).status);
     assert.deepEqual(statuses.slice(0, 10), new Array(10).fill(200), JSON.stringify(statuses));
     assert.equal(statuses[10], 429, `第 11 条应被拒绝，实际 ${JSON.stringify(statuses)}`);
@@ -101,6 +124,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     const { legacyId } = await h.post("limitconcurrent");
     const actor = await h.user("limitconcurrent");
     const c = h.client(actor);
+    await startInWindow(60);
     const statuses = await Promise.all(
       Array.from({ length: 40 }, (_, i) =>
         c.call("POST", "/api/collections/comments/records", {
@@ -123,6 +147,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     const sendA = () => ca.call("POST", "/api/collections/comments/records", {
       postId: legacyId, text: "A 的评论", authorId: a.id,
     });
+    await startInWindow(60);
     for (let i = 0; i < 10; i += 1) assert.equal((await sendA()).status, 200);
     assert.equal((await sendA()).status, 429, "A 第 11 条应 429");
     const cb = h.client(b);
@@ -130,6 +155,10 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
       postId: legacyId, text: "B 的评论", authorId: b.id,
     });
     assert.equal(res.status, 200, `B 不受 A 影响，实际 ${res.status} ${JSON.stringify(res.body)}`);
+    for (const [actor, expected] of [[a, 10], [b, 1]]) {
+      const rows = await superuser.list("rate_counters", `bucket="comment:user:${actor.id}"`);
+      assert.deepEqual(rows.map(row => row.count), [expected], "每个账号应仅消耗自己在当前窗口的额度");
+    }
   });
 
   await t.test("评论：把已成功的评论全部删除后再次尝试 → 仍 429（计数不依赖业务行）", async () => {
@@ -140,6 +169,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     const send = () => c.call("POST", "/api/collections/comments/records", {
       postId: legacyId, text: "待删除评论", authorId: actor.id,
     });
+    await startInWindow(60);
     for (let i = 0; i < 10; i += 1) {
       const res = await send();
       assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -165,6 +195,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
       senderId: actor.id, recipientId: peer.id, text: "限流测试私信",
     });
     const statuses = [];
+    await startInWindow(60);
     for (let i = 0; i < 21; i += 1) statuses.push((await send()).status);
     assert.deepEqual(statuses.slice(0, 20), new Array(20).fill(200), JSON.stringify(statuses));
     assert.equal(statuses[20], 429, `第 21 条应被拒绝，实际 ${JSON.stringify(statuses)}`);
@@ -177,6 +208,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     const c = h.client(actor);
     const statuses = [];
     let lastBody = null;
+    await startInWindow(3600);
     for (const target of targets) {
       const res = await c.call("POST", "/api/collections/follows/records", {
         ownerId: actor.id, targetId: target.id,
@@ -196,6 +228,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
     });
     const created = [];
     const statuses = [];
+    await startInWindow(86400);
     for (let i = 0; i < 11; i += 1) {
       const res = await send(i);
       statuses.push(res.status);
@@ -216,6 +249,7 @@ test("真实 PocketBase 的业务限流（R-12 复审：独立原子计数表）
       reporterId: actor.id, targetKind: "post", targetId,
       postId: `limit_post_${h.stamp}`, reason: "ad", status: "pending",
     });
+    await startInWindow(86400);
     const first = await send(target);
     assert.equal(first.status, 200, JSON.stringify(first.body));
     /* 重复提交：唯一索引 400（幂等），且不消耗当天额度 */

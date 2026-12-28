@@ -1,6 +1,8 @@
 "use client";
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
+import { domesticEdition } from "@/lib/config";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { canPublish } from "@/lib/phoneGate";
 import { reactionFeedback } from "@/lib/experience";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
@@ -33,7 +35,7 @@ export default function QuickReplyBar({
   busy,
   loggedOut,
   embedded = false,
-  open,
+  open: requestedOpen,
   onOpenChange,
   replyTarget,
   onClearTarget,
@@ -60,6 +62,7 @@ export default function QuickReplyBar({
   commentCount: number;
   onJumpComments: () => void;
 }) {
+  const open = requestedOpen && !domesticEdition;
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
   const draftKey = replyTarget?.commentId ?? "";
   const text = drafts.get(draftKey) ?? "";
@@ -195,7 +198,7 @@ export default function QuickReplyBar({
 
   return (
     <div className={`lm-qreply${open ? " lm-qreply--open" : ""}`}>
-      {loggedOut ? (
+      {loggedOut && !domesticEdition ? (
         <div className="lm-qreply__row">
           <Link className="lm-qreply__collapsed lm-qreply__login" href={"/login?returnTo=" + encodeURIComponent("/posts/" + postId)}>
             <IconEdit size={16} aria-hidden />
@@ -205,9 +208,10 @@ export default function QuickReplyBar({
         </div>
       ) : !open ? (
         <div className="lm-qreply__row">
-          <button type="button" className="lm-qreply__collapsed" onClick={() => onOpenChange(true)}>
-            <IconEdit size={15} strokeWidth={2} />
-            <span>{text ? "草稿 · " + text : placeholder}</span>
+          <button type="button" className={loggedOut ? "lm-qreply__collapsed lm-qreply__login" : "lm-qreply__collapsed"}
+            onClick={() => domesticEdition ? showUnsupported() : onOpenChange(true)}>
+            <IconEdit size={loggedOut ? 16 : 15} strokeWidth={2} />
+            <span>{loggedOut ? "登录评论" : text ? "草稿 · " + text : placeholder}</span>
           </button>
           {cluster}
         </div>
