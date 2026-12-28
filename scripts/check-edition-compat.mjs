@@ -1,0 +1,65 @@
+// 只从管道读取 compose config --format json。完整输出含服务端密钥，不回显、不存盘。
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { pathToFileURL } from "node:url";
+
+const api = "https://api.lemo67.com";
+const hk = "https://lemo67.net";
+function requireSetting(ok, name) {
+  if (!ok) throw Error("双版配置不匹配，请检查 " + name);
+}
+
+export function mediaSettings(args) {
+  const { NEXT_PUBLIC_ASSETS_BASE: models, NEXT_PUBLIC_PHOTO_CDN: photos, NEXT_PUBLIC_PHOTO_UPLOAD: upload } = args;
+  requireSetting(/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9-]+)*$/.test(models), "NEXT_PUBLIC_ASSETS_BASE");
+  requireSetting(/^https:\/\/[a-z0-9.-]+\/[a-z0-9-]+$/.test(photos), "NEXT_PUBLIC_PHOTO_CDN");
+  requireSetting(upload === "1" || upload === "0", "NEXT_PUBLIC_PHOTO_UPLOAD");
+  return { NEXT_PUBLIC_ASSETS_BASE: models, NEXT_PUBLIC_PHOTO_CDN: photos, NEXT_PUBLIC_PHOTO_UPLOAD: upload };
+}
+
+export function checkInternational(services, media) {
+  const { web, community } = services;
+  const expected = {
+    ...mediaSettings(media),
+    NEXT_PUBLIC_LEMO_EDITION: "international", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: hk,
+    NEXT_PUBLIC_LEMO_BACKEND: "pocketbase", NEXT_PUBLIC_POCKETBASE_URL: api,
+  };
+  const args = web?.build?.args;
+  for (const [name, value] of Object.entries(expected)) requireSetting(args?.[name] === value, name);
+  requireSetting(!args.NEXT_PUBLIC_ASSET_PREFIX, "国际站静态资源前缀");
+  requireSetting(!Object.keys(args).some(k => !k.startsWith("NEXT_PUBLIC_") || /SECRET|PASSWORD|TOKEN/.test(k)),
+    "国际站网页构建参数中存在非公开项");
+  requireSetting(web.environment?.LEMO_PB_SERVER_URL === api && web.environment?.APP_URL === hk, "国际站网页地址");
+  const env = community?.environment;
+  requireSetting(env?.WEB_ORIGIN === "https://lemo67.com" && env.LEMO_COMMUNITY_ORIGIN === hk &&
+    env.LEMO_PB_ORIGIN === api, "社区签发地址");
+  requireSetting(env.LEMO_BRIDGE_SECRET?.length >= 32 && env.LEMO_BRIDGE_SECRET.length <= 256, "社区桥接密钥长度");
+  for (const [service, port, target] of [[web, "8788", 3000], [community, "8787", 8787]]) {
+    requireSetting(!Object.entries(service.extra_hosts ?? {}).some(([key, value]) =>
+      /^(api\.)?lemo67\.(com|net)(?:[:=]|$)/i.test(key) || /^(api\.)?lemo67\.(com|net)[:=]/i.test(value)),
+    "extra_hosts 临时解析");
+    const binding = service.ports?.[0];
+    requireSetting(service.ports?.length === 1 && binding.host_ip === "127.0.0.1" &&
+      binding.published === port && binding.target === target, "回环监听和反代端口");
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { services } = JSON.parse(readFileSync(0, "utf8"));
+    if (process.argv[2] === "--media") {
+      const args = mediaSettings(services.web.build.args);
+      requireSetting(new URL(args.NEXT_PUBLIC_PHOTO_CDN).pathname === "/" + services.web.environment.PHOTO_PREFIX,
+        "PHOTO_PREFIX");
+      for (const [key, value] of Object.entries(args)) console.log(key + "=" + value);
+    } else if (process.argv[2] === "--check" && process.argv[3]) {
+      checkInternational(services, parseEnv(readFileSync(process.argv[3], "utf8")));
+      console.log("双版构建参数匹配。仍须核验镜像、OSS 跨域、CDN 与真实登录。");
+    } else throw Error();
+  } catch (error) {
+    // JSON 解析失败时 Node 的错误可能包含输入片段。
+    console.error(error.message.startsWith("双版配置不匹配") ? error.message :
+      "检查失败。请将 Compose JSON 通过管道传入，并指定 --media 或 --check 国内公开配置文件。");
+    process.exitCode = 1;
+  }
+}

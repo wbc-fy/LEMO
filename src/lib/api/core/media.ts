@@ -67,8 +67,8 @@ export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
       urlLg: fileUrl(row, filename, "1080x0")+preview,
       urlFull: pbPublic().files.getURL(row, filename)+preview,
     }));
-    const cdn = process.env.NEXT_PUBLIC_PHOTO_CDN;
-    if (!cdn || fieldKey!=="photo" || typeof row.cloudPhotos!=="string") return legacy;
+    // 读图只依赖原站签发入口。国际站未配置 CDN 或停用直传时也要保留已绑定的云图。
+    if (fieldKey !== "photo" || typeof row.cloudPhotos !== "string") return legacy;
     return legacy.concat(row.cloudPhotos.split(",").filter(v=>/^[a-zA-Z0-9]{28}\+?$/.test(v)).map(v=>{
       const id=v.slice(0,28), path="/api/cabinet/photos?id="+id+"&edge=";
       return {filename:"oss:"+id,url:path+"480"+preview,urlLg:path+"1440"+preview,urlFull:path+"2560"+preview};

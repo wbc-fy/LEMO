@@ -40,6 +40,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildServerPreflight, buildHealthCheck, DEPLOY_EXIT, parseServerPreflight, wrapRemote } from "./lib/deploy-checks.mjs";
 import { existsSync } from "node:fs";
+import { readBuildSettings, webBuildSettings } from "./lib/edition-build.mjs";
 
 /* ---------- bash 解析（镜像外运管道宿主） ----------
    Windows 上 PATH 里的 bash 常是 WSL 启动器（System32\bash.exe）——无发行版时
@@ -190,7 +191,7 @@ if (INIT) {
  * 为什么：2C2G 上 `next build` 实测 ~24min，是发版的全部成本；本地分钟级编译，
  *   服务器只做 load + up -d + 三查（LESSONS §1.8/§1.9）。
  * NEXT_PUBLIC_* 是构建期内联进 bundle 的（Dockerfile 头注），必须与服务器 .env 同值，
- *   故只从服务器 .env 取这四个 NEXT_PUBLIC_ 键——它们本就内联进每个访客的 JS，属公开值；
+ *   故只取白名单中的公开配置和双版开关，与服务器构建保持一致；
  *   TURNSTILE_SECRET 等服务端密钥不进镜像、不过本脚本（运行时由 compose environment 注入）。
  * 安全阀：工作区必须干净且 HEAD == origin/main，杜绝把未提交/未推送代码装进镜像。
  * 回退：--server-build 恢复旧路径（服务器自构建，24min 那种）。 */
@@ -216,15 +217,17 @@ if (!INIT && !SERVER_BUILD) {
     console.error("✗ 本地 Docker 守护进程未运行：启动 Docker Desktop 后重试，或 --server-build 走服务器构建");
     process.exit(2);
   }
-  const envOut = sshOnce(`grep -E '^NEXT_PUBLIC_(POCKETBASE_URL|LEMO_BACKEND|LEMO_OPERATOR|TURNSTILE_SITEKEY|ASSETS_BASE|ASSET_PREFIX|PHOTO_CDN|PHOTO_UPLOAD)=' ${DIR}/.env; echo __SSH_OK__`, 30000, 3);
+  const envOut = sshOnce(`cd ${DIR} && ${readBuildSettings} && echo __SSH_OK__`, 30000, 3);
   if (!envOut) {
     console.error(`✗ 读取服务器 NEXT_PUBLIC_* 失败（ssh 连发 3 发均不可达）；--server-build 可绕过`);
     process.exit(2);
   }
-  const pub = {};
-  for (const line of envOut.split("\n")) {
-    const m = line.match(/^(NEXT_PUBLIC_[A-Z_]+)=(.*)$/);
-    if (m) pub[m[1]] = m[2].trim();
+  let pub;
+  try {
+    pub = webBuildSettings(envOut);
+  } catch (error) {
+    console.error("✗ 网页构建配置错误：" + error.message);
+    process.exit(2);
   }
   if (!pub.NEXT_PUBLIC_POCKETBASE_URL) {
     console.error("✗ 服务器 .env 缺 NEXT_PUBLIC_POCKETBASE_URL——构建期内联值不能靠猜，中止");
@@ -237,6 +240,8 @@ if (!INIT && !SERVER_BUILD) {
     [
       "build",
       "--build-arg", `NEXT_PUBLIC_POCKETBASE_URL=${pub.NEXT_PUBLIC_POCKETBASE_URL}`,
+      "--build-arg", `NEXT_PUBLIC_LEMO_EDITION=${pub.NEXT_PUBLIC_LEMO_EDITION}`,
+      "--build-arg", `NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN=${pub.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN}`,
       "--build-arg", `NEXT_PUBLIC_LEMO_BACKEND=${pub.NEXT_PUBLIC_LEMO_BACKEND || "auto"}`,
       "--build-arg", `NEXT_PUBLIC_TURNSTILE_SITEKEY=${pub.NEXT_PUBLIC_TURNSTILE_SITEKEY || ""}`,
       "--build-arg", `NEXT_PUBLIC_LEMO_OPERATOR=${pub.NEXT_PUBLIC_LEMO_OPERATOR || ""}`,
