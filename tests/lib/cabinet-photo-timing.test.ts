@@ -1,14 +1,17 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { prepareDirect, commitDirect, currentDisplayUrl, originalPhoto, prepareEditPhotos } from "@/lib/cabinetPhotos";
 
-vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ authStore: { token: "fixture" } }) }));
+const authStore = vi.hoisted(() => ({ token: "fixture", record: { id: "user-a" } }));
+vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ authStore }) }));
 afterEach(() => {
+  authStore.record.id = "user-a";
+  authStore.token = "fixture";
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
-it("双路解码逆序完成仍按选图顺序确认，展示图绑定后优先读取，高清等待首轮加载", async () => {
+it.each([false, true])("双路解码按选图顺序确认，签名和高清同步按账号隔离，切号 %s", async switched => {
   vi.useFakeTimers();
   const base = "https://photos.example.invalid/cabinet";
   vi.stubEnv("NEXT_PUBLIC_PHOTO_CDN", base);
@@ -59,10 +62,16 @@ it("双路解码逆序完成仍按选图顺序确认，展示图绑定后优先�
   expect(confirmed.map(Number)).toEqual(files.map(f => f.size));
   expect(loads).toEqual(confirmed.map(id => currentDisplayUrl("/api/cabinet/photos?id=" + id + "&edge=1440")));
   expect(loads.every(url => url.startsWith(base))).toBe(true);
+  authStore.token = "refreshed";
+  if (switched) authStore.record.id = "user-b";
+  const stable = "/api/cabinet/photos?id=" + confirmed[0] + "&edge=1440";
+  expect(currentDisplayUrl(stable)).toBe(switched ? stable : loads[0]);
+  if (switched) await expect(commitDirect("owned_models", "other", { add, keep: [], remove: [] })).rejects.toThrow("账号已切换");
   await vi.advanceTimersByTimeAsync(1199);
   expect(decoded).toHaveLength(4);
   await vi.advanceTimersByTimeAsync(20);
-  expect(hd).toBe(true);
+  expect(hd).toBe(!switched);
+  expect(decoded).toHaveLength(switched ? 4 : 8);
 });
 
 it("恢复文件和直传中断的照片重新领取凭据，成功的展示图复用，顺序和高清源文件不变", async () => {

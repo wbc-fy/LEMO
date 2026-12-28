@@ -85,3 +85,27 @@ test("标签提议隔离、事务核验、并发保护和撤销", async (t) => {
   assert.equal((await api.list("kit_tag_decisions", ""))[0].payload, "[]");
   assert.equal((await admin.list("kit_tag_audits", "")).length, 2);
 });
+
+test("撤下资料站链接后，原型号仍可在展柜中关联和读取", async t => {
+  const {api, superuser} = await startPocketBase(t);
+  const password = randomBytes(18).toString("hex");
+  const handle = "catalog_owner";
+  await superuser.create("users", {handle, name:handle, password, passwordConfirm:password, verified:true});
+  const player = await api.signIn("users", handle, password);
+  assert.deepEqual(await api.list("kits", 'sourceUrl ~ "hpoi.net"'), []);
+  for (const [id, source] of [
+    ["cnmodel00000011", ""],
+    ["cnmodel00000013", "https://www.sina.cn/news/detail/5359869781084051.html"],
+  ]) {
+    const kit = await api.get("kits", id);
+    assert.equal(kit.sourceUrl, source);
+    const item = await player.create("owned_models", {
+      ownerId:player.user.id, legacyId:"om_" + id, modelName:kit.name, kitId:id, status:"done",
+      addedAt:new Date().toISOString(), cover:{gradient:["#112233","#223344"]},
+    });
+    const saved = await player.get("owned_models", item.id);
+    assert.equal(saved.kitId, id);
+    assert.equal((await api.get("kits", saved.kitId)).name, saved.modelName);
+  }
+  assert.equal((await api.get("kits", "auto87159e12d09")).productType, "拼装");
+});

@@ -40,33 +40,6 @@ export function motorCatalog(html, prefix) {
 }
 
 const clean = s => s.replace(/&amp;/g,"&").replace(/[\u200b\ufeff]/g,"").replace(/\s+/g," ").trim();
-export function companyLinks(html, brand) {
-  if (!html.match(/<title>([^|]+)/)?.[1].includes(brand)) throw Error("厂商页不匹配");
-  const links = new Map();
-  for (const [,id,title] of html.matchAll(/href="\/hobby\/(\d+)"[^>]*title="([^"]+)"/g))
-    links.set("https://www.hpoi.net/hobby/"+id,clean(title));
-  if (!links.size) throw Error("未识别到商品");
-  return links;
-}
-
-export function hpoiProduct(html, brand, sourceUrl, name) {
-  const meta = html.match(/<meta name="description" content="([^"]+)"/)?.[1] || "";
-  // Hpoi 仅核实产品事实，不采集封面或分享图。
-  const maker = meta.split("制作:")[1]?.split(/, (?:发行|原画|尺寸|作品|材质|角色|协助厂商):/)[0];
-  const heading = html.match(/<title>([^|]+)/)?.[1];
-  if (!heading || clean(heading)!==name || !html.includes('rel="canonical" href="'+sourceUrl+'"') ||
-      !maker?.includes(brand) || !meta.startsWith("属性:") || !meta.includes("观感安心")) throw Error("单品页、制作方或内容不匹配");
-  if (/配件包|武器包|替换件|特效件|补件|暂名|待定|试模(?!型)|灰模|原型展示/.test(name) ||
-      /套装版|特典版|单体版|角色版|组合版|豪华版|通贩版|限定版|典藏版|日版|普通版|标准版/.test(meta.split("制作:")[0]))
-    throw Error("需核对版本或配件");
-  const traits = meta.split(",")[0];
-  const productType = traits.includes("需拼装") ? "拼装" :
-    /可动|成品/.test(traits) && /比例人形|机甲|特摄英雄/.test(traits) ? "成品" : null;
-  if (!productType) throw Error("无法确认产品类型");
-  const scale = meta.match(/比例:\s*(1\/\d+)\b/)?.[1];
-  return product({name,brand,sourceUrl,productType,...(scale ? {scale} : {})});
-}
-
 export function timeline(html) {
   const blocks = html.split('<a class="post-link"').slice(1);
   if (!blocks.length) throw Error("无法识别微博时间线");

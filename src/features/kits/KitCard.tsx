@@ -30,8 +30,9 @@ export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, pr
   return <article className="lm-library-card">
     <Link prefetch={false} className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
-        {(priority || near) && <img src={image} alt={displayKitTitle(kit)} decoding="async" fetchPriority={priority ? "high" : "auto"}
+        {(priority || near) && <img referrerPolicy="no-referrer" src={image} alt={displayKitTitle(kit)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
+        {preview?.mark && !kit.imageUrl && (priority || near) && <small className="lm-kit-mark">乐模</small>}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}
       <span className="lm-library-copy">
         <strong>{displayKitTitle(kit)}</strong>

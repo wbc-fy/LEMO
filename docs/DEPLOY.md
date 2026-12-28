@@ -1,5 +1,7 @@
 # LEMO 部署手册（本地生产化 批次5⑦ + 公网内测 批次6④）
 
+> 双站沿用国内 CDN 与 OSS，切换前完成[双站媒体和网关核验](../international/README.md)。本页单机步骤只适用于原站。外运镜像和服务器构建均从 Compose 配置读取版本、入口、静态前缀和媒体参数。修改这些公开参数后重新构建对应网页。
+
 > 部署前体检 `npm run preflight`、迁移演练 `npm run drill:migrations`、备份恢复演练 `npm run drill:restore`；完整验收与回滚清单见 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)。
 
 > 目标形态：**一台机器（或 VPS）上 `docker compose up --build` 一条命令拉起全站**。

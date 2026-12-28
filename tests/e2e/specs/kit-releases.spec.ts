@@ -1,0 +1,60 @@
+import { test, expect } from "../support/fixtures";
+import { loginAs, state } from "../support/helpers";
+
+test("新品按分区和月份浏览，想买后追踪改期、确认已读并隔离账号",async({page})=>{
+  const chunks:number[]=[];
+  page.on("response",r=>{if(r.url().includes("/_next/static/chunks/"))chunks.push(r.status());});
+  await page.clock.setFixedTime(new Date("2026-12-28T02:00:00Z"));
+  await page.goto("/kits");
+  await expect.poll(()=>page.evaluate(()=>"next" in window)).toBe(true);
+  expect(chunks).toContain(200);
+  await page.getByRole("link",{name:"新品区",exact:true}).click();
+  const entry=page.locator("#koto-4934054094769");
+  await expect(entry).toContainText("PHOENIX");
+  await expect(entry.getByRole("link",{name:/厂商官网/})).toHaveAttribute("href","https://www.kotobukiya.co.jp/product/detail/p4934054094769/");
+  for(const width of [360,390,960,1280]){
+    await page.setViewportSize({width,height:820});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  }
+  await page.setViewportSize({width:390,height:820});
+  await page.getByRole("button",{name:"机甲",exact:true}).click();
+  await expect(entry).toHaveCount(0);
+  await page.getByRole("button",{name:"机娘",exact:true}).click();
+  await page.getByRole("button",{name:"2027年5月"}).click();
+  await expect(page.locator("main article")).toHaveCount(1);
+  const wish=entry.getByRole("button");
+  await wish.scrollIntoViewIfNeeded();
+  const rect=(await wish.boundingBox())!;
+  const point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+  const cdp=await page.context().newCDPSession(page);
+  const touch=(type:"touchStart"|"touchMove"|"touchEnd",touchPoints:(typeof point)[])=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+  await touch("touchStart",[point]);
+  await expect(wish).toHaveAttribute("data-lm-pressed","");
+  await page.waitForTimeout(540);
+  await touch("touchMove",[{...point,x:point.x-90}]);
+  await touch("touchEnd",[]);
+  await expect(wish).toHaveAttribute("aria-pressed","false");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await touch("touchStart",[point]);
+  await expect(wish).toHaveCSS("scale","1");
+  await touch("touchEnd",[]);
+  await expect(wish).toHaveAttribute("aria-pressed","true");
+  await page.reload();
+  await expect(wish).toHaveAttribute("aria-pressed","true");
+  await page.route("**/api/kit-releases",async route=>{
+    const res=await route.fetch();
+    const items=await res.json();
+    const item=items.find((r:{jan:string})=>r.jan==="4934054094769");
+    item.date="2027-07";
+    await route.fulfill({response:res,json:items});
+  });
+  await page.getByRole("link",{name:"想买清单"}).click();
+  await expect(page.getByText(/档期推迟/)).toBeVisible();
+  await page.getByRole("button",{name:"全部已读"}).click();
+  await page.reload();
+  await expect(page.getByText(/计划 2027年7月/)).toBeVisible();
+  await expect(page.getByText(/档期推迟/)).toHaveCount(0);
+  await loginAs(page,state.accounts.tagReviewer);
+  await page.goto("/kits/watch");
+  await expect(page.getByText("暂无想买的模型")).toBeVisible();
+});

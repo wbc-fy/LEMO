@@ -23,7 +23,7 @@ const nextConfig = {
       // 仅开放原有网页使用的路由。无跨站 Cookie，接口仍逐个核验显式凭证。
       const shared = ["agent/chat", "agent/history", "agent/state", "cabinet/photos", "admin/automation",
         "mod-parts/play-url", "mod-parts/job-status", "mod-parts/upload-ticket", "model-sync", "model-sync/admin",
-        "kit-titles", "kit-tags", "kit-previews", "search/kits", "kits/trends", "kits/similar", "push/deliver"];
+        "kit-titles", "kit-tags", "kit-previews", "kit-releases", "search/kits", "kits/trends", "kits/similar", "push/deliver"];
       for (const path of shared) rules.push({ source: "/api/" + path, headers: [
         { key: "Access-Control-Allow-Origin", value: origin },
         { key: "Access-Control-Allow-Methods", value: "GET, POST, PATCH, DELETE, OPTIONS" },

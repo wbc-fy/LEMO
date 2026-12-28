@@ -6,7 +6,7 @@ import { parse } from "node-html-parser";
 import { dayOf,rank,quote,due,domesticQuery,sameTitle } from "./lib/price-tiers.mjs";
 import { accessCheck,download,parseGuide } from "./lib/kit-guides.mjs";
 import { sources } from "../src/lib/catalogRegistry.mjs";
-import {acceptedCandidate,alternatePlan,catalogCny,compareQueries,retryMissing,retryPlan,searchCards,skuMap} from "./lib/guide-retry.mjs";
+import {acceptedCandidate,alternatePlan,compareQueries,retryMissing,retryPlan,searchCards,skuMap} from "./lib/guide-retry.mjs";
 import { DatabaseSync } from "node:sqlite";
 
 const [root,watch,mode="report"]=process.argv.slice(2);
@@ -268,28 +268,6 @@ async function scan(host,items) {
   }
   save("state.json",state);
 }
-// 只访问模型库登记的资料页，不使用站内搜索或跳转到外部店铺。
-async function profiles(){
-  const host="www.hpoi.net";
-  if(state.pause[host]>Date.now()) return;
-  const rows=read("hp-audit.json",[]);
-  const last=new Map(rows.map(r=>[r.kit,dayOf(r.at)]));
-  const queue=order.filter(({kit,tier})=>/^https:\/\/www\.hpoi\.net\/hobby\/\d+$/.test(kit.sourceUrl)&&due(last.get(kit.id),tier,today));
-  try {
-    for(const {kit} of queue.slice(0,8)){
-      const url=kit.sourceUrl;
-      const doc=parse(await get(url));
-      const page=doc.querySelector("title")?.text||"";
-      if(!page.includes("Hpoi")||!page.includes("|")) throw Error("资料页异常");
-      const desc=doc.querySelector('meta[name="description"]')?.attributes.content||"";
-      const offer=doc.querySelectorAll(".hpoi-hpoiself .hpoiself-dropdown a.track-hobby-btn").map(a=>a.text.trim());
-      if(dayOf(Date.now())!==today) return;
-      rows.push({kit:kit.id,at:Date.now(),url,title:page.split("|")[0].trim(),list:desc.match(/定价: ([^,]+)/)?.[1],offer});
-      save("hp-audit.json",rows);
-    }
-    if(queue.length>8) more=true;
-  } catch(e){stop(host,e);}
-}
 if(mode==="run") {
   mkdirSync(join(root,"catalog",today),{recursive:true});
   const queue=Array.from(sites);
@@ -300,7 +278,7 @@ if(mode==="run") {
     }
   }
   // 每个站点只入队一次，单进程写状态。初采可与不同域名的目录并行。
-  if(continuous) await Promise.all([domestic(65),profiles(),catalogWorker(),catalogWorker()]);
+  if(continuous) await Promise.all([domestic(65),catalogWorker(),catalogWorker()]);
   else {await domestic(65);await catalogWorker();}
 } else if(mode==="trial") {
   await domestic(25);
@@ -329,10 +307,6 @@ for(const r of supplemental){
      !/^https:\/\/tao\.hooos\.com\/goods_[\w-]+\.html$/.test(r.url)||
      !acceptedCandidate(kit,alternateSet.has(r)?alternatePlan(kit,skus,r.query):retryPlan(kit,skus),r.title,r.referenceCents)) continue;
   add(r.kit,r.at,"补查导购候选","CNY",(r.referenceCents/100).toFixed(2),r.url,r.title,r.shop);
-}
-for(const r of read("hp-audit.json",[])){
-  for(const [kind,amount] of catalogCny(byId.get(r.kit),r))
-    add(r.kit,r.at,kind,"CNY",amount,r.url,r.title,"Hpoi");
 }
 for(const r of read("stock.json",[])) if(r.kind==="stock"&&r.currency==="CNY")
   add(r.kit,r.observed*1000,"店铺快照","CNY",r.price,r.url,r.title,r.sku);

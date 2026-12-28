@@ -31,8 +31,13 @@ it("增量资料可直接更新，按厂商、原名、出处核对，列表不�
     expect(await liveNotes()).toEqual({});
     await mkdir(join(folder, "public-covers"));
     const path = join(folder, "public-covers/kit-notes.json");
-    await writeFile(path, JSON.stringify({ [kit.id]: note, auto12345678902: { ...note, url: "javascript:1" } }));
+    await writeFile(path, JSON.stringify({
+      [kit.id]: note, auto12345678902: { ...note, url: "javascript:1" },
+      auto12345678903: { ...note, url:"https://www.hpoi.net/hobby/1" },
+      auto12345678904: { ...note, sourceUrl:"https://hpoi.net/hobby/2" },
+    }));
     const data = await liveNotes();
+    expect(Object.keys(data)).toEqual([kit.id]);
     const titles = await (await GET(new Request("http://localhost/api/kit-titles"))).json();
     expect(Object.keys(titles)).toEqual([kit.id]);
     expect(titles[kit.id]).not.toHaveProperty("text");

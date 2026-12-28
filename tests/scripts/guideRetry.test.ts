@@ -1,5 +1,5 @@
 import {expect,it} from "vitest";
-import {acceptedCandidate,alternatePlan,catalogCny,retryMatch,retryMissing,retryPlan,searchCards,skuMap} from "../../scripts/lib/guide-retry.mjs";
+import {acceptedCandidate,alternatePlan,retryMatch,retryMissing,retryPlan,searchCards,skuMap} from "../../scripts/lib/guide-retry.mjs";
 import {dayOf,sameTitle} from "../../scripts/lib/price-tiers.mjs";
 
 const kit={id:"x",brand:"Good Smile Company",name:"黏土人 2814 胜利女神 妮姬 神罚"};
@@ -73,14 +73,6 @@ it("包含原名的衍生型不能给普通款报价",()=>{
     const model={brand:"万代",grade:"HG",name};
     expect(retryMatch(model,retryPlan(model),title)).toBe(false);
   }
-});
-it("资料页按原链接和全名拆分人民币定价、现货、附件和预售",()=>{
-  const model={...kit,sourceUrl:"https://www.hpoi.net/hobby/123"};
-  const row={url:model.sourceUrl,title:model.name,list:"679人民币",offer:["淘宝预售 展示盒 69元包邮","淘宝预售 679元包邮"]};
-  expect(catalogCny(model,row)).toEqual([["资料定价","679"]]);
-  expect(catalogCny(model,{...row,list:"900日元",offer:["淘宝现货 345元包邮"]})).toEqual([["资料页现货标价","345"]]);
-  expect(catalogCny(model,{...row,url:row.url+"4"})).toEqual([]);
-  expect(catalogCny(model,{...row,title:title})).toEqual([]);
 });
 it("验证页中断，详情下架可换链接，成功后同日不重复",async()=>{
   await expect(searchCards(async()=>"<title>安全验证</title>","a")).rejects.toThrow();

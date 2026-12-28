@@ -131,7 +131,9 @@ function caseUpdate(tx, c, b, user) {
     now = Date.now(),
     id = c.id,
     owner = c.owner;
-  if (action === "uphold" || action === "adjust") {
+  if (c.kind === "kits" && action === "uphold") {
+    run(tx, "UPDATE lemo_claims SET verdict='upheld' WHERE id={:id}", { id });
+  } else if (action === "uphold" || action === "adjust") {
     if (!c.hold || !owner || b.confirm !== true || !["auto", "0", "7", "30", "180"].includes(b.penalty))
       throw new BadRequestError("请核实后确认处置范围");
     if ((action === "adjust") !== (c.verdict === "upheld")) throw new BadRequestError("请核对当前认定");

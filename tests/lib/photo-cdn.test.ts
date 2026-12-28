@@ -42,6 +42,23 @@ it("页面仅保留稳定入口，重新加载换签，高清未就绪时取展�
   expect(pb).toHaveBeenCalledTimes(2);
 });
 
+it("游客画布只有在原站确认照片公开可读后才取得签名，拒绝时不返回地址", async () => {
+  const pb = vi.fn().mockResolvedValueOnce(Response.json({ hd: false }))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", pb);
+  const preview = new Request(request().url + "&preview=1");
+  const res = await GET(preview);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  expect((await res.json()).url).toContain(base + "/" + id + "/1440.jpg?auth_key=");
+  expect(pb.mock.calls[0][1].headers.Authorization).toBe("");
+  const denied = await GET(preview);
+  expect(denied.status).toBe(404);
+  expect(denied.headers.has("location")).toBe(false);
+  expect(await denied.text()).toBe("");
+  expect(pb).toHaveBeenCalledTimes(2);
+});
+
 it("非法档位、解绑、缺密钥和目录不匹配均拒绝签发", async () => {
   const pb = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
   vi.stubGlobal("fetch", pb);
