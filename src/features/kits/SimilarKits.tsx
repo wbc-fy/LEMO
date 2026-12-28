@@ -1,4 +1,5 @@
 "use client";
+import { businessApi } from "@/lib/edition/business";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiConfig } from "@/lib/config";
@@ -17,7 +18,7 @@ export function useSimilarKits(id?: string) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     // 只查询正在展示的公开型号，绝不逐条回传历史。
-    fetch("/api/kits/similar?id=" + encodeURIComponent(id), {
+    fetch(businessApi("/api/kits/similar?id=" + encodeURIComponent(id)), {
       signal: controller.signal,
       credentials: "omit",
       referrerPolicy: "no-referrer",

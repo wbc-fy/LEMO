@@ -1,5 +1,8 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
+import { featureFlags } from "@/lib/config";
+
 import { useEffect, useState } from "react";
 import { androidBridge } from "@/lib/nativePush";
 import { changeAndroid, readAndroid } from "./androidSubscription";
@@ -34,7 +37,7 @@ function Device({ owner }: { owner: string }) {
         if (!active) return;
         setPrevious(device.endpoint);
         setChannels(channels);
-        const response = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+        const response = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
         if (!response.ok) throw new Error();
         const enabled = device.available && (await response.json()).android;
         if (!active) return;
@@ -49,7 +52,7 @@ function Device({ owner }: { owner: string }) {
         const prefs = await getDeviceChannels(subscription.endpoint);
         if (active) setChannels(prefs);
       }
-      const res = await fetch("/api/push/deliver", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+      const res = await fetch(businessApi("/api/push/deliver"), { cache: "no-store", signal: AbortSignal.timeout(6000) });
       if (!res.ok) throw new Error();
       const config = await res.json();
       if (!active) return;
@@ -64,6 +67,7 @@ function Device({ owner }: { owner: string }) {
   async function change(field: keyof Channels) {
     if (busy || sessionUserId() !== owner) return;
     const next = { ...channels, [field]: !channels[field] };
+    if (!featureFlags.privateMessages) next.inbox = false;
     const remove = !next.inbox && !next.activity;
     setBusy(true);
     let created: PushSubscription | null = null;
@@ -107,7 +111,7 @@ function Device({ owner }: { owner: string }) {
     {hint && <div className="lm-flow-row"><span className="lm-meta" role="status">{hint}</span>
       {hint.includes("重试") && <button onClick={() => setAttempt(n => n + 1)}>重试</button>}</div>}
     <div className="lm-panel">
-      {(["inbox", "activity"] as const).map(field =>
+      {(["inbox", "activity"] as const).filter(field => field !== "inbox" || featureFlags.privateMessages).map(field =>
         <button key={field} className="lm-list-item" role="switch" aria-checked={channels[field]}
           disabled={busy || (!channels[field] && (!key || !!hint))}
           onClick={() => void change(field)}>

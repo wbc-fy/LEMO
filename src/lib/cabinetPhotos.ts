@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { pb } from "./pocketbase";
 import type { Row } from "./api/core/records";
 import type { PhotoEdit } from "./api/core/media";
@@ -49,7 +50,7 @@ export const directEnabled = () =>
   );
 
 async function call<T>(data: object, signal?: AbortSignal): Promise<T> {
-  const res = await fetch("/api/cabinet/photos", {
+  const res = await fetch(businessApi("/api/cabinet/photos"), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: pb().authStore.token },
     body: JSON.stringify(data),

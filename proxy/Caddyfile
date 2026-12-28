@@ -72,6 +72,7 @@
 				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>X-Lemo-Green delete
+				request>headers>X-Lemo-Bridge delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete
@@ -175,6 +176,7 @@ www.{$LEMO_DOMAIN} {
 				request>headers>X-Lemo-Internal-Key delete
 				request>headers>X-Lemo-Push delete
 				request>headers>X-Lemo-Green delete
+				request>headers>X-Lemo-Bridge delete
 				request>headers>Authorization delete
 				request>headers>Cookie delete
 				request>headers>Proxy-Authorization delete

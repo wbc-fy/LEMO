@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart, ModPlacement } from "../../types";
@@ -65,7 +66,7 @@ export async function requestGlbTicket(file: File, partId?: string): Promise<Ste
   if (!token) return fail("请先登录后再上传");
   let res: Response;
   try {
-    res = await fetch("/api/mod-parts/upload-ticket", {
+    res = await fetch(businessApi("/api/mod-parts/upload-ticket"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ fileName: file.name, size: file.size, partId }),

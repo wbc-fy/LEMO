@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { SkeletonRows } from "@/components/ui/States";
@@ -77,7 +78,7 @@ export default function AutomationPanel({ openJobs }: { openJobs: () => void }) 
     setNotice("");
     try {
       const request = async (action?: Command) => {
-        const res = await fetch("/api/admin/automation", {
+        const res = await fetch(businessApi("/api/admin/automation"), {
           method: action ? "POST" : "GET",
           cache: "no-store",
           signal: timeoutSignal(17000),

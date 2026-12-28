@@ -70,6 +70,8 @@ function version(kind, r) {
   return manuscript(kind) ? r.getString("updated") : r.getString("reviewKey");
 }
 function eligible(kind, r) {
+  if (require(__hooks + "/_edition.js").domestic() &&
+      (kind === "comments" || (kind === "posts" && r.getString("board") !== "广场"))) return false;
   if (["owned_models", "virtual_collectibles"].includes(kind) && !r.getBool("isPublic")) return false;
   if (manuscript(kind)) return r.getString("status") === "pending";
   if (
@@ -86,7 +88,10 @@ function claim(tx) {
     m = month(now);
   if (month(now + 120000) !== m) return null;
   const rows = arrayOf(new DynamicModel({ kind: "", id: "", ticket: "" }));
+  // 旧队列里的论坛与评论留给人工退回，不能占用机审预算或堵住后面的广场稿。
+  const domestic = require(__hooks + "/_edition.js").domestic();
   const query = Object.keys(fields)
+    .filter(k => !domestic || k !== "comments")
     .map(
       (k) =>
         "SELECT '" +
@@ -95,6 +100,7 @@ function claim(tx) {
         k +
         " WHERE aiTicket!='' AND " +
         (manuscript(k) ? "status='pending'" : "(reviewKey GLOB 'wait_*' OR reviewKey GLOB 'new_*')") +
+        (domestic && k === "posts" ? " AND board='广场'" : "") +
         (k === "owned_albums" ? " AND model IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey='')" : "") +
         (k === "comments" ? " AND (targetType!='owned' OR ownedRecord IN (SELECT id FROM owned_models WHERE isPublic=1 AND reviewKey=''))" : "") +
         " AND NOT EXISTS (SELECT 1 FROM lemo_green_jobs WHERE ticket=" +

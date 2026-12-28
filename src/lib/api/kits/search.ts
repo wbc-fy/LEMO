@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { catalogUrl, unpackCatalog, type CatalogTitles } from "../../kitCatalog";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { withKitTitle, type KitTitles } from "../../kitTitles";
@@ -19,7 +20,7 @@ let cachedTitles: { until: number; data: Promise<KitTitles> } | undefined;
 export function kitTitles(): Promise<KitTitles> {
   if (typeof window === "undefined") return Promise.resolve({});
   if (!cachedTitles || Date.now() >= cachedTitles.until) {
-    const data = fetch("/api/kit-titles", { signal: timeoutSignal(2500) })
+    const data = fetch(businessApi("/api/kit-titles"), { signal: timeoutSignal(2500) })
       .then(async response => response.ok ? await response.json() ?? {} : {})
       .catch(() => ({}));
     cachedTitles = { until: Date.now() + 60_000, data };
@@ -63,7 +64,7 @@ async function requestIndex(query: KitQuery, page: number, view: "summary" | "li
   signal?.addEventListener("abort", cancel, { once: true });
   const timer = setTimeout(cancel, 6000);
   try {
-    const response = await fetch("/api/search/kits", {
+    const response = await fetch(businessApi("/api/search/kits"), {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...query, page, view }), signal: controller.signal,
     });
@@ -177,7 +178,7 @@ export async function searchKits(query: KitQuery, page: number, signal?: AbortSi
 async function pageTitles(ids: string[]): Promise<KitTitles> {
   if (typeof window === "undefined") return {};
   try {
-    const response = await fetch("/api/kit-titles?ids=" + encodeURIComponent(ids.join(",")), { signal: timeoutSignal(2500) });
+    const response = await fetch(businessApi("/api/kit-titles?ids=" + encodeURIComponent(ids.join(","))), { signal: timeoutSignal(2500) });
     return response.ok ? await response.json() ?? {} : {};
   } catch { return {}; }
 }

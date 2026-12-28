@@ -15,8 +15,10 @@
  *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
 import { requirePhone } from "@/lib/phoneGate";
+import { internationalEdition } from "@/lib/config";
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
 import { pb, sessionUserId } from "../../pocketbase";
+import type { CommentTarget } from "./comments";
 
 /** 可用的表情回应（XHS 风格固定集；必须与 pb_hooks/commentreactions.pb.js 白名单一致） */
 export const COMMENT_REACTIONS = ["❤️", "😂", "👍", "😮", "😢"] as const;
@@ -120,7 +122,7 @@ function isRouteMissing(err: unknown): boolean {
   return status === 404;
 }
 
-async function readEngagement(
+async function readDomesticEngagement(
   postId: string,
   commentId?: string
 ): Promise<EngagementRead<Record<string, CommentEngagement>>> {
@@ -136,18 +138,39 @@ async function readEngagement(
   }
 }
 
+/** 新评论只查境外聚合。旧评论保留原有互动，合并基线失败时交给页面重试。 */
+async function readEngagement(
+  postId: string, target: CommentTarget, commentId?: string,
+): Promise<EngagementRead<Record<string, CommentEngagement>>> {
+  if (!internationalEdition || (commentId && !commentId.startsWith("net_"))) {
+    return readDomesticEngagement(postId, commentId);
+  }
+  try {
+    const { discussionEngagement } = await import("@/lib/edition/discussion");
+    const [old, data] = await Promise.all([
+      commentId ? undefined : readDomesticEngagement(postId),
+      discussionEngagement(postId, target, commentId),
+    ]);
+    if (old && !old.ok) return old;
+    return { ok: true, data: { ...old?.data, ...data } };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /** 整帖互动基线。成功的空对象表示帖子没有任何互动。 */
-export function getCommentEngagement(postId: string) {
-  return readEngagement(postId);
+export function getCommentEngagement(postId: string, target: CommentTarget = "post") {
+  return readEngagement(postId, target);
 }
 
 /** 单条评论的权威快照。成功但无记录时返回零计数，以清除过期状态。 */
 export async function getCommentEngagementOne(
   postId: string,
-  commentId: string
+  commentId: string,
+  target: CommentTarget = "post",
 ): Promise<EngagementRead<CommentEngagement>> {
   if (!commentId) return { ok: false };
-  const result = await readEngagement(postId, commentId);
+  const result = await readEngagement(postId, target, commentId);
   if (!result.ok) return result;
   return { ok: true, data: result.data[commentId] ?? EMPTY_COMMENT_ENGAGEMENT };
 }
@@ -165,6 +188,11 @@ export async function toggleCommentReaction(input: {
 }): Promise<boolean> {
   const ownerId = sessionUserId();
   if (!ownerId) throw new Error("登录后才能点赞或发表情");
+  if (internationalEdition && input.commentId.startsWith("net_")) {
+    const { reactToComment } = await import("@/lib/edition/discussion");
+    if (ownerId !== sessionUserId()) throw Error("账号已切换，请重新打开讨论");
+    return reactToComment(input.commentId, input.emoji ?? "");
+  }
   if (!(await remoteBoot())) throw new Error("服务器暂不可达，稍后再试");
 
   const emoji = input.emoji ?? "";

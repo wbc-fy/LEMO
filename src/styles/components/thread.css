@@ -1218,8 +1218,8 @@
 .lm-qreply__collapsed > svg { flex: none; }
 .lm-discussion .lm-cmt__tool { align-self: center; }
 
-/* 仅讨论进入视口或正在输入时避让，不改动桌宠偏好与停靠点。 */
-body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mascot-recall) {
+/* 阅读讨论时避让，受限操作的提示结束后恢复隐藏。 */
+body:has(.lm-discussion[data-reading], .lm-qreply--open) :is(.lm-mascot, .lm-mascot-recall):not(.lm-mascot--notice) {
   visibility: hidden;
 }
 

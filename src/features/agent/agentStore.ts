@@ -1,3 +1,4 @@
+import { businessApi } from "@/lib/edition/business";
 import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 import { readAgentState, type AgentState } from "./readState";
 export type { AgentState } from "./readState";
@@ -153,7 +154,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     };
 
     try {
-      const res = await fetch("/api/agent/chat", {
+      const res = await fetch(businessApi("/api/agent/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({
@@ -327,7 +328,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const life = ++lifecycle;
     const version = historyVersion;
     try {
-      const res = await fetch(`/api/agent/history?id=${cid}`, { headers: authHeader() });
+      const res = await fetch(businessApi(`/api/agent/history?id=${cid}`), { headers: authHeader() });
       const body = (await res.json()) as {
         ok: boolean;
         messages?: {
@@ -370,7 +371,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const version = historyVersion;
     deleting.add(cid);
     try {
-      const response = await fetch(`/api/agent/history?id=${encodeURIComponent(cid)}`, {
+      const response = await fetch(businessApi(`/api/agent/history?id=${encodeURIComponent(cid)}`), {
         method: "DELETE", headers: authHeader(), signal: timeoutSignal(20_000),
       });
       if (!response.ok || (await response.json())?.ok !== true) throw Error("未确认删除");
@@ -390,7 +391,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const owner = get().owner;
     const version = historyVersion;
     try {
-      const res = await fetch("/api/agent/history", { headers: authHeader() });
+      const res = await fetch(businessApi("/api/agent/history"), { headers: authHeader() });
       const body = (await res.json()) as { ok: boolean; conversations?: ConversationRow[] };
       if (owner === get().owner && version === historyVersion && body.ok) set({ conversations: body.conversations ?? [] });
     } catch {
@@ -400,7 +401,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   renameConversation: async (cid, title) => {
     try {
-      const res = await fetch(`/api/agent/history?id=${cid}`, {
+      const res = await fetch(businessApi(`/api/agent/history?id=${cid}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...authHeader() },
         body: JSON.stringify({ title }),

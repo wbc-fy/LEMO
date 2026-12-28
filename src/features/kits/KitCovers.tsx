@@ -1,5 +1,6 @@
 "use client";
 
+import { businessApi } from "@/lib/edition/business";
 import { batchReader, coverForKit, coverId } from "@/lib/coverBatch";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { KitPreviews } from "@/lib/kitPreviews";
@@ -11,7 +12,7 @@ export function KitCoverProvider({ covers, children }: { covers: KitPreviews; ch
 }
 
 const readCover=batchReader(async ids=>{
-  const response=await fetch("/api/kit-previews?ids="+ids.join(","));
+  const response=await fetch(businessApi("/api/kit-previews?ids="+ids.join(",")));
   if(!response.ok)throw Error("封面暂不可用");
   return response.json();
 }, 30_000);

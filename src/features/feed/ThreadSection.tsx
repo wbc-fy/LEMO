@@ -39,6 +39,8 @@ import {
   type CommentEngagement,
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
+import type { DiscussionComment } from "@/lib/edition/discussion";
+import { domesticEdition, internationalEdition } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
 
@@ -109,7 +111,7 @@ export default function ThreadSection({
   const [rankingSnapshot, setRankingSnapshot] = useState<{ scope: string; values: Record<string, CommentEngagement> }>();
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
-  const engagementScope = JSON.stringify([postId, user?.id ?? null]);
+  const engagementScope = JSON.stringify([target, postId, user?.id ?? null]);
   const [engagementLoad, setEngagementLoad] = useState<{
     scope: string;
     status: "ready" | "error";
@@ -181,7 +183,7 @@ export default function ThreadSection({
     let alive = true;
     const inflight = new Map<string, Set<string>>();
     inflightRef.current = inflight;
-    getCommentEngagement(postId).then((result) => {
+    getCommentEngagement(postId, target).then((result) => {
       if (!alive) return;
       if (result.ok) {
         setEngagement(result.data);
@@ -193,7 +195,7 @@ export default function ThreadSection({
       alive = false;
       inflight.clear();
     };
-  }, [postId, engagementScope, engagementAttempt]);
+  }, [postId, target, engagementScope, engagementAttempt]);
 
   /* 表情面板点外面关闭 */
   useEffect(() => {
@@ -242,6 +244,7 @@ export default function ThreadSection({
   const { composerOpen, setComposerOpen, replyTarget, clearTarget, sending, requestComposer, submitReply } =
     useCommentReply({
       postId, target, user, loggedOut, comments,
+      onPending: internationalEdition ? appendComment : undefined,
       onPublished(created, parent) {
         appendComment(created);
         if (parent) setExpanded(current => ({ ...current, [parent]: true }));
@@ -316,7 +319,7 @@ export default function ThreadSection({
 
     const refresh = async () => {
       if (inflight.get(id) !== pending) return;
-      const result = await getCommentEngagementOne(postId, id);
+      const result = await getCommentEngagementOne(postId, id, target);
       if (inflight.get(id) !== pending) return;
       if (result.ok) {
         inflight.delete(id);
@@ -434,28 +437,28 @@ export default function ThreadSection({
     );
   };
 
-  const stamp = (c: PostComment, root = false) => (
+  const stamp = (c: DiscussionComment, root = false) => (
     published === c.id ? (
       <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
     ) : (
       <span className="lm-cmt__stamp" suppressHydrationWarning>
-        {timeAgo(c.time)}{c.location && " · " + c.location}
+        {c.pendingReview ? "审核中" : timeAgo(c.time)}{c.location && " · " + c.location}
       </span>
     )
   );
 
   /* 评论元信息与回复操作 */
-  const metaRow = (c: PostComment, parentId: string) => (
+  const metaRow = (c: DiscussionComment, parentId: string) => (
     <div className="lm-cmt__meta">
-      <button type="button" className="lm-cmt__replybtn"
+      {!c.pendingReview && <button type="button" className="lm-cmt__replybtn"
         onClick={() => requestComposer({
-          parentId, replyToHandle: c.authorHandle ?? "", replyToName: c.authorName,
+          parentId: c.parentId || parentId, replyToHandle: c.authorHandle ?? "", replyToName: c.authorName,
           excerpt: c.text, commentId: c.id,
         })}>
         回复
-      </button>
+      </button>}
       {c.id !== parentId && stamp(c)}
-      {engageButtons(c)}
+      {!c.pendingReview && engageButtons(c)}
       <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
     </div>
   );
@@ -626,7 +629,7 @@ export default function ThreadSection({
               <div className="lm-cmt__prompt">
                 {user && <AvatarLink handle={user.handle} name={user.name} cover={user.avatar} size={28} artSize={13} />}
                 <div className="lm-cmt__promptbox">
-                  {loggedOut ? (
+                  {loggedOut && !domesticEdition ? (
                     <Link className="lm-cmt__prompttext" href={"/login?returnTo=" + encodeURIComponent(returnTo)}>
                       登录后参与讨论
                     </Link>
@@ -635,7 +638,7 @@ export default function ThreadSection({
                     className="lm-cmt__prompttext"
                     onClick={() => requestComposer()}
                   >
-                    说说你的看法…
+                    {loggedOut ? "登录后参与讨论" : "说说你的看法…"}
                   </button>}
                 </div>
               </div>

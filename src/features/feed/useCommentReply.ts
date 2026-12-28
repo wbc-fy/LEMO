@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { addComment, type CommentTarget } from "@/lib/api/posts/comments";
+import { domesticEdition } from "@/lib/config";
+import type { DiscussionComment } from "@/lib/edition/discussion";
 import type { PostComment, User } from "@/lib/types";
 import type { ReplyTarget } from "./QuickReplyBar";
 
@@ -11,11 +14,12 @@ type Options = {
   target: CommentTarget;
   user: Pick<User, "id" | "name" | "avatar" | "handle"> | null | undefined;
   loggedOut: boolean;
-  comments: PostComment[];
+  comments: DiscussionComment[];
   onPublished: (created: PostComment, parent?: string) => void;
+  onPending?: (created: DiscussionComment) => void;
 };
 
-export function useCommentReply({ postId, target, user, loggedOut, comments, onPublished }: Options) {
+export function useCommentReply({ postId, target, user, loggedOut, comments, onPublished, onPending }: Options) {
   const toast = useToast();
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -36,6 +40,7 @@ export function useCommentReply({ postId, target, user, loggedOut, comments, onP
 
   /** 回复按钮保留原文，未登录访客可以从底栏登录后返回。 */
   const requestComposer = (target: ReplyTarget | null = null) => {
+    if (domesticEdition) return showUnsupported();
     if (inflight.current) return;
     if (loggedOut) {
       toast.show("登录后参与评论", "info");
@@ -47,7 +52,8 @@ export function useCommentReply({ postId, target, user, loggedOut, comments, onP
 
   const submitReply = async (text: string): Promise<string | null> => {
     if (!user) return "登录后参与评论";
-    if (replyTarget && !comments.some(c => c.id === replyTarget.commentId)) {
+    const replied = replyTarget ? comments.find(c => c.id === replyTarget.commentId) : undefined;
+    if (replyTarget && !replied) {
       return "这条评论已删除，请取消回复后重试";
     }
     if (inflight.current) return "正在提交评论";
@@ -63,9 +69,11 @@ export function useCommentReply({ postId, target, user, loggedOut, comments, onP
         authorAvatar: user.avatar,
         parentId: replyTarget?.parentId ?? "",
         replyToHandle: replyTarget?.replyToHandle ?? "",
+        replyToSubject: replied?.communityAuthor,
       });
       if (inflight.current !== ticket) return "账号已切换，请重新打开讨论";
       if (created.pendingReview) {
+        onPending?.(created);
         toast.show("评论已提交审核，通过后公开", "success");
         setReplyTarget(null);
         setComposerOpen(false);

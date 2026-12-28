@@ -27,7 +27,7 @@
  */
 import { createIsolatedRealtime } from "../isolatedRealtime";
 import { pb, persistedToken, sessionUserId } from "../pocketbase";
-import { apiConfig } from "../config";
+import { apiConfig, domesticEdition, internationalEdition } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
 import type {
   BlockEntry,
@@ -39,6 +39,9 @@ import type {
 import { isUniqueConflict, listRows, mapUserRow, q, remoteBoot, rk } from "./core";
 import type { Row } from "./core";
 
+// 只在国际版按需装入。私信接口失败时不可回退到国内消息集合。
+const internationalMail = () => import("../edition/mail");
+
 /* ---------- 会话列表 ---------- */
 
 export interface ConversationCursor {
@@ -48,6 +51,7 @@ export interface ConversationCursor {
 
 export async function getConversations(ownerId: string, before?: ConversationCursor) {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) throw new Error("暂时无法读取私信");
+  if (internationalEdition) return (await internationalMail()).conversations(ownerId, before?.id);
   const client = pb();
   const { items, hasMore } = await client.send<{
     items: (Omit<ConversationCard, "peer"> & { peer: Row | null })[];
@@ -67,6 +71,7 @@ export async function getConversations(ownerId: string, before?: ConversationCur
 export async function getMessages(peerId: string, ownerId: string, before?: MsgCursor): Promise<MessagesPage> {
   if (!(await remoteBoot())) throw new Error("聊天记录暂时无法连接");
   if (sessionUserId() !== ownerId) throw new Error("登录已失效，请重新登录");
+  if (internationalEdition) return (await internationalMail()).messages(ownerId, peerId, before?.id);
   const visible = `((senderId=${q(ownerId)} && recipientId=${q(peerId)} && deletedForSender=false)`
     + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)} && deletedForRecipient=false))`;
   const filter = before
@@ -89,6 +94,7 @@ export async function getMessages(peerId: string, ownerId: string, before?: MsgC
  *  真实账号，头部正常解析。 */
 export async function getPeerProfile(peerId: string): Promise<User | null> {
   if (!(await remoteBoot()) || !peerId) return null;
+  if (internationalEdition && peerId.length === 32) return null;
   try {
     const rec = await pb().collection("users").getOne<Row>(peerId, { requestKey: rk() });
     return mapUserRow(rec);
@@ -115,12 +121,18 @@ export function newMessageToken(): string {
 }
 
 export async function sendMessage(recipientId: string, text: string, clientToken?: string): Promise<PrivateMessageRow> {
+  if (domesticEdition) throw new Error("此功能目前还不被支持");
+  const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) throw new Error("离线模式无法发送私信，请检查网络后重试");
   const me = sessionUserId();
   if (!me) throw new Error("请先登录后再发送私信");
   const t = text.trim();
   if (!t) throw new Error("消息内容不能为空");
   if (!recipientId) throw new Error("缺少接收方，请刷新页面后重试");
+  if (internationalEdition) {
+    if (me !== owner) throw new Error("登录状态已变化，请重新操作");
+    return (await internationalMail()).send(me, recipientId, t, clientToken ?? newMessageToken());
+  }
   const token = pb().authStore.token || persistedToken();
   if (!token) throw new Error("请先登录后再发送私信");
   const { requirePhone } = await import("@/lib/phoneGate");
@@ -145,8 +157,10 @@ export async function sendMessage(recipientId: string, text: string, clientToken
  * 本函数只是加速道，失败不打扰用户（无 toast）。
  */
 export async function markMessagesRead(peerId: string): Promise<number> {
+  const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot()) || !sessionUserId() || !peerId) return 0;
   try {
+    if (internationalEdition) return owner ? await (await internationalMail()).markRead(owner, peerId) : 0;
     const res = await pb().send<{ ok?: boolean; marked?: number }>("/api/lemo/messages/read", {
       method: "POST",
       body: { peerId },
@@ -164,9 +178,14 @@ export async function markMessagesRead(peerId: string): Promise<number> {
  * 失败抛错（404/500 真因交 UI toast，不做静默假成功）。
  */
 export async function hideMessage(messageId: string): Promise<void> {
+  const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) throw new Error("离线模式无法操作，请检查网络后重试");
   if (!sessionUserId()) throw new Error("请先登录");
   if (!messageId) throw new Error("缺少消息，请刷新后重试");
+  if (internationalEdition) {
+    if (!owner) throw new Error("请先登录");
+    return (await internationalMail()).hide(owner, messageId);
+  }
   await pb().send("/api/lemo/messages/hide", {
     method: "POST",
     body: { messageId },
@@ -184,6 +203,7 @@ export async function getUnreadCount(): Promise<number> {
   const me = sessionUserId();
   if (!me) return 0;
   try {
+    if (internationalEdition) return await (await internationalMail()).unread(me);
     const res = await pb()
       .collection("private_messages")
       .getList(1, 1, {
@@ -249,6 +269,14 @@ export async function subscribeMessages(
   initialCursor: MsgCursor,
 ): Promise<(() => void) | null> {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) return null;
+  if (internationalEdition) {
+    try {
+      return await (await internationalMail()).watchChat(ownerId, peerId, initialCursor, onEvent, onConnection);
+    } catch {
+      onConnection(false);
+      return null;
+    }
+  }
   const { client, stop } = createIsolatedRealtime();
   const filter = `((senderId=${q(ownerId)} && recipientId=${q(peerId)})`
     + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)}))`;
@@ -338,6 +366,13 @@ export async function subscribeInbox(
   { includeSent = false, ownerId = sessionUserId() }: { includeSent?: boolean; ownerId?: string | null } = {},
 ): Promise<(() => void) | null> {
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return null;
+  if (internationalEdition) {
+    try {
+      return (await internationalMail()).watchInbox(ownerId, includeSent ? "list" : "count", onChange);
+    } catch {
+      return null;
+    }
+  }
   const { client, stop: unsubscribe } = createIsolatedRealtime();
   const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
   const filter = includeSent
@@ -377,6 +412,11 @@ export async function blockUser(blockedId: string, expectedOwnerId?: string): Pr
   if (!me) throw new Error("请先登录");
   if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
   if (!blockedId || blockedId === me) throw new Error("不能拉黑自己");
+  if (internationalEdition) {
+    if (await (await internationalMail()).setBlocked(me, blockedId, true)) return true;
+    if (blockedId.length === 32) throw new Error("无法拉黑这个社区号");
+    if (sessionUserId() !== me) throw new Error("登录状态已变化，请重新操作");
+  }
   try {
     await pb()
       .collection("user_blocks")
@@ -405,6 +445,11 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
     return;
   }
   if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
+  if (internationalEdition) {
+    await (await internationalMail()).setBlocked(me, blockedId, false);
+    if (blockedId.length === 32) return;
+    if (sessionUserId() !== me) throw new Error("登录状态已变化，请重新操作");
+  }
   let rowId = "";
   try {
     const row = await pb()
@@ -421,7 +466,7 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
     throw err;
   }
   // 查行也是 await：删除前再校一次，防止"查到 A 的行、以 B 的身份删"
-  if (expectedOwnerId && sessionUserId() !== expectedOwnerId) {
+  if ((expectedOwnerId || internationalEdition) && sessionUserId() !== me) {
     throw new Error("登录状态已变化，请重新操作");
   }
   await pb().collection("user_blocks").delete(rowId, { requestKey: rk() });
@@ -429,6 +474,7 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
 
 /** 我的黑名单列表（/me/blocks 消费）：-created 新在前 + 被拉黑者资料 in-filter 批查富化 */
 export async function getMyBlocks(): Promise<BlockEntry[]> {
+  if (internationalEdition) return getMyBlocksStrict().catch(() => []);
   if (!(await remoteBoot())) return [];
   const me = sessionUserId();
   if (!me) return [];
@@ -482,6 +528,7 @@ export async function getMyBlocksStrict(): Promise<BlockEntry[]> {
       /* 资料富化失败不拖垮列表：user=null → UI 回落 id 展示 */
     }
   }
+  if (internationalEdition) return (await internationalMail()).mergeBlocks(me, out);
   return out;
 }
 
@@ -495,11 +542,18 @@ export async function getMyBlockOn(peerId: string): Promise<boolean> {
   if (!(await remoteBoot())) return false;
   const me = sessionUserId();
   if (!me || !peerId) return false;
+  if (!internationalEdition || peerId.length !== 32) {
+    try {
+      await pb()
+        .collection("user_blocks")
+        .getFirstListItem<Row>(`blockerId=${q(me)} && blockedId=${q(peerId)}`, { requestKey: rk() });
+      return true;
+    } catch {
+      if (!internationalEdition) return false;
+    }
+  }
   try {
-    await pb()
-      .collection("user_blocks")
-      .getFirstListItem<Row>(`blockerId=${q(me)} && blockedId=${q(peerId)}`, { requestKey: rk() });
-    return true;
+    return await (await internationalMail()).hasBlock(me, peerId);
   } catch {
     return false;
   }

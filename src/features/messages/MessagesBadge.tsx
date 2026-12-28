@@ -44,7 +44,7 @@ export default function MessagesBadge() {
     /* 只提交最新一次读取，避免重连后迟到的响应覆盖当前未读。 */
     const pull = () => {
       const version = ++request;
-      Promise.all([getUnreadCount(), getNewNotifCount()]).then(([inbox, notif]) => {
+      Promise.all([featureFlags.privateMessages ? getUnreadCount() : 0, getNewNotifCount()]).then(([inbox, notif]) => {
         if (active && version === request && sessionUserId() === uid) {
           setBadge({ ownerId: uid, count: Math.max(0, inbox) + Math.max(0, notif) });
         }
@@ -57,7 +57,7 @@ export default function MessagesBadge() {
     };
     let connecting = false;
     const connectInbox = () => {
-      if (unsubInbox || connecting) return;
+      if (!featureFlags.privateMessages || unsubInbox || connecting) return;
       connecting = true;
       void subscribeInbox(schedule, { ownerId: uid }).then((stop) => {
         connecting = false;
@@ -84,9 +84,6 @@ export default function MessagesBadge() {
     };
   }, [uid, isRemote]);
 
-  /* flag 判定放 hook 之后（hooks 规则）：false 时入口整体消失 —— 私信关闭但通知还在的
-     组合不存在（通知依赖互动，私信是并列入口），沿用批次12 的门控口径 */
-  if (!featureFlags.privateMessages) return null;
 
   return (
     <Link

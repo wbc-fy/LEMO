@@ -59,7 +59,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { getAuthorSummary } from "@/lib/api/posts/authorStats";
 import { getUserStats } from "@/lib/api";
 import { listMyModParts } from "@/lib/api/modparts";
-import { apiConfig, featureFlags } from "@/lib/config";
+import { apiConfig, communityEntry, featureFlags, internationalEdition } from "@/lib/config";
 import { logout } from "@/lib/pocketbase";
 import type { ModPart, User } from "@/lib/types";
 import { formatCount } from "@/lib/utils";
@@ -71,7 +71,7 @@ const QUICK_LINKS: { icon: (p: IconProps) => React.ReactElement; label: string; 
   {
     icon: IconMail,
     label: "消息",
-    href: featureFlags.privateMessages ? "/messages" : "/notifications",
+    href: "/messages",
   },
 ];
 
@@ -90,7 +90,7 @@ const supportRows: Row[] = [
 ];
 
 const accountRows = (isAdmin: boolean): Row[] => [
-  ...(featureFlags.privateMessages ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
+  ...(featureFlags.userBlocks ? [{ icon: IconBan, label: "黑名单", href: "/me/blocks" }] : []),
   { icon: IconFlag, label: "举报记录", href: "/me/reports" },
   ...supportRows,
   ...(isAdmin ? [{ icon: IconShield, label: "运营后台", href: "/admin" }] : []),
@@ -189,8 +189,13 @@ export default function MePage() {
 
   const onLogout = () => {
     setConfirmExit(false);
-    logout();
-    toast.show("已退出登录", "success");
+    const ended = logout();
+    if (ended && (communityEntry || internationalEdition)) {
+      void ended.then(ok => {
+        if (ok) toast.show("已退出登录", "success");
+        else toast.show("本机已退出。未能确认 lemo67.net 的会话已结束，共用设备请清除该站的网站数据。", "error");
+      });
+    } else toast.show("已退出登录", "success");
     navigateFromLayer("/", router);
   };
 
