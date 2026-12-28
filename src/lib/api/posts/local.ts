@@ -1,6 +1,6 @@
 import type { Post } from "../../types";
 import { storageGet, storageSet } from "../../utils";
-import { storageKeys } from "../../config";
+import { domesticEdition, internationalEdition, storageKeys } from "../../config";
 import { q, remoteBoot, rk } from "../core";
 import type { Row } from "../core";
 import { pb } from "../../pocketbase";
@@ -43,6 +43,20 @@ export function unmarkLocalPostPending(ids: string[]): void {
   storageSet(storageKeys.pendingLocalPosts, next);
 }
 
+// 本机缓存跨账号共用。双版的待发布原稿既不能进公开流，也不能把编号送到原站对账。
+// 清单损坏时保留现场，只用服务器结果。
+function publicCopies() {
+  const all = getLocalPosts();
+  if (!domesticEdition && !internationalEdition) return all;
+  if (!Array.isArray(all) || !all.length) return [];
+  try {
+    const ids: unknown = JSON.parse(window.localStorage.getItem(storageKeys.pendingLocalPosts) ?? "[]");
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id.length)) return [];
+    const hidden = new Set(ids);
+    return all.filter(p => p && !hidden.has(p.id) && (!p.status || p.status === "published"));
+  } catch { return []; }
+}
+
 /**
  * 对账本机副本：返回「不该再出现在公开流里」的失效 id 列表——服务器查无行，
  * 或行还在但状态已不是 published（退回草稿箱 / 移入回收站 / 待审）。
@@ -51,7 +65,7 @@ export function unmarkLocalPostPending(ids: string[]): void {
  * 避免副本多时 filter 串过长；活行顺带回刷副本计数（见函数内注释）。
  */
 export async function reconcileLocalPosts(): Promise<string[] | null> {
-  const all = getLocalPosts();
+  const all = publicCopies();
   if (!all.length) return null;
   if (!(await remoteBoot())) return null;
   const pending = new Set(getPendingLocalPostIds());
@@ -117,7 +131,7 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
       );
     }
     // 服务器有行 = 已写穿，从豁免名单摘掉（否则该帖日后被删会漏判、残留复现）
-    unmarkLocalPostPending([...alive]);
+    if (!domesticEdition && !internationalEdition) unmarkLocalPostPending([...alive]);
     const stale = all.map((p) => p.id).filter((id) => !alive.has(id) && !pending.has(id));
     storageSet(storageKeys.staleLocalPosts, stale);
     return stale;
@@ -128,7 +142,7 @@ export async function reconcileLocalPosts(): Promise<string[] | null> {
 
 /** 首页流合并用的本机副本：剔除已对账为失效的（服务器查无行，或状态已非 published） */
 export function getVisibleLocalPosts(): Post[] {
-  const all = getLocalPosts();
+  const all = publicCopies();
   const stale = storageGet<string[]>(storageKeys.staleLocalPosts, []);
   if (!stale.length) return all;
   const drop = new Set(stale);

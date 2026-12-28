@@ -3,10 +3,15 @@ import { beforeEach, afterEach, it, vi, expect } from "vitest";
 import { remoteBoot } from "@/lib/api/core/session";
 import { storageKeys, buildConfig } from "@/lib/config";
 
-const api = vi.hoisted(()=>({owner:"alice", create:vi.fn(), getList:vi.fn(), update:vi.fn()}));
+const api = vi.hoisted(()=>({owner:"alice", edition:"legacy", collection:vi.fn(), create:vi.fn(), getList:vi.fn(), update:vi.fn()}));
+vi.mock("@/lib/config", async original => ({
+  ...await original<typeof import("@/lib/config")>(),
+  get domesticEdition() { return api.edition === "cn"; },
+  get internationalEdition() { return api.edition === "international"; },
+}));
 vi.mock("@/lib/pocketbase",()=>({
   isServer:()=>false, sessionUserId:()=>api.owner, ensureSession:async()=>api.owner, remoteAvailable:async()=>true,
-  sessionHandle:()=>api.owner, pb:()=>({collection:()=>api}),
+  sessionHandle:()=>api.owner, pb:()=>({collection:api.collection}),
 }));
 vi.mock("@/lib/api/core/interaction-sync",()=>({observeInteractionSession:async()=>{}}));
 
@@ -14,7 +19,9 @@ const local = (key:string, val:unknown) => localStorage.setItem(key, JSON.string
 const rows = [{id:"a",ownerId:"alice"},{id:"b",ownerId:"alice"},{id:"c",ownerId:"bob"},{id:"d"}];
 beforeEach(()=>{
   api.owner="alice";
+  api.edition="legacy";
   vi.resetAllMocks();
+  api.collection.mockReturnValue(api);
   api.getList.mockResolvedValue({items:[]});
   api.create.mockImplementation(async data=>({id:"row",...data}));
   local(storageKeys.addedModels,rows);
@@ -64,7 +71,7 @@ it("已同步副本、无归属存档、草稿不自动上传，核对失败不�
   expect(api.create).not.toHaveBeenCalled();
 });
 
-it("不重建墓碑和已撤回的内容，待发布帖、虚拟收藏与收藏集按原账号单独对账", async () => {
+it("旧版不重建墓碑和已撤回的内容，待发布帖、虚拟收藏与收藏集按原账号单独对账", async () => {
   local(storageKeys.deletedModels, ["a", "b"]);
   local(storageKeys.virtualCollectibles, [{ id: "v", ownerId: "alice" }]);
   local(storageKeys.userSets, [{ id: "s", ownerId: "alice" }]);
@@ -75,7 +82,47 @@ it("不重建墓碑和已撤回的内容，待发布帖、虚拟收藏与收藏�
   local(storageKeys.staleLocalPosts, ["stale"]);
   await remoteBoot(true);
   await remoteBoot(true);
+  expect(api.collection).toHaveBeenCalledWith("posts");
   expect(api.create.mock.calls.map(([row]) => row.legacyId)).toEqual(["v", "s", "ok"]);
+});
+
+it.each(["cn", "international"])("%s 首次启动及换号重启只迁移各自藏品，待发布帖留在原账号", async edition => {
+  api.edition = edition;
+  const posts = [
+    { id: "p", authorId: "alice", status: "published", excerpt: "甲的待发布内容" },
+    { id: "q", authorId: "bob", status: "published", excerpt: "乙的待发布内容" },
+  ];
+  local(storageKeys.localPosts, posts);
+  local(storageKeys.pendingLocalPosts, ["p", "q"]);
+  for (const owner of ["alice", "bob", "alice"]) {
+    api.owner = owner;
+    expect(await remoteBoot(true)).toBe(true);
+    expect(api.collection).not.toHaveBeenCalledWith("posts");
+    expect(JSON.parse(localStorage.getItem("lemo.migrated.v2:" + owner)!))
+      .toEqual([owner === "alice" ? "posts:p" : "posts:q"]);
+  }
+  expect(api.create.mock.calls.map(([row]) => [row.legacyId, row.ownerId]))
+    .toEqual([["a", "alice"], ["b", "alice"], ["c", "bob"]]);
+  expect(JSON.parse(localStorage.getItem(storageKeys.localPosts)!)).toEqual(posts);
+  expect(JSON.parse(localStorage.getItem(storageKeys.pendingLocalPosts)!)).toEqual(["p", "q"]);
+});
+
+it.each(["cn", "international"])("%s 断点续传跳过帖子的查重与写入，后面的藏品失败后仍可重试", async edition => {
+  api.edition = edition;
+  const key = "lemo.migrated.v2:alice";
+  const pending = ["posts:p", "owned_models:b"];
+  local(key, pending);
+  local(storageKeys.localPosts, [{ id: "p", authorId: "alice", status: "published" }]);
+  local(storageKeys.pendingLocalPosts, ["p"]);
+  api.create.mockRejectedValueOnce(new Error("timeout"));
+  expect(await remoteBoot(true)).toBe(true);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(pending);
+  expect(await remoteBoot(true)).toBe(true);
+  expect(await remoteBoot(true)).toBe(true);
+  expect(api.collection).not.toHaveBeenCalledWith("posts");
+  expect(api.create.mock.calls.map(([row]) => row.legacyId)).toEqual(["b", "b"]);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["posts:p"]);
+  expect(JSON.parse(localStorage.getItem(storageKeys.pendingLocalPosts)!)).toEqual(["p"]);
 });
 
 it("清单损坏时保留现场，不能当成首次迁移", async () => {
