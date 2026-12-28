@@ -21,6 +21,7 @@ const DRAFT_SERVER_MS = 20000;
 
 type DraftOptions = PublishFormValues & {
   editId: string | null;
+  editingReady?: boolean;
   postsReturn: string | null;
   category: string;
   reset: UseFormReset<PublishFormValues>;
@@ -28,7 +29,7 @@ type DraftOptions = PublishFormValues & {
 };
 
 export function usePublishDraft({
-  editId, postsReturn, reset, setCategory, title, content, dest, category, coverIdx, kitId = "", siteTags,
+  editId, editingReady = true, postsReturn, reset, setCategory, title, content, dest, category, coverIdx, kitId = "", siteTags,
 }: DraftOptions) {
   const router = useRouter();
   const toast = useToast();
@@ -57,6 +58,8 @@ export function usePublishDraft({
   /** 当前填写内容 → 本机快照。标题与正文都空 = 没有可恢复的东西，返回 null 不写空壳 */
   const buildSnapshot = useCallback((): PostDraftSnapshot | null => {
     if (!isOwner() || draftBlockedRef.current || pendingSnapRef.current) return null;
+    // 直达编辑页时先等稿件和权限核对完成，避免待审核稿或上一页残留文字覆盖本机草稿。
+    if (!editingReady) return null;
     const v = valuesRef.current;
     if (!v.title.trim() && !v.content.trim()) return null;
     if (!draftRef.current.legacyId) draftRef.current.legacyId = uid(internationalEdition ? "intl_draft" : "draft");
@@ -72,7 +75,7 @@ export function usePublishDraft({
       savedAt: new Date().toISOString(),
       serverDraft: draftRef.current.serverDraft,
     };
-  }, [isOwner]);
+  }, [editingReady, isOwner]);
 
   const flushLocalDraft = useCallback(() => {
     if (!featureFlags.postDraftAutosave) return;
