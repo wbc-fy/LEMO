@@ -7,7 +7,7 @@
 先按预期路径预演，修改后去掉路径，对整个工作树复查。
 
 ```sh
-node scripts/product-impact.mjs --only android-cn -- mobile/android/app/build.gradle
+node scripts/product-impact.mjs --only android-global -- mobile/android/app/src/debug/java/com/lemo67/app/BackgroundGuide.kt
 node scripts/product-impact.mjs --only web-global -- src/features/edition/Forum.tsx
 node scripts/product-impact.mjs --only pwa-cn -- public/lemo-push.js
 node scripts/product-impact.mjs --only android-cn
@@ -20,7 +20,8 @@ node scripts/ci-impact.mjs
 |---|---|---|
 |web-cn|国内工具网页与公共页面|安卓壳及 PWA 仍加载原站，通用页面也供国际网页使用|
 |web-global|国际网页独有论坛界面|切换入口与授权同时涉及国内网页，不能作为单端改动|
-|android-cn|当前国内站安卓壳和原生工程|桥接、离线队列、通知和回执联验网页。新增其他渠道时另登记规则|
+|android-cn|国内站安卓壳|桥接、离线队列、通知和回执联验网页。共享工程配置同时检查两种安卓构建|
+|android-global|国际安卓原生预览|读取原站账号、草稿或队列时联验网页。检查切号隔离、九图封面、重启恢复及重试防重。网页维护草稿格式，原生导入只读适配|
 |pwa-cn|国内安装与离线体验|清单、离线资源与服务工作线程也在国际网页验证|
 |community|国际社区服务|身份映射、旧内容可见性、回复及退出跨站验证|
 |worker|改件加工|投稿和签发需与加工、分发一起验证|

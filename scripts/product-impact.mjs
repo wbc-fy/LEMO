@@ -7,13 +7,13 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { plan } from "./ci-impact.mjs";
-import { productScope } from "./lib/product-scope.mjs";
+import { productScope, targets } from "./lib/product-scope.mjs";
 import { checkProductBuild, ProductBuildError } from "./lib/product-build.mjs";
 import { compareMedia } from "./lib/media-plan.mjs";
 
 const usage = [
   "node scripts/product-impact.mjs [--only 产品] [-- 路径…]",
-  "产品可选 web-cn、web-global、android-cn、pwa-cn、community、worker。",
+  "产品可选 " + targets.join("、") + "。",
   "不指定路径时检查整个分支及工作区。显式路径仅作预演。",
   "node scripts/product-impact.mjs --build   从标准输入读取 {cn, international}",
   "node scripts/product-impact.mjs --media   从标准输入读取 {source, restored}",
@@ -86,7 +86,7 @@ async function main() {
     return;
   }
   const only = values.only;
-  if (only !== undefined && !["web-cn","web-global","android-cn","pwa-cn","community","worker"].includes(only)) throw Error();
+  if (only !== undefined && !targets.includes(only)) throw Error();
   const files = positionals.length ? positionals : changes();
   const scope = productScope(files);
   const ci = plan(files);

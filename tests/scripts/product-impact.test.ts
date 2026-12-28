@@ -14,8 +14,11 @@ function run(args: string[], status: number, input = "") {
 }
 
 it("指定单端时报告跨端影响，不能降低基础 CI 的验证等级", () => {
-  expect(run(["--only", "android-cn", "--", "mobile/android/app/build.gradle"], 0))
-    .toMatchObject({ mode: "preview", outside: [], targets: ["android-cn"] });
+  const app = "mobile/android/app/src/debug/java/com/lemo67/app/";
+  expect(run(["--only", "android-global", "--", app + "BackgroundGuide.kt"], 0))
+    .toMatchObject({ mode: "preview", outside: [], targets: ["android-global"] });
+  expect(run(["--only", "android-global", "--", app + "LegacyProbe.kt"], 1).outside).toEqual(["web-cn"]);
+  expect(run(["--only", "android-cn", "--", "mobile/android/app/build.gradle"], 1).outside).toEqual(["android-global"]);
   const shared = run(["--only", "pwa-cn", "--", "public/lemo-push.js"], 1);
   expect(shared.outside).toContain("web-global");
   expect(run(["--only", "web-cn", "--", "backend/pb_hooks/_edition.js"], 1).ci.full).toBe(true);
