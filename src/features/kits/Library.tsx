@@ -321,6 +321,7 @@ export function Library({ request }: { request?: string }) {
     </div>}
     <div className="lm-catalog-actions">
       <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
+      <Link className="lm-product-link" href="/kits/new">新品区</Link>
       <Link className="lm-product-link" href="/kits/watch">想买清单</Link>
       <button type="button" className="lm-product-link" onClick={() => setSuggest(query.keyword)}>申请收录</button>
     </div>

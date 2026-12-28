@@ -33,6 +33,14 @@
 - 分类规则在 src/lib/kitLines.ts，优先用商品编号，名称、别名和品番用于补充。寿屋按 [官方拼装目录](https://kotobukiya-us.com/collections/main-plastic-models) 的 series、[官方成品目录](https://kotobukiya-us.com/collections/figures) 的 brand 及比例手办分类核对。2026-12-15 记录的商品链接末段编号见 src/lib/kotobukiyaLines.json。补录新品若只有角色名，应从对应分类页核对编号后更新索引。世界树 YGGDRASIS 同时出现在女神装置和世界树。无证据的商品保留在其他系列。
 - 万代的高达拼装可继续按等级筛选。已核对的非高达字样机体按说明书品番识别。食玩来自 [万代 Candy](https://www.bandai.co.jp/candy/brand/brand99/index.html)，当前只取 FW GUNDAM CONVERGE CORE 的单体成品，不拆整盒套装。这些涂装成品可能需简单组装。
 
+## 新品区与单款追踪
+
+- `/kits/new` 展示日本厂商公布的计划月份或日期，保留当前月份、未来档期及仍在追踪的历史记录。可能包含再版，不能从时间推定开订、已经出货或国内到货。点厂商官网复核当地公告。官方链接由厂商和条码生成，无图、无下单和代订。
+- 首批 2026-12-28 核对，万代 20 款来自[日本拼装发售日历](https://www.bandaispirits.co.jp/products/calendar/?category=2)，寿屋 3 款来自日本产品页，见[一月款](https://www.kotobukiya.co.jp/product/detail/p4934054071197/)、[三月款](https://www.kotobukiya.co.jp/product/detail/p4934054071135/)和[五月款](https://www.kotobukiya.co.jp/product/detail/p4934054094769/)。寿屋日本站不接受本轮自动访问，只维护人工核对记录。更新 src/lib/kitReleaseSeed.json 时逐款检查品牌、品名、原始版本和 JAN 校验位，变化时填 previous 和最新 checked。此表不登记素材或价格。
+- 常驻 `models:watch` 沿用六小时间隔，串行检查万代日本分类 2 当前及未来五个月。每月一次请求，间隔至少 1.2 秒。登录、验证、403 或 429 停止，本轮冲突和缺失保留旧记录，最多保留 1,500 项。首批记录做缺省值，厂商复查只更新计划档期，保留已核中文名。单次 `models:sync` 加 `--releases` 仍会执行原有采集任务，不能当成纯日历采集命令。该功能本身不改 kits，不增设定时器服务。
+- 模拟和正式快照分别位于采集目录 mock-facts 和 kit-facts 子目录的 kit-releases.json。正式模式沿用原任务的 `--pb`，如 Web 单独挂载事实目录，确保两端的 LEMO_KIT_FACTS_DIR 指向同一份正式目录。访客接口 `/api/kit-releases` 只读公开字段，禁止传入网址。缺少文件显示人工首批，文件损坏返回异常，运行中的页面保留已加载记录。回退前保留快照，旧版不会消费日历文件。
+- 新品可在档案收录前加入想买。首次按厂商和条码识别，唯一匹配到档案才提供站内链接。首页、想买清单在打开、窗口重获焦点时读取动态，停留时每半小时复核日历。提醒只存在当前浏览器当前站点，访客和不同账号隔离。月度不触发七天或当天提醒。关闭提醒、全部已读、移出均可在清单内完成。不开通系统推送、短信和邮件。
+
 ## 首批事实来源
 
 日本时间 2026-12-15 核对。中文名和简称是站内检索用译名。日本含税标价来自商品页，可能随厂商调价变化。说明书品番与 JAN 分列。条码只代表已核对的包装，其他再版可能使用新码。官方图只链接到来源页，后台仅上传有权使用的图片。
