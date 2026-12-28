@@ -24,7 +24,8 @@ async function request<T>(path: string, body: unknown, owner?: string): Promise<
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     mode: "same-origin", credentials: "same-origin", referrerPolicy: "same-origin",
-    cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+    cache: "no-store", redirect: "error",
+    signal: AbortSignal.timeout(multipart && body.has("photo") ? 120000 : 15000),
     headers: {
       ...(owner ? { "X-Lemo-Subject": owner } : {}),
       ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),

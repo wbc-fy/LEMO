@@ -121,3 +121,24 @@ test("并发读取槽在中断和成功后均归还", async () => {
   }
   await Promise.all([1, 2].map(() => readPublication(request([bytes], type))));
 });
+
+test("二次验票未完成时仍限两单，写库失败归还名额且不改写异常", async () => {
+  const { type, bytes } = await encode(form());
+  const submit = fn => readPublication(request([bytes], type), fn);
+  const gate = Promise.withResolvers();
+  const ready = Promise.withResolvers();
+  let active = 0;
+  const pending = [1, 2].map(() => submit(async () => {
+    if (++active === 2) ready.resolve();
+    await gate.promise;
+    throw new Error("写库失败");
+  }));
+  try {
+    await ready.promise;
+    await rejected(read(form()), 503);
+  } finally {
+    gate.resolve();
+    await Promise.all(pending.map(p => assert.rejects(p, /写库失败/)));
+  }
+  await Promise.all([read(form()), read(form())]);
+});

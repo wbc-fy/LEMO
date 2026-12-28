@@ -90,6 +90,17 @@ it("社区已换号但共享身份尚未换票时拒绝旧稿写入", async () =
   expect(mock.send).not.toHaveBeenCalled();
 });
 
+it("有附件的图文使用两分钟上限，纯文字仍为十五秒", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  try {
+    mock.send.mockRejectedValue(Error("断网"));
+    await expect(publishPost(post, [new File(["x"], "a.jpg")], 0, undefined, rights)).rejects.toThrow("断网");
+    expect(timeout).toHaveBeenLastCalledWith(120000);
+    await expect(publishPost(post, [], 0, undefined, rights)).rejects.toThrow("断网");
+    expect(timeout).toHaveBeenLastCalledWith(15000);
+  } finally { timeout.mockRestore(); }
+});
+
 it("图片处理期间切号直接中止，旧表单不能以新身份提交", async () => {
   mock.compress.mockImplementationOnce(async file => { mock.owner = "new"; return file; });
   await expect(publishPost(post, [new File(["x"], "a.jpg")], 0, undefined, rights)).rejects.toThrow("账号");

@@ -80,11 +80,12 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
       const actor = await verify(false, token);
       requireValue(actor.subject === subject, 401, "社区账号已切换");
       limit(subject, path);
-      const input = await readPublication(req);
-      // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
-      const checked = await verify(false, token);
-      requireValue(checked.subject === subject, 401, "社区账号已切换");
-      return store.publication(checked, input);
+      return readPublication(req, async input => {
+        // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
+        const checked = await verify(false, token);
+        requireValue(checked.subject === subject, 401, "社区账号已切换");
+        return store.publication(checked, input);
+      });
     }
     const expected = fields.get(path);
     requireValue(["/v1/feed", "/v1/blocks", "/v1/reports"].includes(path) || !!expected, 404, "接口不存在");
@@ -141,7 +142,13 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     return store.write(path, actor, data);
   }
 
-  const server = createServer({ headersTimeout: 10000, requestTimeout: 15000 }, async (req, res) => {
+  const server = createServer({ headersTimeout: 10000, requestTimeout: 120000 }, async (req, res) => {
+    // Node 的 requestTimeout 整个服务共用。普通请求仍只给 15 秒接收正文。
+    if (!req.complete && (req.url !== "/v1/publications" || req.method !== "POST")) {
+      const deadline = setTimeout(() => { if (!req.complete) req.destroy(); }, 15000);
+      deadline.unref();
+      req.once("close", () => clearTimeout(deadline));
+    }
     protect(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     try {

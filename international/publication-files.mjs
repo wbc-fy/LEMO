@@ -87,17 +87,22 @@ function parse(body, boundary) {
   return { metadata, files };
 }
 
-export async function readPublication(req) {
+export async function readPublication(req, consume = input => input) {
   const type = req.headers["content-type"] ?? "";
   const match = /^multipart\/form-data; *boundary=(?:"([a-z0-9'()+_,.\/:=?-]{1,70})"|([a-z0-9'()+_,.-]{1,70}))$/i.exec(type);
   requireValue(match && !req.headers["content-encoding"], 415, "请使用图文表单");
   requireValue(reading < 2, 503, "图片上传繁忙，请稍后重试");
   reading++;
   try {
-    return parse(await readBytes(req), match[1] ?? match[2]);
-  } catch (error) {
-    if (error instanceof Failure) throw error;
-    throw new Failure(400, "图文表单无效或传输中断");
+    let input;
+    try {
+      input = parse(await readBytes(req), match[1] ?? match[2]);
+    } catch (error) {
+      if (error instanceof Failure) throw error;
+      throw new Failure(400, "图文表单无效或传输中断");
+    }
+    // 文件切片仍引用整单缓冲区。二次验票和写库结束后才归还名额。
+    return await consume(input);
   } finally {
     reading--;
   }
