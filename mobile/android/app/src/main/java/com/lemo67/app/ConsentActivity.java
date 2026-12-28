@@ -58,7 +58,12 @@ public final class ConsentActivity extends Activity {
 
     private void enter() {
         Intent next = new Intent(this, MainActivity.class);
-        if (LemoMessages.OPEN.equals(getIntent().getAction())) next.setAction(LemoMessages.OPEN);
+        if (BuildConfig.DEBUG) {
+            // 原生国际版从本机首页开始。旧通知不再直接进入原站私信。
+            next.setClassName(this, "com.lemo67.app.NativeActivity");
+        } else if (LemoMessages.OPEN.equals(getIntent().getAction())) {
+            next.setAction(LemoMessages.OPEN);
+        }
         startActivity(next);
         finish();
     }
