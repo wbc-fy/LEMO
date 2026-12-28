@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormReset } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
-import { featureFlags, forumEnabled } from "@/lib/config";
+import { featureFlags, forumEnabled, internationalEdition } from "@/lib/config";
 import { getCurrentUser } from "@/lib/api/users";
 import {
   clearPostDraft, dropServerDraft, isDraftOnServer, postDraftOwnerId, readPostDraft, saveDraftPost, writePostDraft,
@@ -59,7 +59,7 @@ export function usePublishDraft({
     if (!isOwner() || draftBlockedRef.current || pendingSnapRef.current) return null;
     const v = valuesRef.current;
     if (!v.title.trim() && !v.content.trim()) return null;
-    if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
+    if (!draftRef.current.legacyId) draftRef.current.legacyId = uid(internationalEdition ? "intl_draft" : "draft");
     return {
       legacyId: draftRef.current.legacyId,
       kitId: v.kitId,
@@ -230,7 +230,7 @@ export function usePublishDraft({
     if (!isOwner()) return;
     clearPostDraft(ownerId);
     if (shadow) void dropServerDraft(shadow);
-    draftRef.current = { legacyId: uid("draft"), serverDraft: false, pushedSig: "" };
+    draftRef.current = { legacyId: uid(internationalEdition ? "intl_draft" : "draft"), serverDraft: false, pushedSig: "" };
     pendingSnapRef.current = null;
     setDraftNotice(null);
     setDraftState("");

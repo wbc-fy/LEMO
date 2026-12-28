@@ -2,7 +2,7 @@ import { requirePhone } from "@/lib/phoneGate";
 import type { ModelPhoto, Post } from "../../types";
 import { getLocalPosts, markLocalPostPending, unmarkLocalPostPending } from "./local";
 import { storageSet } from "../../utils";
-import { forumEnabled, forumBoards, storageKeys } from "../../config";
+import { forumEnabled, forumBoards, internationalEdition, storageKeys } from "../../config";
 import {
   applyPhotoEdit,
   derivePhotoList,
@@ -14,7 +14,7 @@ import {
   serializePost,
   uploadPhotoMulti,
 } from "../core";
-import { pb } from "../../pocketbase";
+import { pb, sessionUserId } from "../../pocketbase";
 import type { PhotoEdit, Row } from "../core";
 import { clearCoverSelection, coversForStore, withPhotoSelection } from "./photos";
 
@@ -26,6 +26,7 @@ import { clearCoverSelection, coversForStore, withPhotoSelection } from "./photo
  * 「本地落盘 + 远程写穿」——离线时 remoteBoot 早退，本地副本仍保证演示闭环。
  */
 export function addLocalPost(post: Post): boolean {
+  if (internationalEdition) return false;
   if (!post?.id) return false;
   const all = getLocalPosts();
   const ok = storageSet(storageKeys.localPosts, [post, ...all.filter((item) => item.id !== post.id)]);
@@ -90,6 +91,10 @@ export async function publishPost(
   progress?: (message: string) => void,
   rightsPayload?: string,
 ): Promise<{ mode: "remote" | "local"; pending?: boolean; retryPhotos?: RetryPostPhotos }> {
+  if (internationalEdition) {
+    const { submitPublication } = await import("../../edition/publications");
+    return submitPublication(post, files, coverIndex, progress, rightsPayload);
+  }
   function saveLocally() {
     if (files.length) throw new Error("暂时无法连接服务器，图片仍在表单中，请联网后重试");
     markLocalPostPending(post.id);
@@ -142,6 +147,7 @@ export async function savePost(
   coverIndex?: number | null,
   { requireExisting = false, progress, rightsPayload }: { rightsPayload?:string; requireExisting?: boolean; progress?: (message: string) => void } = {},
 ): Promise<{ pending?: boolean; retryPhotos?: RetryPostPhotos }> {
+  if (internationalEdition) throw Error("当前稿件不能在这里修改，请保留原稿");
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法保存帖子，请检查网络后重试");
   }
@@ -194,6 +200,10 @@ export async function savePost(
  * 成功后清理本地副本（防离线兜底路径复活）。
  */
 export async function deletePost(id: string, { rowId }: { rowId?: string } = {}): Promise<{ ok: boolean }> {
+  if (internationalEdition) {
+    const owner = sessionUserId();
+    return (await import("../../edition/publications")).removePublication(id, owner);
+  }
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法删除帖子，请检查网络后重试");
   }
@@ -224,6 +234,7 @@ export async function republishDraft(
   id: string,
   { rowId, rightsPayload }: { rowId?: string; rightsPayload?:string } = {}
 ): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
+  if (internationalEdition) return { ok: false, error: "请从草稿箱打开原稿后提交" };
   if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
   let existing: (Row & { id: string }) | null = null;
   if (rowId) {
