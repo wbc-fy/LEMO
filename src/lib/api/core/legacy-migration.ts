@@ -1,4 +1,4 @@
-import { buildConfig, storageKeys } from "../../config";
+import { buildConfig, domesticEdition, internationalEdition, storageKeys } from "../../config";
 import { pb, sessionUserId } from "../../pocketbase";
 import { normalizeCabinetStatus } from "../../schemas";
 import type { BuildSessionState, CollectionSet, OwnedModel, Post, VirtualCollectible } from "../../types";
@@ -94,6 +94,9 @@ async function resume(owner: string, key: string) {
   if (saved === undefined && !storageSet(key, [...pending])) return;
   for (const id of pending) {
     if (owner !== sessionUserId()) return;
+    // 查模型和打开展柜也会触发启动迁移。双版保留原账号的待发布项，
+    // 不能凭原站登录态自动查重或发布，更不能把延后处理记成已完成。
+    if ((domesticEdition || internationalEdition) && id.startsWith("posts:")) continue;
     const candidate = source.get(id);
     if (candidate === null) continue;
     try {
