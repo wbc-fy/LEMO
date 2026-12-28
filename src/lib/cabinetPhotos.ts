@@ -6,6 +6,7 @@ import type { PhotoEdit } from "./api/core/media";
 type Ticket = { uploadUrl: string; fields: Record<string, string>; expiresAt: number };
 type Grant = { id: string; tickets: Ticket[] };
 type Job = {
+  owner: string;
   grant: Promise<Grant>;
   ready: Promise<void>;
   controller: AbortController;
@@ -14,6 +15,15 @@ type Job = {
   retry: () => Promise<void>;
 };
 const jobs = new WeakMap<File, Job>();
+// 国际站续签会更换令牌。按账号隔离上传任务，不在缓存中长期保留令牌。
+function activeOwner() {
+  const store = pb().authStore;
+  return store.token && store.record?.id;
+}
+function requireOwner(owner = activeOwner()) {
+  if (!owner || activeOwner() !== owner) throw Error("账号已切换，请重新选择照片");
+  return owner;
+}
 // 直传时选择器持有展示图，草稿还要保留生成高清图所需的源文件。
 export function originalPhoto(file: File) {
   return jobs.get(file)?.source ?? file;
@@ -95,7 +105,7 @@ function pump() {
     queue.shift()!();
   }
 }
-async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, background = false) {
+async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, owner: string, background = false) {
   for (let attempt = 0; attempt < 3; attempt++) {
     signal.throwIfAborted();
     await new Promise<void>((resolve) => {
@@ -105,6 +115,7 @@ async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, background =
     });
     try {
       signal.throwIfAborted();
+      requireOwner(owner);
       const form = new FormData();
       for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
       form.append("file", blob, "photo.jpg");
@@ -119,7 +130,7 @@ async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, background =
       if (!slow) limit = Math.min(6, limit + 1);
       return;
     } catch (err) {
-      if (signal.aborted || attempt === 2) throw err;
+      if (signal.aborted || activeOwner() !== owner || attempt === 2) throw err;
       limit = Math.max(2, limit - 1);
     } finally {
       active--;
@@ -135,14 +146,14 @@ export function cancelPhoto(file?: File) {
 }
 
 // 刚确认的展示图用同一批签名直接读取。仅存于本页内存，序列化仍保留稳定入口。
-const recent = new Map<string, { url: string; until: number }>();
+const recent = new Map<string, { url: string; until: number; owner: string }>();
 export function currentDisplayUrl(stable: string) {
   const entry = recent.get(stable);
-  if (entry && entry.until > Date.now()) return entry.url;
+  if (entry && entry.until > Date.now() && entry.owner === activeOwner()) return entry.url;
   return stable;
 }
 
-function rememberDisplays(ids: string[], displays: string[] | undefined, removed: string[]) {
+function rememberDisplays(ids: string[], displays: string[] | undefined, removed: string[], owner: string) {
   const stable = (id: string) => "/api/cabinet/photos?id=" + id + "&edge=1440";
   for (const name of removed) if (name.startsWith("oss:")) recent.delete(stable(name.slice(4)));
   const loads: Promise<void>[] = [];
@@ -152,7 +163,7 @@ function rememberDisplays(ids: string[], displays: string[] | undefined, removed
     const url = displays[i];
     if (!url?.startsWith(process.env.NEXT_PUBLIC_PHOTO_CDN + "/" + ids[i] + "/1440.jpg?auth_key=")) continue;
     if (recent.size >= 36) recent.delete(recent.keys().next().value!);
-    recent.set(stable(ids[i]), { url, until });
+    recent.set(stable(ids[i]), { url, until, owner });
     // 只预取已绑定的新展示图。详情页复用同 URL 的在途请求，失败时仍可按需加载。
     if (!slow && typeof Image === "function") {
       loads.push(new Promise<void>((resolve) => {
@@ -177,6 +188,7 @@ function connectPhotos() {
 }
 
 export async function prepareDirect(files: File[], signal: AbortSignal, progress: (s: string) => void, checkAccount?: () => void) {
+  const owner = requireOwner();
   let done = 0;
   connectPhotos();
   // 高内存设备可重叠两份小文件的解码。大文件和设备信息未知时仍逐张释放位图。
@@ -189,6 +201,7 @@ export async function prepareDirect(files: File[], signal: AbortSignal, progress
     const batch = await Promise.all(group);
     signal.throwIfAborted();
     checkAccount?.();
+    requireOwner(owner);
     const grants = call<Grant[]>(
       { action: "reserve", items: batch.map((b) => [b.thumb.size, b.file.size, 2000000]) },
       signal,
@@ -199,14 +212,14 @@ export async function prepareDirect(files: File[], signal: AbortSignal, progress
       const upload = () =>
         grant.then(async ({ tickets }) => {
           const abort = AbortSignal.any([signal, controller.signal]);
-          await Promise.all([put(tickets[1], file, abort), put(tickets[0], thumb, abort)]);
+          await Promise.all([put(tickets[1], file, abort, owner), put(tickets[0], thumb, abort, owner)]);
           progress("展示图已上传 " + ++done + "/" + files.length);
         });
       const ready = upload();
       void ready.catch(() => {
         if (!controller.signal.aborted && !signal.aborted) progress("部分照片待重试");
       });
-      jobs.set(file, { grant, ready, controller, source, committed: false, retry: upload });
+      jobs.set(file, { owner, grant, ready, controller, source, committed: false, retry: upload });
     });
   }
   const groups: Promise<void>[] = [];
@@ -249,11 +262,14 @@ function notify(message: string) {
 }
 
 export async function commitDirect(collection: string, recordId: string, edit: PhotoEdit, base?: string) {
+  const owner = requireOwner();
   const list = edit.add.map((f) => jobs.get(f));
   if (list.some((j) => !j)) throw Error("请重新选择照片");
   const pending = list as Job[];
+  for (const job of pending) requireOwner(job.owner);
   await waitForDisplay(edit.add);
   const grants = await Promise.all(pending.map((j) => j.grant));
+  requireOwner(owner);
   const batch = { collection, recordId, items: grants.map((g) => g.id) };
   const { row, hdTickets, displays } = await call<{ row: Row; hdTickets: Ticket[]; displays?: string[] }>({
     ...batch,
@@ -262,7 +278,8 @@ export async function commitDirect(collection: string, recordId: string, edit: P
     remove: edit.remove,
     base,
   });
-  const loads = rememberDisplays(batch.items, displays, edit.remove);
+  requireOwner(owner);
+  const loads = rememberDisplays(batch.items, displays, edit.remove, owner);
   if (pending.length) {
     notify("展示图已保存，高清同步中，请保持页面打开");
     pending.forEach((j) => {
@@ -272,6 +289,7 @@ export async function commitDirect(collection: string, recordId: string, edit: P
     let next = 0;
     async function sync() {
       while (next < pending.length) {
+        requireOwner(owner);
         const i = next++,
           j = pending[i];
         const bitmap = await createImageBitmap(j.source);
@@ -281,7 +299,7 @@ export async function commitDirect(collection: string, recordId: string, edit: P
         } finally {
           bitmap.close();
         }
-        await put(hdTickets[i], hd, j.controller.signal, true);
+        await put(hdTickets[i], hd, j.controller.signal, owner, true);
       }
     }
     // 等待展示图读取，最长让出 1.2 秒，避免慢请求阻断高清同步。
@@ -293,10 +311,13 @@ export async function commitDirect(collection: string, recordId: string, edit: P
         });
     void displayWindow
       .then(sync)
-      .then(() => call({ ...batch, action: "hd" }))
+      .then(() => {
+        requireOwner(owner);
+        return call({ ...batch, action: "hd" });
+      })
       .then(
-        () => notify("高清照片已同步"),
-        () => notify("高清同步失败，展示图仍可用"),
+        () => { if (activeOwner() === owner) notify("高清照片已同步"); },
+        () => { if (activeOwner() === owner) notify("高清同步失败，展示图仍可用"); },
       );
   }
   return row;

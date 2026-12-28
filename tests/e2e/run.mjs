@@ -151,7 +151,7 @@ async function main() {
         community.listen(0, host, resolve);
       });
       do { internationalPort = await getFreePort(); } while ([port, webPort, Number(new URL(pbUrl()).port)].includes(internationalPort));
-      gateway = await serveInternational(port, internationalPort, community.address().port);
+      gateway = await serveInternational(port, internationalPort, community.address().port, webUrl);
       Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
       pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",

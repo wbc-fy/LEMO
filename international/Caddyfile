@@ -3,7 +3,8 @@ lemo67.net {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "same-origin"
+		# 国内资源防盗链只收到本站来源，不携带作品路径、查询串和会话。
+		Referrer-Policy "strict-origin-when-cross-origin"
 		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
 		Strict-Transport-Security "max-age=31536000"
 	}
