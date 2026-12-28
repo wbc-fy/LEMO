@@ -23,6 +23,7 @@ function checkImage(root, collection, id, file, digest) {
     if (path !== join(root, "storage", collection, id, file)) {
       if (!stat.isDirectory()) return "unsafePath";
     } else if (!stat.isFile() || !stat.size) return "invalidImageFile";
+    else if (digest && stat.nlink > 1) return "linkedImage";
   }
   if (digest) {
     const hash = createHash("sha256");
@@ -88,7 +89,9 @@ function audit(db, root, revision, compare) {
 
   const comments = new Map();
   let count = 0;
-  const rows = db.prepare("SELECT legacyId,postId,postRecord,targetType,parentId,authorId FROM comments");
+  // 目标筛选前检查全表编号，楼层仍然只在当前帖内解析。
+  const rows = db.prepare("SELECT legacyId,postId,postRecord,targetType,parentId,authorId," +
+    "count(*) OVER (PARTITION BY legacyId) AS keyCount FROM comments");
   for (const c of rows.iterate()) {
     if (commentKind(c) !== "post") continue;
     count++;
@@ -98,7 +101,7 @@ function audit(db, root, revision, compare) {
     else if (posts.get(c.postId) !== c.postRecord) flag("wrongPostReference");
     if (!comments.has(c.postId)) comments.set(c.postId, new Map());
     const thread = comments.get(c.postId);
-    if (!c.legacyId?.trim() || thread.has(c.legacyId)) flag("invalidCommentKey");
+    if (!c.legacyId?.trim() || c.keyCount !== 1) flag("invalidCommentKey");
     thread.set(c.legacyId, thread.has(c.legacyId) ? null : c);
   }
   for (const thread of comments.values()) for (const c of thread.values()) {

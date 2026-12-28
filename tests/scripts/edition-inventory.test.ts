@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -83,6 +83,28 @@ it("同版恢复对比检查同名同大小图片、正文及旧楼，报告不�
     expect(report.changed).toEqual(["posts", "comments", "images"]);
     expect(JSON.stringify(report)).not.toMatch(/[a-f0-9]{64}/);
   }));
+});
+
+it("两库独立但原图为硬链接时拒绝恢复验收，单份清点仍可用", () => {
+  const seed = consent + "INSERT INTO lemo_community_consent VALUES('secret_user','" +
+    "s".repeat(32) + "','" + revision + "',1,0);";
+  sample(seed, source => sample(seed, copy => {
+    const image = (dir: string) => join(dir, "storage", "pbc_42", "physical", "b.png");
+    rmSync(image(copy));
+    linkSync(image(source), image(copy));
+    expect(run(source, 0, "--revision", revision).issues).toEqual({});
+    expect(run(source, 1, "--revision", revision, "--restored", copy)).toMatchObject({
+      issues: { linkedImage: 1 }, restored: { issues: { linkedImage: 1 } },
+    });
+  }));
+});
+
+it("评论编号全局唯一，其他帖的父楼不可借用", () => {
+  sample("INSERT INTO posts VALUES('otherRow','otherPost','secret_user','published','','[]','');" +
+    "INSERT INTO comments VALUES('second','otherPost','otherRow','post','first','secret_user');" +
+    "UPDATE comments SET legacyId='first' WHERE targetType='mod_part';", root => {
+    expect(run(root, 1).issues).toMatchObject({ invalidCommentKey: 3, invalidParent: 1 });
+  });
 });
 
 it("拒绝越界路径、缺图、错封面、断楼、重复键、撤回和未知状态", () => {
