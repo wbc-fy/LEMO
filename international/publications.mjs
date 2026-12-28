@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { publicationPreview } from "./publication-preview.mjs";
 import { requireValue } from "./protocol.mjs";
 
 // 与公开讨论分表。原件只进私有待审区，不能由论坛的审核或列表接口直接公开。
@@ -51,6 +52,7 @@ export function publications(db) {
   db.exec(schema);
   const get = db.prepare("SELECT * FROM publication_inbox WHERE owner=? AND id=?");
   const file = db.prepare("INSERT INTO publication_files(owner,id,slot,mime,original) VALUES(?,?,?,?,?)");
+  const preview = publicationPreview(db);
   return ({ subject, paused }, { metadata, files }) => {
     const { action, id, post, rights, coverIndex } = metadata;
     const submit = action === "submit";
@@ -61,6 +63,13 @@ export function publications(db) {
         .all(subject).map(present) };
     }
     requireValue(typeof id === "string" && /^intl_(?:post|draft)_[A-Za-z0-9_-]{1,88}$/.test(id));
+    if (action === "preview") {
+      keys(metadata, ["action", "id", "slot", "updated"]);
+      const { slot, updated } = metadata;
+      requireValue(Number.isSafeInteger(updated) && updated > 0 &&
+        Number.isInteger(slot) && slot >= 0 && slot < 9);
+      return preview(subject, id, slot, updated);
+    }
     const current = get.get(subject, id);
     if (action === "inspect" || action === "delete" || action === "dropDraft") {
       keys(metadata, ["action", "id"]);

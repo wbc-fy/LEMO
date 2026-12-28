@@ -145,6 +145,7 @@ function PublishForm() {
     onUseLocalDraft, onDiscardDraft, onDiscardPendingSnapshot, pauseDraft, resumeDraft, hasPendingDraft, shadowDraftId,
   } = usePublishDraft({
     title, content, dest, category, coverIdx, kitId, siteTags, editId, postsReturn, reset, setCategory,
+    editingReady: !internationalEdition || !editId || (original?.id === editId && original.status !== "pending"),
   });
   const {
     submitError, setSubmitError, pendingPhotos, setPendingPhotos, uploadStage, setUploadStage, retryingPhotos, retryPhotos,
@@ -165,6 +166,10 @@ function PublishForm() {
       }
       if (found.authorId !== currentOwnerId()) {
         setLoadError("只能编辑自己发布的帖子");
+        return;
+      }
+      if (internationalEdition && found.status === "pending") {
+        setLoadError("待审核的笔记暂时不能编辑，请返回我的笔记查看。");
         return;
       }
       if (isArchivedForumPost(found)) {
