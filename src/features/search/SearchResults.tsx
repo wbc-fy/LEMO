@@ -145,6 +145,8 @@ function UserStrip({ works }: { works: ModPart[] }) {
   );
 }
 
+export { KitHit };
+
 function PartsGrid({ parts }: { parts: ModPart[] }) {
   return (
     <div className="lm-grid-2col">

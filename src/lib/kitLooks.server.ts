@@ -9,6 +9,7 @@ import type { LookCard } from "./kitLooks";
 
 export type Appearance = {
   id: string;
+  identity?: ReturnType<typeof import("./photoRank.server").photoIdentity>;
   key: string;
   brand: string;
   name: string;
