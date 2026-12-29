@@ -41,7 +41,7 @@ import {
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
 import type { DiscussionComment } from "@/lib/edition/discussion";
-import { observePublications, publicationVersion } from "@/lib/edition/session";
+import { communitySubject, observePublications, publicationVersion } from "@/lib/edition/session";
 import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
@@ -360,7 +360,7 @@ function Thread({
   const onDelete = async (commentId: string) => {
     setDeleteId(null);
     if (!comments.some(c => c.id === commentId && canDelete(c))) return;
-    const ok = await deleteComment(commentId);
+    const ok = await deleteComment(commentId, target === "post" ? postId : undefined);
     if (ok) {
       removeComment(commentId);
       toast.show("评论已删除", "info");
@@ -369,7 +369,12 @@ function Thread({
     }
   };
 
-  const canDelete = (comment: PostComment) => Boolean(isLoggedIn && user && comment.authorId === user.id);
+  const canDelete = (comment: DiscussionComment) => {
+    if (!isLoggedIn || !user) return false;
+    if (internationalEdition && isPublicationId(postId, target))
+      return !!comment.communityAuthor && comment.communityAuthor === communitySubject();
+    return comment.authorId === user.id;
+  };
   /** 行内互动簇：❤ 点赞 + ☺ 表情。
    *  mock 内嵌评论也渲染（排版与小红书一致），点击走 onToggleReaction 的诚实提示。 */
   const engageButtons = (c: PostComment) => {

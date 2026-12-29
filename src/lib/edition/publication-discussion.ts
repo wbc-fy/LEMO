@@ -57,6 +57,6 @@ export async function publicationReply(
   );
   ensure(transport.current() && result.success && result.data.id > Number(root));
   const key = "pubc_" + result.data.id;
-  return { id: key, rowId: key, parentId, authorName: "我", text: body.data,
+  return { id: key, rowId: key, parentId, communityAuthor: transport.viewer, authorName: "我", text: body.data,
     time: new Date().toISOString(), pendingReview: true };
 }

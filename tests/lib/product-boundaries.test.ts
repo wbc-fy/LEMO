@@ -11,7 +11,7 @@ const entries = [
   "app/api/search/kits/route.ts",
   "app/api/search/discover/route.ts",
 ];
-const forbidden = /^(?:components\/|features\/|lib\/api\/(?:posts|messages|interactions|international|notifications)[./]|lib\/edition\/(?:discussion|mail|archive|publications|publication-query|publication-client|publication-content|publication-discussion)[./])/;
+const forbidden = /^(?:components\/|features\/|lib\/api\/(?:posts|messages|interactions|international|notifications)[./]|lib\/edition\/(?:discussion|mail|archive|publications|publication-query|publication-client|publication-content|publication-discussion|publication-interactions)[./])/;
 const query = "lib/edition/publication-query.ts";
 const queryForbidden = /^(?:\.\.\/|app\/|components\/|features\/|lib\/(?:api\/|edition\/|pocketbase[./]))/;
 const root = resolve(SRC, "..");
@@ -115,6 +115,9 @@ it("国际图文查询复用检索词，不依赖页面、写入、私有预览�
     .toEqual([search + " → " + query]);
   expect(violations([search], () => 'import "@/lib/edition/publication-client"'))
     .toEqual([search + " → lib/edition/publication-client.ts"]);
+  const interactions = "lib/edition/publication-interactions.ts";
+  expect(dependencies(interactions, readFileSync(resolve(SRC, interactions), "utf8"), true).sort())
+    .toEqual(["./publication-query", "zod"]);
   const discussion = "lib/edition/publication-discussion.ts";
   expect(dependencies(discussion, readFileSync(resolve(SRC, discussion), "utf8"), true).sort())
     .toEqual(["./publication-query", "zod"]);

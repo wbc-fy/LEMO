@@ -235,8 +235,16 @@ export async function addComment(input: {
 }
 
 /** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */
-export async function deleteComment(commentId: string): Promise<boolean> {
-  if (internationalEdition && commentId.startsWith("pubc_")) return false;
+export async function deleteComment(commentId: string, postId?: string): Promise<boolean> {
+  if (internationalEdition && (commentId.startsWith("pubc_") || isPublicationId(postId ?? ""))) {
+    const transport = publicationTransport();
+    if (!transport?.interactions || !postId) return false;
+    try {
+      const { removePublicationComment } = await import("../../edition/publication-interactions");
+      await removePublicationComment(transport, postId, commentId);
+      return true;
+    } catch { return false; }
+  }
   if (internationalEdition && commentId.startsWith("net_")) {
     try {
       const { withdrawComment } = await import("@/lib/edition/discussion");

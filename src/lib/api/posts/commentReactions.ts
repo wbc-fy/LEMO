@@ -14,6 +14,7 @@
  *   - 并发双击撞 UNIQUE → 视为「已表态」（与 follows 同款幂等）；
  *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
+import { publicationTransport } from "../../edition/session";
 import { requirePhone } from "@/lib/phoneGate";
 import { internationalEdition, isPublicationId } from "@/lib/config";
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
@@ -142,7 +143,15 @@ async function readDomesticEngagement(
 async function readEngagement(
   postId: string, target: CommentTarget, commentId?: string,
 ): Promise<EngagementRead<Record<string, CommentEngagement>>> {
-  if (internationalEdition && isPublicationId(postId, target)) return { ok: false };
+  if (internationalEdition && (isPublicationId(postId, target) || commentId?.startsWith("pubc_"))) {
+    const transport = publicationTransport();
+    if (!transport?.interactions || target !== "post") return { ok: false };
+    try {
+      const { publicationEngagement } = await import("../../edition/publication-interactions");
+      const data = await publicationEngagement(transport, postId, commentId, COMMENT_REACTIONS);
+      return { ok: true, data };
+    } catch { return { ok: false }; }
+  }
   if (!internationalEdition || (commentId && !commentId.startsWith("net_"))) {
     return readDomesticEngagement(postId, commentId);
   }
@@ -188,7 +197,12 @@ export async function toggleCommentReaction(input: {
   /** 不传 = 点赞；传 COMMENT_REACTIONS 之一 = 表情回应 */
   emoji?: string;
 }): Promise<boolean> {
-  if (internationalEdition && isPublicationId(input.postId, input.target)) throw new Error("此功能目前还不被支持");
+  if (internationalEdition && (isPublicationId(input.postId, input.target) || input.commentId.startsWith("pubc_"))) {
+    const transport = publicationTransport();
+    if (!transport?.interactions || (input.target ?? "post") !== "post") throw Error("此功能目前还不被支持");
+    const { reactToPublicationComment } = await import("../../edition/publication-interactions");
+    return reactToPublicationComment(transport, input.postId, input.commentId, input.emoji ?? "", COMMENT_REACTIONS);
+  }
   const ownerId = sessionUserId();
   if (!ownerId) throw new Error("登录后才能点赞或发表情");
   if (internationalEdition && input.commentId.startsWith("net_")) {
