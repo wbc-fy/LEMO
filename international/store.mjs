@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { publications } from "./publications.mjs";
+import { openPublications } from "./publications.mjs";
 import { publicationReview } from "./publication-review.mjs";
 import { publicationVisibility } from "./publication-visibility.mjs";
 import { DatabaseSync } from "node:sqlite";
@@ -48,7 +48,7 @@ function upgrade(db, schema) {
     DROP TABLE entries_v1;`);
 }
 
-export function communityStore(path, { reviewEvidence } = {}) {
+export function communityStore(path, { reviewEvidence, publicationRemote } = {}) {
   const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL");
@@ -62,17 +62,17 @@ export function communityStore(path, { reviewEvidence } = {}) {
     } else if (version !== 2) {
       throw new Error("不支持此社区数据库版本");
     }
-    return operations(db, reviewEvidence);
+    return operations(db, reviewEvidence, publicationRemote);
   } catch (error) {
     db.close();
     throw error;
   }
 }
 
-function operations(db, reviewEvidence) {
-  const publication = atomic(db, () => publications(db));
+function operations(db, reviewEvidence, remote) {
+  const { publication, media } = atomic(db, () => openPublications(db, remote, fn => atomic(db, fn)));
   const review = atomic(db, () => publicationReview(db, reviewEvidence));
-  const visibility = atomic(db, () => publicationVisibility(db));
+  const visibility = atomic(db, () => publicationVisibility(db, media));
   // 只有服务端写死的 SQL 文本进入缓存，用户输入始终经占位符绑定。
   const statements = new Map();
   const q = (sql) => {
@@ -276,7 +276,8 @@ function operations(db, reviewEvidence) {
     publicationInteraction: (actor, path, data, authority) => atomic(db, () => local.interact(actor, path, data, authority)),
     publicationReports: (actor, data, authority) => atomic(db, () => local.reports(actor, data, authority)),
     moderatePublicationComment: (actor, data, authority) => atomic(db, () => local.moderate(actor, data, authority)),
-    publication: (actor, input) => atomic(db, () => publication(actor, input)),
+    publication,
+    startMediaCleanup: () => media?.start(),
     // 仅供进程内审核适配器使用，不能透传浏览器请求。
     publicationReview(actor, request) {
       const result = atomic(db, () => review(actor, request));
@@ -285,6 +286,6 @@ function operations(db, reviewEvidence) {
     },
     feed, write, context, blocks, reports: myReports,
     mail: mail.list, discuss: discussion.list, engagement: discussion.engagement, oldParents: discussion.oldParents,
-    close: () => db.close(),
+    close() { media?.close(); db.close(); },
   };
 }

@@ -49,10 +49,39 @@ function rateLimiter() {
   };
 }
 
-export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicationAuthority, publicationDiscussion }) {
+// 从收到请求头开始计时。图文表单要读完才能区分带图提交和私有预览。
+function publicationRequest(req, res) {
+  if (req.url !== "/v1/publications" && req.url !== "/v1/publication-image") return;
+  const controller = new AbortController();
+  const start = performance.now();
+  const cancel = () => controller.abort();
+  let end, timer;
+  function limit(ms) {
+    clearTimeout(timer);
+    end = start + ms;
+    timer = setTimeout(() => {
+      cancel();
+      if (!req.complete) req.destroy();
+    }, Math.max(0, end - performance.now()));
+    timer.unref();
+  }
+  function ensure() {
+    if (res.destroyed || req.socket.destroyed || performance.now() >= end) cancel();
+    requireValue(!controller.signal.aborted, 408, "请求中断或超时");
+  }
+  res.once("close", cancel);
+  limit(req.url === "/v1/publications" ? 120000 : 15000);
+  return {
+    signal: controller.signal, ensure,
+    short() { limit(15000); ensure(); },
+    close() { clearTimeout(timer); res.off("close", cancel); },
+  };
+}
+
+export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicationAuthority, publicationDiscussion, publicationRemote }) {
   checkOrigins(origin, communityOrigin, issuer);
   const verify = makeBridge(issuer, secret);
-  const store = communityStore(database);
+  const store = communityStore(database, { publicationRemote });
   const limit = rateLimiter();
   const reader = publicationReader(store, communityOrigin, verify, limit, publicationAuthority, publicationDiscussion);
 
@@ -79,22 +108,24 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     return actor;
   }
 
-  async function api(req, res) {
+  async function api(req, res, request) {
     const path = req.url;
-    if (reader && publicationPaths.includes(path)) return reader.read(req);
+    if (reader && publicationPaths.includes(path)) return reader.read(req, request);
     if (path === "/v1/publications") {
       requireValue(req.method === "POST", 405, "请求方式不支持");
       const token = apiCredential(req, communityOrigin);
       const subject = req.headers["x-lemo-subject"];
       requireValue(isSubject(subject), 401, "请重新进入国际社区");
-      const actor = await verify(false, token);
+      const recheck = () => verify(false, token, { signal: request.signal });
+      const actor = await recheck();
       requireValue(actor.subject === subject, 401, "社区账号已切换");
       limit(subject, path);
       return readPublication(req, async input => {
         // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
-        const checked = await verify(false, token);
+        if (!input.files.length) request.short();
+        const checked = await recheck();
         requireValue(checked.subject === subject, 401, "社区账号已切换");
-        return store.publication(checked, input);
+        return store.publication(checked, input, recheck, request);
       });
     }
     const expected = fields.get(path);
@@ -165,6 +196,7 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
       deadline.unref();
       req.once("close", () => clearTimeout(deadline));
     }
+    const request = publicationRequest(req, res);
     protect(res);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     try {
@@ -172,14 +204,15 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
         await signIn(req, res, origin, exchange, store);
         return;
       }
-      res.end(JSON.stringify(await api(req, res)));
+      res.end(JSON.stringify(await api(req, res, request)));
     } catch (error) {
       // 不记录请求体、凭证、上下文和数据库异常原文。
       if (!req.complete) res.setHeader("Connection", "close");
       res.statusCode = error instanceof Failure ? error.status : 500;
       res.end(JSON.stringify({ message: error instanceof Failure ? error.message : "社区暂时不可用" }));
-    }
+    } finally { request?.close(); }
   });
+  server.once("listening", store.startMediaCleanup);
   server.once("close", store.close);
   return server;
 }
