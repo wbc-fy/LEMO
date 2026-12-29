@@ -1,10 +1,15 @@
+import { collectionSide, sharedAccount } from "./site-routing";
 import type { RecordListOptions } from "pocketbase";
 import { apiConfig } from "../../config";
-import { pb } from "../../pocketbase";
+import { pb, toolPb } from "../../pocketbase";
 
 import { q, readOptions, rk, type Row } from "@lemo/api-client/records";
 
 export { q, rk, type Row };
+
+export function dataClient(collection: string) {
+  return sharedAccount && collectionSide(collection, "site") === "tools" ? toolPb() : pb();
+}
 export { withId, mergeById, isUniqueConflict } from "@lemo/api-client/records";
 
 /* ---------- 内部工具（mock 回落路径） ---------- */
@@ -50,20 +55,20 @@ type ReadOptions = Pick<RecordListOptions, "fields" | "expand" | "cache" | "sign
 type ListOptions = ReadOptions & Pick<RecordListOptions, "filter" | "sort">;
 
 /** 真实主键读取。404 和其他失败交给调用方，业务编号另走明确的归属与重号校验。 */
-export async function getById<T = Row>(collection: string, id: string, options: ReadOptions = {}, client = pb()) {
+export async function getById<T = Row>(collection: string, id: string, options: ReadOptions = {}, client = dataClient(collection)) {
   return client.collection(collection).getOne<T>(id, readOptions(options));
 }
 
 /** 需要总数的页面保留服务端实际页号、页大小和总页数。 */
 export async function listPage<T = Row>(
-  collection: string, page: number, perPage: number, options: ListOptions = {}, client = pb(),
+  collection: string, page: number, perPage: number, options: ListOptions = {}, client = dataClient(collection),
 ) {
   return client.collection(collection).getList<T>(page, perPage, readOptions(options));
 }
 
 /** 只取前 limit 条，不查总数。适合预览和仅需两条的重号探测。 */
 export async function listPreview<T = Row>(
-  collection: string, limit: number, options: ListOptions = {}, client = pb(),
+  collection: string, limit: number, options: ListOptions = {}, client = dataClient(collection),
 ): Promise<T[]> {
   const result = await client.collection(collection).getList<T>(1, limit, {
     ...readOptions(options), skipTotal: true,
@@ -72,7 +77,7 @@ export async function listPreview<T = Row>(
 }
 
 /** 只请求最小投影。查询失败必须上抛，以便调用方区分无数据和不可用。 */
-export async function countRows(collection: string, filter = "", client = pb()): Promise<number> {
+export async function countRows(collection: string, filter = "", client = dataClient(collection)): Promise<number> {
   const page = await listPage(collection, 1, 1, { filter, fields: "id" }, client);
   return page.totalItems;
 }
@@ -84,7 +89,7 @@ export function listRows(collection: string, filter = "", sort = "", fields?: st
 
 /** 完整目录按真实行 id 决胜并去重。任何一页失败都向上传递，避免把残缺目录当作全量。 */
 export async function listAllRows(collection: string, filter = "", sort = "id"): Promise<Row[]> {
-  const source = pb().collection(collection);
+  const source = dataClient(collection).collection(collection);
   const stableSort = sort.split(",").some((key) => /^[+-]?id$/.test(key.trim()))
     ? sort : [sort, "id"].filter(Boolean).join(",");
   const rows = new Map<string, Row>();
@@ -130,7 +135,7 @@ export async function rowByLegacyId(
   legacyId: string
 ): Promise<(Row & { id: string }) | null> {
   try {
-    return await pb()
+    return await dataClient(collection)
       .collection(collection)
       .getFirstListItem<Row & { id: string }>(`legacyId=${q(legacyId)}`, { requestKey: rk() });
   } catch (err) {
@@ -153,7 +158,7 @@ export class AmbiguousLegacyIdError extends Error {
 
 /** 按 legacyId 取全部远程行（管理操作定位真实记录；不吞错）。 */
 export async function rowsByLegacyId(collection: string, legacyId: string): Promise<(Row & { id: string })[]> {
-  return pb()
+  return dataClient(collection)
     .collection(collection)
     .getFullList<Row & { id: string }>({ filter: `legacyId=${q(legacyId)}`, requestKey: rk() });
 }

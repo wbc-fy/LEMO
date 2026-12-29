@@ -12,6 +12,8 @@
  * 三态（指南 09 验收）：本人 = 编辑资料；访客 = 关注 + 私信 + 拉黑收进更多；
  *   游客 = 关注按钮引导登录。私有内容只在本人视角出现（喜欢面板按公开设置）。
  */
+import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
@@ -36,13 +38,14 @@ export default async function UserProfilePage({ params }: Props) {
   const user = await getUserByHandle(handle);
   if (!user) notFound();
 
+  const cabinetId = sharedAccount ? (await publicCabinetOwner(handle).catch(() => undefined))?.id : user.id;
   const [notes, likes, summary, partsPage, shops, cabinet, ipRegion] = await Promise.all([
     getAuthorPage(user.id, "notes").catch(() => null),
     getAuthorPage(user.id, "likes").catch(() => null),
     getAuthorSummary(user.id).catch(() => null),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
-    getOwnedModelsPage(user.id, 1, 8).catch(() => null),
+    cabinetId ? getOwnedModelsPage(cabinetId, 1, 8, {}, true).catch(() => null) : null,
     getProfileRegion(user.id),
   ]);
   const parts = partsPage?.parts ?? [];
@@ -51,7 +54,7 @@ export default async function UserProfilePage({ params }: Props) {
   const highlight = summary?.highlight
     ? await getAuthorHighlight(user.id, summary.highlight, notes?.items ?? []).catch(() => undefined)
     : undefined;
-  const samples = cabinet?.items.filter(item => item.ownerId === user.id && item.cover?.url).slice(0, 3) ?? [];
+  const samples = cabinet?.items.filter(item => item.ownerId === cabinetId && item.cover?.url).slice(0, 3) ?? [];
   const cabinetHref = "/u/" + encodeURIComponent(user.handle) + "/cabinet";
 
   return (

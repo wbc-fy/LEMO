@@ -8,7 +8,8 @@
 import { buildConfig, storageKeys } from "../config";
 import { findBuildModel, mockBuildModels } from "../mock/builds";
 import { mockAchievements } from "../mock/cabinet";
-import { pb } from "../pocketbase";
+import { sharedAccount } from "./core/site-routing";
+import { pb, toolOwner, toolPb } from "../pocketbase";
 import { buildModelCmsSchema, parseRow } from "../schemas";
 import type {
   Achievement,
@@ -143,13 +144,14 @@ export async function grantVirtualCollectible(item: VirtualCollectible): Promise
   const remote = await remoteBoot();
   if (remote) {
     try {
+      const owner = sharedAccount ? toolOwner(item.ownerId) : item.ownerId;
       const filter =
-        `ownerId=${q(item.ownerId)} && modelId=${q(item.modelId)} && mode=${q(item.mode)}`;
-      const dupe = await pb()
+        `ownerId=${q(owner)} && modelId=${q(item.modelId)} && mode=${q(item.mode)}`;
+      const dupe = await (sharedAccount ? toolPb() : pb())
         .collection("virtual_collectibles")
         .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
         .catch(() => null);
-      if (!dupe) await pb().collection("virtual_collectibles").create(serializeVirtual(item));
+      if (!dupe) await (sharedAccount ? toolPb() : pb()).collection("virtual_collectibles").create(sharedAccount ? { ...serializeVirtual(item), ownerId: owner } : serializeVirtual(item));
       return true;
     } catch { /* 远程失败回落本地结果 */ }
   }

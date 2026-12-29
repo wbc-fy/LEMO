@@ -101,7 +101,20 @@ function verify(e, exchange) {
   const key = e.request.header.get("X-Lemo-Bridge");
   if (!settings || e.request.header.get("Origin") || !key ||
       !$security.equal($security.sha256(key), $security.sha256(settings.secret))) throw new ForbiddenError();
-  const value = e.requestInfo().body[exchange ? "code" : "token"];
+  // 仅给明确启用双站账号的受信服务审核用。没有用户会话时只回答指定主体的当下资格，
+  // 不返回账号编号、绑定凭证、角色或登录态。验桥密钥和禁止浏览器直连沿用上方同一入口。
+  const body = e.requestInfo().body;
+  if (!exchange && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && Object.keys(body).length === 1 &&
+      typeof body.reviewOwned === "string") return require(__hooks + "/_sharedOwned.js").prove(e, settings, body.reviewOwned);
+  if (!exchange && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && Object.keys(body).length === 1 &&
+      typeof body.reviewSubject === "string" && /^[a-zA-Z0-9]{32}$/.test(body.reviewSubject)) {
+    const owners = arrayOf(new DynamicModel({ owner:"" }));
+    e.app.db().newQuery("SELECT owner FROM lemo_community_consent WHERE subject={:subject} AND revoked=0 AND revision={:revision}")
+      .bind({ subject:body.reviewSubject, revision:settings.revision }).all(owners);
+    if (!owners.length || eligibility(e.app.findRecordById("users",owners[0].owner))) throw new ForbiddenError();
+    return { subject:body.reviewSubject, paused:require(__hooks + "/_patrol.js").config(e.app).mode === "stop" };
+  }
+  const value = body[exchange ? "code" : "token"];
   if (typeof value !== "string" || !/^[a-zA-Z0-9]{48}$/.test(value)) throw new ForbiddenError();
   const digest = $security.sha256(value);
   let out;
@@ -119,6 +132,8 @@ function verify(e, exchange) {
     if (!exchange) {
       out.paused = require(__hooks + "/_patrol.js").config(app).mode === "stop";
       const body = e.requestInfo().body;
+      if (body.profile === true && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+        out.profile = require(__hooks + "/_sharedProfile.js").read(user);
       if (body.discussion) Object.assign(out, require(__hooks + "/_webSession.js").discussion(e, user, body.discussion));
       if (body.signout === true) {
         app.db().newQuery("DELETE FROM lemo_community_tickets WHERE digest={:digest} OR (stage='web' AND credential={:digest})")

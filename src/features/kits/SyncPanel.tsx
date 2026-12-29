@@ -5,7 +5,8 @@ import { timeoutSignal } from "@/lib/timeoutSignal";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
-import { pb } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb, toolPb } from "@/lib/pocketbase";
 import type { SyncReport } from "@/lib/modelSync";
 
 type CoverStatus = {at:number; status:"failed"} | {
@@ -21,7 +22,7 @@ export default function SyncPanel() {
     setBusy(true);
     try {
       const res = await fetch(businessApi("/api/model-sync/admin"), {method:submit?"POST":"GET",
-        headers:{"X-Lemo-Sync":"1",Authorization:"Bearer "+pb().authStore.token},signal:timeoutSignal(8000)});
+        headers:{"X-Lemo-Sync":"1",Authorization:"Bearer "+(sharedAccount ? toolPb() : pb()).authStore.token},signal:timeoutSignal(8000)});
       if (!res.ok) throw Error(res.status===403?"请使用管理员账号重新登录":"采集服务暂时不可用");
       setState(await res.json());
       setError("");

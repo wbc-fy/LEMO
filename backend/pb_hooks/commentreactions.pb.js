@@ -45,6 +45,8 @@ onRecordCreateRequest((e) => {
     comment = null; // 查询无行也会抛：按不存在处理
   }
   if (!comment) throw new BadRequestError("评论不存在或已删除");
+  if (typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+    require(__hooks + "/_sharedOwned.js").check(e.app,comment);
   if (comment.getString("postId") !== postId) {
     throw new BadRequestError("评论不属于该帖子");
   }
@@ -63,6 +65,10 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
     /* 可选 commentId：写入成功后只回这一条评论的权威计数（前端做单条校正） */
     const onlyCommentId = String(query.commentId || "");
     if (!postId) return e.json(400, { ok: false, error: "缺少 postId" });
+    if (typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+      const rows = e.app.findRecordsByFilter("comments","targetType='owned' && postId={:id}","",1,0,{id:postId});
+      if (rows.length) require(__hooks + "/_sharedOwned.js").check(e.app,rows[0]);
+    }
 
     let me = "";
     let moderator = 0;

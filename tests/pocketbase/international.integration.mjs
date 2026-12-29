@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import "./shared-account.integration.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";

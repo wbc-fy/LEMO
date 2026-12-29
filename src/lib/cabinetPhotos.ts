@@ -1,5 +1,8 @@
 import { businessApi } from "@/lib/edition/business";
-import { pb } from "./pocketbase";
+import { pb, sessionUserId, toolUserId, toolToken } from "./pocketbase";
+import { sharedAccount } from "./api/core/site-routing";
+
+const photoToken = () => sharedAccount ? toolToken() : pb().authStore.token;
 import type { Row } from "./api/core/records";
 import type { PhotoEdit } from "./api/core/media";
 
@@ -17,6 +20,10 @@ type Job = {
 const jobs = new WeakMap<File, Job>();
 // 国际站续签会更换令牌。按账号隔离上传任务，不在缓存中长期保留令牌。
 function activeOwner() {
+  if (sharedAccount) {
+    const site = sessionUserId(), owner = toolUserId();
+    return site && owner && toolToken() ? site + ":" + owner : undefined;
+  }
   const store = pb().authStore;
   return store.token && store.record?.id;
 }
@@ -56,18 +63,24 @@ export async function prepareEditPhotos(files: File[], checkAccount?: () => void
 }
 export const directEnabled = () =>
   Boolean(
-    process.env.NEXT_PUBLIC_PHOTO_CDN && process.env.NEXT_PUBLIC_PHOTO_UPLOAD === "1" && pb().authStore.token,
+    process.env.NEXT_PUBLIC_PHOTO_CDN && process.env.NEXT_PUBLIC_PHOTO_UPLOAD === "1" && photoToken() && (!sharedAccount || activeOwner()),
   );
 
 async function call<T>(data: object, signal?: AbortSignal): Promise<T> {
+  const owner = sharedAccount ? requireOwner() : undefined;
+  const token = photoToken();
+  if (!token) throw Error("请登录后同步照片");
   const res = await fetch(businessApi("/api/cabinet/photos"), {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: pb().authStore.token },
+    headers: { "Content-Type": "application/json", Authorization: token },
+    ...(sharedAccount ? { credentials: "omit" as const, redirect: "error" as const } : {}),
     body: JSON.stringify(data),
     signal,
   });
   if (!res.ok) throw Error(res.status === 429 ? "照片空间不足" : "照片同步失败，请重试");
-  return res.json();
+  const result = await res.json();
+  if (owner) requireOwner(owner);
+  return result;
 }
 
 async function encode(bitmap: ImageBitmap, edge: number, limit: number, q: number) {

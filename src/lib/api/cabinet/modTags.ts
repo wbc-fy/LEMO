@@ -1,3 +1,5 @@
+import { reader, readOwner } from "./identity";
+import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
 import { sessionUserId } from "../../pocketbase";
 import type { CoverStyle } from "../../types";
@@ -20,7 +22,9 @@ export async function listModTagsByRow(rowId: string, strict = false): Promise<O
   try {
     // 对账需要全部标签，不能把预览上限当作已有关系总数。
     const rows = await listAllRows("owned_model_parts", "ownedModelId=" + q(rowId));
-    return rows.map((r) => ({
+    // 国内关联 ID 不能拿到站点解释为同号改件。对账同样只看本端可修改的自由文本行。
+    const visible = sharedAccount ? rows.filter(row => !row.modPartId) : rows;
+    return visible.map((r) => ({
       id: String(r.id ?? ""),
       modPartId: String(r.modPartId ?? ""),
       note: String(r.note ?? ""),
@@ -39,8 +43,8 @@ export async function listModTagsByLegacy(legacyId: string, strict = false, owne
   }
   try {
     const items = await listPreview<{ id: string }>("owned_models", 2, {
-      filter: ownerFilter(owner, legacyId), fields: "id",
-    });
+      filter: ownerFilter(readOwner(owner), legacyId), fields: "id",
+    }, sharedAccount ? reader(owner) : undefined);
     return items.length === 1 ? listModTagsByRow(items[0].id) : [];
   } catch { return []; }
 }
@@ -48,6 +52,8 @@ export async function listModTagsByLegacy(legacyId: string, strict = false, owne
 /** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
  *  失败不抛（主记录已保存成功，标签缺了编辑态可补——与效果图补传同纪律），返回布尔供 toast。 */
 export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string, owner = sessionUserId()): Promise<boolean> {
+  // 没有跨站改件映射，整批拒绝，不能先删除原关联再尝试写入站点 ID。
+  if (sharedAccount && modPartIds.length) return false;
   const remote = await remoteBoot();
   if (!remote) return false;
   try {
@@ -90,6 +96,7 @@ export interface ModPartInstance {
 }
 
 export async function getModPartInstances(partId: string): Promise<ModPartInstance[]> {
+  if (sharedAccount) return [];
   const remote = await remoteBoot();
   // 无 mock 形态：标签是玩家真实行为数据，离线/演示期就是空，不垫假数据
   if (!remote) return [];

@@ -1,5 +1,11 @@
 /// <reference path="../pb_data/types.d.ts" />
 
+// 展品关系仅保存外键。读评论及互动时重新检查工具端公开范围和授权。
+if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+  onRecordsListRequest(e => require(__hooks + "/_sharedOwned.js").guard(e), "comments", "comment_reactions");
+  onRecordViewRequest(e => require(__hooks + "/_sharedOwned.js").guard(e), "comments", "comment_reactions");
+}
+
 // 停用私信后仍允许隐藏旧记录、举报和经审计的举报上下文查询。
 onRecordsListRequest((e) => {
   require(__hooks + "/_edition.js").guardMessages();

@@ -46,7 +46,11 @@ function content(e, editing, collection) {
   const r = e.record,
     col = collection || e.collection.name;
   if (col === "private_messages") return guard(e.app, "reaction");
-  if (col === "comments") return review(e.app, r, col, editing);
+  if (col === "comments") {
+    // 新留言由 withOwned 在关系与留言一起保存前核验。编辑必须核对原目标。
+    if (editing && r.getString("targetType") === "owned") require(__hooks + "/_sharedOwned.js").check(e.app,r);
+    return review(e.app, r, col, editing);
+  }
   const part = col === "mod_parts",
     status = r.getString("status"),
     old = editing ? r.original().getString("status") : "";
@@ -54,7 +58,7 @@ function content(e, editing, collection) {
   if (part) r.set("aiTicket", "");
   if (["draft", "removed", "hidden"].includes(status)) return;
   if (r.getString("authorId") && e.auth && e.auth.id !== r.getString("authorId"))
-    require(__hooks+"/_phoneGate.js").check(e.app.findRecordById("users",r.getString("authorId")));
+    require(__hooks+"/_phoneGate.js").checkAuthor(e.app,e.app.findRecordById("users",r.getString("authorId")));
   if (old === "pending" && status !== "pending") throw new ForbiddenError("请在待审队列中复核");
   const c = config(e.app);
   if (c.mode === "stop") throw new ForbiddenError("社区紧急停写中，请先保留草稿");
@@ -103,7 +107,7 @@ function decide(tx, b, actor, note) {
     if (b.checked !== true || (attachment && b.attachmentChecked !== true))
       throw new BadRequestError("请先完成人工审核");
     const author = tx.findRecordById("users", r.getString("authorId"));
-    require(__hooks+"/_phoneGate.js").check(author);
+    require(__hooks+"/_phoneGate.js").checkAuthor(tx,author);
     if (
       author.getBool("isBanned") &&
       (!author.getString("bannedUntil") ||
@@ -198,7 +202,7 @@ function review(app, r, kind, editing, forceMedia) {
   if (kind === "owned_albums") {
     const parent = app.findRecordById("owned_models", r.getString("model"));
     if (!parent.getBool("isPublic")) throw new BadRequestError("请先将藏品设为公开");
-    require(__hooks + "/_phoneGate.js").check(app.findRecordById("users", r.getString("ownerId")));
+    require(__hooks + "/_phoneGate.js").checkAuthor(app,app.findRecordById("users", r.getString("ownerId")));
   }
   const model = kind === "owned_models" || kind === "virtual_collectibles";
   if (model && !r.getBool("isPublic")) {
@@ -227,14 +231,14 @@ function review(app, r, kind, editing, forceMedia) {
     ].every((k) => r.getString(k) === old.getString(k))
   )
     return;
-  if (model) require(__hooks + "/_phoneGate.js").check(app.findRecordById("users", r.getString("ownerId")));
+  if (model) require(__hooks + "/_phoneGate.js").checkAuthor(app,app.findRecordById("users", r.getString("ownerId")));
   const c = config(app);
   const privateLink =
     kind === "mod_part_kits" &&
     app.findRecordById("mod_parts", r.getString("partId")).getString("status") === "draft";
   if (kind === "owned_model_parts") {
     const parent = app.findRecordById("owned_models",r.getString("ownedModelId"));
-    if (parent.getBool("isPublic")) require(__hooks+"/_phoneGate.js").check(app.findRecordById("users",parent.getString("ownerId")));
+    if (parent.getBool("isPublic")) require(__hooks+"/_phoneGate.js").checkAuthor(app,app.findRecordById("users",parent.getString("ownerId")));
     else {
       // 随私人作品保存，公开父项后再进入队列，避免关联说明绕过审核。
       r.set("reviewKey", marker("wait"));
@@ -242,7 +246,7 @@ function review(app, r, kind, editing, forceMedia) {
     }
   }
   if (kind === "shops" && r.getString("status")==="active" && r.getString("ownerId"))
-    require(__hooks+"/_phoneGate.js").check(app.findRecordById("users",r.getString("ownerId")));
+    require(__hooks+"/_phoneGate.js").checkAuthor(app,app.findRecordById("users",r.getString("ownerId")));
   if (c.mode === "stop" && !model && !privateLink) throw new ForbiddenError("社区紧急停写中，请先保留草稿");
   const media =
     forceMedia ||
@@ -271,7 +275,12 @@ function profile(e, editing) {
       (["avatar", "cover"].includes(k) && r.getUnsavedFiles?.(k)?.length),
   );
   if (!changed.length) return;
-  if (editing) require(__hooks+"/_phoneGate.js").check(r);
+  if (editing) {
+    // 只有已逐请求核验的本人可以使用当前 e.auth 上的绑定状态。
+    const shared = $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy" &&
+      e.auth?.id === r.id && e.auth.getRaw("_lemoSharedBound") === true;
+    require(__hooks+"/_phoneGate.js").check(shared ? e.auth : r);
+  }
   const c = config(e.app);
   const media = changed.some((k) => ["avatar", "cover", "avatarStyle"].includes(k));
   if (aiMode() === "off" && !key && c.mode === "normal" && !(media && c.settings.media)) return;

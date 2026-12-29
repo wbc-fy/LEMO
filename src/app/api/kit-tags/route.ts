@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     let fresh = false;
     const token = request.headers.get("authorization");
     if (p.get("fresh") === "1" && token) {
-      const res = await fetch(publicBase() + "/api/lemo/self-flags", {
+      const res = await fetch(publicBase("site") + "/api/lemo/self-flags", {
         headers: { Authorization: token },
         cache: "no-store",
         redirect: "error",

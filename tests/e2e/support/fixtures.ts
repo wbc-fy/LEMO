@@ -20,6 +20,12 @@ if (process.env.E2E_EDITIONS === "1" && process.env.E2E_COMMUNITY_URL) {
   if (url.protocol !== "http:" || url.hostname !== "localhost" || !url.port || url.origin !== process.env.E2E_COMMUNITY_URL)
     throw Error("国际社区测试只能访问当前回环实例");
   ALLOWED.add(url.origin);
+  if (process.env.E2E_SHARED_ACCOUNT === "1") {
+    const site = new URL(process.env.E2E_SITE_PB ?? "");
+    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(site.origin) || site.origin !== process.env.E2E_SITE_PB || ALLOWED.has(site.origin))
+      throw Error("共享账号只能使用独立的回环 PB");
+    ALLOWED.add(site.origin);
+  }
 }
 
 export interface NetworkGuard {

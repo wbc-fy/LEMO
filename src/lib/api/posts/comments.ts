@@ -1,3 +1,5 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { watchSite } from "@/lib/api/core/site-refresh";
 import { publicationTransport } from "../../edition/session";
 import { listPage } from "../core/records";
 import { domesticEdition, internationalEdition, isPublicationId } from "../../config";
@@ -50,6 +52,27 @@ export async function subscribeComments(
 ): Promise<() => void> {
   const noop = () => {};
   if (!postId || (internationalEdition && isPublicationId(postId, target)) || !(await remoteBoot())) return noop;
+  if (sharedAccount) {
+    let previous: Set<string> | undefined;
+    return watchSite(async current => {
+      const page = await listPage("comments", 1, 200, {
+        filter: targetFilter(postId, target), sort: "-created,-id", cache: "no-store",
+      });
+      if (!current()) return;
+      const ids = new Set(page.items.map(row => String(row.id)));
+      if (previous) {
+        // 超出窗口的旧行不能误报成删除。
+        if (page.totalPages <= 1) for (const id of previous) if (!ids.has(id)) onDelete?.(id);
+        for (const row of page.items.slice().reverse()) {
+          const rowId = String(row.id);
+          if (previous.has(rowId)) continue;
+          const item = parseRow(commentSchema, withId(row));
+          if (item && item.postId === postId && (row.targetType || "post") === target) onNew({ ...item, rowId });
+        }
+      }
+      previous = ids;
+    });
+  }
   try {
     return await pb()
       .collection("comments")

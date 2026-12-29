@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { apiConfig } from "./config";
+import { configuredRoutes } from "./api/core/site-routing";
 import { isLocalPreview, type KitPreviews } from "./kitPreviews";
 import { officialPage, officialPair } from "./kitOfficials.mjs";
 import { parsePublicCovers } from "./publicKitCovers";
@@ -50,7 +51,7 @@ let filtered: {source:KitPreviews; key:string; copy:KitPreviews} | undefined;
 // 不能按文件摘要缓存投诉状态。每次查清单和签发跳转前重新读取，接口不可用时仅保留文字档案。
 export async function visibleCovers(rows: KitPreviews): Promise<KitPreviews> {
   if (apiConfig.backend === "mock") return rows;
-  const base = process.env.LEMO_PB_SERVER_URL || apiConfig.pbUrl;
+  const base = configuredRoutes()?.pb.tools || process.env.LEMO_PB_SERVER_URL || apiConfig.pbUrl;
   try {
     const res = await fetch(base.replace(/\/+$/, "") + "/api/lemo/kit-image-holds", {
       cache:"no-store", redirect:"error", signal:AbortSignal.timeout(2000),

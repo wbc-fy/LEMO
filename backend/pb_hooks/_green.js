@@ -119,7 +119,8 @@ function claim(tx) {
   let allowed = false;
   try {
     const user = tx.findRecordById("users", owner);
-    require(__hooks + "/_phoneGate.js").check(user);
+    require(__hooks + "/_phoneGate.js").checkAuthor(tx,user);
+    if (kind === "comments") require(__hooks + "/_sharedOwned.js").check(tx,r);
     allowed = !user.getBool("isBanned");
   } catch {
     // 作者缺失或无法确认资格，转人工，不阻塞后续稿件。
@@ -171,6 +172,7 @@ function current(tx, b) {
     .bind({ t: b.ticket, n: $security.sha256(b.nonce), cut: Date.now() - 90000 })
     .one(job);
   const r = tx.findRecordById(job.kind, job.record);
+  if (job.kind === "comments") require(__hooks + "/_sharedOwned.js").check(tx,r);
   if (job.kind === "owned_albums" || (job.kind === "comments" && r.getString("targetType") === "owned")) {
     const parent = tx.findRecordById("owned_models", r.getString(job.kind === "owned_albums" ? "model" : "ownedRecord"));
     if (!parent.getBool("isPublic") || parent.getString("reviewKey")) throw new ApiError(409, "已失效");
@@ -185,15 +187,29 @@ function current(tx, b) {
     throw new ApiError(409, "已失效");
   return { job, r };
 }
-function image(e, b) {
-  const { job, r } = current(e.app, b);
-  const file = project(job.kind, r).files[b.index];
+// 领取与取图之间可能撤回授权。读取原件前和发出字节前都核验同一任务、作者和文件。
+function checkedFile(app, b) {
+  const { job, r } = current(app,b);
+  const file = project(job.kind,r)?.files[b.index];
   if (!Number.isInteger(b.index) || !file) throw new NotFoundError();
+  if ($os.getenv("LEMO_EDITION") !== "legacy" || $os.getenv("LEMO_SHARED_ACCOUNT") !== "1")
+    return r.baseFilesPath() + "/" + file;
+  const id = manuscript(job.kind) ? r.getString("authorId") : require(__hooks + "/_publicReview.js").owner(app,job.kind,r);
+  const author = app.findRecordById("users",id);
+  require(__hooks + "/_phoneGate.js").checkAuthor(app,author);
+  if (author.getBool("isBanned")) throw new ForbiddenError();
+  return r.baseFilesPath() + "/" + file;
+}
+function image(e, b) {
+  const path = checkedFile(e.app,b);
   const fs = e.app.newFilesystem();
   try {
-    const stream = fs.getReader(r.baseFilesPath() + "/" + file);
+    const stream = fs.getReader(path);
     try {
-      return e.blob(200, "application/octet-stream", toBytes(stream, 8388609));
+      const bytes = toBytes(stream, 8388609);
+      if ($os.getenv("LEMO_EDITION") === "legacy" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
+          checkedFile(e.app,b) !== path) throw new NotFoundError();
+      return e.blob(200, "application/octet-stream", bytes);
     } finally {
       stream.close();
     }

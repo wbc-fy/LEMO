@@ -78,6 +78,7 @@ export function sanitizeE2EEnv(base, { pbUrl, webUrl, internalSecret, distDir = 
       delete env[key];
   }
   delete env.E2E_COMMUNITY_URL;
+  delete env.E2E_SITE_PB;
   env.PLAYWRIGHT_HTML_OPEN = "never";
   env.PW_TEST_HTML_REPORT_OPEN = "never";
   for (const key of Object.keys(env)) {
@@ -116,6 +117,14 @@ export function assertE2EIsolation(env) {
   }
   for (const key of ["NEXT_PUBLIC_POCKETBASE_URL", "LEMO_PB_SERVER_URL", "LEMO_VERIFY_URL"]) {
     if (!isLoopbackUrl(env[key])) problems.push(`${key} 必须是回环地址`);
+  }
+  if (env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT || env.NEXT_PUBLIC_LEMO_TOOL_PB_URL) {
+    const tool = env.NEXT_PUBLIC_LEMO_TOOL_PB_URL;
+    if (env.E2E_SHARED_ACCOUNT !== "1" || env.E2E_EDITIONS !== "1" ||
+        env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT !== "1" || env.NEXT_PUBLIC_LEMO_EDITION !== "legacy" ||
+        !tool || !isLoopbackUrl(tool) || !/^http:\/\/127\.0\.0\.1:\d+$/.test(tool) ||
+        tool === env.NEXT_PUBLIC_POCKETBASE_URL || !env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN || !env.E2E_COMMUNITY_URL)
+      problems.push("共享账号只允许两台独立的回环 PB");
   }
   if (env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN && (env.E2E_EDITIONS !== "1" ||
       !/^http:\/\/127\.0\.0\.1:\d+$/.test(env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN)))

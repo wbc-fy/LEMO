@@ -85,6 +85,8 @@
 
 /* ---------- 创建拦截：posts + comments ---------- */
 onRecordCreateRequest((e) => {
+  const shared = typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
+    $os.getenv("LEMO_EDITION") === "legacy" && e.auth && !e.auth.isSuperuser();
   require(__hooks + "/_edition.js").guardWrite(e, false);
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。
@@ -280,18 +282,20 @@ onRecordCreateRequest((e) => {
         if (posts.length !== 1) throw new Error("帖子编号不可解析");
         target = posts[0];
       } else {
-        target = e.app.findRecordById(kind === "owned" ? "owned_models" : kind === "kit" ? "kits" : "mod_parts", targetId);
+        // 共享型号在下方真正保存前向公开工具库核对，和评论一起提交。
+        target = shared && (kind === "kit" || kind === "owned") ? { id: targetId } :
+          e.app.findRecordById(kind === "owned" ? "owned_models" : kind === "kit" ? "kits" : "mod_parts", targetId);
       }
     } catch (err) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
-    if (kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
+    if (!shared && kind === "owned" && (!target.getBool("isPublic") || target.getString("reviewKey") || target.getBool("commentsClosed") || !e.app.canAccessRecord(target, e.requestInfo(), target.collection().viewRule))) throw new BadRequestError("藏品不可见或已关闭留言");
     if (kind !== "kit" && kind !== "owned" && target.getString("status") !== "published" &&
         (kind === "mod_part" || (target.getString("authorId") !== e.auth.id && !admin && !superuser))) {
       throw new BadRequestError("评论目标不存在或不可见");
     }
     const youth=require(__hooks+"/_youth.js");
-    if(kind!=="kit"&&youth.blocked(e.app,target.getString(kind==="owned"?"ownerId":"authorId")))throw new ForbiddenError("评论已关闭");
+    if(kind!=="kit" && !(shared && kind==="owned") && youth.blocked(e.app,target.getString(kind==="owned"?"ownerId":"authorId")))throw new ForbiddenError("评论已关闭");
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
     rec.set("ownedRecord", kind === "owned" ? target.id : "");
@@ -332,7 +336,12 @@ onRecordCreateRequest((e) => {
      comments/private_messages 无媒体字段，commit 内部直接续链。 */
   if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, false, false);
   if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
-  require(__hooks + "/_mediaquota.js").commit(e, "create");
+  const owned = shared && e.collection.name === "comments" && e.record.getString("targetType") === "owned";
+  const kit = shared && (e.collection.name === "posts" ? e.record.getString("kitId") :
+    e.collection.name === "comments" && e.record.getString("targetType") === "kit" && e.record.getString("postId"));
+  const write = owned ? () => require(__hooks + "/_sharedOwned.js").withOwned(e,e.record.getString("postId")) :
+    kit ? () => require(__hooks + "/_sharedAccount.js").withKit(e,kit) : undefined;
+  require(__hooks + "/_mediaquota.js").commit(e, "create", write);
   if (!superuser && e.collection.name !== "private_messages") require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments", "private_messages");
 
@@ -432,6 +441,8 @@ onRecordUpdateRequest((e) => {
     if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
     rec.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
     const kind = original.getString("targetType") || "post";
+    if (kind === "owned" && typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+      require(__hooks + "/_sharedOwned.js").check(e.app,original);
     let target;
     try {
       if (kind !== "post" && kind !== "mod_part" && kind !== "kit" && kind !== "owned") throw new Error("未知评论类型");
@@ -469,6 +480,10 @@ onRecordUpdateRequest((e) => {
   }
   if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, true, false);
   require(__hooks + "/_patrol.js").content(e, true);
-  require(__hooks + "/_mediaquota.js").commit(e, "update");
+  const kit = typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
+    $os.getenv("LEMO_EDITION") === "legacy" && e.collection.name === "posts" &&
+    e.record.getString("kitId") !== e.record.original().getString("kitId") && e.record.getString("kitId");
+  require(__hooks + "/_mediaquota.js").commit(e, "update", kit ?
+    () => require(__hooks + "/_sharedAccount.js").withKit(e,kit) : undefined);
   require(__hooks + "/_ipRegion.js").remember(e);
 }, "posts", "comments");

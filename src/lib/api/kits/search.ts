@@ -11,7 +11,8 @@ import { pbGroups } from "../../searchTerms";
 import { fields, kitGroups, kitMatcher, KIT_PAGE_SIZE, orderKits, type KitQuery } from "../../kitMatching";
 export { KIT_PAGE_SIZE, kitTerms, matchesKit, type KitQuery } from "../../kitMatching";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
-import { pb } from "../../pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb, toolPb } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 import type { Kit } from "../../types";
@@ -125,7 +126,7 @@ export async function libraryCandidates(query: KitQuery & { trend: boolean }, tr
   }
   const local = apiConfig.backend === "mock";
   const list = local ? (await localCatalog()).filter(kit => kit.sourceUrl)
-    : parseRows(kitSchema, await pb().collection("kits").getFullList({
+    : parseRows(kitSchema, await (sharedAccount ? toolPb() : pb()).collection("kits").getFullList({
       fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
     }));
   const allowed = query.trend && trends ? new Set(trends) : null;
@@ -166,7 +167,7 @@ export async function searchKits(query: KitQuery, page: number, signal?: AbortSi
   }
   const live = query.catalog ? await kitTitles() : {};
   if (signal?.aborted) throw new Error("搜索已取消");
-  const result = await pb().collection("kits").getList(page, KIT_PAGE_SIZE, {
+  const result = await (sharedAccount ? toolPb() : pb()).collection("kits").getList(page, KIT_PAGE_SIZE, {
     signal,
     filter: kitFilter(query), sort: query.newest ? "-releaseDate,name,id" : "name,id", requestKey: signal ? null : rk(),
     fields: "id,collectionId,collectionName,name,brand,grade,scale,photo,photoCredit,photoSourceUrl,sourceUrl,productType,machineCode,productNo,releaseDate,version,aliases,englishName,jan,extraBarcodes",
@@ -188,7 +189,7 @@ async function pageTitles(ids: string[]): Promise<KitTitles> {
 export async function readKitBatch(ids: string[], signal?: AbortSignal) {
   if (!ids.length || ids.length > KIT_PAGE_SIZE) throw Error("模型查询数量超限");
   const filter = ids.map(id => "id=" + q(id)).join(" || ");
-  const batch = await pb().collection("kits").getList(1, KIT_PAGE_SIZE, {
+  const batch = await (sharedAccount ? toolPb() : pb()).collection("kits").getList(1, KIT_PAGE_SIZE, {
     filter, skipTotal: true, signal, requestKey: signal ? null : rk(),
   });
   return parseRows(kitSchema, batch.items.map(row => row.photo
@@ -235,7 +236,7 @@ export async function brandCatalog(brand:string) {
   if (local && !isIntentionalMock()) throw new Error("机体库暂不可用");
   const kits=local
     ? (await localCatalog()).filter(k=>k.brand===brand && !!k.sourceUrl)
-    : parseRows(kitSchema,await pb().collection("kits").getFullList({
+    : parseRows(kitSchema,await (sharedAccount ? toolPb() : pb()).collection("kits").getFullList({
       filter:"brand="+q(brand),fields:["id","sourceUrl","releaseDate",...fields].join(","),sort:"name,id",requestKey:rk(),
     }));
   const live = await kitTitles();
@@ -264,7 +265,7 @@ export async function watchedKits(brands: string[], ids: string[]): Promise<Kit[
   const clauses = [...brands.map(b => "brand=" + q(b)), ...ids.map(id => "id=" + q(id))];
   const kits = new Map<string, Kit>();
   for (let i = 0; i < clauses.length; i += KIT_PAGE_SIZE) {
-    const rows = await pb().collection("kits").getFullList({
+    const rows = await (sharedAccount ? toolPb() : pb()).collection("kits").getFullList({
       filter: clauses.slice(i, i + KIT_PAGE_SIZE).join(" || "), requestKey: rk(),
       fields: "id,name,brand,productNo,releaseDate,productType,scale,grade,collectionId,collectionName,photo,photoCredit,photoSourceUrl",
       sort: "-created,id",

@@ -1,4 +1,5 @@
-import { pb } from "@/lib/pocketbase";
+import { sharedAccount, pbSide } from "./core/site-routing";
+import { pb, toolPb } from "@/lib/pocketbase";
 import { businessApi } from "@/lib/edition/business";
 import type { ModelPhoto } from "@/lib/types";
 
@@ -6,7 +7,7 @@ import type { ModelPhoto } from "@/lib/types";
 let albumAccess: { session: string; until: number; ticket: Promise<string> } | undefined;
 function albumTicket(session: string) {
   if (albumAccess?.session === session && albumAccess.until > Date.now()) return albumAccess.ticket;
-  const ticket = pb().files.getToken({ requestKey: null });
+  const ticket = (sharedAccount ? toolPb() : pb()).files.getToken({ requestKey: null });
   albumAccess = { session, until: Date.now() + 45_000, ticket };
   ticket.catch(() => {
     if (albumAccess?.ticket === ticket) albumAccess = undefined;
@@ -16,12 +17,13 @@ function albumTicket(session: string) {
 
 // 仅限当前 PB 的文件端点，拒绝重定向。禁止将认证信息拼在图片 URL 中。
 export async function privatePicture(path: string, signal: AbortSignal) {
-  const client = pb();
+  const reference = new URL(path, window.location.href);
+  const client = sharedAccount && pbSide(reference.pathname, "site") === "tools" ? toolPb() : pb();
   const base = new URL(client.buildURL("/api/files/"), window.location.href);
   const url = new URL(path, base);
   const albums = new URL(client.buildURL("/api/lemo/patrol/album/"), window.location.href);
   if (
-    url.origin !== base.origin ||
+    url.origin !== base.origin || (sharedAccount && url.searchParams.has("token")) ||
     !(url.pathname.startsWith(base.pathname) || url.pathname.startsWith(albums.pathname)) ||
     url.username ||
     url.password
@@ -37,6 +39,7 @@ export async function privatePicture(path: string, signal: AbortSignal) {
   }
   const res = await fetch(url, {
     headers: { Authorization: session },
+    ...(sharedAccount ? { credentials: "omit" as const } : {}),
     cache: "no-store",
     redirect: "error",
     signal,
@@ -45,6 +48,7 @@ export async function privatePicture(path: string, signal: AbortSignal) {
     throw new Error("无法核验图片");
   const blob = await res.blob();
   signal.throwIfAborted();
+  if (client.authStore.token !== session) throw Error("账号已切换");
   const local = URL.createObjectURL(blob);
   signal.addEventListener("abort", () => URL.revokeObjectURL(local), { once: true });
   return local;
@@ -66,7 +70,8 @@ export function editorPictures(photos: ModelPhoto[], signal: AbortSignal) {
 export async function resolvePicture(source: string, signal: AbortSignal) {
   if (/^\/api\/cabinet\/photos\?id=[a-zA-Z0-9]{28}&edge=(480|1440|2560)(?:#lemo-review)?$/.test(source)) {
     signal.throwIfAborted();
-    const session = pb().authStore.token;
+    const client = sharedAccount ? toolPb() : pb();
+    const session = client.authStore.token;
     if (!session && source.endsWith("#lemo-review")) throw Error("请先登录");
     const res = await fetch(businessApi(source.split("#")[0] + "&preview=1"), {
       headers: session ? { Authorization: session } : {},
@@ -78,7 +83,7 @@ export async function resolvePicture(source: string, signal: AbortSignal) {
     if (!res.ok) throw Error();
     const parsed = new URL((await res.json()).url);
     signal.throwIfAborted();
-    if (pb().authStore.token !== session || parsed.protocol !== "https:" || parsed.username || parsed.password) throw Error();
+    if (client.authStore.token !== session || parsed.protocol !== "https:" || parsed.username || parsed.password) throw Error();
     return parsed.href;
   }
   return privatePicture(source, signal);

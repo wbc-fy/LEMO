@@ -1,5 +1,7 @@
 import { resolvePicture } from "@/lib/api/privatePictures";
-import { pb } from "@/lib/pocketbase";
+import { pb, toolToken } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+const photoToken = () => sharedAccount ? toolToken() : pb().authStore.token;
 
 export function download(blob: Blob, name: string) {
   const a = document.createElement("a");
@@ -14,8 +16,8 @@ export async function load(url: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
   // 国际站稳定地址要经过两次跨站跳转，普通图片可见，画布匿名读图却会被 CORS 拒绝。
   const needsTicket = url.endsWith("#lemo-review") ||
-    (process.env.NEXT_PUBLIC_LEMO_EDITION === "international" && url.startsWith("/api/cabinet/photos?"));
-  const session = needsTicket ? pb().authStore.token : undefined;
+    ((sharedAccount || process.env.NEXT_PUBLIC_LEMO_EDITION === "international") && url.startsWith("/api/cabinet/photos?"));
+  const session = needsTicket ? photoToken() : undefined;
   const controller = new AbortController();
   const img = new Image();
   const stop = () => {
@@ -31,7 +33,7 @@ export async function load(url: string, signal?: AbortSignal) {
     img.src = src;
     await img.decode();
     controller.signal.throwIfAborted();
-    if (needsTicket && pb().authStore.token !== session) throw Error("账号已切换");
+    if (needsTicket && photoToken() !== session) throw Error("账号已切换");
     return img;
   } finally {
     clearTimeout(timer);

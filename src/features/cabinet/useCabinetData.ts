@@ -27,6 +27,7 @@
  *      「筛选后为空」与「展柜本来就空」判定错位，也会随翻页增长。
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { cabinetKitImage } from "@/features/kits/KitCovers";
 import { kitsByIds } from "@/lib/api/kits/search";
@@ -188,7 +189,14 @@ export default function useCabinetData({
     return url ? { ...m, cover: { ...m.cover, url } } : m;
   }), [records, kitImages]);
   const [virtual, setVirtual] = useState<VirtualCollectible[]>(initialVirtual ?? []);
-  const [sets, setSets] = useState<CollectionSet[]>(initialSets ?? []);
+  const [setRows, setSets] = useState<CollectionSet[]>(initialSets ?? []);
+  // 旧离线快照可能保留国内 handle。只接受已转换成本人站点 ID 的记录，不能凭 handle 认领。
+  const sets = useMemo(() => {
+    if (!sharedAccount || mode !== "own") return setRows;
+    return setRows.filter(set => set.ownerId === owner.id).map(set =>
+      set.ownerHandle === owner.handle ? set : { ...set, ownerHandle: owner.handle }
+    );
+  }, [setRows, mode, owner.id, owner.handle]);
   const [paging, setPaging] = useState<Partial<Record<CabinetKind, PagingState>>>(initialPaging ?? {});
   const [loadingMore, setLoadingMore] = useState<CabinetKind | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -329,7 +337,7 @@ export default function useCabinetData({
       q: debouncedQuery,
       sortKey,
       sortDir,
-    })
+    }, mode === "public")
       .then((res) => {
         if (seq !== requestSeq.current) return; // 旧条件的迟到响应：丢弃
         setModels(res.items);
@@ -347,7 +355,7 @@ export default function useCabinetData({
       });
     // 条件任一项变化都重跑（conditionsKey 已编码四项）；owner 切换同样重跑
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pagedMode, conditionsKey, owner.id, attempt]);
+  }, [pagedMode, conditionsKey, owner.id, attempt, mode]);
 
   /* 实体藏品派生：真分页时服务端已按同一组条件过滤/排序 → 直接用 models 渲染；
      全量本地（own 模式 / 离线演示回落）走原三级管线：状态筛选 → 关键词 → 排序 */
@@ -523,7 +531,7 @@ export default function useCabinetData({
           q: debouncedQuery,
           sortKey,
           sortDir,
-        });
+        }, mode === "public");
         if (seq !== requestSeq.current) return;
         setModels((list) => {
           const seen = new Set(list.map((m) => m.id));
@@ -531,7 +539,7 @@ export default function useCabinetData({
         });
         setPaging((p) => ({ ...p, models: { page: res.page, totalItems: res.totalItems, totalPages: res.totalPages, perPage: res.perPage, paged: res.paged } }));
       } else if (kind === "virtual") {
-        const res = await getVirtualCollectiblesPage(owner.id, next, current.perPage || 12);
+        const res = await getVirtualCollectiblesPage(owner.id, next, current.perPage || 12, {}, mode === "public");
         setVirtual((list) => {
           const seen = new Set(list.map((v) => v.id));
           return [...list, ...res.items.filter((v) => !seen.has(v.id))];
@@ -551,7 +559,7 @@ export default function useCabinetData({
     } finally {
       setLoadingMore(null);
     }
-  }, [owner.id, owner.handle, paging, loadingMore, refreshing, toast, filters, debouncedQuery, sortKey, sortDir, modelsPerPage]);
+  }, [owner.id, owner.handle, mode, paging, loadingMore, refreshing, toast, filters, debouncedQuery, sortKey, sortDir, modelsPerPage]);
 
   return {
     section,

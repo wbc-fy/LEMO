@@ -1,3 +1,5 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { watchSite, watchSiteTopic } from "@/lib/api/core/site-refresh";
 /**
  * 私信与拉黑域（数据访问层拆分模块，批次12 新增）—— private_messages /
  * user_blocks 两集合读写 + 三条数据路由消费（messages.pb.js：read/hide 用户侧；
@@ -137,9 +139,11 @@ export async function sendMessage(recipientId: string, text: string, clientToken
   if (!token) throw new Error("请先登录后再发送私信");
   const { requirePhone } = await import("@/lib/phoneGate");
   await requirePhone();
+  if (sharedAccount && (me !== sessionUserId() || token !== pb().authStore.token)) throw Error("登录状态已变化");
   const res = await fetch(`${apiConfig.pbUrl}/api/lemo/messages/send`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    ...(sharedAccount ? { redirect: "error" as const, credentials: "omit" as const } : {}),
     body: JSON.stringify({ recipientId, text: t, clientToken: clientToken ?? newMessageToken() }),
   });
   const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: Row } | null;
@@ -267,6 +271,7 @@ export async function subscribeMessages(
   onEvent: (evt: MessageEvent) => void,
   onConnection: (connected: boolean) => void,
   initialCursor: MsgCursor,
+  loadedIds?: () => readonly string[],
 ): Promise<(() => void) | null> {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) return null;
   if (internationalEdition) {
@@ -277,7 +282,7 @@ export async function subscribeMessages(
       return null;
     }
   }
-  const { client, stop } = createIsolatedRealtime();
+  const { client, stop } = sharedAccount ? { client: pb(), stop: () => {} } : createIsolatedRealtime();
   const filter = `((senderId=${q(ownerId)} && recipientId=${q(peerId)})`
     + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)}))`;
   let active = true;
@@ -316,7 +321,8 @@ export async function subscribeMessages(
         receive,
       );
       if (end) cursor = end;
-    } catch {
+    } catch (error) {
+      if (sharedAccount) throw error;
       // 连接或查询失败后保留游标，等下一次补拉。
     } finally {
       backfilling = false;
@@ -328,6 +334,36 @@ export async function subscribeMessages(
       void backfill();
     }
   };
+  if (sharedAccount) {
+    // 按创建时间补拉不会命中旧消息的隐藏操作。每轮只对当前会话的一批已加载编号读可见性。
+    let offset = 0;
+    const visible = "((senderId=" + q(ownerId) + " && recipientId=" + q(peerId) + " && deletedForSender=false)" +
+      " || (recipientId=" + q(ownerId) + " && senderId=" + q(peerId) + " && deletedForRecipient=false))";
+    const cancel = watchSite(async current => {
+      try {
+        await backfill();
+        if (!current()) return;
+        const ids = loadedIds?.() ?? [];
+        if (offset >= ids.length) offset = 0;
+        const batch = ids.slice(offset, offset + 50);
+        if (batch.length) {
+          const page = await client.collection("private_messages").getList<Row>(1, batch.length, {
+            filter: visible + " && (" + batch.map(id => "id=" + q(id)).join(" || ") + ")",
+            fields: "id", skipTotal: true, cache: "no-store", requestKey: rk(),
+          });
+          if (!current() || !active || sessionUserId() !== ownerId) return;
+          const retained = new Set(page.items.map(row => row.id));
+          for (const id of batch) if (!retained.has(id)) onEvent({ action: "hidden", id });
+          offset += batch.length;
+        }
+        if (current()) onConnection(true);
+      } catch (error) {
+        if (current()) onConnection(false);
+        throw error;
+      }
+    }, 10000);
+    return () => { active = false; cancel(); };
+  }
   client.realtime.onDisconnect = () => {
     if (active) onConnection(false);
   };
@@ -373,6 +409,7 @@ export async function subscribeInbox(
       return null;
     }
   }
+  if (sharedAccount) return watchSiteTopic("private_messages", ownerId, onChange, includeSent);
   const { client, stop: unsubscribe } = createIsolatedRealtime();
   const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
   const filter = includeSent

@@ -1,11 +1,18 @@
 import { apiConfig } from "@/lib/config";
 import { cabinetBridge } from "@/lib/nativeCabinet";
-import { persistedToken } from "@/lib/pocketbase";
+import { sharedAccount, configuredRoutes } from "@/lib/api/core/site-routing";
+import { cabinetOwner } from "@/lib/api/cabinet/identity";
+import { persistedToken, toolToken } from "@/lib/pocketbase";
 import { serializeOwnedModel } from "@/lib/api/core";
 import { canSync, mock, type Pending } from "./store";
 
 // 凭据只用于本次原生调用，不写入 IndexedDB 或事件。
 function credentials(owner: string, id: string) {
+  if (sharedAccount) {
+    const token = toolToken();
+    if (!token) throw Error("请登录后同步展柜");
+    return { owner: cabinetOwner(owner), id, api: configuredRoutes()!.pb.tools, token };
+  }
   return { owner, id, api: apiConfig.pbUrl.replace(/\/+$/, ""), token: persistedToken() };
 }
 
@@ -17,7 +24,7 @@ export async function nativeTransfer(job: Pending, retry: boolean) {
   if (!canSync(owner)) throw Error();
   const auth = credentials(owner, id);
   const status = await bridge(retry ? "retry" : "status", auth);
-  if (!canSync(owner)) throw Error();
+  if (!canSync(owner) || cabinetOwner(owner) !== auth.owner) throw Error();
   if (status?.state === "done") return true;
   if (status?.state === "missing") {
     // 每次只跨桥一张，返回展柜不等待照片编码和网络。
@@ -29,11 +36,14 @@ export async function nativeTransfer(job: Pending, retry: boolean) {
         reader.readAsDataURL(file);
       });
       if (!canSync(owner)) throw Error();
-      await bridge("file", { owner, id, index, base64 });
+      if (cabinetOwner(owner) !== auth.owner) throw Error();
+      await bridge("file", { owner: auth.owner, id, index, base64 });
     }
     if (!canSync(owner)) throw Error();
-    await bridge("commit", { ...auth, job: {
-      row: serializeOwnedModel(job.item), types: job.files.map(file => file.type),
+    const current = credentials(owner, id);
+    if (current.owner !== auth.owner) throw Error();
+    await bridge("commit", { ...current, job: {
+      row: { ...serializeOwnedModel(job.item), ownerId: current.owner }, types: job.files.map(file => file.type),
       coverIndex: Math.max(0, job.coverIndex),
     } });
   }

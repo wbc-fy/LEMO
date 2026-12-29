@@ -2,7 +2,10 @@
 // 不使用客户端传的手机号、verified、作者 ID 或绑定状态。
 function bound(auth) {
   return !!auth && auth.collection().name === "users" &&
-    /^v1\.[\w-]{60,240}$/.test(auth.getString("smsReceipt"));
+    (/^v1\.[\w-]{60,240}$/.test(auth.getString("smsReceipt")) ||
+      // 仅本次请求的 e.auth 可持有此内存标记。上游 check 已实时核验绑定，不写假回执。
+      ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy" &&
+       auth.getRaw("_lemoSharedBound") === true));
 }
 
 function check(auth) {
@@ -33,4 +36,11 @@ function publishing(before, after) {
   return false;
 }
 
-module.exports = { bound, check, publishing };
+// 后台任务和管理员验的是投稿人，不能借用当前操作者的绑定状态。
+function checkAuthor(app, author) {
+  if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy")
+    require(__hooks + "/_sharedAccount.js").reviewAuthor(app,author);
+  check(author);
+}
+
+module.exports = { bound, check, checkAuthor, publishing };

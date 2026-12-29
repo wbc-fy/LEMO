@@ -35,7 +35,8 @@ export async function getOwnedModelsPage(
   ownerId: string,
   page = 1,
   perPage = 24,
-  query: CabinetPageQuery = {}
+  query: CabinetPageQuery = {},
+  publicOnly = false
 ): Promise<CabinetPage<OwnedModel>> {
   const remote = await remoteBoot();
   if (!remote && apiConfig.backend !== "mock" && !demoLocal()) throw Error("无法连接展柜");
@@ -44,7 +45,7 @@ export async function getOwnedModelsPage(
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const list = (legacy: boolean) => modelPage(ownerId, page, perPage, query, legacy);
+    const list = (legacy: boolean) => modelPage(ownerId, page, perPage, query, legacy, publicOnly);
     const res = await list(false).catch(error => {
       if (error?.status !== 400 || !(query.tags?.length || query.q?.trim())) throw error;
       return list(true);
@@ -61,7 +62,8 @@ export async function getVirtualCollectiblesPage(
   ownerId: string,
   page = 1,
   perPage = 12,
-  query: CabinetPageQuery = {}
+  query: CabinetPageQuery = {},
+  publicOnly = false
 ): Promise<CabinetPage<VirtualCollectible>> {
   const remote = await remoteBoot();
   if (!remote && apiConfig.backend !== "mock" && !demoLocal()) throw Error("无法连接展柜");
@@ -70,7 +72,7 @@ export async function getVirtualCollectiblesPage(
     return { items: all, page: 1, perPage: all.length || perPage, totalItems: all.length, totalPages: 1, paged: false };
   }
   try {
-    const res = await virtualPage(ownerId, page, perPage, query);
+    const res = await virtualPage(ownerId, page, perPage, query, publicOnly);
     const items = mapRows(res.items, mapVirtual);
     return cabinetPage(items, res.page, res.perPage, res.totalItems);
   } catch {

@@ -22,9 +22,11 @@
  *     • 服务端实例支持 LEMO_PB_SERVER_URL 运行时覆盖（容器内网地址；
  *       NEXT_PUBLIC_* 构建期内联 localhost 会让 RSC 永远回落 mock，批次5⑦遗留）。
  */
+import { siteClients } from "./api/core/site-client";
+import { sharedAccount, configuredRoutes } from "./api/core/site-routing";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { releaseDevice } from "./devicePush";
-import PocketBase, { AsyncAuthStore, type RecordModel } from "pocketbase";
+import PocketBase, { BaseAuthStore, AsyncAuthStore, type RecordModel } from "pocketbase";
 import { readWithRetry } from "./network";
 import { apiConfig, domesticEdition, internationalEdition } from "./config";
 
@@ -70,6 +72,7 @@ export function isServer(): boolean {
  *   只在本地后端开放；后端指向公网服务器时全部关闭（人人变朱雀流 = 注册门槛作废）。
  */
 export function isLocalBackend(): boolean {
+  if (sharedAccount) return false;
   try {
     const host = new URL(apiConfig.pbUrl).hostname;
     return host === "127.0.0.1" || host === "localhost" || host === "::1";
@@ -98,6 +101,7 @@ function lsSet(key: string, value: string): void {
 
 /** SDK 单实例；客户端接 AsyncAuthStore（localStorage 持久化），服务端用默认内存态 */
 export function pb(): PocketBase {
+  if (sharedAccount) return siteClients().site;
   if (!client) {
     if (isServer()) {
       // 服务端：默认内存 authStore，不持久化用户会话（防 SSR 单例跨请求污染）。
@@ -157,7 +161,30 @@ export function pb(): PocketBase {
  * getURL 纯字符串拼接（无网络/无鉴权），独立内存实例即可，不与 pb() 共享会话。
  */
 let publicClient: PocketBase | null = null;
+export function toolPb(): PocketBase {
+  return sharedAccount ? siteClients().tools : pb();
+}
+export function toolUserId(): string | null {
+  if (!sharedAccount) return sessionUserId();
+  const auth = toolPb().authStore;
+  return auth.isValid ? auth.record?.id ?? null : null;
+}
+export function toolToken(): string | null {
+  return sharedAccount ? toolUserId() && toolPb().authStore.token : persistedToken();
+}
+export function toolOwner(owner: string) {
+  if (!sharedAccount) return owner;
+  const id = toolUserId();
+  if (!id || (owner !== sessionUserId() && owner !== id)) throw Error("当前账号已切换");
+  return id;
+}
+let publicTools: PocketBase | undefined;
+export function toolPublic() {
+  if (!sharedAccount) return pbPublic();
+  return publicTools ??= new PocketBase(configuredRoutes()!.pb.tools, new BaseAuthStore());
+}
 export function pbPublic(): PocketBase {
+  if (sharedAccount) return publicClient ??= new PocketBase(configuredRoutes()!.pb.site, new BaseAuthStore());
   if (!publicClient) publicClient = new PocketBase(apiConfig.pbUrl);
   return publicClient;
 }
@@ -168,6 +195,7 @@ export function pbPublic(): PocketBase {
  * backend=mock 恒 false，backend=pocketbase 恒 true。
  */
 export async function remoteAvailable(force = false): Promise<boolean> {
+  if (sharedAccount) return !!configuredRoutes();
   if (apiConfig.backend === "mock") return false;
   if (apiConfig.backend === "pocketbase") return true;
   if (!force && health === true) return true;
@@ -196,6 +224,7 @@ export async function remoteAvailable(force = false): Promise<boolean> {
  * - 首次访问（无选择）或演示续用 → 自动登录演示账号（无缝体验兜底）。
  */
 export async function ensureSession(): Promise<string | null> {
+  if (sharedAccount) { await siteClients().ready(); return sessionUserId(); }
   const p = pb();
   if (p.authStore.isValid) return (p.authStore.record?.id as string) ?? null;
   if (isServer() || internationalEdition) return null;
@@ -217,6 +246,7 @@ export async function ensureSession(): Promise<string | null> {
 /** 真实账号登录（identity=邮箱或用户名 handle，11-17 推广期 identityFields 双通道）；
  *  成功返回用户 ID，失败抛出（认证 UI 捕获展示错误文案） */
 export async function login(identity: string, password: string): Promise<string> {
+  if (sharedAccount) throw Error("请从原站登录");
   const auth = await pb().collection("users").authWithPassword(identity, password);
   if (!isServer()) lsSet(AUTH_CHOICE_KEY, "user");
   return auth.record.id;
@@ -225,6 +255,7 @@ export async function login(identity: string, password: string): Promise<string>
 /** 验证码成功后才持久化登录，离开表单时丢弃迟到的响应。 */
 export async function loginByPhone(smsPhone: string, smsCode: string, acceptedRevision: string, signal: AbortSignal) {
   const p = pb();
+  if (sharedAccount) throw Error("请从原站登录");
   const { token, record } = await p.send<{ token: string; record: RecordModel }>("/api/lemo/sms/phone-auth", {
     method: "POST", body: { smsPhone, smsCode, acceptedRevision }, signal, requestKey: null, cache: "no-store", redirect: "error",
   });
@@ -244,6 +275,7 @@ export async function register(input: {
   name?: string;
 }): Promise<{ id: string }> {
   const p = pb();
+  if (sharedAccount) throw Error("请从原站注册");
   const rec = await p.collection("users").create({
     email: input.email ?? "",
     password: input.password,
@@ -260,6 +292,7 @@ export async function register(input: {
 
 /** 退出登录：清会话（AsyncAuthStore 同步清持久化）并置 out 标记（防 ensureSession 自动重登演示） */
 export function logout(): Promise<boolean> | undefined {
+  if (sharedAccount) return siteClients().logout();
   communityLogout = undefined;
   if (internationalEdition && !isServer()) {
     communityLogout = import("@/lib/edition/session").then(async ({ communitySubject, communityCall }) => {
@@ -280,6 +313,7 @@ export function logout(): Promise<boolean> | undefined {
 
 /** 当前登录用户 ID（未登录/未初始化返回 null） */
 export function sessionUserId(): string | null {
+  if (sharedAccount) return pb().authStore.isValid ? pb().authStore.record?.id ?? null : null;
   return client && client.authStore.isValid ? (client.authStore.record?.id as string) ?? null : null;
 }
 
@@ -291,7 +325,7 @@ export function sessionUserId(): string | null {
  * 发布页存进 A 键、草稿箱去读 B 键，草稿就会凭空"不存在"。
  */
 export function persistedUserId(): string | null {
-  if (internationalEdition) return sessionUserId();
+  if (internationalEdition || sharedAccount) return sessionUserId();
   if (isServer()) return null;
   try {
     const raw = lsGet(AUTH_STORE_KEY);
@@ -310,6 +344,7 @@ export function persistedUserId(): string | null {
  * 教义：首帧就要身份的场景直读落盘值，不等 store 水合）。
  */
 export function persistedToken(): string | null {
+  if (sharedAccount) return sessionUserId() ? pb().authStore.token : null;
   if (internationalEdition) return client?.authStore.token || null;
   if (isServer()) return null;
   try {
@@ -325,6 +360,7 @@ export function persistedToken(): string | null {
 
 /** 当前登录用户 handle（收藏集等按 handle 查询的数据匹配用） */
 export function sessionHandle(): string | null {
+  if (sharedAccount) return sessionUserId() ? pb().authStore.record?.handle ?? null : null;
   if (!client?.authStore.isValid) return null;
   const rec = client.authStore.record as { handle?: string } | undefined;
   return rec?.handle ?? null;
@@ -332,6 +368,7 @@ export function sessionHandle(): string | null {
 
 /** 当前登录用户完整记录（未登录返回 null）；供 getCurrentUser 映射资料字段 */
 export function currentUserRecord(): Record<string, unknown> | null {
+  if (sharedAccount) return sessionUserId() ? pb().authStore.record : null;
   if (!client?.authStore.isValid) return null;
   return (client.authStore.record as unknown as Record<string, unknown>) ?? null;
 }
@@ -378,12 +415,12 @@ function currentYouthAccount(id: string) {
 }
 export async function youthRequest(id: string, action: string, data: Record<string, unknown> = {}) {
   if (!currentYouthAccount(id)) throw Error();
-  const r = await pb().send<YouthView>("/api/lemo/youth", {
+  const r = await toolPb().send<YouthView>("/api/lemo/youth", {
     method: "POST",
     requestKey: null,
     cache: "no-store",
     redirect: "error",
-    body: { ...data, accountId: id, action },
+    body: { ...data, accountId: toolOwner(id), action },
   });
   if (!currentYouthAccount(id)) throw Error();
   return r;
