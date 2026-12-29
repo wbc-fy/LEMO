@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { publications } from "./publications.mjs";
+import { publicationReview } from "./publication-review.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { Failure, isSubject, requireValue, textField } from "./protocol.mjs";
 import { mailStore } from "./mail.mjs";
@@ -67,6 +68,7 @@ export function communityStore(path) {
 
 function operations(db) {
   const publication = atomic(db, () => publications(db));
+  const review = atomic(db, () => publicationReview(db));
   // 只有服务端写死的 SQL 文本进入缓存，用户输入始终经占位符绑定。
   const statements = new Map();
   const q = (sql) => {
@@ -253,6 +255,12 @@ function operations(db) {
   return {
     register: (subject) => join.run(subject),
     publication: (actor, input) => atomic(db, () => publication(actor, input)),
+    // 仅供进程内审核适配器使用，不能透传浏览器请求。
+    publicationReview(actor, request) {
+      const result = atomic(db, () => review(actor, request));
+      if (result instanceof Failure) throw result;
+      return result;
+    },
     feed, write, context, blocks, reports: myReports,
     mail: mail.list, discuss: discussion.list, engagement: discussion.engagement, oldParents: discussion.oldParents,
     close: () => db.close(),
