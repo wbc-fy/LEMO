@@ -29,7 +29,7 @@ export async function regular(file) {
   return st;
 }
 
-async function digest(file) {
+export async function digest(file) {
   const hash = sha();
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
@@ -68,7 +68,7 @@ async function accessFiles(dir) {
 }
 
 // 只读打开固定长度前缀。允许活动文件继续追加，拒绝轮转替换和截断。
-async function encryptFile(source, name, target, key) {
+export async function encryptFile(source, name, target, key) {
   const st = await regular(source);
   requireOk(st.size > 0, "不归档空日志");
   const fd = await open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
@@ -86,6 +86,14 @@ async function encryptFile(source, name, target, key) {
     return { name, size: st.size, iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"),
       digest: await digest(target) };
   } finally { await fd.close(); }
+}
+
+// 共享外层编码。日志和国际社区分别校验自己的正文、文件范围与密钥用途。
+export async function writeSignedManifest(dir, body, signer) {
+  const manifest = Buffer.from(JSON.stringify({ body: body.toString("base64"), signature: sign(null, body, signer).toString("base64") }));
+  requireOk(manifest.length <= 8 * 1024 * 1024, "清单超限");
+  await writeFile(join(dir, "manifest.json"), manifest, fileMode);
+  return sha().update(manifest).digest("hex");
 }
 
 export async function seal({ auxiliary, caddy, work, previous, signer, recipient }) {
@@ -107,10 +115,7 @@ export async function seal({ auxiliary, caddy, work, previous, signer, recipient
     }
     requireOk(JSON.stringify(access) === JSON.stringify(await accessFiles(caddy)), "归档期间发生轮转");
     const body = Buffer.from(JSON.stringify({ version: 1, previous, at: new Date().toISOString(), wrapped, files }));
-    const manifest = Buffer.from(JSON.stringify({ body: body.toString("base64"), signature: sign(null, body, signer).toString("base64") }));
-    requireOk(manifest.length <= 8 * 1024 * 1024, "清单超限");
-    await writeFile(join(dir, "manifest.json"), manifest, fileMode);
-    return sha().update(manifest).digest("hex");
+    return await writeSignedManifest(dir, body, signer);
   } finally { secret.fill(0); }
 }
 
