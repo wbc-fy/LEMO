@@ -16,6 +16,8 @@
 
 账号、接口客户端、社区协议三个工作区和后台、PWA 入口维持全量。安卓配置 `apps/android-cn/**` 与 `mobile/**` 一并进入原生验证，保留关联后端检查。单改任一入口也要运行 `app-targets-mobile.test.ts` 和 `background.test.ts`，核对正式域名、桥接来源和调试限制。纯计算模块只放行同一工作区内已登记且由清单导出的相对静态引用。跨包、未登记依赖、动态引用或指向网页实现时回到全量。反查包含 `apps` 以跟踪移动后的调用方。
 
+服务入口、额度结算、推送分派和原接口变更按全量验证。单改 `tests/lib/service-ai.test.ts` 选用小乐、引用和个性化用例，单改 `tests/lib/service-notification.test.ts` 联验通知与推送。只用模拟回调，禁止真实计费和投递。
+
 ## 开发时
 
 在功能工作树根目录使用 Node 22 或更高版本。先核对本地基线与 PR 目标。Fork 可设置环境变量 `IMPACT_BASE=upstream/main`。涉及多次提交时合并整个分支的范围。

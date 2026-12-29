@@ -7,6 +7,8 @@ const browser = ["web-cn", "web-global", "pwa-cn"];
 const community = ["web-global", "community"];
 
 const rules = [
+  [/^services\/backend-global\/index\.mjs$/, community, "国际入口与原社区启动器共同验证"],
+  [/^(?:services\/(?:backend-cn|notification|ai)\/index\.(?:mjs|ts)|src\/lib\/agent\/chat\/usage\.ts)$/, targets, "后端启动、额度结算和通知投递保留完整验证"],
   [/^apps\/android-cn\//, ["android-cn", "android-global"], "安卓配置由正式壳与调试预览构建共用"],
   [/^apps\/pwa-cn\/manifest\.ts$/, browser, "两站安装清单沿用原网页路由"],
   [/^apps\/pwa-cn\/install\.ts$/, pages, "网页与安卓壳共享安装提示"],

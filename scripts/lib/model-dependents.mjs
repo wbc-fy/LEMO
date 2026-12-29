@@ -2,7 +2,7 @@ import { workspaceFiles } from "./workspace-scope.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 
 // impact 在 npm ci 前运行。仅工作区增量需要编译器，按根锁文件安装这一项，禁用生命周期脚本。
@@ -48,7 +48,8 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
   const cache = ts.createModuleResolutionCache(root, name => name, options);
   const reverse = new Map();
   const files = new Set();
-  for (const dir of ["src", "tests", "apps", ...workspaces]) {
+  const adapters = ["services/ai", "services/notification"].filter(dir => existsSync(resolve(root, dir)));
+  for (const dir of ["src", "tests", "apps", ...adapters, ...workspaces]) {
     for (const path of readdirSync(resolve(root, dir), { recursive: true })) {
       if (/\.[cm]?[jt]sx?$/.test(path)) files.add(local(resolve(root, dir, path)));
     }

@@ -57,6 +57,21 @@ test("六个工作区仅按已登记的业务文件、旧入口和专项测试�
   }
 });
 
+test("服务专项保留上下游，涉及额度、真实投递和实例启动的代码走全量", () => {
+  const ai = "tests/lib/service-ai.test.ts";
+  const notify = "tests/lib/service-notification.test.ts";
+  const selected = plan([ai, notify]);
+  assert.equal(selected.web, "targeted");
+  for (const unit of ["service-ai", "agent", "service-notification", "push"]) assert.ok(selected.unit.includes(unit));
+  assert.ok(selected.pb.includes("tests/pocketbase/agent-citations.integration.mjs"));
+  assert.ok(selected.e2e.includes("tests/e2e/specs/agent-personal.spec.ts"));
+  for (const entry of ["services/backend-cn/index.mjs", "services/backend-global/index.mjs",
+    "services/ai/index.ts", "services/notification/index.ts", "src/lib/agent/chat/usage.ts",
+    "src/app/api/push/deliver/route.ts", "tests/pocketbase/instance.mjs", "tests/e2e/support/pocketbase.mjs"]) {
+    assert.equal(plan([ai, notify, entry]).full, true, entry);
+  }
+});
+
 test("标题纯计算和兼容入口继承模型库检查，新增文件和接口混改不缩减", () => {
   const files = ["packages/model-library/kitTitles.ts", "src/lib/kitTitles.ts", "tests/lib/model-titles.test.ts"];
   const expected = plan(["src/lib/kitArt.ts"]);
