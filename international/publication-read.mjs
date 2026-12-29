@@ -4,6 +4,7 @@ import { isSubject, readJson, requireValue } from "./protocol.mjs";
 import { validAuthority } from "./publication-visibility.mjs";
 
 const interactions = new Map([
+  ["/v1/publication-like", ["id", "toggle"]],
   ["/v1/publication-engagement", ["id", "comment"]],
   ["/v1/publication-reaction", ["id", "comment", "emoji"]],
   ["/v1/publication-remove", ["id", "comment"]],
@@ -61,7 +62,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
       requireValue(keys && Object.keys(body).length === keys.length &&
         keys.every(key => Object.hasOwn(body, key)));
       const actor = await check();
-      limit(subject, path);
+      limit(subject, path, body.toggle);
       if (notifications) return store.publicationNotifications(actor, body, authority);
       if (interactions.has(path)) return store.publicationInteraction(actor, path, body, authority);
       if (comments) return store.publicationDiscussion(actor, body, authority, reply);

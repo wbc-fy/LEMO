@@ -34,7 +34,7 @@ const optional = new Map([["/v1/messages", ["clientToken"]], ["/v1/engagement", 
 function rateLimiter() {
   const actors = new Map();
   let window = 0;
-  return (subject, path) => {
+  return (subject, path, toggle) => {
     const next = Math.floor(Date.now() / 60000);
     if (window !== next) {
       window = next;
@@ -42,7 +42,8 @@ function rateLimiter() {
     }
     const actor = actors.get(subject) ?? { reads: 0, writes: 0, decisions: 0 };
     actors.set(subject, actor);
-    const limit = reads.has(path) ? ++actor.reads <= 120 :
+    const reading = reads.has(path) || (path === "/v1/publication-like" && toggle === false);
+    const limit = reading ? ++actor.reads <= 120 :
       path === "/v1/moderate" ? ++actor.decisions <= 100 : ++actor.writes <= 20;
     requireValue(limit, 429, "操作过于频繁，请稍后重试");
   };
@@ -122,7 +123,9 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     // 同一账号重新进入也会轮换会话，以不可用作凭据的版本号提醒其他标签换票。
     if (session) return { subject: actor.subject, admin: actor.admin,
       revision: sessionRevision(token), ...(reader ? { publicationRead: true } : {}),
-      ...(reader && publicationDiscussion === true ? { publicationDiscussion: true, publicationInteractions: true, publicationNotifications: true } : {}) };
+      ...(reader && publicationDiscussion === true ? {
+        publicationDiscussion: true, publicationInteractions: true, publicationNotifications: true, publicationLikes: true,
+      } : {}) };
     if (path === "/v1/web" || path === "/v1/signout") {
       // 先确认当前页面和 Cookie 是同一人，避免旧标签页退出新账号或领取其网页授权码。
       const web = path === "/v1/web";
