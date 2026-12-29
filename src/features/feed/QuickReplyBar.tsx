@@ -1,7 +1,8 @@
 "use client";
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
-import { domesticEdition } from "@/lib/config";
+import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
+import { usePublicationLike } from "@/features/edition/PublicationLike";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import { canPublish } from "@/lib/phoneGate";
 import { reactionFeedback } from "@/lib/experience";
@@ -87,9 +88,11 @@ export default function QuickReplyBar({
   }, [draftKey, open]);
 
   const { isLiked, isFavorited, toggleLike, toggleFavorite, likeCountOf } = useInteractions();
-  const liked = isLiked(postId);
+  const publication = !embedded && internationalEdition && isPublicationId(postId);
+  const like = usePublicationLike(publication ? postId : "");
+  const liked = publication ? like?.state?.liked : isLiked(postId);
   const favorited = isFavorited(postId);
-  const likes = likeCountOf(postId, initialLikes ?? 0);
+  const likes = publication ? like?.state?.likes : likeCountOf(postId, initialLikes ?? 0);
   const favorites = Math.max(0, (initialFavorites ?? 0) + favDelta);
 
   // 重新打开草稿时从末尾续写。切换表情面板不重置用户选区。
@@ -156,13 +159,15 @@ export default function QuickReplyBar({
   if (embedded && (!open || loggedOut)) return null;
   const cluster = (
     <span className="lm-qreply__cluster">
-      <button
+      {(!publication || like) && <button
         type="button"
         className="lm-qreply__like"
         aria-pressed={liked}
-        aria-label={liked ? "取消喜欢" : "喜欢"}
+        aria-label={publication && !like?.state ? (like?.loading ? "正在查询点赞状态" : "重新查询点赞状态") : liked ? "取消喜欢" : "喜欢"}
+        disabled={publication && like?.loading}
         onClick={async (event) => {
           const target = event.currentTarget;
+          if (publication) return like?.activate(target);
           if (!liked && !(await canPublish())) return;
           if (!target.isConnected) return;
           const next = toggleLike(postId);
@@ -172,8 +177,8 @@ export default function QuickReplyBar({
         }}
       >
         <IconHeart size={22} filled={liked} />
-        <span className="lm-reaction-count">{formatCount(likes)}</span>
-      </button>
+        <span className="lm-reaction-count">{likes === undefined ? "—" : formatCount(likes)}</span>
+      </button>}
       <button
         type="button"
         className="lm-favorite-toggle"
