@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -16,14 +17,15 @@ const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile
 const { options } = ts.convertCompilerOptionsFromJson(config.compilerOptions, root);
 
 // 沿用首屏测试对纯类型和重导出的判定。产品边界也涵盖延迟加载的模块。
-function dependencies(file: string, source: string) {
+function dependencies(file: string, source: string, strict = false) {
   const specs = staticImports(file, source);
-  if (/\b(?:import|require)\s*(?:\(|\/)/.test(source)) {
+  if (strict || /\b(?:import|require)\s*(?:\(|\/)/.test(source)) {
     function visit(node: ts.Node) {
       if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
           (ts.isIdentifier(node.expression) && node.expression.text === "require"))) {
         const arg = node.arguments[0];
         if (arg && ts.isStringLiteralLike(arg)) specs.push(arg.text);
+        else if (strict) throw Error(`${file} 的动态依赖无法静态核对`);
       }
       ts.forEachChild(node, visit);
     }
@@ -53,6 +55,47 @@ function violations(starts: string[], read = (name: string) => readFileSync(reso
   }
   return problems;
 }
+
+// Dockerfile 只复制 international/*.mjs 和 schema.sql，外部运行依赖仅 sharp。
+// 检查全部随镜像交付的模块，包括尚未挂到 HTTP 路由的审核任务。
+function communityViolations(files: Map<string, string>) {
+  const problems: string[] = [];
+  for (const [name, source] of files) {
+    for (const spec of dependencies(name, source, true)) {
+      if (isBuiltin(spec) || spec === "sharp") continue;
+      if (spec.startsWith("./") && files.has(spec.slice(2))) continue;
+      problems.push(`${name} → ${spec}`);
+    }
+  }
+  return problems;
+}
+
+it("国际社区镜像内的模块不依赖原站脚本、前端或未打包的供应商 SDK", () => {
+  const dir = resolve(root, "international");
+  const files = new Map(readdirSync(dir).filter(name => name.endsWith(".mjs"))
+    .map(name => [name, readFileSync(resolve(dir, name), "utf8")]));
+  expect(files.has("start.mjs")).toBe(true);
+  expect(communityViolations(files)).toEqual([]);
+});
+
+it("国际审核可以复用协议，但不能直接加载原站执行入口", () => {
+  const files = new Map([
+    ["store.mjs", 'import "./review.mjs"; import "node:sqlite";'],
+    ["review.mjs", `
+      import sharp from "sharp";
+      export * from "../scripts/green-review.mjs";
+      const run = () => import("@alicloud/green20220302");
+      require("./missing.mjs");
+    `],
+  ]);
+  expect(communityViolations(files)).toEqual([
+    "review.mjs → ../scripts/green-review.mjs",
+    "review.mjs → @alicloud/green20220302",
+    "review.mjs → ./missing.mjs",
+  ]);
+  files.set("review.mjs", "export const load = path => import(path)");
+  expect(() => communityViolations(files)).toThrow("动态依赖");
+});
 
 it("共享模型搜索不能经中间模块依赖社区业务或界面", () => {
   expect(violations(entries)).toEqual([]);
