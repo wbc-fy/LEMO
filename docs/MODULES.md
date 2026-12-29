@@ -38,7 +38,9 @@
 
 ## 资料库与搜索
 
-根目录执行 `npm ci` 会链接私有工作区 `@lemo/model-library`，仅开放 `/kitPrices` 和 `/kitMarketBars`。Docker 依赖层同步复制工作区清单，Next 直接编译源码。新增公开入口时同步检查包清单、[反向依赖](CI.md#价格模块的反向依赖)及两端构建。
+根目录执行 `npm ci` 会链接私有工作区 `@lemo/model-library`，开放 `/kitPrices`、`/kitMarketBars` 和 `/kitTitles`。Docker 依赖层同步复制工作区清单，Next 直接编译源码。新增公开入口时同步检查包清单、[反向依赖](CI.md#价格模块的反向依赖)及两端构建。
+
+模型列表、搜索和服务端索引通过 `src/lib/kitTitles.ts` 转发到[中文标题匹配](../packages/model-library/kitTitles.ts)。只在编号、原名、品牌、来源匹配时补译。词表、快照获取和缓存仍在原模块。见[调用链与兼容测试](../tests/lib/model-titles.test.ts)。
 
 两端价格与行情图的唯一实现位于 [model-library](../packages/model-library/)。原 `src/lib/kitPrices.ts` 和 `kitMarketBars.ts` 只转出接口。时间分桶、平台价格和趋势改这里，接口取数、页面和报价采集仍留在各自模块。见[依赖测试](../tests/lib/model-library.test.ts)与[网页构建](PRODUCT-BOUNDARIES.md#网页构建与模型库)。
 
