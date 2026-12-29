@@ -141,7 +141,7 @@ function PublishForm() {
   }
 
   const {
-    ownerId, isOwner, draftNotice, draftState, savingDraft, attachDraft, flushLocalDraft, pushServerDraft,
+    ownerId, isOwner, draftNotice, draftState, savingDraft, restoringDraft, attachDraft, flushLocalDraft, pushServerDraft,
     onUseLocalDraft, onDiscardDraft, onDiscardPendingSnapshot, pauseDraft, resumeDraft, hasPendingDraft, shadowDraftId,
   } = usePublishDraft({
     title, content, dest, category, coverIdx, kitId, siteTags, editId, postsReturn, reset, setCategory,
@@ -334,7 +334,7 @@ function PublishForm() {
     else router.replace(href);
   }
 
-  const editLoading = isEdit && original?.id !== editId;
+  const editLoading = restoringDraft || (isEdit && original?.id !== editId);
   /* 自动草稿在编辑态里的语义就是"接着写、直接发"：按钮与标题必须说「发布」，
      否则用户点完「保存」以为发出去了，实际还躺在草稿箱 */
   const autoDraftEditing = isEdit && original?.status === "draft" && !original?.modNote;
