@@ -2,6 +2,7 @@
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定
  */
+import { webForEdition } from "./apps/web.mjs";
 import { randomUUID } from "node:crypto";
 
 // 同一次构建的浏览器代码、静态版本接口和展柜文档共用一个版本。
@@ -19,7 +20,7 @@ const nextConfig = {
     const origin = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
     const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
       /^http:\/\/localhost:\d+$/.test(origin ?? "");
-    if (process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" && (origin === "https://lemo67.net" || local)) {
+    if (webForEdition(process.env.NEXT_PUBLIC_LEMO_EDITION)?.servesSharedApi && (origin === "https://lemo67.net" || local)) {
       // 仅开放原有网页使用的路由。无跨站 Cookie，接口仍逐个核验显式凭证。
       const shared = ["agent/chat", "agent/history", "agent/state", "cabinet/photos", "admin/automation",
         "mod-parts/play-url", "mod-parts/job-status", "mod-parts/upload-ticket", "model-sync", "model-sync/admin",
@@ -43,7 +44,7 @@ const nextConfig = {
   // 控制台 /_next/static 回源规则就绪 + .env 设值 + 发版，三步齐才生效。
   assetPrefix: (process.env.NEXT_PUBLIC_ASSET_PREFIX ?? "").replace(/\/+$/, "") || undefined,
   // three 生态包含 ESM/CJS 混合产物，交由 Next 统一转译（M2：R3F 3D 视口）
-  transpilePackages: ["three", "@react-three/fiber", "@react-three/drei", "three-stdlib"],
+  transpilePackages: ["@lemo/model-library", "three", "@react-three/fiber", "@react-three/drei", "three-stdlib"],
   // 浏览器 E2E（tests/e2e/run.mjs）用独立构建目录：生产/普通验证的 .next 不被 E2E
   // 的内联地址污染，E2E 也不会复用普通构建。未设该 env 时行为完全不变（.next）。
   distDir: process.env.LEMO_E2E_DIST_DIR || ".next",

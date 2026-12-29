@@ -38,6 +38,10 @@
 
 ## 资料库与搜索
 
+根目录执行 `npm ci` 会链接私有工作区 `@lemo/model-library`，仅开放 `/kitPrices` 和 `/kitMarketBars`。Docker 依赖层同步复制工作区清单，Next 直接编译源码。新增公开入口时同步检查包清单、[反向依赖](CI.md#价格模块的反向依赖)及两端构建。
+
+两端价格与行情图的唯一实现位于 [model-library](../packages/model-library/)。原 `src/lib/kitPrices.ts` 和 `kitMarketBars.ts` 只转出接口。时间分桶、平台价格和趋势改这里，接口取数、页面和报价采集仍留在各自模块。见[依赖测试](../tests/lib/model-library.test.ts)与[网页构建](PRODUCT-BOUNDARIES.md#网页构建与模型库)。
+
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
 | --- | --- | --- |
 | [逛模型库](../src/features/kits/)或[全站搜索](../src/features/search/) | [型号查询](../src/lib/api/kits/search.ts) → [检索路由](../src/app/api/search/kits/) → [服务端索引](../src/lib/kitIndex.server.ts)。PB 的 `kits` 与[目录任务](../scripts/ops/catalog/)提供档案和补充资料。入柜、帖子、改件按型号 ID 关联。[旧查询入口](../src/lib/api/modparts/kitSearch.ts)复用同一模块，搜索历史的[存储键](../src/lib/searchHistory.ts)与[清理](../src/lib/searchPrivacy.ts)兼容旧版本 | 条码直达正确版本，取消旧词后不覆盖新结果，失败可重试。[列表与返回](../tests/e2e/specs/kit-library.spec.ts)、[搜索一致性](../tests/e2e/specs/trust.spec.ts)、[取消查询](../tests/lib/kit-search-speed.test.ts) |

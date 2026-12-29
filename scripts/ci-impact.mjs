@@ -1,4 +1,5 @@
 /** 本地和 PR 共用的影响分析。只允许已知边界缩减检查，路径不会直接拼进 CI 命令。 */
+import { modelDependents, loadCompiler } from "./lib/model-dependents.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -17,6 +18,11 @@ const scopes = {
     unit: ["knowledge", "agent-citations", "p2g"],
     pb: ["agent-citations"],
     browser: ["agent-citations", "agent-personal"],
+  },
+  kitPrices: {
+    match: /^(?:(?:packages\/model-library|src\/lib)\/kit(?:Prices|MarketBars)\.ts|tests\/(?:lib\/model-library|kitPrices|kitMarketBars)\.test\.ts)$/,
+    unit: ["catalog-tools.test.ts", "hobby.test.ts"],
+    browser: ["modparts-discovery"],
   },
   kits: {
     match: /^(?:src\/features\/kits\/(?:Library|KitPrices|KitCovers|MarketChart|ProductGallery|DealerPrices|KitCommunity|kitPosition|discovery\.module)\.(?:ts|tsx|css)|src\/app\/kits\/(?:\[id\]\/)?page\.tsx|src\/lib\/(?:kit(?:Art|Discovery|Lines|Market|MarketBars|Matching|Previews|Prices|Product|Query|References|Text|Titles)|appearance)\.ts)$/,
@@ -74,6 +80,12 @@ export function plan(files, force = "") {
       specs.add(file);
       continue;
     }
+    // 价格还被知识问答和改件来源消费。先于通用 kit 测试匹配，避免丢掉调用方。
+    if (scopes.kitPrices.match.test(file)) {
+      active.add("kits");
+      active.add("kitPrices");
+      continue;
+    }
     // 只有选中的模块会自动包含其测试；独立的未知用例变动不能被忽略。
     if (/^tests\/(?:lib\/|ui\/|perf\/)?(?:kit|modpart|search|designer|appearance|cabinet)[\w-]*\.test\.tsx?$/i.test(file)) {
       const prefix = file.split("/").pop().toLowerCase();
@@ -117,6 +129,19 @@ function git(...args) {
 const paths = output => output.split("\0").filter(Boolean);
 const diff = (...refs) => paths(git("diff", "--no-renames", "--name-only", "-z", ...refs, "--"));
 
+// 纯规则不依赖 TypeScript。只在价格命中且未全量时追加实际反向依赖。
+export function withDependents(files, analyze = () => modelDependents(loadCompiler())) {
+  const selected = plan(files);
+  if (selected.full || !files.some(file => scopes.kitPrices.match.test(file))) return selected;
+  try {
+    const { tests } = analyze();
+    const extra = tests.filter(file => !selected.unit.some(filter => file.includes(filter)));
+    return { ...selected, unit: [...new Set([...selected.unit, ...extra])].sort() };
+  } catch {
+    return plan([], "模型库依赖无法确认");
+  }
+}
+
 export function collect({ ci = false, base, head, event, target } = {}) {
   try {
     if (ci) {
@@ -124,10 +149,10 @@ export function collect({ ci = false, base, head, event, target } = {}) {
       // checkout 的浅克隆深度为 2。父提交身份不匹配时不猜测比较范围。
       if (!base || !head || git("rev-parse", "HEAD^1").trim() !== base ||
           git("rev-parse", "HEAD^2").trim() !== head) return plan([], "无法确认 PR 基线");
-      return plan(diff("HEAD^1", "HEAD"));
+      return withDependents(diff("HEAD^1", "HEAD"), () => modelDependents(loadCompiler(true)));
     }
     const fork = git("merge-base", "HEAD", base || "origin/main").trim();
-    return plan([...new Set([...diff(fork, "HEAD"), ...diff("HEAD", "--cached"), ...diff(),
+    return withDependents([...new Set([...diff(fork, "HEAD"), ...diff("HEAD", "--cached"), ...diff(),
       ...paths(git("ls-files", "--others", "--exclude-standard", "-z"))])]);
   } catch {
     return plan([], "Git 差异不完整");

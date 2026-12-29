@@ -35,6 +35,9 @@ export function usePublishDraft({
   const toast = useToast();
   // 始终使用开始编辑时的账号。晚到的查询与定时器不能把旧文字写到新账号的键里。
   const [ownerId] = useState(postDraftOwnerId);
+  // 国际新稿先完成快照核对再开放编辑，防止稍后 reset 或切换到账号草稿时覆盖首笔输入。
+  const [restored, setRestored] = useState(false);
+  const restoringDraft = internationalEdition && featureFlags.postDraftAutosave && !editId && !restored;
   const isOwner = useCallback(() => ownerId === postDraftOwnerId(), [ownerId]);
   const [draftNotice, setDraftNotice] = useState<{ text: string; pending: boolean } | null>(null);
   const [draftState, setDraftState] = useState("");
@@ -59,7 +62,7 @@ export function usePublishDraft({
   const buildSnapshot = useCallback((): PostDraftSnapshot | null => {
     if (!isOwner() || draftBlockedRef.current || pendingSnapRef.current) return null;
     // 直达编辑页时先等稿件和权限核对完成，避免待审核稿或上一页残留文字覆盖本机草稿。
-    if (!editingReady) return null;
+    if (!editingReady || restoringDraft) return null;
     const v = valuesRef.current;
     if (!v.title.trim() && !v.content.trim()) return null;
     if (!draftRef.current.legacyId) draftRef.current.legacyId = uid(internationalEdition ? "intl_draft" : "draft");
@@ -75,7 +78,7 @@ export function usePublishDraft({
       savedAt: new Date().toISOString(),
       serverDraft: draftRef.current.serverDraft,
     };
-  }, [editingReady, isOwner]);
+  }, [editingReady, restoringDraft, isOwner]);
 
   const flushLocalDraft = useCallback(() => {
     if (!featureFlags.postDraftAutosave) return;
@@ -188,14 +191,19 @@ export function usePublishDraft({
      探到就整页切到 ?edit=<id>（内容从行里读，也不会另建一条重复行），
      探不到（那次写入其实没成）就照本机快照继续填 */
   useEffect(() => {
+    if (internationalEdition && editId) setRestored(false);
     if (!isOwner() || editId || !featureFlags.postDraftAutosave) return;
     const snap = readPostDraft(ownerId);
-    if (!snap) return;
+    if (!snap) {
+      if (internationalEdition) setRestored(true);
+      return;
+    }
     draftRef.current = { legacyId: snap.legacyId, serverDraft: snap.serverDraft, pushedSig: "" };
     const restoredText = `已恢复草稿${snap.savedAt ? `（${timeAgo(snap.savedAt)}）` : ""} · 仅恢复文字`;
     if (!snap.serverDraft) {
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
+      if (internationalEdition) setRestored(true);
       return;
     }
     let cancelled = false;
@@ -210,6 +218,7 @@ export function usePublishDraft({
       writePostDraft(ownerId, { ...snap, serverDraft: false });
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
+      if (internationalEdition) setRestored(true);
     })();
     return () => {
       cancelled = true;
@@ -293,7 +302,7 @@ export function usePublishDraft({
   }
 
   return {
-    ownerId, isOwner, draftNotice, draftState, savingDraft, attachDraft, flushLocalDraft, pushServerDraft,
+    ownerId, isOwner, draftNotice, draftState, savingDraft, restoringDraft, attachDraft, flushLocalDraft, pushServerDraft,
     onUseLocalDraft, onDiscardDraft, onDiscardPendingSnapshot, pauseDraft, resumeDraft,
     hasPendingDraft: () => Boolean(pendingSnapRef.current),
     shadowDraftId: () => draftRef.current.serverDraft ? draftRef.current.legacyId : "",

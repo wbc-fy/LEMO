@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Button from "@/components/ui/Button";
 import { copyText } from "@/lib/utils";
 import { IconEdit, IconMail, IconShield, IconUser } from "@/components/ui/Icons";
@@ -7,7 +7,8 @@ import TabsPanels from "@/components/ui/TabsPanels";
 import { useToast } from "@/components/ui/Toast";
 import BoardComposer, { type Draft, type Write } from "./BoardComposer";
 import { BlockAction, Discussion, Letter, ReviewQueue, type Actions, type Feed } from "./BoardEntries";
-import { domesticUrl, type Session } from "@/lib/edition/session";
+import { domesticUrl, observePublications, publicationTransport, publicationVersion, type Session } from "@/lib/edition/session";
+import { PublicationNotes } from "./PublicationNotes";
 
 type BoardProps = {
   session: Session;
@@ -25,6 +26,11 @@ export default function CommunityBoard({ session, request }: BoardProps) {
   const me = session.subject;
   const toast = useToast();
   const [tab, setTab] = useState("forum");
+  const revision = useSyncExternalStore(observePublications, publicationVersion, () => 0);
+  const canRead = !!publicationTransport();
+  const sections = [...tabs];
+  if (canRead) sections.splice(1, 0, { key: "notes", label: "笔记" });
+  if (session.admin) sections.push({ key: "review", label: "审核" });
   const [feed, setFeed] = useState<Feed>();
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Draft>();
@@ -119,8 +125,9 @@ export default function CommunityBoard({ session, request }: BoardProps) {
           <IconShield size={17} />管理授权
         </a>
       </aside>
-      <TabsPanels tabs={session.admin ? [...tabs, { key: "review", label: "审核" }] : tabs}
-        activeKey={tab} onChange={setTab} className="lm-board__tabs" panels={{
+      <TabsPanels tabs={sections}
+        activeKey={tab === "notes" && !canRead ? "forum" : tab} onChange={setTab} className="lm-board__tabs" panels={{
+          notes: canRead && <PublicationNotes key={revision} active={tab === "notes"} />,
           forum: (
             <div className="lm-col lm-col--loose">
               {toolbar("post")}
