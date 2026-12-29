@@ -87,6 +87,15 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - 只在没有待领取稿件时返回空值。领取时如遇损坏稿件，先提交该稿的 `error` 记录，再抛出带 `code: "REVIEW_NEXT"` 的错误。调用方应在下一次事务继续领取，不能将其视为 `idle`。每次最多检查一份原稿。
 - 回退时保留社区库和 WAL，旧版本可忽略新增表。现有离线图文恢复工具只比较稿件与原件，尚未核对审核记录。启用真实处理前仍需单独验证审核记录恢复、授权核验、停用流程和费用控制。
 
+### 图文展示授权与文字查询（仅进程内）
+
+- 只允许受信调用方注入已核验的 `actor = { subject, eligible: true, paused: false }` 和三个同步权限函数。没有 HTTP 路由，不接入真实审核服务、网站或搜索入口。合成测试见 `tests/international/publication-visibility.test.mjs`。
+- 作者调用 `store.authorizePublication(actor, { id, ticket }, authority)`。先核对本次私稿的审核票据、版本、取图记录和 `clear` 状态，再复算文字与原件指纹。仅在两份独立授权都有效时生成随机展示编号，原稿仍为私有待审。作者可用 `store.revokePublication(actor, { id, ticket })` 撤回，原票据不能重放。
+- 每次授权和读取都核验 `authority.author(owner)` 返回的作者资格、`authority.review(binding)` 的可信审核结论和 `authority.publication(binding)` 的明确发布授权。两份证据分别包含 `trusted: true` 和 `allowed: true`，均须来自独立可信记录，逐项匹配 `{ owner, id, ticket, fingerprint }`。不能用查询入参、模拟返回值或单个审核状态生成正式授权。回调仅用于查询已核验的本地记录，不得执行网络请求或写库。
+- `store.queryPublications(actor, query, authority)` 先排除无权查看和双向屏蔽的作者，再计算总数和分页。页码从 1 到 1000000，每页 1 到 50 条。返回 `{ items, totalItems, page, perPage }`，每条只含 `id, status, title, excerpt, tags, kitId, publishedAt`。展示编号格式为 `pub_` 加 32 位小写十六进制。时间为毫秒。查询不读取原图。
+- `kind: "search"` 接受 `keyword` 和 `groups`，由上游准备最多 16 组、合计 64 个词，关键词和单词各限 128 个 UTF-16 单位。组内任选、组间全部匹配。按标题全等、标题前缀、全部组命中标题、其余结果依次排列。`kind: "kit"` 取 `kitIds` 并集，最多 100 项，每项最长 180，`tutorial` 为布尔值或 null。两种查询都带 `page, perPage`，同层按展示时间降序和编号升序排列。
+- 新增 `publication_grants` 表及失效触发器。改稿、变更原件或审核记录会使授权失效，撤稿级联清理。回退保留完整库及 WAL，旧版忽略展示授权。现有恢复工具未比较该表，正式启用前需复核独立授权来源、恢复与撤回流程、查询容量及隐私边界。
+
 ## 验证与上线边界
 
 在仓库根目录执行 `node --test tests/international/server.test.mjs`。测试使用独立内存库、临时回环端口和模拟签发端，不读取线上配置。
