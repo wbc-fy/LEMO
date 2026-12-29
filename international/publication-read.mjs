@@ -7,6 +7,8 @@ const fields = new Map([
   ["/v1/publication-query", ["query"]],
   ["/v1/publication-detail", ["id"]],
   ["/v1/publication-image", ["id", "slot"]],
+  ["/v1/publication-discussion", ["id", "page", "perPage"]],
+  ["/v1/publication-reply", ["id", "body", "parent", "replyTo"]],
 ]);
 export const publicationPaths = [...fields.keys()];
 
@@ -15,7 +17,7 @@ export function sessionRevision(token) {
 }
 
 // 仅由创建服务时显式传入的本地权限源启用。浏览器不能指定作者资格、审核或发布授权。
-export function publicationReader(store, communityOrigin, verify, limit, authority) {
+export function publicationReader(store, communityOrigin, verify, limit, authority, discussion) {
   if (!validAuthority(authority)) return null;
   const pending = new Map();
 
@@ -27,6 +29,9 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
 
   async function read(req) {
     const path = req.url;
+    const reply = path === "/v1/publication-reply";
+    const comments = reply || path === "/v1/publication-discussion";
+    requireValue(!comments || discussion === true, 404, "接口不存在");
     requireValue(req.method === "POST", 405, "请求方式不支持");
     const token = apiCredential(req, communityOrigin);
     const subject = req.headers["x-lemo-subject"];
@@ -39,7 +44,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
       const actor = await verify(false, token, { requirePauseStatus: true });
       requireValue(actor.subject === subject && pending.get(subject) === batch, 401, "社区会话已变化");
       requireValue(actor.paused === false, 403, "暂时不能读取图文");
-      return { subject, eligible: true, paused: false };
+      return { subject, eligible: true, paused: false, admin: actor.admin };
     }
     try {
       const body = await readJson(req);
@@ -48,6 +53,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
         keys.every(key => Object.hasOwn(body, key)));
       const actor = await check();
       limit(subject, path);
+      if (comments) return store.publicationDiscussion(actor, body, authority, reply);
       if (path === "/v1/publication-query") return store.queryPublications(actor, body.query, authority);
       if (path === "/v1/publication-detail") return store.publicationDetail(actor, body.id, authority);
       return await store.publicationImage(actor, body.id, body.slot, authority, check);
