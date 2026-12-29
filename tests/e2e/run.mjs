@@ -139,7 +139,7 @@ async function main() {
   try {
     let pbEnv = env;
     if (editions) {
-      const { createCommunityServer } = await import("../../international/server.mjs");
+      const { createCommunityServer } = await import("../../services/backend-global/index.mjs");
       const { serveInternational } = await import("./support/international.mjs");
       const secret = randomBytes(32).toString("hex");
       // localhost 和 127.0.0.1 是不同站点，能真实检查 Cookie、授权跳转和本地存储隔离。

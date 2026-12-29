@@ -56,6 +56,17 @@ const scopes = {
     pb: ["owned-albums", "media-quota", "privacy", "guestbook"],
     browser: ["cabinet-albums", "cabinet-cloud", "cabinet-save", "cabinet-stage", "collection-tags"],
   },
+  // 仅专项用例单改时缩小范围。额度、推送与后端启动代码继续全量。
+  aiTests: {
+    match: /^tests\/lib\/service-ai\.test\.ts$/,
+    unit: ["service-ai", "agent", "p2g"],
+    pb: ["agent-citations"],
+    browser: ["agent-personal", "agent-citations"],
+  },
+  notificationTests: {
+    match: /^tests\/lib\/service-notification\.test\.ts$/,
+    unit: ["service-notification", "notification", "push"],
+  },
   workbench: { unit: ["assembly", "build/", "viewer", "geometry", "overview"], browser: ["trust"] },
   gesture: { unit: ["drawer", "workspace-ui"], browser: ["drawer-motion"] },
   mascot: { unit: ["mascot", "tapLines"], browser: ["mascot-collection", "mascot-dock"] },

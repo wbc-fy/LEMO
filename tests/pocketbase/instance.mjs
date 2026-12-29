@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import { spawnTestPocketBase } from "../../scripts/lib/test-pocketbase.mjs";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { isolatedPaths, pocketBaseRuntime, resolvePocketBaseBinary } from "../../services/backend-cn/index.mjs";
 
-const backend = fileURLToPath(new URL("../../backend/", import.meta.url));
 const host = "127.0.0.1";
 
 async function freePort() {
@@ -26,13 +24,6 @@ async function freePort() {
 
 /** 启动一个真实 PB 实例。extraEnv 覆盖进程 env（透传给子进程；用于内部凭证等信任边界用例）。 */
 export async function startPocketBase(test, extraEnv = {}, { baseEnv = process.env, onOutput } = {}) {
-  const version = (await readFile(join(backend, "Dockerfile"), "utf8")).match(/^ARG PB_VERSION=(\S+)/m)?.[1];
-  assert.ok(version, "Dockerfile 缺少 PB_VERSION");
-  const binary = process.env.PB_BINARY
-    ? resolve(process.env.PB_BINARY)
-    : join(backend, process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
-  assert.ok(existsSync(binary), `请用 PB_BINARY 指向 PocketBase ${version} 可执行文件`);
-
   const root = await mkdtemp(join(tmpdir(), "lemo-pocketbase-test-"));
   let server;
   let exited;
@@ -84,6 +75,7 @@ export async function startPocketBase(test, extraEnv = {}, { baseEnv = process.e
     LEMO_LIMIT_WINDOW_SCALE: "",
     ...extraEnv,
   };
+  const { binary, version } = pocketBaseRuntime(resolvePocketBaseBinary(), { cwd: root, env });
   const run = (...args) => {
     // Windows 全库迁移在磁盘繁忙时会超过 30 秒。只放宽初始化等待，业务请求与测试总时限不变。
     const timeout = process.platform === "win32" && args[0] === "migrate" ? 120_000 : 30_000;
@@ -91,16 +83,7 @@ export async function startPocketBase(test, extraEnv = {}, { baseEnv = process.e
     if (result.error) throw result.error;
     return result;
   };
-  const detected = run("--version");
-  assert.equal(detected.status, 0, detected.stderr);
-  assert.equal(detected.stdout.trim().split(" ").at(-1), version);
-
-  const paths = [
-    "--dir", join(root, "pb_data"),
-    "--migrationsDir", join(backend, "pb_migrations"),
-    "--hooksDir", join(backend, "pb_hooks"),
-    "--hooksWatch=false",
-  ];
+  const paths = isolatedPaths(root);
   const migration = run("migrate", "up", ...paths);
   assert.equal(migration.status, 0, migration.stdout + migration.stderr);
   const identity = "integration@example.invalid";
