@@ -30,7 +30,8 @@ function close(server) {
   });
 }
 
-async function fixture(t, enabled = true) {
+export { fixture as publicationReadFixture };
+async function fixture(t, enabled = true, injected) {
   const dir = await mkdtemp(join(tmpdir(),"lemo-read-"));
   const database = join(dir,"community.sqlite");
   const source = communityStore(database);
@@ -57,7 +58,7 @@ async function fixture(t, enabled = true) {
     return res.writeHead(401).end();
   });
   const issuer = await listen(bridge);
-  const authority = {
+  const authority = injected ?? {
     author: subject => subject === author.subject ? author : null,
     review: binding => ({ ...binding, trusted: true }),
     publication: binding => ({ ...binding, allowed: relay.allowed }),
@@ -109,7 +110,7 @@ async function fixture(t, enabled = true) {
     relay.ref = { id:privateId,ticket };
     if (grant) return source.authorizePublication(author,relay.ref,authority).id;
   }
-  return { source, relay, request, publish, login, session };
+  return { source, relay, request, publish, login, session, database, author, query };
 }
 
 const png = () => sharp({ create:{ width:1024,height:512,channels:3,background:"blue" } })

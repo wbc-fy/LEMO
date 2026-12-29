@@ -5,6 +5,7 @@ import "./publications.test.mjs";
 import "./publication-review.test.mjs";
 import "./publication-visibility.test.mjs";
 import "./publication-read.test.mjs";
+import "./publication-authority.test.mjs";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
