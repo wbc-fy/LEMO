@@ -52,7 +52,7 @@ function close(server) {
   });
 }
 
-async function fixture(t) {
+async function fixture(t, publicationRemote) {
   const dir = await mkdtemp(join(tmpdir(), "lemo-publications-"));
   const secret = randomBytes(32).toString("hex");
   const codes = new Map(), sessions = new Map(), cookies = new Map();
@@ -72,6 +72,10 @@ async function fixture(t) {
       return res.end(JSON.stringify({ subject, token, admin: false }));
     }
     if (req.url === "/api/lemo/international/check" && sessions.has(data.token)) {
+      if (relay.pauseAt === relay.requests.length) {
+        relay.entered.resolve();
+        await relay.resume.promise;
+      }
       if (relay.revokeAt === relay.requests.length) return res.writeHead(401).end();
       return res.end(JSON.stringify({ subject: sessions.get(data.token), paused: relay.paused, admin: false }));
     }
@@ -90,7 +94,7 @@ async function fixture(t) {
   const issuer = await listen(bridge);
   async function restart() {
     if (service) await close(service);
-    service = createCommunityServer({ database: join(dir, "community.sqlite"), origin, communityOrigin, issuer, secret });
+    service = createCommunityServer({ database: join(dir, "community.sqlite"), origin, communityOrigin, issuer, secret, publicationRemote });
     base = await listen(service);
   }
   await restart();
@@ -105,12 +109,12 @@ async function fixture(t) {
     cookies.set(subject, res.headers.get("set-cookie").split(";")[0]);
     await res.text();
   }
-  async function call(subject, metadata, images = [], expected = 200, extra = {}) {
+  async function call(subject, metadata, images = [], expected = 200, extra = {}, signal) {
     const body = new FormData();
     body.append("metadata", typeof metadata === "string" ? metadata : JSON.stringify(metadata));
     images.forEach((image, i) => body.append("photo", image, i + ".png"));
     const res = await fetch(base + "/v1/publications", {
-      method: "POST", body,
+      method: "POST", body, signal,
       headers: { Origin: communityOrigin, Cookie: cookies.get(subject), "X-Lemo-Subject": subject, ...extra },
     });
     const data = await res.json();
@@ -126,7 +130,24 @@ async function fixture(t) {
       return db.prepare("SELECT original FROM publication_files ORDER BY slot").all().map(row => Buffer.from(row.original));
     } finally { db.close(); }
   }
-  return { call, relay, restart, originals };
+  async function slowUpload(subject, metadata, gate) {
+    const form = new FormData();
+    form.append("metadata", JSON.stringify(metadata));
+    form.append("photo", photos[0], "photo.png");
+    const encoded = new Response(form);
+    const bytes = Buffer.from(await encoded.arrayBuffer());
+    async function* chunks() {
+      yield bytes.subarray(0, 10);
+      await gate.promise;
+      yield bytes.subarray(10);
+    }
+    return fetch(base + "/v1/publications", {
+      method:"POST", body:chunks(), duplex:"half",
+      headers:{ Origin:communityOrigin, Cookie:cookies.get(subject), "X-Lemo-Subject":subject,
+        "Content-Type":encoded.headers.get("content-type") },
+    });
+  }
+  return { call, relay, restart, originals, slowUpload };
 }
 
 test("私有预览只返回本人当前版本的静态缩略图，撤稿后不可再读", async t => {
@@ -212,4 +233,114 @@ test("非法元数据、伪造作者、越界封面和暂停投稿均不落稿",
   await call(alice, submit, photos, 403);
   relay.paused = false;
   await call(alice, inspect, [], 404);
+});
+
+test("私有副本传输后重验会话，上传失败不落库，预览失败不返回原图", async t => {
+  const objects = new Map();
+  let reads = 0;
+  const remote = {
+    destination:"local",
+    async put(key, value) { objects.set(key, Buffer.from(value)); },
+    async get(key) { reads++; return objects.get(key); },
+    async remove(key) { objects.delete(key); },
+  };
+  const { call, relay, restart, originals } = await fixture(t, remote);
+  await call(alice, { ...submit, rights:null }, photos, 400);
+  assert.equal(objects.size,0);
+  relay.revokeAt = relay.requests.length + 3;
+  await call(alice, submit, photos, 401);
+  assert.deepEqual(originals(),[]);
+  const { updated } = await call(alice, submit, photos);
+  assert.deepEqual(originals(), await Promise.all(photos.map(async p => Buffer.from(await p.arrayBuffer()))));
+  await restart();
+  const preview = { action:"preview", id, updated, slot:0 };
+  const before = reads;
+  await call(bob, preview, [], 404);
+  assert.equal(reads,before);
+  relay.revokeAt = relay.requests.length + 3;
+  await call(alice, preview, [], 401);
+  assert.ok((await call(alice, preview)).jpeg);
+  objects.clear();
+  await call(alice, preview, [], 503);
+  await call(alice, { action:"delete",id });
+  await call(alice, preview, [], 404);
+});
+
+test("断线中止对象传输和重试，两个名额归还，旧上传不能落库", { timeout:15000 }, async t => {
+  const started = Promise.withResolvers(), stopped = Promise.withResolvers();
+  let calls = 0, aborted = 0;
+  const remote = {
+    destination:"local",
+    async put(key,value,signal) {
+      if (++calls === 2) started.resolve();
+      return new Promise((_,reject) => signal.addEventListener("abort", () => {
+        if (++aborted === 2) stopped.resolve();
+        reject(Error("断线"));
+      },{once:true}));
+    },
+  };
+  const { call,originals } = await fixture(t, remote);
+  const controller = new AbortController();
+  const attempts = [alice,bob].map(actor =>
+    assert.rejects(call(actor,submit,photos,200,{},controller.signal), { name:"AbortError" }));
+  await started.promise;
+  controller.abort();
+  await Promise.all([...attempts,stopped.promise]);
+  await call(alice,inspect,[],404);
+  assert.equal(calls,2);
+  assert.deepEqual(originals(),[]);
+});
+
+for (const stage of ["接收表单","首次验票","二次验票"]) {
+  test(stage + "期间同号新稿提交又撤回，旧请求不能重新落稿或传图", { timeout:15000 }, async t => {
+    const objects = new Map();
+    const remote = {
+      destination:"local",
+      async put(key,value) { objects.set(key,Buffer.from(value)); },
+      async get(key) { return objects.get(key); },
+      async remove(key) { objects.delete(key); },
+    };
+    const { call,relay,originals,slowUpload } = await fixture(t,remote);
+    const gate = Promise.withResolvers();
+    relay.entered = Promise.withResolvers();
+    relay.resume = Promise.withResolvers();
+    relay.pauseAt = relay.requests.length + (stage === "二次验票" ? 2 : 1);
+    const slow = slowUpload(alice,submit,gate);
+    if (stage !== "接收表单") gate.resolve();
+    await relay.entered.promise;
+    if (stage === "接收表单") relay.resume.resolve();
+    try {
+      await call(alice,submit,[photos[1]]);
+      await call(alice,{ action:"delete",id });
+    } finally {
+      gate.resolve();
+      relay.resume.resolve();
+    }
+    const response = await slow;
+    assert.equal(response.status,409);
+    assert.match((await response.json()).message,/撤回/);
+    assert.equal(objects.size,1);
+    assert.deepEqual(originals(),[]);
+    await call(alice,inspect,[],404);
+    await call(alice,submit,[photos[0]]);
+    assert.equal(objects.size,2);
+  });
+}
+
+test("慢上传不受另一账号同号撤稿或本人其他稿件删除影响", { timeout:15000 }, async t => {
+  const { relay,slowUpload,call } = await fixture(t);
+  const gate = Promise.withResolvers();
+  relay.entered = Promise.withResolvers();
+  relay.resume = Promise.withResolvers();
+  relay.pauseAt = relay.requests.length + 1;
+  const slow = slowUpload(alice,submit,gate);
+  await relay.entered.promise;
+  relay.resume.resolve();
+  try {
+    await call(bob,{ action:"delete",id });
+    await call(alice,{ action:"delete",id:"intl_post_other" });
+  } finally { gate.resolve(); }
+  const response = await slow;
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).id,id);
 });

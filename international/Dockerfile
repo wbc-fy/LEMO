@@ -1,3 +1,10 @@
+# 独立携带 curl 8.24、其 musl 运行库与 CA，避免替换 Bookworm 的系统库。
+FROM curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c AS client
+USER root
+RUN mkdir /client && cp /usr/bin/curl /etc/ssl/certs/ca-certificates.crt /client/ && \
+    cp -L /lib/ld-musl-*.so.1 /client/loader && \
+    for lib in $(ldd /usr/bin/curl | awk '$2 == "=>" {print $3}'); do cp -L "$lib" /client/ || exit 1; done
+
 FROM node:24-bookworm-slim AS decoder
 WORKDIR /deps
 COPY package.json package-lock.json ./
@@ -15,6 +22,9 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-bookworm-slim
 WORKDIR /app
+COPY --from=client /client /opt/curl
+RUN printf '%s\n' '#!/bin/sh' 'exec /opt/curl/loader --library-path /opt/curl /opt/curl/curl --disable --cacert /opt/curl/ca-certificates.crt "$@"' > /usr/bin/curl && \
+    chmod 755 /usr/bin/curl && curl --variable test=ok --expand-user '{{test}}' --aws-sigv4 aws:amz:auto:s3 --version
 COPY --from=decoder /deps/node_modules/sharp ./node_modules/sharp
 COPY --from=decoder /deps/node_modules/@img ./node_modules/@img
 COPY --from=decoder /deps/node_modules/detect-libc ./node_modules/detect-libc

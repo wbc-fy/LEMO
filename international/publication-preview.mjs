@@ -28,12 +28,12 @@ async function thumbnail({ mime, original }) {
   }
 }
 
-export function publicationPreview(db) {
+export function publicationPreview(db, media) {
   const version = db.prepare("SELECT updated, fingerprint FROM publication_inbox " +
     "WHERE owner=? AND id=? AND status='pending' AND images>?");
-  const photo = db.prepare("SELECT mime, CASE WHEN length(original)<=? THEN original END AS original " +
+  const photo = db.prepare("SELECT mime, " + (media ? "remote_key, " : "") + "CASE WHEN length(original)<=? THEN original END AS original " +
     "FROM publication_files WHERE owner=? AND id=? AND slot=?");
-  return async (owner, id, slot, updated) => {
+  return async (owner, id, slot, updated, recheck, request) => {
     const row = version.get(owner, id, slot);
     requireValue(row, 404, "图片不存在");
     requireValue(row.updated === updated, 409, "稿件已变化，请刷新");
@@ -43,7 +43,10 @@ export function publicationPreview(db) {
       const file = photo.get(maxBytes, owner, id, slot);
       requireValue(file, 404, "图片不存在");
       // 首次 await 前在原同步事务内取出快照。转码期间不持锁，返回前复核删除、改稿或同名重投。
+      if (file.remote_key != null && file.original) file.original = await media.read(file.remote_key, file.original, request);
       const jpeg = await thumbnail(file);
+      if (recheck) requireValue((await recheck()).subject === owner, 401, "社区账号已切换");
+      request?.ensure();
       const after = version.get(owner, id, slot);
       requireValue(after, 404, "图片不存在");
       requireValue(after.updated === updated && after.fingerprint === row.fingerprint,

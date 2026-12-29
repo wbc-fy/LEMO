@@ -15,6 +15,7 @@
 | LEMO_PB_ORIGIN | 国内签发源固定为 `https://api.lemo67.com` |
 | LEMO_BRIDGE_SECRET | 服务端共享的 32 至 256 个字符的随机密钥，由密钥管理注入，禁止进入浏览器、镜像及日志 |
 | DB_PATH | 容器默认 `/data/community.sqlite`，挂载整个 `/data` 目录。直接运行需指定独立持久路径 |
+| LEMO_PUBLICATION_CONFIG | 可选。服务端外部 JSON 文件的绝对路径，未设置时关闭公开图文读取及讨论。见[运行配置与离线验收](#运行配置与离线验收) |
 | HOST、PORT | 容器监听 `0.0.0.0:8787`，直接运行默认仅监听回环 |
 
 ## 双站媒体和网关核验
@@ -78,6 +79,15 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - 签发端返回 `paused: true` 时禁止发帖、评论、发送私信和审核放行。只读、举报、拉黑、作者撤回、处置下架和举报办结仍可用。
 - 单实例内存按社区号每自然分钟限 20 次普通写、120 次读和 100 次审核。陌生人单向私信每小时最多 3 条。切勿用多个实例并发共享同一数据库。
 
+### 图文私有原件副本（可选，默认关闭）
+
+- SQLite 是主存储。审核、授权指纹和恢复核对仍使用本地完整原件。R2 保存新稿的私有副本，不能单独恢复数据库，也不替代独立快照。旧图沿用本地读取，不自动上传。此配置不会打开图文展示或改变国内业务。
+- 仅在独立国际服务及其本地审核进程显式设置 `LEMO_PUBLICATION_R2_CONFIG`，值为只读挂载的绝对路径。文件为最多 4096 字节的 UTF-8 JSON 对象，含 `accountId`、`bucket`、`accessKeyId` 和 `secretAccessKey`，可选整数 `timeoutMs` 为 1–120000，默认 15000。仅给国际专用私有桶的对象读写和删除权限。不要使用公共域名、共享桶、国内凭据、数据库目录或仓库内文件。账户及桶首次启用后与库绑定，移除或换错配置拒绝启动。轮换同一桶的凭据不改变绑定。
+- 只向固定的 R2 HTTPS 端点传输，使用镜像内 curl 的 SigV4 和子进程专用凭据。对象名仅含 `private/intl-photo/` 和随机值。先验票、校验投稿及配额，再条件写，超时等写入异常最多补一次条件写。逐张回读检查长度、SHA-256 和原始内容，重新验票后才在事务中收稿。失败时保留原稿，客户端可用原编号重试。上传总时限 120 秒，预览 15 秒，断线或超时中止对象请求。撤稿同步作废同一账号同一编号的在途上传。单实例从首次验票前跟踪请求，表单尚未读完时只保留撤回稿号的摘要，每请求至多 64 个，溢出拒绝旧写入，请求结束即释放。进入对象传输后由库内登记继续拦截。
+- 作者和获准读者只能经原预览或图文接口取去除元数据的缩略图。已登记副本读取异常或与主库不符时拒绝出图。撤稿时立即断开读取并登记删除，未完成收稿的临时对象保留一小时。服务每分钟最多清理 20 个到期对象，失败延后五分钟重试，重启继续。运维需检查 `publication_cleanup` 到期积压。只允许一份活动库运行清理，禁止用旧快照连接在用桶演练。
+- 可运行 `node international/publication-runtime.mjs check` 离线检查配置和既有库的桶绑定，不发起网络请求。只配置 R2 时，输出 `bound` 表示已匹配，`unbound` 表示尚未绑定。此检查不能验证桶权限或远程对象可用性。
+- 启用前离线备份并验证恢复。回退须保留社区库、授权库、对象副本及删除队列，先停止写入和清理，核对副本完整性与撤权记录。不要直接切回不识别副本的旧服务。合成测试用 `node --test tests/international/object-storage.test.mjs tests/international/publication-storage.test.mjs tests/international/publications.test.mjs`，不会连接真实桶。
+
 ### 图文私有审核队列（仅限离线契约测试）
 
 - 社区库打开时增加 `publication_reviews` 表。未领取的私有待审稿按作者、提交时间和稿件编号排序。草稿不参与。撤稿会级联清除任务，旧审核票据不可用于同号重投。
@@ -96,17 +106,43 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - `kind: "search"` 接受 `keyword` 和 `groups`，由上游准备最多 16 组、合计 64 个词，关键词和单词各限 128 个 UTF-16 单位。组内任选、组间全部匹配。按标题全等、标题前缀、全部组命中标题、其余结果依次排列。`kind: "kit"` 取 `kitIds` 并集，最多 100 项，每项最长 180，`tutorial` 为布尔值或 null。两种查询都带 `page, perPage`，同层按展示时间降序和编号升序排列。
 - 新增 `publication_grants` 表及失效触发器。改稿、变更原件或审核记录会使授权失效，撤稿级联清理。回退保留完整库及 WAL，旧版忽略展示授权。现有恢复工具未比较该表，正式启用前需复核独立授权来源、恢复与撤回流程、查询容量及隐私边界。
 
+### 运行配置与离线验收
+
+默认编排不传 `LEMO_PUBLICATION_CONFIG`。只有受信操作方显式注入配置，`start.mjs` 才会装配本地证据查询。不会自动领取任务、调用审核服务、对外签发或新增 HTTP 写入口。下列步骤限隔离环境，不能替代真实授权、发版审批或恢复核验。
+
+配置放在仓库和构建上下文之外，使用只读、最多 16 KiB 的 UTF-8 JSON 文件。文件和数据库路径都按服务进程所在环境填写。下列占位符不能通过校验。
+
+```json
+{
+  "mode": "read",
+  "evidencePath": "/data/proof/evidence.sqlite",
+  "keys": {
+    "author": "<作者资格公钥>",
+    "review": "<审核证据公钥>",
+    "publication": "<展示许可公钥>",
+    "receipt": "<审核服务回执公钥>"
+  }
+}
+```
+
+- `mode` 仅接受 `read` 或 `discussion`。前者只装配图文读取，后者同时开启既有讨论及关联互动能力。两者均要求四把独立 Ed25519 公钥，格式为 44 字节 SPKI DER 的标准 Base64。禁止填入私钥、证书、密钥路径或签发凭据。显式空配置、字段缺失、多余字段、角色复用公钥、数据库不可用或混库时拒绝启动。
+- `DB_PATH` 指向已由当前版本初始化、包含审核来源表的独立社区库。授权库使用另一文件。仅首次为全新隔离环境执行 `node international/publication-runtime.mjs init`，独占创建新文件，不覆盖已有库。普通启动和 `check` 都要求授权库已存在。遗失授权库时必须恢复并核对撤权历史，禁止用空库顶替。
+- 运行 `node international/publication-runtime.mjs check` 检查装配，不监听端口。成功仅输出模式，不能证明已有有效许可。每次展示仍须重新检查签名、时限、绑定和双向屏蔽，审核票据还必须由配置的服务公钥对应的可信流程领取并完成。普通模拟任务即使另有单签记录也不可展示。
+- `node international/publication-runtime.mjs receive` 从标准输入一次读取一个最多 16 KiB 的 UTF-8 JSON 对象，不把凭据放在命令行。普通证据使用 `{record,signature}`，只允许作者资格、展示许可及三类撤权。签名均为 64 字节的标准 Base64。有效重放返回 `accepted: false`。审核通过只能使用 `{nonce,envelope}`，其中 `envelope` 是下节双签回执，两个签名字段同样使用标准 Base64。错误以非零状态退出，命令不输出原文、凭据、签名或异常详情。
+- 受信本地适配器通过 `openPublicationIntake(process.env)` 打开，结束时在 `finally` 调用 `close()`。收到作者资格后，`claim(owner)` 返回下一份任务及绑定信息或空值，`image(owner,ticket,nonce,index)` 按序读取图片。原件、文字及领取凭据只允许在受信环境处理，禁止写入日志。用 `receive(input)` 或上述命令提交已经落地的回执。审核成功后仍须独立展示许可，受信方确认作者发布请求后才调用 `authorize(owner,id,ticket)`。上述进程内方法不面向浏览器。
+- 离线验收执行 `node --test tests/international/publication-runtime.test.mjs`，只用合成稿件、临时库和内存测试密钥。停用时移除配置变量并重启，保留社区库、授权库及其日志文件。公钥轮换、备份恢复和撤权时效仍须独立核验。
+
 ### 自动审核回执与独立证据
 
-- 仅供内部离线适配。通过 `communityStore(path, { reviewEvidence: { receiptKey, lookup, evidence } })` 注入服务公钥、已落地回执的同步查询和独立的 `openPublicationAuthority` 实例。查询在社区写事务中执行，只接收票号，不联网。生产启动和浏览器都没有接入口。
+- 仅供内部离线适配。通过 `communityStore(path, { reviewEvidence: { receiptKey, lookup, evidence } })` 注入服务公钥、已落地回执的同步查询和独立的 `openPublicationAuthority` 实例。查询在社区写事务中执行，只接收票号，不联网。运行配置只向网站提供查询函数，回执由独立离线进程接收。
 - 领取时记录 Ed25519 服务公钥指纹。普通队列与可信队列不能互相接管，换钥后旧任务须核查。原有模拟 `once` 的全量 none 或历史 clear 均不能单独生成证据。
 - 外部服务提供 `{ report, record, receiptSignature, evidenceSignature }`。第一份签名覆盖 `receiptPayload(report, record)`，第二份由审核角色独立签署 `evidencePayload(record)`。运行模块不持有私钥。report 必须明确 service、pass、无错误，绑定本次 nonce 的 SHA-256 和领取时限，并按正文、原图顺序逐项给出 SHA-256 和 none。record 必须是本次领取期间签发的有效 review/clear，绑定作者、私稿编号、票号和稿件指纹。
 - 只有完整取图、逐项通过、复核当前稿件、验签和证据库回读均成功，队列才能记为 clear。社区与证据分库提交，意外中断可能留下孤立证据，需核查两库。展示仍须当前有效的审核记录、独立作者资格及发布许可。撤回重投不可沿用旧票。
 - 用 `node --test tests/international/publication-review-evidence.test.mjs` 做合成联验。真实服务接入、签发方和密钥管理尚未启用。
 
-### 独立授权证据（仅离线适配）
+### 独立授权证据
 
-在独立临时库中用 `openPublicationAuthority(path, trustedKeys)` 创建适配器。三个来源分别提供 `author`、`review`、`publication` 的 Ed25519 公钥对象，禁止角色共用密钥。服务只接收返回值中的 `authority` 作为 `publicationAuthority`。后台导入方保留 `accept(record, signature)` 和 `close()`，无 HTTP 写入口。服务不持有签发私钥，也不会根据私稿或模拟审核记录签发授权。
+在独立授权库中用 `openPublicationAuthority(path, trustedKeys)` 创建适配器。三个来源分别提供 `author`、`review`、`publication` 的 Ed25519 公钥对象，禁止角色共用密钥。服务只接收返回值中的 `authority` 作为 `publicationAuthority`。后台导入方保留 `accept(record, signature)` 和 `close()`，无 HTTP 写入口。服务不持有签发私钥，也不会根据私稿或模拟审核记录签发授权。
 
 - 外部签发方对 `evidencePayload(record)` 生成的版本化字节签名。导入时传入 64 字节的分离签名。记录仅含 `kind, owner, sequence, issuedAt, expiresAt, decision`。审核和展示授权还须包含同一次收稿的 `id, ticket, fingerprint`。时间按毫秒，序号为正整数。不能附加原文、照片或账号资料。
 - 三类肯定决定依次为 `eligible`、`clear`、`allow`，到期即不可读。撤权使用 `revoke` 和空值 `expiresAt: null`。作者资格按作者排序，审核和展示授权分别按票据排序。拒绝旧序号、同序号冲突、时间倒退和绑定变更。完全相同的有效重试不重复写入。作者资格可由更高序号恢复，审核或展示撤权后必须重新投稿换票。
@@ -115,7 +151,7 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 
 ### 图文只读接口（默认关闭）
 
-生产 `start.mjs` 不传权限源，三个接口均返回 404，`/v1/session` 不增加字段。仅在隔离测试中向 `createCommunityServer` 注入 `publicationAuthority`，提供上节三项独立核验函数。此时会话响应带 `publicationRead: true`。浏览器不能通过环境参数、请求字段或账号角色启用读取。
+未配置时 `start.mjs` 不传权限源，三个接口均返回 404，`/v1/session` 不增加字段。配置有效时向 `createCommunityServer` 注入 `publicationAuthority`，提供上节三项独立核验函数。此时会话响应带 `publicationRead: true`。浏览器不能通过环境参数、请求字段或账号角色启用读取。
 
 仅接受同源 JSON POST，请求体不超过 16384 字节。三个接口共用现有每账号每分钟 120 次的读取额度，响应禁止缓存。请求必须附带社区 Cookie、`X-Lemo-Subject` 和 `X-Lemo-Revision`，后两项取自当前标签页同一次会话响应。旧版本配新 Cookie 返回 401。客户端须在请求期间保留原会话版本并在换号或换票后丢弃旧响应。
 
@@ -131,7 +167,7 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 
 ### 国际图文评论（默认关闭）
 
-创建服务时须同时注入独立 `publicationAuthority` 并显式传 `publicationDiscussion: true`，会话才返回同名能力。生产启动未设置。请求沿用图文同源 POST、16 KiB 上限、账号与会话版本头，每次只向原站验票。图文授权、屏蔽和评论在国际库事务中检查。
+创建服务时须同时注入独立 `publicationAuthority` 并显式传 `publicationDiscussion: true`，会话才返回同名能力。默认编排未设置，运行配置仅在 `discussion` 模式传入此选项。请求沿用图文同源 POST、16 KiB 上限、账号与会话版本头，每次只向原站验票。图文授权、屏蔽和评论在国际库事务中检查。
 
 - `/v1/publication-discussion` 收 `{id,page,perPage}`，只接受公开号，每页 1–50 条。双向屏蔽过滤后倒序分页，返回 `{items,totalItems}`。待审仅本人或管理可见。
 - `/v1/publication-reply` 收 `{id,body,parent,replyTo}`，返回 `{id}` 数字评论编号。主楼后两项传空串，楼中楼用已公开主楼的十进制编号字符串，点名回复限同楼已公开账号。最多 500 字，共用每分钟 20 次内容写入额度。
