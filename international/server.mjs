@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { publicationPaths, publicationReader, sessionRevision } from "./publication-read.mjs";
 import { createServer } from "node:http";
 import { apiCredential, protect, setCommunityCookie, signIn } from "./http.mjs";
 import { discussionTarget } from "./comments.mjs";
@@ -25,7 +25,7 @@ const fields = new Map([
   ["/v1/moderate", ["kind", "target", "action"]],
   ["/v1/remove", ["kind", "target"]],
 ]);
-const reads = new Set(["/v1/feed", "/v1/session", "/v1/web", "/v1/signout", "/v1/mail",
+const reads = new Set([...publicationPaths, "/v1/feed", "/v1/session", "/v1/web", "/v1/signout", "/v1/mail",
   "/v1/mail/read", "/v1/blocks", "/v1/reports", "/v1/discussion", "/v1/engagement"]);
 const optional = new Map([["/v1/messages", ["clientToken"]], ["/v1/engagement", ["kind", "comment"]]]);
 
@@ -47,11 +47,18 @@ function rateLimiter() {
   };
 }
 
-export function createCommunityServer({ database, origin, communityOrigin, issuer, secret }) {
+export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicationAuthority }) {
   checkOrigins(origin, communityOrigin, issuer);
   const verify = makeBridge(issuer, secret);
   const store = communityStore(database);
   const limit = rateLimiter();
+  const reader = publicationReader(store, communityOrigin, verify, limit, publicationAuthority);
+
+  async function exchange(codeMode, code) {
+    const next = await verify(codeMode, code);
+    reader?.invalidate(next.subject);
+    return next;
+  }
 
   async function checkParents(token, actor, discussion) {
     const valid = [];
@@ -72,6 +79,7 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
 
   async function api(req, res) {
     const path = req.url;
+    if (reader && publicationPaths.includes(path)) return reader.read(req);
     if (path === "/v1/publications") {
       requireValue(req.method === "POST", 405, "请求方式不支持");
       const token = apiCredential(req, communityOrigin);
@@ -112,13 +120,16 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     limit(actor.subject, path);
     // 同一账号重新进入也会轮换会话，以不可用作凭据的版本号提醒其他标签换票。
     if (session) return { subject: actor.subject, admin: actor.admin,
-      revision: createHash("sha256").update("lemo-web-session:" + token).digest("hex").slice(0, 32) };
+      revision: sessionRevision(token), ...(reader ? { publicationRead: true } : {}) };
     if (path === "/v1/web" || path === "/v1/signout") {
       // 先确认当前页面和 Cookie 是同一人，避免旧标签页退出新账号或领取其网页授权码。
       const web = path === "/v1/web";
       const checked = await verify(false, token, web ? { web: true } : { signout: true });
       requireValue(checked.subject === subject, 401, "社区账号已切换");
-      if (!web) setCommunityCookie(res);
+      if (!web) {
+        reader?.invalidate(subject);
+        setCommunityCookie(res);
+      }
       return web ? { webCode: checked.webCode } : { ok: true };
     }
     if (path === "/v1/feed") return store.feed(actor);
@@ -153,7 +164,7 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     try {
       if (req.url === "/sso") {
-        await signIn(req, res, origin, verify, store);
+        await signIn(req, res, origin, exchange, store);
         return;
       }
       res.end(JSON.stringify(await api(req, res)));

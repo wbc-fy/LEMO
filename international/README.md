@@ -87,14 +87,30 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - 只在没有待领取稿件时返回空值。领取时如遇损坏稿件，先提交该稿的 `error` 记录，再抛出带 `code: "REVIEW_NEXT"` 的错误。调用方应在下一次事务继续领取，不能将其视为 `idle`。每次最多检查一份原稿。
 - 回退时保留社区库和 WAL，旧版本可忽略新增表。现有离线图文恢复工具只比较稿件与原件，尚未核对审核记录。启用真实处理前仍需单独验证审核记录恢复、授权核验、停用流程和费用控制。
 
-### 图文展示授权与文字查询（仅进程内）
+### 图文展示授权与文字查询
 
-- 只允许受信调用方注入已核验的 `actor = { subject, eligible: true, paused: false }` 和三个同步权限函数。没有 HTTP 路由，不接入真实审核服务、网站或搜索入口。合成测试见 `tests/international/publication-visibility.test.mjs`。
+- 只允许受信调用方注入已核验的 `actor = { subject, eligible: true, paused: false }` 和三个同步权限函数。展示授权和撤回仅限进程内调用。合成测试见 `tests/international/publication-visibility.test.mjs`。
 - 作者调用 `store.authorizePublication(actor, { id, ticket }, authority)`。先核对本次私稿的审核票据、版本、取图记录和 `clear` 状态，再复算文字与原件指纹。仅在两份独立授权都有效时生成随机展示编号，原稿仍为私有待审。作者可用 `store.revokePublication(actor, { id, ticket })` 撤回，原票据不能重放。
 - 每次授权和读取都核验 `authority.author(owner)` 返回的作者资格、`authority.review(binding)` 的可信审核结论和 `authority.publication(binding)` 的明确发布授权。两份证据分别包含 `trusted: true` 和 `allowed: true`，均须来自独立可信记录，逐项匹配 `{ owner, id, ticket, fingerprint }`。不能用查询入参、模拟返回值或单个审核状态生成正式授权。回调仅用于查询已核验的本地记录，不得执行网络请求或写库。
 - `store.queryPublications(actor, query, authority)` 先排除无权查看和双向屏蔽的作者，再计算总数和分页。页码从 1 到 1000000，每页 1 到 50 条。返回 `{ items, totalItems, page, perPage }`，每条只含 `id, status, title, excerpt, tags, kitId, publishedAt`。展示编号格式为 `pub_` 加 32 位小写十六进制。时间为毫秒。查询不读取原图。
 - `kind: "search"` 接受 `keyword` 和 `groups`，由上游准备最多 16 组、合计 64 个词，关键词和单词各限 128 个 UTF-16 单位。组内任选、组间全部匹配。按标题全等、标题前缀、全部组命中标题、其余结果依次排列。`kind: "kit"` 取 `kitIds` 并集，最多 100 项，每项最长 180，`tutorial` 为布尔值或 null。两种查询都带 `page, perPage`，同层按展示时间降序和编号升序排列。
 - 新增 `publication_grants` 表及失效触发器。改稿、变更原件或审核记录会使授权失效，撤稿级联清理。回退保留完整库及 WAL，旧版忽略展示授权。现有恢复工具未比较该表，正式启用前需复核独立授权来源、恢复与撤回流程、查询容量及隐私边界。
+
+### 图文只读接口（默认关闭）
+
+生产 `start.mjs` 不传权限源，三个接口均返回 404，`/v1/session` 不增加字段。仅在隔离测试中向 `createCommunityServer` 注入 `publicationAuthority`，提供上节三项独立核验函数。此时会话响应带 `publicationRead: true`。浏览器不能通过环境参数、请求字段或账号角色启用读取。
+
+仅接受同源 JSON POST，请求体不超过 16384 字节。三个接口共用现有每账号每分钟 120 次的读取额度，响应禁止缓存。请求必须附带社区 Cookie、`X-Lemo-Subject` 和 `X-Lemo-Revision`，后两项取自当前标签页同一次会话响应。旧版本配新 Cookie 返回 401。客户端须在请求期间保留原会话版本并在换号或换票后丢弃旧响应。
+
+新图文接口要求签发端在每次验票时明确返回 `paused: false`，暂停时拒绝，缺少状态时返回 503。此要求不改变旧会话接口的兼容规则。
+
+| 路径 | 请求 | 返回 |
+| --- | --- | --- |
+| `/v1/publication-query` | `{ query }` | 上节标准文字分页 |
+| `/v1/publication-detail` | `{ id }` | `{ item, images, coverIndex }`，仅七字段文字卡片、图片数和封面下标，无图时下标为 null |
+| `/v1/publication-image` | `{ id, slot }` | `{ id, slot, jpeg }`，从零计数，仅静态 JPEG 的 Base64 数据 |
+
+详情与读图只接受展示编号。复用本人预览的输入、并发和尺寸限制，解码失败不返回原件。转码后再次验票，并核对可见性和当次授权。单进程内同账号重新换票时，保守中止该账号正在进行的读取，其他设备的在途请求也可能需要重试。该措施不能替代签发端的会话撤销。验证命令为 `node --test tests/international/publication-read.test.mjs`，使用本地模拟签发端与合成图片。未接入正式授权源或线上页面。
 
 ## 验证与上线边界
 
