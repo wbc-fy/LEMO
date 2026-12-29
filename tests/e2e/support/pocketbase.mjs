@@ -11,21 +11,16 @@
 import assert from "node:assert/strict";
 import { spawnTestPocketBase } from "../../../scripts/lib/test-pocketbase.mjs";
 import { spawnSync } from "node:child_process";
-import { createWriteStream, existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { artifactsDir, host, pbPort, pbUrl, repoRoot, webUrl } from "./config.mjs";
-
-/** PocketBase 可执行文件：PB_BINARY 优先，否则 backend/ 下按平台取。 */
-export function resolvePocketBaseBinary() {
-  return process.env.PB_BINARY
-    ? resolve(process.env.PB_BINARY)
-    : join(repoRoot, "backend", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
-}
+import { artifactsDir, host, pbPort, pbUrl, webUrl } from "./config.mjs";
+import { isolatedPaths, pocketBaseRuntime } from "../../../services/backend-cn/index.mjs";
+export { resolvePocketBaseBinary } from "../../../services/backend-cn/index.mjs";
 
 /** 让内核分配一个当前空闲端口（关掉监听后返回）。 */
 export async function getFreePort() {
@@ -50,16 +45,7 @@ export async function assertPortFree(port, label) {
 }
 
 export async function startPocketBase({ env: baseEnv = process.env } = {}) {
-  const backend = join(repoRoot, "backend");
-  const version = (await readFile(join(backend, "Dockerfile"), "utf8")).match(/^ARG PB_VERSION=(\S+)/m)?.[1];
-  assert.ok(version, "backend/Dockerfile 缺少 PB_VERSION");
-
-  const binary = resolvePocketBaseBinary();
-  assert.ok(existsSync(binary), `缺少 PocketBase 可执行文件：${binary}（CI 用 PB_BINARY 指向下载的二进制）`);
-
-  const detected = spawnSync(binary, ["--version"], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
-  assert.equal(detected.status, 0, detected.stderr);
-  assert.equal(detected.stdout.trim().split(" ").at(-1), version, "PocketBase 版本与 backend/Dockerfile 不一致");
+  const { binary } = pocketBaseRuntime();
 
   await assertPortFree(pbPort(), "PocketBase");
 
@@ -75,12 +61,7 @@ export async function startPocketBase({ env: baseEnv = process.env } = {}) {
     LEMO_IP_REGION_DIR: join(root, "fixture-regions"),
     LEMO_VERIFY_URL: `${webUrl}/api/turnstile/verify`,
   };
-  const paths = [
-    "--dir", join(root, "pb_data"),
-    "--migrationsDir", join(backend, "pb_migrations"),
-    "--hooksDir", join(backend, "pb_hooks"),
-    "--hooksWatch=false",
-  ];
+  const paths = isolatedPaths(root);
   const run = (...args) => {
     const result = spawnSync(binary, args, { windowsHide: true, cwd: root, env, encoding: "utf8", timeout: 120_000 });
     if (result.error) throw result.error;
