@@ -246,8 +246,18 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await page.goto(origin + "/publish");
   const article = page.locator("form").filter({ has: page.getByLabel("标题（必填）") });
   const title = "独立图文 " + state.runId;
-  await article.getByLabel("标题（必填）").fill(title);
-  await article.getByLabel("正文").fill("仅国际站接收本稿");
+  // 表单出现即输入。先核对首笔和表单计数，再填正文，不能靠重填掩盖首笔丢失。
+  const fillNote = async (heading: string, body: string) => {
+    const field = article.getByLabel("标题（必填）");
+    const content = article.getByLabel("正文");
+    await field.fill(heading);
+    await expect(field).toHaveValue(heading);
+    await expect(article.getByText(heading.length + "/40",{ exact:true })).toBeVisible();
+    await content.fill(body);
+    await expect(field).toHaveValue(heading);
+    await expect(content).toHaveValue(body);
+  };
+  await fillNote(title, "仅国际站接收本稿");
   const images = await Promise.all(["red", "blue"].map(async background => ({
     name: background + ".png", mimeType: "image/png",
     buffer: await sharp({ create: { width: 320, height: 240, channels: 3, background } }).png().toBuffer(),
@@ -257,6 +267,8 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await article.getByRole("button", { name: /^创作来源/ }).click();
   await page.getByRole("menuitemradio", { name: "本人原创" }).click();
   await article.getByRole("checkbox", { name: /我有权发布/ }).check();
+  await expect(article.getByLabel("标题（必填）")).toHaveValue(title);
+  await expect(article.getByLabel("正文")).toHaveValue("仅国际站接收本稿");
   const receipt = page.waitForResponse(async r => r.url() === origin + "/v1/publications" &&
     (!r.ok() || (await r.json()).status === "pending"));
   await article.getByRole("button", { name: "发布笔记" }).click();
@@ -282,8 +294,7 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await expect(note.getByText(/继续编辑|重新选择/)).toHaveCount(0);
   const drafts = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("lemo.post.draft.")));
   await page.goto(origin + "/publish");
-  await article.getByLabel("标题（必填）").fill("保留本机草稿");
-  await article.getByLabel("正文").fill("不应被待审稿覆盖");
+  await fillNote("保留本机草稿", "不应被待审稿覆盖");
   await expect.poll(async () => JSON.stringify(await drafts())).toContain("保留本机草稿");
   await page.goto(origin + "/me/drafts");
   await expect(page.getByText("保留本机草稿").first()).toBeVisible();

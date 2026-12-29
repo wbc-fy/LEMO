@@ -6,8 +6,13 @@ import { usePublishDraft } from "@/features/publish/usePublishDraft";
 import type { Post, PostDraftSnapshot } from "@/lib/types";
 
 const ctx = vi.hoisted(() => ({
+  international: false,
   owner: "a", write: vi.fn(), save: vi.fn(), live: vi.fn(), read: vi.fn(), clear: vi.fn(), drop: vi.fn(),
   replace: vi.fn(), reset: vi.fn(), show: vi.fn(), category: vi.fn(),
+}));
+vi.mock("@/lib/config", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/config")>(),
+  get internationalEdition() { return ctx.international; },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: ctx.replace }) }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ show: ctx.show }) }));
@@ -32,12 +37,34 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.resetAllMocks();
   ctx.owner = "a";
+  ctx.international = false;
   ctx.write.mockReturnValue(true);
   ctx.save.mockResolvedValue({ ok: true });
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+it.each([true,false])("国际新稿等待本机与账号草稿核对，不允许先输入再被异步回填，服务器存在=%s", async live => {
+  ctx.international = true;
+  ctx.read.mockReturnValue({ ...snapshot, legacyId:"intl_draft_a", serverDraft:true });
+  let finish!: (value: boolean) => void;
+  ctx.live.mockReturnValue(new Promise<boolean>(resolve => { finish = resolve; }));
+  const { result } = draft();
+  await act(() => vi.advanceTimersByTimeAsync(21000));
+  expect(ctx.write).not.toHaveBeenCalled();
+  expect(ctx.save).not.toHaveBeenCalled();
+  expect(result.current.restoringDraft).toBe(true);
+  await act(async () => finish(live));
+  if (live) {
+    expect(ctx.replace).toHaveBeenCalledWith("/publish?edit=intl_draft_a");
+    expect(result.current.restoringDraft).toBe(true);
+    expect(ctx.reset).not.toHaveBeenCalled();
+  } else {
+    expect(ctx.reset).toHaveBeenCalledWith(expect.objectContaining({ title:snapshot.title }));
+    expect(result.current.restoringDraft).toBe(false);
+  }
 });
 
 it("本机恢复保留旧编号、封面和标签，服务器回执到达后同稿不重写", async () => {
