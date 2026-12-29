@@ -23,6 +23,10 @@
 - `apps/pwa-cn` 的安装清单仍由原网页路由提供，两个网页目标继续共用。安装引导另核对安卓内嵌场景。
 - `apps/admin` 继续使用原后台路由与权限检查。账号和接口变更核对全部产品，社区通信核对两站及客户端和社区服务。
 
+### 服务启动
+
+仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。国际命令 `npm run community:serve` 复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
+
 ## 改件模型直传
 
 - `src/lib/api/modparts/model-upload.ts` 负责现有签发与直传，`authoring.ts` 继续负责作品绑定。国际站只接受本页签发且对应当前账号、原文件和原作品的票据，换票后需重新选文件。保留 GLB、STL 和同票失败重试。尚未接入独立境外文件桶或加工队列。

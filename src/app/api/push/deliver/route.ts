@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { deliverJobs, type DeliveryJob } from "../../../../../services/notification";
 import { androidConfig, nativeEndpoint, sendAndroid } from "@/lib/server/androidPush";
 import { deliver, pushConfig } from "@/lib/server/webPush";
 
@@ -21,11 +22,13 @@ export async function POST(req: Request) {
     !data.jobs.every((job: { id?: string; endpoint?: unknown }) =>
       typeof job?.endpoint === "string" && typeof job.id === "string" && /^[a-z0-9]{15}$/i.test(job.id)))
     return new Response(null, { status: 400 });
-  const jobs: { id: string; endpoint: string }[] = data.jobs;
+  const jobs: DeliveryJob[] = data.jobs;
   const config = pushConfig();
   const android = androidConfig();
-  const results = await Promise.all(jobs.map(async ({ id, endpoint }) => [id,
-    nativeEndpoint(endpoint) ? await sendAndroid(endpoint, android)
-      : config ? await deliver(endpoint, config) : "retry"]));
-  return Response.json({ results: Object.fromEntries(results) });
+  const results = await deliverJobs(jobs, {
+    nativeEndpoint,
+    android: endpoint => sendAndroid(endpoint, android),
+    web: config ? endpoint => deliver(endpoint, config) : null,
+  });
+  return Response.json({ results });
 }

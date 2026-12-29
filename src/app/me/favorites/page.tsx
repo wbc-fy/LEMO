@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import NoteCard from "@/components/post/NoteCard";
+import { PublicationFavorites } from "@/features/edition/PublicationNotes";
+import { internationalEdition } from "@/lib/config";
 import Button from "@/components/ui/Button";
 import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState, SkeletonGrid } from "@/components/ui/States";
@@ -172,6 +174,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
         </button>
       </TopBar>
       <main className="lm-page lm-interaction-list">
+        {internationalEdition && ownerId && <PublicationFavorites />}
         <div className="lm-interaction-list__filters" role="group" aria-label="收藏类型">
           {(Object.keys(categories) as Category[]).map((type) => (
             <button key={type} type="button" aria-pressed={category === type} onClick={() => {

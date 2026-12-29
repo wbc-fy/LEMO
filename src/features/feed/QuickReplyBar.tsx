@@ -2,7 +2,7 @@
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
 import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
-import { usePublicationLike } from "@/features/edition/PublicationLike";
+import { usePublicationFavorite, usePublicationLike } from "@/features/edition/PublicationLike";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import { canPublish } from "@/lib/phoneGate";
 import { reactionFeedback } from "@/lib/experience";
@@ -91,9 +91,10 @@ export default function QuickReplyBar({
   const publication = !embedded && internationalEdition && isPublicationId(postId);
   const like = usePublicationLike(publication ? postId : "");
   const liked = publication ? like?.state?.liked : isLiked(postId);
-  const favorited = isFavorited(postId);
+  const favorite = usePublicationFavorite(publication ? postId : "");
+  const favorited = publication ? favorite?.state?.favorited : isFavorited(postId);
   const likes = publication ? like?.state?.likes : likeCountOf(postId, initialLikes ?? 0);
-  const favorites = Math.max(0, (initialFavorites ?? 0) + favDelta);
+  const favorites = publication ? favorite?.state?.favorites : Math.max(0, (initialFavorites ?? 0) + favDelta);
 
   // 重新打开草稿时从末尾续写。切换表情面板不重置用户选区。
   useLayoutEffect(() => {
@@ -179,12 +180,14 @@ export default function QuickReplyBar({
         <IconHeart size={22} filled={liked} />
         <span className="lm-reaction-count">{likes === undefined ? "—" : formatCount(likes)}</span>
       </button>}
-      <button
+      {(!publication || favorite) && <button
         type="button"
         className="lm-favorite-toggle"
         aria-pressed={favorited}
-        aria-label={favorited ? "取消收藏" : "收藏"}
+        aria-label={publication && !favorite?.state ? (favorite?.loading ? "正在查询收藏状态" : "重新查询收藏状态") : favorited ? "取消收藏" : "收藏"}
+        disabled={publication && favorite?.loading}
         onClick={(event) => {
+          if (publication) return favorite?.activate(event.currentTarget);
           const next = toggleFavorite(postId);
           reactionFeedback(event.currentTarget, next);
           setFavDelta((d) => d + (next ? 1 : -1));
@@ -193,8 +196,8 @@ export default function QuickReplyBar({
         }}
       >
         <IconStar size={22} filled={favorited} aria-hidden />
-        <span className="lm-reaction-count">{favorites > 0 ? formatCount(favorites) : ""}</span>
-      </button>
+        <span className="lm-reaction-count">{favorites === undefined ? "—" : publication || favorites > 0 ? formatCount(favorites) : ""}</span>
+      </button>}
       <button type="button" aria-label={`${commentCount} 条评论`} onClick={onJumpComments}>
         <IconComment size={22} /> {formatCount(commentCount)}
       </button>
