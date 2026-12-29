@@ -96,6 +96,15 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - `kind: "search"` 接受 `keyword` 和 `groups`，由上游准备最多 16 组、合计 64 个词，关键词和单词各限 128 个 UTF-16 单位。组内任选、组间全部匹配。按标题全等、标题前缀、全部组命中标题、其余结果依次排列。`kind: "kit"` 取 `kitIds` 并集，最多 100 项，每项最长 180，`tutorial` 为布尔值或 null。两种查询都带 `page, perPage`，同层按展示时间降序和编号升序排列。
 - 新增 `publication_grants` 表及失效触发器。改稿、变更原件或审核记录会使授权失效，撤稿级联清理。回退保留完整库及 WAL，旧版忽略展示授权。现有恢复工具未比较该表，正式启用前需复核独立授权来源、恢复与撤回流程、查询容量及隐私边界。
 
+### 独立授权证据（仅离线适配）
+
+在独立临时库中用 `openPublicationAuthority(path, trustedKeys)` 创建适配器。三个来源分别提供 `author`、`review`、`publication` 的 Ed25519 公钥对象，禁止角色共用密钥。服务只接收返回值中的 `authority` 作为 `publicationAuthority`。后台导入方保留 `accept(record, signature)` 和 `close()`，无 HTTP 写入口。服务不持有签发私钥，也不会根据私稿或模拟审核记录签发授权。
+
+- 外部签发方对 `evidencePayload(record)` 生成的版本化字节签名。导入时传入 64 字节的分离签名。记录仅含 `kind, owner, sequence, issuedAt, expiresAt, decision`。审核和展示授权还须包含同一次收稿的 `id, ticket, fingerprint`。时间按毫秒，序号为正整数。不能附加原文、照片或账号资料。
+- 三类肯定决定依次为 `eligible`、`clear`、`allow`，到期即不可读。撤权使用 `revoke` 和空值 `expiresAt: null`。作者资格按作者排序，审核和展示授权分别按票据排序。拒绝旧序号、同序号冲突、时间倒退和绑定变更。完全相同的有效重试不重复写入。作者资格可由更高序号恢复，审核或展示撤权后必须重新投稿换票。
+- 查询只读取本地证据并再次验签，不沿用旧的肯定结果。授权库读取失败、缺少证据或签名不符均不展示。回退时停止注入适配器并保留独立授权库。不能用社区库或仅恢复原件替代授权记录。
+- 本阶段只有临时密钥和合成数据。启用前仍需确认真实签发方、公钥分发和轮换、可信时钟、撤权事件交付时限、授权库备份与恢复。签名不能证明整个数据库未被回滚，恢复后核对三方最新序号及撤权记录之前应保持关闭。验证命令为 `node --test tests/international/publication-authority.test.mjs`。
+
 ### 图文只读接口（默认关闭）
 
 生产 `start.mjs` 不传权限源，三个接口均返回 404，`/v1/session` 不增加字段。仅在隔离测试中向 `createCommunityServer` 注入 `publicationAuthority`，提供上节三项独立核验函数。此时会话响应带 `publicationRead: true`。浏览器不能通过环境参数、请求字段或账号角色启用读取。
