@@ -8,7 +8,7 @@ export class SessionEnded extends Error {}
 
 let subject: string | null = null;
 let binding: { subject: string; owner: string; revision: string } | undefined;
-let reading: { subject: string; revision: string; discussion: boolean } | undefined;
+let reading: { subject: string; revision: string; discussion: boolean; interactions: boolean } | undefined;
 
 // 仅通知图文消费者。权限撤销时换票版本可以不变，不应重置整个站点和未提交的草稿。
 let readVersion = 0;
@@ -61,7 +61,7 @@ async function request<T>(path: string, body: unknown, owner?: string, revision?
 export async function loadSession(): Promise<ActiveSession> {
   const n = ++verification;
   try {
-    const state = await request<ActiveSession & { publicationRead?: boolean; publicationDiscussion?: boolean }>("/v1/session", {});
+    const state = await request<ActiveSession & { publicationRead?: boolean; publicationDiscussion?: boolean; publicationInteractions?: boolean }>("/v1/session", {});
     if (n !== verification || typeof state?.admin !== "boolean" ||
         typeof state.revision !== "string" || !/^[0-9a-f]{32}$/.test(state.revision) ||
         typeof state.subject !== "string" || !/^[a-zA-Z0-9]{32}$/.test(state.subject))
@@ -69,9 +69,10 @@ export async function loadSession(): Promise<ActiveSession> {
     if (binding?.subject !== state.subject || binding.revision !== state.revision) binding = undefined;
     subject = state.subject;
     const discussion = state.publicationDiscussion === true;
+    const interactions = discussion && state.publicationInteractions === true;
     if (!internationalEdition || state.publicationRead !== true) setReading(undefined);
-    else if (reading?.subject !== subject || reading.revision !== state.revision || reading.discussion !== discussion)
-      setReading({ subject, revision: state.revision, discussion });
+    else if (reading?.subject !== subject || reading.revision !== state.revision || reading.discussion !== discussion || reading.interactions !== interactions)
+      setReading({ subject, revision: state.revision, discussion, interactions });
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
     if (n === verification) { subject = null; setReading(undefined); }
@@ -114,9 +115,14 @@ export function publicationTransport() {
   if (!current()) return null;
   const { subject: reader, revision } = grant;
 
-  async function send(action: "query" | "detail" | "image" | "discussion" | "reply", body: object) {
-    const chat = action === "discussion" || action === "reply";
-    if (!current() || !(chat ? grant?.discussion : ["query", "detail", "image"].includes(action)))
+  const allowed = new Set(["query", "detail", "image"]);
+  if (grant.discussion) for (const name of ["discussion", "reply"]) allowed.add(name);
+  if (grant.interactions) for (const name of ["engagement", "reaction", "remove", "report"]) allowed.add(name);
+  async function send(
+    action: "query" | "detail" | "image" | "discussion" | "reply" | "engagement" | "reaction" | "remove" | "report",
+    body: object,
+  ) {
+    if (!current() || !allowed.has(action))
       throw new SessionEnded("此功能目前还不被支持");
     if (new TextEncoder().encode(JSON.stringify(body)).length > 16384) throw Error("查询条件过长");
     try {
@@ -131,7 +137,7 @@ export function publicationTransport() {
       throw Error("国际图文暂时不可用");
     }
   }
-  return { current, send, discussion: grant.discussion };
+  return { current, send, viewer: reader, discussion: grant.discussion, interactions: grant.interactions };
 }
 
 export function clearIdentity() {
