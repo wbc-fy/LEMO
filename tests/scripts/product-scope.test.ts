@@ -40,7 +40,7 @@ it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
   expect(productScope(["src/features/publish/PublicationPreview.tsx"]).targets)
     .toEqual([...pages, "community"]);
   for (const file of ["src/lib/edition/publication-query.ts", "src/lib/edition/publication-client.ts",
-    "src/lib/edition/publication-content.ts", "international/publication-read.mjs"]) {
+    "src/lib/edition/publication-content.ts", "international/publication-read.mjs", "international/publication-discussion.mjs", "src/lib/edition/publication-discussion.ts"]) {
     expect(productScope([file])).toMatchObject({ targets: [...pages, "android-global", "community"], unknown: [] });
   }
   expect(productScope(["scripts/edition-inventory.mjs", "scripts/verify-publication-recovery.mjs",

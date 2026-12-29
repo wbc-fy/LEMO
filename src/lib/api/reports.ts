@@ -15,7 +15,7 @@
  * 防循环规则②：本文件只 import core + 六叶子。
  */
 import { pb, sessionUserId } from "../pocketbase";
-import { internationalEdition, reportReasonLabel, reportReasons } from "../config";
+import { internationalEdition, isPublicationId, reportReasonLabel, reportReasons } from "../config";
 import { parsePBDate } from "../utils";
 import { parseRows, reportSchema } from "../schemas";
 import type { ReportRecord, ReportReason, ReportTargetKind } from "../types";
@@ -41,6 +41,10 @@ export interface ReportInput {
  * UI 提示"已收到举报"而非报错）。
  */
 export async function submitReport(input: ReportInput): Promise<boolean> {
+  if (internationalEdition && ((input.targetKind === "comment" && input.targetId.startsWith("pubc_")) ||
+      (input.targetKind === "post" && isPublicationId(input.targetId)))) {
+    throw Error("此功能目前还不被支持");
+  }
   const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法提交举报，请检查网络后重试");
