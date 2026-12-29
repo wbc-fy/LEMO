@@ -70,7 +70,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
       if (interactions.has(path)) return store.publicationInteraction(actor, path, body, authority);
       if (comments) return store.publicationDiscussion(actor, body, authority, reply);
       if (path === "/v1/publication-query") return store.queryPublications(actor, body.query, authority);
-      if (path === "/v1/publication-detail") return store.publicationDetail(actor, body.id, authority);
+      if (path === "/v1/publication-detail") return store.publicationDetail(actor, body.id, authority, discussion);
       return await store.publicationImage(actor, body.id, body.slot, authority, check);
     } finally {
       if (--batch.count === 0 && pending.get(subject) === batch) pending.delete(subject);

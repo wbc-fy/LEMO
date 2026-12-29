@@ -106,8 +106,10 @@ test("帖子举报保留首份、分人去重、隐藏名单，仅管理员可�
   const report = body => request(flag,{ id,body });
   for (const body of [""," ","字".repeat(301),null,1,"坏\u0000字符"]) await request(flag,{ id,body },400);
   assert.throws(() => call(author,flag,{ id,body:"本人" }));
-  assert.deepEqual(await report("  一  "),{ ok:true });
-  assert.deepEqual(await report("重复"),{ ok:true });
+  assert.equal((await request("publication-detail",{ id })).canReport,true);
+  assert.equal(source.publicationDetail(author,id,authority,true).canReport,false);
+  assert.deepEqual(await report("  一  "),{ ok:true,created:true });
+  assert.deepEqual(await report("重复"),{ ok:true,created:false });
   const long = "字".repeat(300);
   call(other,flag,{ id,body:long });
   assert.throws(() => flags(viewer));
@@ -128,7 +130,7 @@ test("帖子举报保留首份、分人去重、隐藏名单，仅管理员可�
   relay.allowed = true;
   assert.deepEqual(resolve(target),{ ok:true });
   assert.throws(() => resolve(target));
-  await report("结案后重复");
+  assert.deepEqual(await report("结案后重复"),{ ok:true,created:false });
   assert.deepEqual(flags(),[rows[1]]);
   const db = new DatabaseSync(database,{ readOnly:true });
   try {

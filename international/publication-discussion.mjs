@@ -84,9 +84,9 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
     if (path === "/v1/publication-flag") {
       const grant = q("SELECT owner FROM publication_grants WHERE public_id=?").get(id);
       requireValue(grant && grant.owner !== local.subject,404,unavailable);
-      q(`INSERT INTO publication_flags(public_id,reporter,created,body) VALUES(?,?,?,?)
+      const inserted = q(`INSERT INTO publication_flags(public_id,reporter,created,body) VALUES(?,?,?,?)
         ON CONFLICT(public_id,reporter) DO NOTHING`).run(id,local.subject,Date.now(),textField(body,300));
-      return { ok:true };
+      return { ok:true, created:inserted.changes === 1 };
     }
     const { target } = local.discussion;
     const aggregate = path === "/v1/publication-engagement";

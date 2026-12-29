@@ -24,10 +24,10 @@ async function load(request: Request) {
     const { kitIds, tutorial, page, perPage } = request;
     return { kind: "kit" as const, page, ...await reader.kitPosts(kitIds, tutorial, page, perPage) };
   }
-  const { item, images, coverIndex, photo } = await reader.detail(request.id);
+  const { item, images, coverIndex, photo, canReport } = await reader.detail(request.id);
   const slot = request.slot ?? coverIndex;
   const src = slot === null ? null : await photo(slot);
-  return { kind: "detail" as const, item, images, coverIndex, slot, src };
+  return { kind: "detail" as const, item, images, coverIndex, slot, src, canReport: canReport === true };
 }
 
 type Result = { phase: "ready"; data: Awaited<ReturnType<typeof load>> } | { phase: "unavailable" };

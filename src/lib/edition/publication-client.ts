@@ -4,6 +4,7 @@ import { publicationTransport } from "./session";
 
 const detailReceipt = z.object({
   item: publicNoteCard,
+  canReport: z.boolean().optional(),
   images: z.number().int().min(0).max(9),
   coverIndex: z.number().int().nonnegative().nullable(),
 }).strict();

@@ -171,9 +171,9 @@ export function publicationVisibility(db) {
     return row;
   }
 
-  function detail(actor, id, authority) {
+  function detail(actor, id, authority, reports = false) {
     const row = lookup(actor, id, authority);
-    return { item: project(row), images: row.images, coverIndex: row.cover };
+    return { item: project(row), images: row.images, coverIndex: row.cover, canReport: reports === true && actor.subject !== row.owner };
   }
 
   async function image(actor, id, slot, authority, recheck) {

@@ -148,7 +148,7 @@ test("只读授权文字和去除元数据的缩略图，签发端只见票据",
     status:"published", publishedAt:page.items[0].publishedAt };
   assert.ok(Number.isSafeInteger(item.publishedAt));
   assert.deepEqual(page,{ items:[item],totalItems:1,page:1,perPage:5 });
-  assert.deepEqual(await f.request("publication-detail",{ id }),{ item,images:1,coverIndex:0 });
+  assert.deepEqual(await f.request("publication-detail",{ id }),{ item,images:1,coverIndex:0,canReport:false });
   const image = await f.request("publication-image",{ id,slot:0 });
   assert.deepEqual(Object.keys(image).sort(),["id","jpeg","slot"]);
   assert.equal(image.id,id);

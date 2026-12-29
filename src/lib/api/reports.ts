@@ -49,8 +49,7 @@ export async function submitReport(input: ReportInput): Promise<boolean> {
       throw Error("此功能目前还不被支持");
     const body = [reportReasonLabel(input.reason), input.detail?.trim()].filter(Boolean).join("\n");
     const { flagPublication } = await import("../edition/publication-interactions");
-    await flagPublication(transport, input.targetId, body);
-    return true;
+    return flagPublication(transport, input.targetId, body);
   }
   if (internationalEdition && input.targetKind === "comment" &&
       (input.targetId.startsWith("pubc_") || /^pub_[a-f0-9]{32}$/.test(input.postId ?? ""))) {

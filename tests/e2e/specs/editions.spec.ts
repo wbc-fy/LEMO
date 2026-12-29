@@ -488,7 +488,14 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   const flagReceipt = await flag;
   expect(flagReceipt.request().postDataJSON()).toEqual({ id:publicId, body:"垃圾广告\n国际举报线索" });
   expect(flagReceipt.status()).toBe(200);
-  expect(await flagReceipt.json()).toEqual({ ok:true });
+  expect(await flagReceipt.json()).toEqual({ ok:true,created:true });
+  await layerClosed();
+  await page.getByRole("button",{ name:"举报笔记",exact:true }).click();
+  await page.getByRole("tab",{ name:"垃圾广告" }).click();
+  const duplicateFlag = page.waitForResponse(r => r.url() === origin + "/v1/publication-flag");
+  await page.getByRole("button",{ name:"提交举报" }).click();
+  expect(await (await duplicateFlag).json()).toEqual({ ok:true,created:false });
+  await expect(page.getByText("你已举报过该笔记，无需重复提交",{ exact:true })).toBeVisible();
   await layerClosed();
   await toggleLike(false,0);
   await toggleLike(true,1);
@@ -535,6 +542,8 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await expect(savedNote).toHaveCount(0);
   await page.goto(detailUrl + "#lm-comments");
   await expectLike(false,1);
+  await expect(page.getByRole("heading",{ name:title })).toBeVisible();
+  await expect(page.getByRole("button",{ name:"举报笔记" })).toHaveCount(0);
   await expect(star).toHaveAttribute("aria-pressed","false");
   await expect(star).toHaveText("1");
   await toggleFavorite(true,2);

@@ -102,7 +102,7 @@ function Note({ id }: { id: string }) {
       <h1 className="lm-note-view__title">{data.item.title}</h1>
       {data.src && data.slot !== null && <Photo src={data.src} current={data.slot} count={data.images} select={setSlot} />}
       <NoteBody text={data.item.excerpt} tags={data.item.tags} preview />
-      {publicationTransport()?.reports && <div className="lm-row">
+      {data.canReport && publicationTransport()?.reports && <div className="lm-row">
         <Button variant="soft" onClick={() => setReport(true)}>举报笔记</Button>
         <ReportSheet open={report} onClose={() => setReport(false)} targetKind="post"
           targetId={id} postId={id} targetLabel="笔记" />

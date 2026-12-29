@@ -13,6 +13,7 @@ const snapshot = z.object({
 }).strict();
 const result = z.object({ items: z.record(key, snapshot) }).strict();
 const confirmation = z.object({ ok: z.literal(true) }).strict();
+const flagReceipt = confirmation.extend({ created: z.boolean() }).strict();
 const likeState = snapshot.pick({ liked: true, likes: true }).strict();
 
 // 帖子点赞只认服务端的当前值，不写入旧站的互动队列或本地计数。
@@ -39,8 +40,9 @@ export async function publicationFavorite(transport: Transport, id: string, togg
 export async function flagPublication(transport: Transport, id: string, body: string) {
   if (!transport.reports || !transport.current() || !publicNoteId.safeParse(id).success || !body.trim() || body.length > 300)
     throw Error("笔记举报暂不可用");
-  const result = await transport.send("flag", { id, body });
-  if (!transport.current() || !confirmation.safeParse(result).success) throw Error("未能确认举报结果");
+  const result = flagReceipt.safeParse(await transport.send("flag", { id, body }));
+  if (!transport.current() || !result.success) throw Error("未能确认举报结果");
+  return result.data.created;
 }
 
 function ensure(valid: unknown): asserts valid {

@@ -125,12 +125,16 @@ it("收藏查询与举报分开授权，均不回落，换票后旧列表失效"
   await expect(submitReport({ ...report, targetId: "old_1" })).rejects.toThrow();
   await expect(submitReport({ ...report, targetId: "intl_draft", postId: "intl_draft" })).rejects.toThrow();
   await expect(flagPublication(publicationTransport()!, id, "文".repeat(301))).rejects.toThrow();
-  reply({ ok: true });
+  reply({ ok: true, created: true });
   expect(await submitReport(report)).toBe(true);
   expect(mock.send).toHaveBeenCalledExactlyOnceWith("/v1/publication-flag", expect.objectContaining({
     body: JSON.stringify({ id, body: "垃圾广告\n测试线索" }), mode: "same-origin", redirect: "error",
     headers: expect.objectContaining({ "X-Lemo-Subject": subject, "X-Lemo-Revision": revision }),
   }));
+  reply({ ok: true, created: false });
+  expect(await submitReport(report)).toBe(false);
+  reply({ ok: true });
+  await expect(submitReport(report)).rejects.toThrow("未能确认举报结果");
 });
 
 it("拒绝错页、重复或私有摘要、异常收藏计数与举报回执，切号不保留旧收藏", async () => {
@@ -149,7 +153,7 @@ it("拒绝错页、重复或私有摘要、异常收藏计数与举报回执，�
   }
   reply({ favorited: true, favorites: 0 });
   await expect(publicationFavorite(transport, id, true)).rejects.toThrow();
-  reply({ ok: true, reporter: subject });
+  reply({ ok: true, created: true, reporter: subject });
   await expect(submitReport(report)).rejects.toThrow();
   reply(saved);
   const pending = reader.favorites(1, 10);
