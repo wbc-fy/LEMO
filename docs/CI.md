@@ -8,9 +8,11 @@
 
 标题纯逻辑 `packages/model-library/kitTitles.ts`、兼容入口 `src/lib/kitTitles.ts` 和 `tests/lib/model-titles.test.ts` 沿用 kits 范围。标题与价格分开追踪，混改取并集。
 
-价格或标题增量会按 [工作区清单](../packages/model-library/package.json) 解析公开子路径，从对应模块反查 `src`、`packages/model-library` 和 `tests` 里的静态导入、转导出和字面量动态导入，支持相对路径与 `@/`。命中的 Vitest 文件只追加到原计划，后端和浏览器仍由原规则选取。无法解析、纯计算引入新依赖或编译器不可用时全量。新增包、未知文件和高风险变动先按原规则全量，不进入反查。此功能不分析运行时网络、字符串协议和原生端调用。
+[工作区文件表](../scripts/lib/workspace-scope.mjs) 同时登记纯逻辑、旧入口和专项测试。3D 与拼装联验工作台，展柜浏览和改件摆位沿用各自业务用例，抽屉手势和小乐分别联验抽屉动效、停靠及收藏。账号、存档写入、上传、离线同步、跨端契约、包清单和未登记文件仍全量。
 
-本机复用已安装的 TypeScript。远端 impact 在项目安装前，仅命中价格或标题增量时按根锁文件和完整性值在临时目录安装 TypeScript 一项，禁用安装脚本。文档和其他范围不触发安装。回归见 [自动补测用例](../tests/scripts/model-dependents.test.ts)。
+命中工作区增量时，按[根清单](../package.json)的 workspaces 和各包 exports 解析公开子路径，从对应模块反查 `src`、已登记工作区和 `tests` 里的静态导入、转导出和字面量动态导入，支持相对路径与 `@/`。命中的 Vitest 文件只追加到原计划，后端和浏览器仍由原规则选取。无法解析、纯计算引入新依赖或编译器不可用时全量。新增包、未知文件和高风险变动先按原规则全量，不进入反查。此功能不分析运行时网络、字符串协议和原生端调用。
+
+本机复用已安装的 TypeScript。远端 impact 在项目安装前，仅命中工作区增量时按根锁文件和完整性值在临时目录安装 TypeScript 一项，禁用安装脚本。文档和其他范围不触发安装。回归见 [自动补测用例](../tests/scripts/model-dependents.test.ts)。
 
 ## 开发时
 
