@@ -14,6 +14,7 @@
  *   豁免）、postId=""（迁移 1792960002 放宽 required）。
  * 防循环规则②：本文件只 import core + 六叶子。
  */
+import { publicationTransport } from "../edition/session";
 import { pb, sessionUserId } from "../pocketbase";
 import { internationalEdition, isPublicationId, reportReasonLabel, reportReasons } from "../config";
 import { parsePBDate } from "../utils";
@@ -41,9 +42,16 @@ export interface ReportInput {
  * UI 提示"已收到举报"而非报错）。
  */
 export async function submitReport(input: ReportInput): Promise<boolean> {
-  if (internationalEdition && ((input.targetKind === "comment" && input.targetId.startsWith("pubc_")) ||
-      (input.targetKind === "post" && isPublicationId(input.targetId)))) {
+  if (internationalEdition && input.targetKind === "post" && isPublicationId(input.targetId))
     throw Error("此功能目前还不被支持");
+  if (internationalEdition && input.targetKind === "comment" &&
+      (input.targetId.startsWith("pubc_") || /^pub_[a-f0-9]{32}$/.test(input.postId ?? ""))) {
+    const transport = publicationTransport();
+    if (!transport?.interactions || !input.postId) throw Error("此功能目前还不被支持");
+    const body = [reportReasonLabel(input.reason), input.detail?.trim()].filter(Boolean).join("\n");
+    const { reportPublicationComment } = await import("../edition/publication-interactions");
+    await reportPublicationComment(transport, input.postId, input.targetId, body);
+    return true;
   }
   const owner = internationalEdition ? sessionUserId() : null;
   if (!(await remoteBoot())) {
