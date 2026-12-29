@@ -2,6 +2,19 @@
 
 这三个命令只读，不启动应用、不接触云端、不触发发布。新增命令不改变现有 CI 规则或构建入口。使用 Node 22.16 以上，在自己已登记的独立工作树运行。
 
+## 网页构建与模型库
+
+在仓库根目录运行。两个命令都会编译完整 Next 应用，复用已有路由、页面与静态资源。默认写同一份 `.next`，在同一工作树按顺序运行，保留两份产物时使用独立工作树。
+
+| 命令 | 入口 | NEXT_PUBLIC_LEMO_EDITION |
+| --- | --- | --- |
+| `npm run build:web-cn` | [国内](../apps/web-cn/index.mjs) | cn |
+| `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | international |
+
+本地验证设置 `NEXT_PUBLIC_LEMO_BACKEND=mock`，清除终端预设的版本值。若终端已有冲突值，指定目标的命令会在编译前退出。现有 `npm run build` 与 Docker 保留原环境参数。共享接口仍只在国内构建且来源符合原有条件时添加跨站响应头。构建命令不做生产环境配对或部署。
+
+两次构建均检查 `.next/app-build-manifest.json` 中 `/kits/[id]/page` 引用的客户端脚本包含价格状态和行情周期。结合 `tests/lib/model-library.test.ts` 验证详情页经过旧入口调用同一份实现。页面渲染、请求和上传不进入纯计算包。
+
 ## 改件模型直传
 
 - `src/lib/api/modparts/model-upload.ts` 负责现有签发与直传，`authoring.ts` 继续负责作品绑定。国际站只接受本页签发且对应当前账号、原文件和原作品的票据，换票后需重新选文件。保留 GLB、STL 和同票失败重试。尚未接入独立境外文件桶或加工队列。

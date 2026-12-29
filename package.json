@@ -15,6 +15,8 @@
     "prices:collect": "node scripts/kit-prices.mjs",
     "prices:watch": "node scripts/kit-prices.mjs --watch",
     "build": "next build",
+    "build:web-cn": "node apps/build.mjs web-cn",
+    "build:web-global": "node apps/build.mjs web-global",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

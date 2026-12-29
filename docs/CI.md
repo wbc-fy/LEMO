@@ -1,5 +1,7 @@
 # 按影响范围验证
 
+模型库价格的两个纯计算文件 `packages/model-library/kitPrices.ts`、`kitMarketBars.ts` 与 `tests/lib/model-library.test.ts` 沿用 kits 范围，包含价格、模型、搜索、报价扩展、相关后端和浏览器验证，另覆盖知识问答的 catalog-tools、hobby 和改件来源筛选 modparts-discovery。新增包内文件、构建入口、选择器或账号等高风险混改仍走全量。
+
 适用于乐模所有功能分支。以 [工作守则](../CLAUDE.md#验证闸门) 为准。[选择器](../scripts/ci-impact.mjs) 同时供本机和 GitHub Actions 使用。没有涉及真实服务的授权时，只用隔离环境和测试数据。
 
 ## 开发时
