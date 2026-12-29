@@ -31,7 +31,7 @@ function close(server) {
 }
 
 export { fixture as publicationReadFixture };
-async function fixture(t, enabled = true, injected) {
+async function fixture(t, enabled = true, injected, publicationDiscussion) {
   const dir = await mkdtemp(join(tmpdir(),"lemo-read-"));
   const database = join(dir,"community.sqlite");
   const source = communityStore(database);
@@ -53,7 +53,7 @@ async function fixture(t, enabled = true, injected) {
     }
     if (req.url === "/api/lemo/international/check" && tokens.has(body.token)) {
       if (++relay.checks === relay.at) await relay.change();
-      if (relay.valid) return res.end(JSON.stringify({ subject: viewer.subject, admin: false, paused: relay.paused }));
+      if (relay.valid) return res.end(JSON.stringify({ subject: viewer.subject, admin: relay.admin ?? false, paused: relay.paused }));
     }
     return res.writeHead(401).end();
   });
@@ -63,7 +63,7 @@ async function fixture(t, enabled = true, injected) {
     review: binding => ({ ...binding, trusted: true }),
     publication: binding => ({ ...binding, allowed: relay.allowed }),
   };
-  const service = createCommunityServer({ origin, communityOrigin, database, issuer, secret,
+  const service = createCommunityServer({ origin, communityOrigin, database, issuer, secret, publicationDiscussion,
     ...(enabled ? { publicationAuthority: authority } : {}) });
   t.after(async () => {
     await close(service);
@@ -110,7 +110,7 @@ async function fixture(t, enabled = true, injected) {
     relay.ref = { id:privateId,ticket };
     if (grant) return source.authorizePublication(author,relay.ref,authority).id;
   }
-  return { source, relay, request, publish, login, session, database, author, query };
+  return { source, relay, request, publish, login, session, database, author, query, authority, viewer };
 }
 
 test("旧讨论接口在向签发端发送国际帖子编号前拒绝请求", async t => {

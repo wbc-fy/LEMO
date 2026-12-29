@@ -28,6 +28,7 @@ const fields = new Map([
 const reads = new Set([...publicationPaths, "/v1/feed", "/v1/session", "/v1/web", "/v1/signout", "/v1/mail",
   "/v1/mail/read", "/v1/blocks", "/v1/reports", "/v1/discussion", "/v1/engagement"]);
 const optional = new Map([["/v1/messages", ["clientToken"]], ["/v1/engagement", ["kind", "comment"]]]);
+reads.delete("/v1/publication-reply");
 
 // 单进程每分钟最多 20 次内容写入，读操作和治理分别限额。边缘代理另按 IP 限流。
 function rateLimiter() {
@@ -47,12 +48,12 @@ function rateLimiter() {
   };
 }
 
-export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicationAuthority }) {
+export function createCommunityServer({ database, origin, communityOrigin, issuer, secret, publicationAuthority, publicationDiscussion }) {
   checkOrigins(origin, communityOrigin, issuer);
   const verify = makeBridge(issuer, secret);
   const store = communityStore(database);
   const limit = rateLimiter();
-  const reader = publicationReader(store, communityOrigin, verify, limit, publicationAuthority);
+  const reader = publicationReader(store, communityOrigin, verify, limit, publicationAuthority, publicationDiscussion);
 
   async function exchange(codeMode, code) {
     const next = await verify(codeMode, code);
@@ -120,7 +121,8 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
     limit(actor.subject, path);
     // 同一账号重新进入也会轮换会话，以不可用作凭据的版本号提醒其他标签换票。
     if (session) return { subject: actor.subject, admin: actor.admin,
-      revision: sessionRevision(token), ...(reader ? { publicationRead: true } : {}) };
+      revision: sessionRevision(token), ...(reader ? { publicationRead: true } : {}),
+      ...(reader && publicationDiscussion === true ? { publicationDiscussion: true } : {}) };
     if (path === "/v1/web" || path === "/v1/signout") {
       // 先确认当前页面和 Cookie 是同一人，避免旧标签页退出新账号或领取其网页授权码。
       const web = path === "/v1/web";
