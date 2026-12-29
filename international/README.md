@@ -129,6 +129,15 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 
 详情与读图只接受展示编号。复用本人预览的输入、并发和尺寸限制，解码失败不返回原件。转码后再次验票，并核对可见性和当次授权。单进程内同账号重新换票时，保守中止该账号正在进行的读取，其他设备的在途请求也可能需要重试。该措施不能替代签发端的会话撤销。验证命令为 `node --test tests/international/publication-read.test.mjs`，使用本地模拟签发端与合成图片。未接入正式授权源或线上页面。
 
+### 国际图文评论（默认关闭）
+
+创建服务时须同时注入独立 `publicationAuthority` 并显式传 `publicationDiscussion: true`，会话才返回同名能力。生产启动未设置。请求沿用图文同源 POST、16 KiB 上限、账号与会话版本头，每次只向原站验票。图文授权、屏蔽和评论在国际库事务中检查。
+
+- `/v1/publication-discussion` 收 `{id,page,perPage}`，只接受公开号，每页 1–50 条。双向屏蔽过滤后倒序分页，返回 `{items,totalItems}`。待审仅本人或管理可见。
+- `/v1/publication-reply` 收 `{id,body,parent,replyTo}`，返回 `{id}` 数字评论编号。主楼后两项传空串，楼中楼用已公开主楼的十进制编号字符串，点名回复限同楼已公开账号。最多 500 字，共用每分钟 20 次内容写入额度。
+- 内部用 `@` 前缀区分本地目标，复用国际库评论编号和待审记录。仅进程内 `moderatePublicationComment` 接收已核验的管理员、`{id,target,action}` 及独立权限源，发布时另验评论作者资格。旧待审、举报、互动和治理入口不得处理这些评论。首批未开放独立举报、点赞或管理页面。
+- 合成验证命令为 `node --test tests/international/publication-discussion.test.mjs`。
+
 ## 验证与上线边界
 
 在仓库根目录执行 `node --test tests/international/server.test.mjs`。测试使用独立内存库、临时回环端口和模拟签发端，不读取线上配置。

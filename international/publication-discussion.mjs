@@ -1,0 +1,65 @@
+import { requireValue } from "./protocol.mjs";
+
+const unavailable = "内容不存在或已不可见";
+
+// @ 不属于旧接口的目标字符集。复用 entries 的全局编号，旧接口按编号回查也必须先隔离。
+export function localComment(row) {
+  return row?.target_id?.startsWith("@") === true;
+}
+
+export function publicationDiscussion(q, visibility, discussion, decide) {
+  const blocked = q("SELECT 1 FROM blocks WHERE (actor=? AND peer=?) OR (actor=? AND peer=?)");
+  const comment = q("SELECT * FROM entries WHERE id=? AND kind='comment' AND target_kind='post' AND target_id=?");
+
+  function scope(actor, id, authority) {
+    visibility.detail(actor,id,authority);
+    return { ...actor, admin:actor.admin === true, discussion:{
+      kind:"post", target:"@" + id, visible:true, closed:false, validParents:[],
+    } };
+  }
+
+  function checkPeers(subject, target, parent, replyTo) {
+    const peers = [];
+    if (parent) {
+      const root = comment.get(Number(parent),target);
+      requireValue(root?.status === "published" && !root.parent,404,unavailable);
+      peers.push(root.author);
+    }
+    if (replyTo) peers.push(replyTo);
+    for (const peer of peers) requireValue(!blocked.get(subject,peer,peer,subject),404,unavailable);
+  }
+
+  function access(actor, request, authority, reply) {
+    const { id, page, perPage, parent, replyTo, body } = request;
+    const local = scope(actor,id,authority);
+    const { kind, target } = local.discussion;
+    if (!reply) {
+      requireValue(Number.isInteger(perPage) && perPage >= 1 && perPage <= 50);
+      return discussion.list(local,{ kind,target,page,perPage });
+    }
+    requireValue(typeof parent === "string" && (parent === "" ||
+      (/^[1-9][0-9]*$/.test(parent) && Number.isSafeInteger(Number(parent)))) && typeof replyTo === "string");
+    checkPeers(actor.subject,target,parent,replyTo);
+    return discussion.reply(local,{ kind,target,parent,replyTo,body },Date.now());
+  }
+
+  // 仅内部审核调用，不把国际图文或评论交给原站审批。沿用原决策审计和下架级联。
+  function moderate(actor, { id, target, action }, authority) {
+    requireValue(actor.admin === true,403,"需要社区管理员权限");
+    requireValue(Number.isSafeInteger(target) && target > 0 && ["publish","hide"].includes(action));
+    const local = scope(actor,id,authority);
+    const row = comment.get(target,local.discussion.target);
+    requireValue(row,404,unavailable);
+    if (action === "publish") {
+      const author = authority.author(row.author);
+      requireValue(author?.subject === row.author && author.eligible === true && author.paused === false,403,unavailable);
+      scope(author,id,authority);
+      checkPeers(row.author,row.target_id,row.parent,row.reply_to);
+      discussion.checkReplyTo(row.target_kind,row.target_id,row.reply_to,row.parent,null);
+      local.approvedAuthor = row.author;
+    }
+    decide(local,"comment",target,action,Date.now(),true);
+  }
+
+  return { access, moderate };
+}

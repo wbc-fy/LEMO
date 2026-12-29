@@ -5,7 +5,8 @@ import { publicationVisibility } from "./publication-visibility.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { Failure, isSubject, requireValue, textField } from "./protocol.mjs";
 import { mailStore } from "./mail.mjs";
-import { checkDiscussion, commentStore } from "./comments.mjs";
+import { checkDiscussion, commentStore, discussionTarget } from "./comments.mjs";
+import { localComment, publicationDiscussion } from "./publication-discussion.mjs";
 
 const unavailable = "内容不存在或已不可见";
 const cannotContact = "暂时无法联系该用户";
@@ -83,6 +84,7 @@ function operations(db, reviewEvidence) {
   const item = q("SELECT * FROM entries WHERE id=? AND kind=?");
   const mail = mailStore(q);
   const discussion = commentStore(q);
+  const local = publicationDiscussion(q, visibility, discussion, decide);
 
   function blocks(subject) {
     return { blocked: q("SELECT peer FROM blocks WHERE actor=? LIMIT 200").all(subject).map(row => row.peer) };
@@ -90,7 +92,8 @@ function operations(db, reviewEvidence) {
 
   function myReports(subject) {
     const rows = q(`SELECT r.id,e.kind,r.target,r.body,r.created,r.resolved
-      FROM reports r JOIN entries e ON e.id=r.target WHERE r.reporter=? ORDER BY r.id DESC LIMIT 100`)
+      FROM reports r JOIN entries e ON e.id=r.target WHERE r.reporter=? AND COALESCE(e.target_id,'') NOT GLOB '@*'
+      ORDER BY r.id DESC LIMIT 100`)
       .all(subject);
     return { items: rows.map(row => ({ ...row, resolved: !!row.resolved })) };
   }
@@ -116,7 +119,7 @@ function operations(db, reviewEvidence) {
     const reports = admin ? q(`SELECT r.id,e.kind,r.target,r.body,e.status,
       COALESCE(e.title || char(10),'') || e.body AS excerpt
       FROM reports r JOIN entries e ON e.id=r.target
-      WHERE r.resolved=0 ORDER BY r.id LIMIT 50`).all() : [];
+      WHERE r.resolved=0 AND COALESCE(e.target_id,'') NOT GLOB '@*' ORDER BY r.id LIMIT 50`).all() : [];
     const pendingComments = admin ? discussion.pending() : [];
     return { posts, messages, ...blocks(subject), reports, pendingComments };
   }
@@ -147,7 +150,7 @@ function operations(db, reviewEvidence) {
   function report(actor, data, now) {
     const { subject } = actor;
     const row = item.get(id(data.target), data.kind);
-    requireValue(row?.status === "published" && row.author !== subject, 404, unavailable);
+    requireValue(row?.status === "published" && row.author !== subject && !localComment(row), 404, unavailable);
     if (row.kind === "message") requireValue(row.recipient === subject && !row.hidden_recipient, 404, unavailable);
     if (row.target_kind) checkDiscussion(actor, row.target_kind, row.target_id, false, row.old_parent);
     else if (row.kind === "comment") {
@@ -168,7 +171,7 @@ function operations(db, reviewEvidence) {
         !(data.kind === "comment" && ["/v1/report", "/v1/remove"].includes(path))) return;
     if (!engagement && !publishing) requireValue(data.kind === "comment");
     const row = item.get(id(engagement ? data.comment : data.target), engagement ? "comment" : data.kind);
-    requireValue(row && row.status !== "hidden", 404, unavailable);
+    requireValue(row && !localComment(row) && row.status !== "hidden", 404, unavailable);
     if (publishing) requireValue(row.status === "pending", 409, "该内容已审核");
     if (path === "/v1/remove" && row.author === actor.subject) return;
     if (engagement || path === "/v1/reactions") {
@@ -179,20 +182,22 @@ function operations(db, reviewEvidence) {
     if (!row.target_kind && !publishing) return;
     return {
       author: publishing ? row.author : undefined,
-      discussion: row.target_kind ? { kind: row.target_kind, target: row.target_id,
-        oldParents: row.old_parent ? [row.old_parent] : undefined } : undefined,
+      discussion: row.target_kind ? discussionTarget({
+        kind: row.target_kind, target: row.target_id, parent: row.old_parent,
+      }) : undefined,
     };
   }
 
-  function decide(actor, kind, target, action, now) {
+  function decide(actor, kind, target, action, now, localOnly = false) {
     const { subject, approvedAuthor } = actor;
     if (kind === "report") {
       requireValue(action === "resolve");
-      const result = q("UPDATE reports SET resolved=1 WHERE id=? AND resolved=0").run(target);
+      const result = q(`UPDATE reports SET resolved=1 WHERE id=? AND resolved=0
+        AND NOT EXISTS (SELECT 1 FROM entries WHERE id=reports.target AND target_id GLOB '@*')`).run(target);
       requireValue(result.changes === 1, 404, unavailable);
     } else {
       const row = item.get(target, kind);
-      requireValue(row && row.status !== "hidden", 404, unavailable);
+      requireValue(row && localComment(row) === localOnly && row.status !== "hidden", 404, unavailable);
       if (kind === "message") {
         requireValue(action === "hide" &&
           q("SELECT 1 FROM reports WHERE target=? AND resolved=0").get(target), 404, unavailable);
@@ -261,6 +266,8 @@ function operations(db, reviewEvidence) {
     queryPublications: visibility.query,
     publicationDetail: visibility.detail,
     publicationImage: visibility.image,
+    publicationDiscussion: (actor, data, authority, reply) => atomic(db, () => local.access(actor, data, authority, reply)),
+    moderatePublicationComment: (actor, data, authority) => atomic(db, () => local.moderate(actor, data, authority)),
     publication: (actor, input) => atomic(db, () => publication(actor, input)),
     // 仅供进程内审核适配器使用，不能透传浏览器请求。
     publicationReview(actor, request) {

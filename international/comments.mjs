@@ -9,6 +9,9 @@ const parentVisible = "(old_parent IS NULL OR old_parent IN (SELECT value FROM j
 const oldId = /^old_[a-zA-Z0-9_.-]{1,160}$/;
 
 export function discussionTarget({ kind, target, parent }) {
+  // 变更旧目标类型或把公开号伪装成旧楼层，也不能把国际图文编号送到原站。
+  const reserved = /^(?:old_)?pub_[a-f0-9]{32}$/;
+  requireValue(![target,parent].some(value => typeof value === "string" && reserved.test(value)),404,unavailable);
   requireValue(["post", "mod_part", "kit", "owned"].includes(kind) &&
     typeof target === "string" && /^[a-zA-Z0-9_.-]{1,160}$/.test(target));
   // 旧讨论会把目标交给原站验权。国际图文有独立授权，不能走这条路径。
@@ -39,15 +42,35 @@ export function commentStore(q) {
     requireValue(Number.isSafeInteger(page) && page >= 1 && page <= 1000000 &&
       Number.isSafeInteger(perPage) && perPage >= 1 && perPage <= 200);
     const params = [kind, target, actor.subject, Number(actor.admin), JSON.stringify(actor.discussion.validParents)];
-    const totalItems = q(`SELECT COUNT(*) AS n FROM entries WHERE ${visible} AND ${parentVisible}`).get(...params).n;
-    const items = q(`SELECT ${columns} FROM entries WHERE ${visible} AND ${parentVisible} ORDER BY id DESC LIMIT ? OFFSET ?`)
+    // 国际图文不依赖原站楼层。先排除双向屏蔽涉及的作者、主楼及回复对象，再统计和分页。
+    let where = `${visible} AND ${parentVisible}`;
+    let prefix = "";
+    if (target.startsWith("@")) {
+      prefix = `WITH blocked(subject) AS MATERIALIZED (
+        SELECT peer FROM blocks WHERE actor=? UNION SELECT actor FROM blocks WHERE peer=?
+      ) `;
+      where += ` AND author NOT IN blocked AND (reply_to IS NULL OR reply_to NOT IN blocked)
+        AND (parent IS NULL OR EXISTS (SELECT 1 FROM entries root WHERE root.id=entries.parent
+          AND root.target_id=entries.target_id AND root.status='published' AND root.author NOT IN blocked))`;
+      params.unshift(actor.subject,actor.subject);
+    }
+    const totalItems = q(`${prefix}SELECT COUNT(*) AS n FROM entries WHERE ${where}`).get(...params).n;
+    const items = q(`${prefix}SELECT ${columns} FROM entries WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
       .all(...params, perPage, (page - 1) * perPage);
     return { items, totalItems };
   }
 
   function pending() {
     return q(`SELECT ${columns},target_kind AS kind,target_id AS target FROM entries
-      WHERE target_kind IS NOT NULL AND status='pending' ORDER BY id LIMIT 50`).all();
+      WHERE target_kind IS NOT NULL AND target_id NOT GLOB '@*' AND status='pending' ORDER BY id LIMIT 50`).all();
+  }
+
+  function checkReplyTo(kind, target, replyTo, root, old) {
+    if (!replyTo) return;
+    // 楼中楼只允许回复同一楼层中已经公开的作者。
+    requireValue(q(`SELECT 1 FROM entries WHERE target_kind=? AND target_id=? AND author=?
+      AND status='published' AND (id=? OR parent=? OR old_parent=?) LIMIT 1`)
+      .get(kind, target, replyTo, root, root, old), 404, unavailable);
   }
 
   function reply(actor, { kind, target, parent, replyTo, body }, now) {
@@ -68,12 +91,7 @@ export function commentStore(q) {
         AND status='published' AND parent IS NULL AND old_parent IS NULL`).get(root, kind, target),
       404, unavailable);
     }
-    if (replyTo) {
-      // 楼中楼只允许回复同一楼层中已经公开的作者。
-      requireValue(q(`SELECT 1 FROM entries WHERE target_kind=? AND target_id=? AND author=?
-        AND status='published' AND (id=? OR parent=? OR old_parent=?) LIMIT 1`)
-        .get(kind, target, replyTo, root, root, old), 404, unavailable);
-    }
+    checkReplyTo(kind,target,replyTo,root,old);
     const result = q(`INSERT INTO entries(kind,author,created,body,status,target_kind,target_id,parent,old_parent,reply_to)
       VALUES('comment',?,?,?,'pending',?,?,?,?,?)`)
       .run(actor.subject, now, textField(body, 500), kind, target, root, old, replyTo || null);
@@ -118,5 +136,5 @@ export function commentStore(q) {
     return { items };
   }
 
-  return { list, pending, reply, react, engagement, oldParents };
+  return { list, pending, reply, react, engagement, oldParents, checkReplyTo };
 }
