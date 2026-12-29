@@ -84,7 +84,7 @@ jobs:
       - run: npm ci
         if: needs.impact.outputs.web != 'skip'
       - run: npm ci --prefix worker
-        if: needs.impact.outputs.web == 'full'
+        if: needs.impact.outputs.web == 'full' || contains(needs.impact.outputs.unit, 'tests/worker/')
       - name: Web 与 worker 生产依赖审计
         if: needs.impact.outputs.web == 'full'
         run: |
@@ -140,7 +140,7 @@ jobs:
       - run: npm ci
         if: needs.impact.outputs.pocketbase != 'skip'
       - run: npm ci --prefix worker
-        if: needs.impact.outputs.pocketbase == 'full'
+        if: needs.impact.outputs.pocketbase == 'full' || contains(needs.impact.outputs.pb, 'tests/pocketbase/community.integration.mjs')
       - name: 下载后端镜像锁定的 PocketBase
         if: needs.impact.outputs.pocketbase != 'skip'
         shell: bash
