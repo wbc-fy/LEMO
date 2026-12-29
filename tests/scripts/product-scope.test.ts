@@ -34,11 +34,13 @@ it("国际安卓预览读取网页账号、草稿和队列时联验原站", () =
 });
 
 it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
-  for (const name of ["publications", "publication-files", "publication-preview", "publication-review"]) {
+  for (const name of ["publications", "publication-files", "publication-preview", "publication-review", "publication-visibility"]) {
     expect(productScope([`international/${name}.mjs`]).targets).toEqual(["web-global", "community"]);
   }
   expect(productScope(["src/features/publish/PublicationPreview.tsx"]).targets)
     .toEqual([...pages, "community"]);
+  expect(productScope(["src/lib/edition/publication-query.ts"]).targets)
+    .toEqual([...pages, "android-global", "community"]);
   expect(productScope(["scripts/edition-inventory.mjs", "scripts/verify-publication-recovery.mjs",
     "scripts/lib/publication-recovery.mjs"])).toMatchObject({ targets: [], unknown: [] });
   expect(productScope(["international/publication-other.mjs"]).targets).toEqual(all);
