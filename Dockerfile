@@ -18,7 +18,13 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/assembly/package.json ./packages/assembly/
+COPY packages/cabinet/package.json ./packages/cabinet/
+COPY packages/mascot/package.json ./packages/mascot/
+COPY packages/mod-parts/package.json ./packages/mod-parts/
 COPY packages/model-library/package.json ./packages/model-library/
+COPY packages/ui/package.json ./packages/ui/
+COPY packages/viewer-3d/package.json ./packages/viewer-3d/
 RUN npm ci --no-audit --no-fund
 
 ########## ② build：产出 .next/standalone ##########

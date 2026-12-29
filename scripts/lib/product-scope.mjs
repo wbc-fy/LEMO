@@ -1,3 +1,5 @@
+import { workspaceFiles } from "./workspace-scope.mjs";
+
 // 产品联验范围按当前消费者判断。不能据此缩减 ci-impact 的验证计划或授权发布。
 export const targets = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global", "community", "worker"];
 const pages = ["web-cn", "web-global", "android-cn", "pwa-cn"];
@@ -36,6 +38,11 @@ export function productScope(files) {
   for (const path of files) {
     const file = path.replaceAll("\\", "/");
     const invalid = /[\x00-\x1f:]|(?:^|\/)\.{0,2}(?:\/|$)/.test(file);
+    if (workspaceFiles.has(file) && file.startsWith("packages/")) {
+      for (const product of pages) affected.add(product);
+      reasons.add("共用工作区实现由两站网页、国内安卓壳和 PWA 消费");
+      continue;
+    }
     const rule = !invalid && rules.find(([pattern]) => pattern.test(file));
     if (!rule) {
       unknown.add(file);
