@@ -5,12 +5,9 @@ import { FORUM_USER_FIELDS } from "@/lib/forumProjection";
 import { sessionUserId } from "@/lib/pocketbase";
 import type { BlockEntry, ConversationCard, MessagesPage, PrivateMessageRow, User } from "@/lib/types";
 import { communitySubject, internationalCall, resolvePeople } from "./session";
+import { messageId, planChatPage, startChatCursor, type Message, type Page } from "@lemo/community/mail";
 
 type Account = { owner: string; subject: string };
-type Message = {
-  id: number; sender: string; recipient: string; body: string; created: number; read: boolean; unread?: number;
-};
-type Page = { items: Message[]; hasMore: boolean; unread: number };
 const isSubject = (id: string) => /^[a-zA-Z0-9]{32}$/.test(id);
 
 function check(account: Account) {
@@ -51,11 +48,6 @@ async function contacts(account: Account, subjects: string[]) {
     profiles.set(user.id, user);
   }
   return (subject: string) => ({ id: ids[subject] || subject, user: profiles.get(ids[subject]) ?? null });
-}
-
-function messageId(id: string) {
-  if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) throw new Error("消息编号无效");
-  return Number(id);
 }
 
 function page(account: Account, peer: string, before = "") {
@@ -208,35 +200,21 @@ export async function watchChat(owner: string, peerId: string, cursor: MsgCursor
   const account = accountFor(owner);
   const peer = await toCommunity(account, peerId);
   if (!peer) return null;
-  let boundary = cursor.id ? messageId(cursor.id) : 0;
-  let newest = boundary;
-  let before = "";
-  let known = new Set(boundary ? [boundary] : []);
+  let position = startChatCursor(cursor.id);
+  let known: ReadonlySet<number> = new Set(position.boundary ? [position.boundary] : []);
   const monitor = poll(account, async live => {
     // 只在连续补齐至旧边界后推进游标，长时间离线的缺口每轮最多补四页。
     for (let batch = 0; batch < 4; batch++) {
-      const result = await page(account, peer, before);
+      const result = await page(account, peer, position.before);
       if (!live()) return;
-      const oldest = result.items.at(-1)?.id;
-      if (!before) {
-        newest = Math.max(boundary, result.items[0]?.id ?? 0);
-        const visible = new Set(result.items.map(row => row.id));
-        for (const id of known) {
-          if (!visible.has(id) && (!result.hasMore || (oldest && id >= oldest))) {
-            onEvent({ action: "hidden", id: String(id) });
-          }
-        }
-        known = visible;
+      const plan = planChatPage(position, known, result);
+      for (const id of plan.hidden) onEvent({ action: "hidden", id: String(id) });
+      known = plan.visible;
+      for (const row of plan.messages) {
+        onEvent({ action: "new", message: bubble(account, peerId, peer, row) });
       }
-      for (const row of result.items.slice().reverse()) {
-        if (row.id > boundary) onEvent({ action: "new", message: bubble(account, peerId, peer, row) });
-      }
-      if (!result.hasMore || !oldest || oldest <= boundary) {
-        boundary = newest;
-        before = "";
-        break;
-      }
-      before = String(oldest);
+      position = plan.next;
+      if (!position.before) break;
     }
   }, 5000, onConnection);
   return monitor.stop;

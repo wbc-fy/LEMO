@@ -1,3 +1,4 @@
+import { workspaceFiles } from "./workspace-scope.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -32,10 +33,14 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
   const local = path => relative(root, path).split(sep).join("/");
   const { workspaces } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
   const paths = { "@/*": ["src/*"] };
+  const owners = new Map();
   for (const pkg of workspaces) {
     const manifest = JSON.parse(readFileSync(resolve(root, pkg, "package.json"), "utf8"));
     for (const [name, dest] of Object.entries(manifest.exports)) {
-      paths[manifest.name + name.slice(1)] = [pkg + "/" + dest];
+      const file = local(resolve(root, pkg, dest));
+      if (!file.startsWith(pkg + "/")) throw Error("工作区导出越界");
+      owners.set(file, pkg);
+      paths[manifest.name + name.slice(1)] = [file];
     }
   }
   const options = { baseUrl: root, paths, moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -43,7 +48,7 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
   const cache = ts.createModuleResolutionCache(root, name => name, options);
   const reverse = new Map();
   const files = new Set();
-  for (const dir of ["src", "tests", ...workspaces]) {
+  for (const dir of ["src", "tests", "apps", ...workspaces]) {
     for (const path of readdirSync(resolve(root, dir), { recursive: true })) {
       if (/\.[cm]?[jt]sx?$/.test(path)) files.add(local(resolve(root, dir, path)));
     }
@@ -66,15 +71,20 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
       }
       if (spec && ts.isStringLiteralLike(spec)) {
         const name = spec.text;
-        if (file.startsWith("packages/") &&
-            !(file === "packages/model-library/kitMarketBars.ts" && name === "./kitPrices") &&
-            !(file === "packages/viewer-3d/overviewLayout.ts" && name === "./partGeometry")) {
-          throw Error("纯计算模块增加依赖");
+        // 只允许已登记的纯计算模块在同一包内静态引用清单导出的源码。
+        const internal = file.startsWith("packages/");
+        if (internal && (!workspaceFiles.has(file) || !owners.has(file) ||
+            !(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ||
+            !/^\.\/(?:[\w-]+\/)*[\w-]+(?:\.[jt]sx?)?$/.test(name))) {
+          throw Error("无法确认包内依赖 " + file);
         }
         if (/^(?:\.|@\/|@lemo\/)/.test(name) && !/\.(?:css|json|svg)$/.test(name)) {
           const target = ts.resolveModuleName(name, full, options, ts.sys, cache).resolvedModule;
           if (!target) throw Error("无法解析 " + file + " → " + name);
           const dep = local(target.resolvedFileName);
+          if (internal && (!workspaceFiles.has(dep) || owners.get(dep) !== owners.get(file))) {
+            throw Error("工作区依赖越界 " + file);
+          }
           if (!reverse.has(dep)) reverse.set(dep, new Set());
           reverse.get(dep).add(file);
         }

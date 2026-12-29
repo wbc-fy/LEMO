@@ -1,8 +1,11 @@
 **
 !package.json
 !package-lock.json
+!packages/api-client/package.json
 !packages/assembly/package.json
+!packages/auth/package.json
 !packages/cabinet/package.json
+!packages/community/package.json
 !packages/mascot/package.json
 !packages/mod-parts/package.json
 !packages/model-library/package.json

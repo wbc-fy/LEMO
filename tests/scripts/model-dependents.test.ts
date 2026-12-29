@@ -12,7 +12,7 @@ it("新增的工作区转导出、别名和动态引用自动补测，保留已�
   const put = (path: string, source: string) => writeFileSync(join(root, path), source);
   const analyze = () => modelDependents(ts, root);
   try {
-    for (const dir of ["src", "tests", "packages/model-library"]) mkdirSync(join(root, dir), { recursive: true });
+    for (const dir of ["src", "tests", "apps", "packages/model-library"]) mkdirSync(join(root, dir), { recursive: true });
     put("package.json", JSON.stringify({ workspaces: ["packages/model-library"] }));
     const manifest = "packages/model-library/package.json";
     put(manifest, readFileSync(manifest, "utf8"));
@@ -57,8 +57,17 @@ it("新增的工作区转导出、别名和动态引用自动补测，保留已�
       expect(withDependents([price], analyze).full).toBe(true);
     }
     put("src/reuse.ts", "");
-    put(price, 'import "@/bridge";');
-    expect(withDependents([price], analyze).full).toBe(true);
+    put("apps/names.ts", 'export * from "@/labels";');
+    put("tests/via-app.test.ts", 'import "../apps/names";');
+    put(titles, 'export * from "./kitPrices";');
+    expect(withDependents([price], scan).unit).toContain("tests/via-app.test.ts");
+    put("packages/model-library/unlisted.ts", "export {};");
+    for (const edge of ['import "@/bridge";', 'import "../../src/bridge";', 'import "../ui/drawerGesture";',
+      'import "@lemo/ui/drawerGesture";', 'import "external";', 'import "./unlisted";',
+      'import "./unknown";', 'import("./kitPrices")', 'require("./kitPrices")']) {
+      put(titles, edge);
+      expect(withDependents([price], scan).full, edge).toBe(true);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
