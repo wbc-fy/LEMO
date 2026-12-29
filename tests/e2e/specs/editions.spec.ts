@@ -1,5 +1,7 @@
 import { test, expect } from "../support/fixtures";
 import sharp from "sharp";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { loginAs, logout, state, settleFrames } from "../support/helpers";
 
 test.skip(process.env.E2E_EDITIONS !== "1", "通过 E2E_EDITIONS=1 在双版隔离环境执行");
@@ -45,6 +47,10 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
       if (action === "accept" || action === "issue") issued.push(action);
     }
     const url = new URL(request.url());
+    if (url.origin !== origin && (url.origin === domestic || url.origin === process.env.E2E_PB_URL)) {
+      const payload = url.href + (request.postData() ?? "");
+      if (/pub_[a-f0-9]{32}|仅国际站接收本稿|国际笔记楼层|国际笔记作者回复/.test(payload)) leaked.push(url.pathname);
+    }
     if (["POST","PATCH","DELETE"].includes(request.method()) && url.pathname.includes("/collections/posts/records"))
       writes.push(url.pathname);
     if (request.method() === "POST" && /\/collections\/(comments|private_messages)\/records$/.test(url.pathname))
@@ -288,6 +294,21 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await page.goto(origin + "/me/posts");
   expect(await drafts()).toEqual(saved);
   expect(writes).toEqual([]);
+  // 复用本人真实提交的两张图片。仅外部结论由测试夹具代替，领取、取图、展示授权、评论审批走服务模块。
+  const approve = (...args: string[]) => execFileSync(process.execPath,
+    [join(process.env.E2E_REPO_ROOT!, "tests/e2e/support/publication-flow.mjs"), submittedId, ...args],
+    { windowsHide: true, encoding: "utf8", timeout: 10000 });
+  const publicId = approve();
+  expect(publicId).toMatch(/^pub_[0-9a-f]{32}$/);
+  const detailUrl = origin + "/posts/" + publicId;
+  const sendNoteComment = async (body: string) => {
+    await page.getByLabel("评论输入框").fill(body);
+    const sent = page.waitForResponse(r => r.url() === origin + "/v1/publication-reply");
+    await page.locator(".lm-qreply").getByRole("button",{ name:"发送",exact:true }).click();
+    const response = await sent;
+    expect(response.status()).toBe(200);
+    return (await response.json()).id as number;
+  };
   await page.goto(origin + "/");
   await page.reload();
   await goForum();
@@ -366,6 +387,40 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await expect(forum.getByText("新作交流",{exact:true})).toBeVisible();
   await expect(page.getByText("底漆用的哪种？",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("tab",{name:"审核"})).toHaveCount(0);
+  await page.goto(origin + "/me/drafts");
+  await expect(page.getByText("本机没有单独保存的笔记草稿。")).toBeVisible();
+  await expect(page.getByText("账号还没有未完成的笔记。")).toBeVisible();
+  await expect(page.getByText("保留本机草稿").or(page.getByText(title))).toHaveCount(0);
+  await page.goto(origin + "/community");
+  const notes = page.getByRole("tab",{ name:"笔记",exact:true });
+  await notes.click();
+  const lookup = page.getByLabel("笔记关键词");
+  await lookup.fill("独立图文");
+  await lookup.press("Enter");
+  const card = page.getByRole("link").filter({ hasText:title });
+  await expect(card).toHaveAttribute("href","/posts/" + publicId);
+  await card.click();
+  await expect(page).toHaveURL(detailUrl);
+  await expect(page.getByRole("heading",{ name:title })).toBeVisible();
+  await expect(page.getByText("仅国际站接收本稿",{ exact:true })).toBeVisible();
+  for (const [index,width] of [390,1280].entries()) {
+    await page.setViewportSize({ width,height:840 });
+    if (index) await page.getByRole("button",{ name:"下一张",exact:true }).click();
+    const photo = page.getByAltText("笔记图片 " + (index + 1));
+    await expect(photo).toHaveJSProperty("naturalWidth",320);
+    const src = await photo.getAttribute("src");
+    expect(src).toMatch(/^data:image\/jpeg;base64,/);
+    const { channels } = await sharp(Buffer.from(src!.split(",")[1],"base64")).stats();
+    expect(channels[index * 2].mean).toBeGreaterThan(200);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width:390,height:840 });
+  await page.locator("#lm-comments .lm-cmt__prompttext").click();
+  const floor = await sendNoteComment("国际笔记楼层");
+  await expect(page.locator("#lm-comments").getByText("国际笔记楼层",{ exact:true })).toBeVisible();
+  approve(publicId,String(floor));
+  expect(writes).toEqual([]);
+  expect(leaked).toEqual([]);
   await page.goto(origin + "/posts/" + state.posts.search.legacyId);
   await noEditionBadge();
   await page.locator("#lm-comments .lm-cmt__prompttext").click();
@@ -393,6 +448,47 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await checkRisk(3);
   await risk.click();
   await goForum();
+  await page.goto(detailUrl + "#lm-comments");
+  const root = page.locator("#lm-comments .lm-cmt__item").filter({ hasText:"国际笔记楼层" });
+  await expect(root).toBeInViewport();
+  const reacted = page.waitForResponse(r => r.url() === origin + "/v1/publication-reaction");
+  await root.getByLabel("点赞",{ exact:true }).click();
+  expect(await (await reacted).json()).toEqual({ active:true });
+  await expect(root.getByLabel("取消点赞")).toBeVisible();
+  await root.getByRole("button",{ name:"回复",exact:true }).first().click();
+  const child = await sendNoteComment("国际笔记作者回复");
+  approve(publicId,String(child));
+  await page.reload();
+  await expect(root.locator(".lm-cmt__reply").getByText("国际笔记作者回复",{ exact:true })).toBeVisible();
+  await page.goto(origin + "/me/posts");
+  await note.getByRole("button",{ name:/更多操作/ }).click();
+  await page.getByRole("button",{ name:"删除笔记",exact:true }).click();
+  await page.getByRole("button",{ name:"确认删除",exact:true }).click();
+  await expect(note).toHaveCount(0);
+  await layerClosed();
+  await page.goto(detailUrl);
+  await expect(page.getByText("笔记不存在或已不可见")).toBeVisible();
+  await expect(page.locator("#lm-comments")).toHaveCount(0);
+  await expect(page.getByAltText(/笔记图片/)).toHaveCount(0);
+  // 即使持有旧编号并绕开界面，也不能继续取图或读取楼层。
+  expect(await page.evaluate(async id => {
+    const read = (path: string, body: object, extra = {}) => fetch("/v1/" + path, {
+      method: "POST", headers: { "Content-Type":"application/json", ...extra }, body: JSON.stringify(body),
+    });
+    const { subject,revision } = await (await read("session",{})).json();
+    const headers = { "X-Lemo-Subject":subject, "X-Lemo-Revision":revision };
+    return Promise.all([
+      read("publication-image",{ id,slot:0 },headers).then(r => r.status),
+      read("publication-discussion",{ id,page:1,perPage:10 },headers).then(r => r.status),
+    ]);
+  },publicId)).toEqual([404,404]);
+  await page.goto(origin + "/community");
+  await notes.click();
+  await lookup.fill("独立图文");
+  await lookup.press("Enter");
+  await expect(page.getByText("未找到相关笔记")).toBeVisible();
+  expect(writes).toEqual([]);
+  expect(leaked).toEqual([]);
   await page.getByRole("tab",{name:"私信", exact:true}).click();
   await expect(mailbox.getByText("方便分享一下材料清单吗？",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"管理授权"}).click();

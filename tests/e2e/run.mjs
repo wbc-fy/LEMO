@@ -20,7 +20,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -125,6 +126,7 @@ async function main() {
   console.log(`[e2e] pocketbase=${deps.pbBinary}`);
 
   let community;
+  let communityDir;
   let gateway;
   let internationalPort;
   let internationalNext;
@@ -144,7 +146,10 @@ async function main() {
       let port;
       do { port = await getFreePort(); } while (port === webPort || port === Number(new URL(pbUrl()).port));
       const origin = "http://localhost:" + port;
-      community = createCommunityServer({ database: ":memory:", origin: webUrl,
+      const { testAuthority } = await import("./support/publication-flow.mjs");
+      communityDir = await mkdtemp(join(tmpdir(),"lemo-editions-"));
+      community = createCommunityServer({ database: join(communityDir,"community.sqlite"), origin: webUrl,
+        publicationAuthority: testAuthority, publicationDiscussion: true,
         communityOrigin: origin, issuer: pbUrl(), secret });
       await new Promise((resolve, reject) => {
         community.once("error", reject);
@@ -234,6 +239,7 @@ async function main() {
 
     const e2eEnv = {
       ...env,
+      ...(communityDir ? { E2E_PUBLICATION_DB: join(communityDir,"community.sqlite") } : {}),
       E2E_STATE_FILE: statePath,
       E2E_BASE_URL: webUrl,
       E2E_PB_URL: pbUrl(),
@@ -270,6 +276,7 @@ async function main() {
       if (internationalNext.exitCode === null) internationalNext.kill("SIGKILL");
     }
     if (community) await new Promise(done => community.close(done));
+    if (communityDir) await rm(communityDir,{ recursive:true,force:true });
     if (pocketbase) await pocketbase.stop();
   }
 }
