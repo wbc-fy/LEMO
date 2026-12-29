@@ -45,7 +45,8 @@ const nextConfig = {
   assetPrefix: (process.env.NEXT_PUBLIC_ASSET_PREFIX ?? "").replace(/\/+$/, "") || undefined,
   // three 生态包含 ESM/CJS 混合产物，交由 Next 统一转译（M2：R3F 3D 视口）
   transpilePackages: [
-    "@lemo/assembly", "@lemo/cabinet", "@lemo/mascot", "@lemo/mod-parts",
+    "@lemo/api-client", "@lemo/assembly", "@lemo/auth", "@lemo/cabinet",
+    "@lemo/community", "@lemo/mascot", "@lemo/mod-parts",
     "@lemo/model-library", "@lemo/ui", "@lemo/viewer-3d",
     "three", "@react-three/fiber", "@react-three/drei", "three-stdlib",
   ],

@@ -7,6 +7,11 @@ const browser = ["web-cn", "web-global", "pwa-cn"];
 const community = ["web-global", "community"];
 
 const rules = [
+  [/^apps\/android-cn\//, ["android-cn", "android-global"], "安卓配置由正式壳与调试预览构建共用"],
+  [/^apps\/pwa-cn\/manifest\.ts$/, browser, "两站安装清单沿用原网页路由"],
+  [/^apps\/pwa-cn\/install\.ts$/, pages, "网页与安卓壳共享安装提示"],
+  [/^(?:apps\/admin\/|packages\/(?:auth|api-client)\/|src\/lib\/timeoutSignal\.ts$)/, targets, "管理、账号或共享请求需完整核对"],
+  [/^packages\/community\//, [...pages, "android-global", "community"], "社区评论和私信跨端契约"],
   [/^(?:apps\/(?:(?:web|build)\.mjs|web-(?:cn|global)\/index\.mjs)$|packages\/model-library\/kit(?:Prices|MarketBars|Titles)\.ts$|src\/lib\/kit(?:Prices|MarketBars|Titles)\.ts$)/, pages, "共用构建及模型库价格、标题逻辑需两站联验"],
   [/^mobile\/android\/app\/src\/debug\/(?:assets\/legacy-cabinet\.js|java\/com\/lemo67\/app\/(?:LegacyProbe|CabinetArchive|NativeActivity|ShelfModel|NativeAccount|ShelfNetwork|ShelfRepository|ShelfSync)\.kt)$/, ["web-cn", "android-global"], "国际安卓预览使用国内账号及展柜，联验登录状态、按账号隔离的草稿与待同步队列"],
   [/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/InternationalCommunity\.kt$/, ["web-cn", "web-global", "android-global", "community"], "国际安卓预览经原站授权后交给外部浏览器"],

@@ -1,0 +1,9 @@
+{
+  "name": "@lemo/auth",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./authFlow": "./authFlow.ts",
+    "./authTransition": "./authTransition.ts"
+  }
+}

@@ -14,6 +14,8 @@
 
 本机复用已安装的 TypeScript。远端 impact 在项目安装前，仅命中工作区增量时按根锁文件和完整性值在临时目录安装 TypeScript 一项，禁用安装脚本。文档和其他范围不触发安装。回归见 [自动补测用例](../tests/scripts/model-dependents.test.ts)。
 
+账号、接口客户端、社区协议三个工作区和后台、PWA 入口维持全量。安卓配置 `apps/android-cn/**` 与 `mobile/**` 一并进入原生验证，保留关联后端检查。单改任一入口也要运行 `app-targets-mobile.test.ts` 和 `background.test.ts`，核对正式域名、桥接来源和调试限制。纯计算模块只放行同一工作区内已登记且由清单导出的相对静态引用。跨包、未登记依赖、动态引用或指向网页实现时回到全量。反查包含 `apps` 以跟踪移动后的调用方。
+
 ## 开发时
 
 在功能工作树根目录使用 Node 22 或更高版本。先核对本地基线与 PR 目标。Fork 可设置环境变量 `IMPACT_BASE=upstream/main`。涉及多次提交时合并整个分支的范围。
