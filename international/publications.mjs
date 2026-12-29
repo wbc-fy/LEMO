@@ -43,6 +43,17 @@ function validateRights(r) {
     ["own","photo","adapt","permission","open"].includes(r.origin) && text(r.source, 1000) &&
     (["own","photo"].includes(r.origin) || r.source.trim().length >= 5), 400, "请确认图文来源与授权");
 }
+// 收稿和后台复核使用相同的字段验证和原件顺序，分块处理以便复核时逐张读取。
+export function submissionDigest(post, rights, cover, submit) {
+  validatePost(post, submit);
+  if (submit) validateRights(rights);
+  const hash = createHash("sha256").update(JSON.stringify([post, rights, cover]));
+  return {
+    add(mime, bytes) { hash.update(JSON.stringify([mime, bytes.length])).update(bytes); },
+    finish() { return hash.digest("hex"); },
+  };
+}
+
 function present(row) {
   return { id: row.id, updated: row.updated, status: row.status, images: row.images,
     coverIndex: row.cover, post: JSON.parse(row.content) };
@@ -84,16 +95,13 @@ export function publications(db) {
     requireValue(action === "draft" || submit);
     requireValue(!paused, 403, "社区暂时停止投稿");
     keys(metadata, submit ? ["action","id","post","rights","coverIndex"] : ["action","id","post"]);
-    validatePost(post, submit);
+    const digest = submissionDigest(post, rights, coverIndex, submit);
     if (submit) {
-      validateRights(rights);
       requireValue(files.length ? Number.isInteger(coverIndex) && coverIndex >= 0 &&
         coverIndex < files.length : coverIndex == null);
     }
-    const hash = createHash("sha256").update(JSON.stringify([post, rights, coverIndex]));
-    for (const { mime, bytes } of files)
-      hash.update(JSON.stringify([mime, bytes.length])).update(bytes);
-    const fingerprint = hash.digest("hex");
+    for (const { mime, bytes } of files) digest.add(mime, bytes);
+    const fingerprint = digest.finish();
     if (current?.status === "pending") {
       requireValue(submit && current.fingerprint === fingerprint, 409, "已提交的内容不可覆盖，请核对我的稿件");
       return present(current);
