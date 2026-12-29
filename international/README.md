@@ -135,7 +135,11 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 
 - `/v1/publication-discussion` 收 `{id,page,perPage}`，只接受公开号，每页 1–50 条。双向屏蔽过滤后倒序分页，返回 `{items,totalItems}`。待审仅本人或管理可见。
 - `/v1/publication-reply` 收 `{id,body,parent,replyTo}`，返回 `{id}` 数字评论编号。主楼后两项传空串，楼中楼用已公开主楼的十进制编号字符串，点名回复限同楼已公开账号。最多 500 字，共用每分钟 20 次内容写入额度。
-- 内部用 `@` 前缀区分本地目标，复用国际库评论编号和待审记录。仅进程内 `moderatePublicationComment` 接收已核验的管理员、`{id,target,action}` 及独立权限源，发布时另验评论作者资格。旧待审、举报、互动和治理入口不得处理这些评论。首批未开放独立举报、点赞或管理页面。
+- 内部用 `@` 前缀区分本地目标，复用国际库评论编号和待审记录。仅进程内 `moderatePublicationComment` 接收已核验的管理员、`{id,target,action}` 及独立权限源，发布时另验评论作者资格。旧待审、举报、互动和治理入口不得处理这些评论。
+- 会话同时声明 `publicationInteractions: true`。以下互动复用图文讨论开关、暂停和授权检查。图文编号为 id，评论编号 comment 必须是正整数，只有批量统计可传 null。
+- `/v1/publication-engagement` 收 `{id,comment}`，返回以评论编号为键的 items。null 取最近 1000 条可见公开评论，屏蔽先于截取。只返回点赞、表情计数与本人选择，不返回参与者名单。单查不可见评论返回 404。
+- `/v1/publication-reaction` 收 `{id,comment,emoji}`，空串切换点赞，表情沿用原列表，返回 active。`/v1/publication-remove` 收 `{id,comment}`，仅本人可撤下待审或公开评论，主楼连同回复一起隐藏。`/v1/publication-report` 收 `{id,comment,body}`，仅可举报他人公开评论，理由 1–300 字，重复举报保留首份。三项共用内容写入限额。
+- 举报仅留国际库。进程内 `publicationReports(admin,{id},authority)` 按图文读取最早 50 件未结举报，隐藏举报人。管理员可用 `moderatePublicationComment` 传 hide 下架评论，传 resolve 时 target 为举报编号。评论下架后仍可结案，整篇图文撤权后拒绝访问该队列，不能借同号重投恢复旧权限。未开放管理页面。
 - 合成验证命令为 `node --test tests/international/publication-discussion.test.mjs`。
 
 ## 验证与上线边界

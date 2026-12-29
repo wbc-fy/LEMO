@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { publicationReadFixture } from "./publication-read.test.mjs";
 
 const list = "publication-discussion";
 const reply = "publication-reply";
+const engagement = "publication-engagement";
+const reaction = "publication-reaction";
+const remove = "publication-remove";
+const report = "publication-report";
+const actions = (id,comment) => [
+  [engagement,{ id,comment }], [reaction,{ id,comment,emoji:"" }],
+  [report,{ id,comment,body:"举报内容" }], [remove,{ id,comment }],
+];
 const page = id => ({ id,page:1,perPage:50 });
 const message = id => ({ id,body:"国际图文评论",parent:"",replyTo:"" });
 const empty = { items:[],totalItems:0 };
@@ -26,15 +35,18 @@ test("读取授权与讨论开关缺一不可",async t => {
   for (const [enabled,option] of [[true,undefined],[true,false],[true,"true"],[false,true]]) {
     const f = await publicationReadFixture(t,enabled,undefined,option);
     assert.equal(Object.hasOwn(f.session,"publicationDiscussion"),false);
+    assert.equal(Object.hasOwn(f.session,"publicationInteractions"),false);
     const id = f.publish();
     await f.request(list,page(id),404);
     await f.request(reply,message(id),404);
+    for (const [path,data] of actions(id,1)) await f.request(path,data,404);
   }
 });
 
 test("同源验票，评论待审仅本人和管理可见，审核后才能回复，主楼下架级联",async t => {
   const { request,session,id,source,author,authority,viewer,admin,moderate,relay } = await fixture(t);
   assert.equal(session.publicationDiscussion,true);
+  assert.equal(session.publicationInteractions,true);
   assert.equal(session.publicationRead,true);
   const { id:target } = await request(reply,message(id));
   assert.ok(Number.isSafeInteger(target) && target > 0);
@@ -161,11 +173,160 @@ test("审核前点名的楼中楼作者已不可见时不能再放行",async t =
   assert.throws(() => moderate(pending.id));
 });
 
+test("点赞和表情独立切换，聚合仅返回计数和本人的选择",async t => {
+  const { id,request,source,authority,send,author,moderate,relay,block,viewer } = await fixture(t);
+  const comment = send(author);
+  const ref = { id,comment };
+  for (const [path,data] of actions(id,comment)) await request(path,data,404);
+  moderate(comment);
+  assert.deepEqual(await request(engagement,ref),{ items:{} });
+  await request(reaction,{ ...ref,emoji:"?" },400);
+  for (const emoji of ["","👍","❤️"]) {
+    assert.deepEqual(await request(reaction,{ ...ref,emoji }),{ active:true });
+    source.publicationInteraction(member,"/v1/"+reaction,{ ...ref,emoji },authority);
+  }
+  assert.deepEqual(await request(reaction,{ ...ref,emoji:"❤️" }),{ active:false });
+  const expected = { items:{ [comment]:{ likes:2,liked:true,reactions:{ "👍":2,"❤️":1 },mine:{ "👍":true } } } };
+  assert.deepEqual(await request(engagement,ref),expected);
+  assert.deepEqual(await request(engagement,{ id,comment:null }),expected);
+  block(member,viewer);
+  assert.deepEqual((await request(engagement,ref)).items[comment],{
+    likes:1,liked:true,reactions:{ "👍":1 },mine:{ "👍":true },
+  });
+  assert.deepEqual(await request(reaction,{ ...ref,emoji:"" }),{ active:false });
+  for (const body of relay.requests) assert.deepEqual(Object.keys(body),[body.code ? "code" : "token"]);
+});
+
+test("本人可撤下待审与已发布主楼，子楼互动随主楼一起隐藏",async t => {
+  const { id,request,send,viewer,moderate } = await fixture(t);
+  const pending = send(viewer);
+  assert.deepEqual(await request(remove,{ id,comment:pending }),{ ok:true });
+  assert.throws(() => moderate(pending));
+  const root = send(viewer);
+  moderate(root);
+  await request(report,{ id,comment:root,body:"本人" },404);
+  const child = send(member,{ parent:String(root) });
+  moderate(child);
+  await request(reaction,{ id,comment:child,emoji:"" });
+  await request(remove,{ id,comment:child },404);
+  await request(remove,{ id,comment:root });
+  await request(remove,{ id,comment:root },404);
+  assert.deepEqual(await request(engagement,{ id,comment:null }),{ items:{} });
+  for (const [path,data] of actions(id,child)) await request(path,data,404);
+  assert.deepEqual(await request(list,page(id)),empty);
+});
+
+test("举报去重、管理员按图文处置，旧治理入口不能读取或结案",async t => {
+  const { id,source,authority,admin,request,send,viewer,moderate,relay } = await fixture(t);
+  const comment = send(member);
+  moderate(comment);
+  const data = { id,comment,body:"请核查" };
+  for (const body of [" ","字".repeat(301)]) await request(report,{ ...data,body },400);
+  assert.deepEqual(await request(report,data),{ ok:true });
+  await request(report,{ ...data,body:"重复举报" });
+  const read = () => source.publicationReports(admin,{ id },authority).items;
+  assert.throws(() => source.publicationReports(viewer,{ id },authority));
+  const rows = read();
+  assert.equal(rows.length,1);
+  const [{ id:target,created }] = rows;
+  assert.deepEqual({ ...rows[0] },{ id:target,created,target:comment,body:data.body,status:"published",excerpt:message(id).body });
+  assert.deepEqual(source.feed(admin).reports,[]);
+  assert.deepEqual(source.reports(viewer.subject).items,[]);
+  relay.admin = true;
+  await request("moderate",{ kind:"report",target,action:"resolve" },404);
+  assert.throws(() => source.moderatePublicationComment(viewer,{ id,target,action:"resolve" },authority));
+  moderate(comment,"hide");
+  assert.equal(read()[0].status,"hidden");
+  moderate(target,"resolve");
+  assert.deepEqual(read(),[]);
+  assert.throws(() => moderate(target,"resolve"));
+  for (const body of relay.requests) assert.deepEqual(Object.keys(body),[body.code ? "code" : "token"]);
+});
+
+test("屏蔽任一关联作者时不可单查、计数或写互动",async t => {
+  const { id,request,author,viewer,send,moderate,block } = await fixture(t);
+  const root = send(author);
+  moderate(root);
+  const child = send(member,{ parent:String(root) });
+  moderate(child);
+  const named = send(author,{ parent:String(root),replyTo:member.subject });
+  moderate(named);
+  for (const comment of [child,named]) await request(reaction,{ id,comment,emoji:"" });
+  for (const [a,b] of [[member,viewer],[viewer,member]]) {
+    block(a,b);
+    for (const comment of [child,named]) {
+      for (const [path,data] of actions(id,comment)) await request(path,data,404);
+    }
+    assert.deepEqual(await request(engagement,{ id,comment:null }),{ items:{} });
+    block(a,b,false);
+  }
+  const other = send(member);
+  moderate(other);
+  const sub = send(author,{ parent:String(other) });
+  moderate(sub);
+  block(member,viewer);
+  for (const [path,data] of actions(id,sub)) await request(path,data,404);
+});
+
+test("所有互动严格绑定来源、字段、版本、当前授权与稿件",async t => {
+  const { id,request,send,moderate,relay,session,login } = await fixture(t);
+  const comment = send(member);
+  moderate(comment);
+  const batch = actions(id,comment);
+  await login();
+  for (const [path,data] of batch) {
+    await request(path,data,403,{ Origin:"http://127.0.0.1:12001" });
+    await request(path,data,401,{ "X-Lemo-Revision":session.revision });
+    await request(path,{ ...data,subject:member.subject },400);
+    for (const invalid of [0,-1,1.5,"1",Number.MAX_SAFE_INTEGER+1]) await request(path,{ ...data,comment:invalid },400);
+    if (path !== engagement) await request(path,{ ...data,comment:null },400);
+    relay.paused = true;
+    await request(path,data,403);
+    relay.paused = false;
+  }
+});
+
+test("撤权与同号重投后旧评论号无法被新稿件使用",async t => {
+  const { id,request,send,moderate,relay,author,source,publish,admin,authority } = await fixture(t);
+  const comment = send(member);
+  moderate(comment);
+  await request(report,{ id,comment,body:"只属于旧稿" });
+  const [{ id:target }] = source.publicationReports(admin,{ id },authority).items;
+  source.revokePublication(author,relay.ref);
+  assert.throws(() => source.publicationReports(admin,{ id },authority));
+  for (const [path,data] of actions(id,comment)) await request(path,data,404);
+  source.publication(author,{ metadata:{ action:"delete",id:relay.ref.id },files:[] });
+  const next = publish();
+  for (const [path,data] of actions(next,comment)) await request(path,data,404);
+  assert.deepEqual(source.publicationReports(admin,{ id:next },authority).items,[]);
+  assert.throws(() => source.moderatePublicationComment(admin,{ id:next,target,action:"resolve" },authority));
+});
+
+test("最近千条只统计可见评论，指定公开旧楼仍可单查",async t => {
+  const { database,id,author,viewer,request,block } = await fixture(t);
+  const db = new DatabaseSync(database);
+  try {
+    db.prepare(`WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1002)
+      INSERT INTO entries(id,kind,author,created,body,status,target_kind,target_id)
+      SELECT i,'comment',CASE WHEN i=1002 THEN ? ELSE ? END,i,'内容','published','post',? FROM seq`)
+      .run(member.subject,author.subject,"@"+id);
+  } finally { db.close(); }
+  for (const comment of [1,2,3,1002]) await request(reaction,{ id,comment,emoji:"" });
+  const keys = async () => Object.keys((await request(engagement,{ id,comment:null })).items);
+  assert.deepEqual(await keys(),["3","1002"]);
+  block(viewer,member);
+  assert.deepEqual(await keys(),["2","3"]);
+  assert.equal((await request(engagement,{ id,comment:1 })).items[1].liked,true);
+});
+
 test("图文回复消耗内容写入额度，读取独立限流",async t => {
   const now = Date.now();
   t.mock.method(Date,"now",() => now);
   const { request,id } = await fixture(t);
-  for (let i=0;i<20;i++) await request(reply,message(id));
+  const { id:comment } = await request(reply,message(id));
+  for (let i=1;i<20;i++) await request(reply,message(id));
   await request(reply,message(id),429);
+  for (const [path,data] of actions(id,comment).slice(1)) await request(path,data,429);
+  assert.deepEqual(await request(engagement,{ id,comment:null }),{ items:{} });
   assert.equal((await request(list,page(id))).totalItems,20);
 });
