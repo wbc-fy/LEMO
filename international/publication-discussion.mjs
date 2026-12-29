@@ -7,7 +7,7 @@ export function localComment(row) {
   return row?.target_id?.startsWith("@") === true;
 }
 
-export function publicationDiscussion(q, visibility, discussion, decide) {
+export function publicationDiscussion(q, visibility, discussion, decide, report) {
   const blocked = q("SELECT 1 FROM blocks WHERE (actor=? AND peer=?) OR (actor=? AND peer=?)");
   const comment = q("SELECT * FROM entries WHERE id=? AND kind='comment' AND target_kind='post' AND target_id=?");
 
@@ -43,11 +43,46 @@ export function publicationDiscussion(q, visibility, discussion, decide) {
     return discussion.reply(local,{ kind,target,parent,replyTo,body },Date.now());
   }
 
+  function interact(actor, path, { id, comment:entry, emoji, body }, authority) {
+    const local = scope(actor,id,authority);
+    const { target } = local.discussion;
+    const aggregate = path === "/v1/publication-engagement";
+    if (aggregate && entry === null) return discussion.engagement(local,{ target });
+    requireValue(Number.isSafeInteger(entry) && entry > 0);
+    const row = comment.get(entry,target);
+    requireValue(row && row.status !== "hidden",404,unavailable);
+    if (path === "/v1/publication-remove") {
+      // 允许撤下自己的待审或公开评论，即使已经屏蔽了楼主。
+      requireValue(row.author === actor.subject,404,unavailable);
+      decide(local,"comment",entry,"remove",Date.now(),true);
+      return { ok:true };
+    }
+    requireValue(row.status === "published" && !blocked.get(actor.subject,row.author,row.author,actor.subject),404,unavailable);
+    checkPeers(actor.subject,target,row.parent,row.reply_to);
+    if (aggregate) return discussion.engagement(local,{ target,comment:entry });
+    if (path === "/v1/publication-reaction") return discussion.react(local,{ kind:"comment",target:entry,emoji });
+    requireValue(path === "/v1/publication-report");
+    report(local,{ kind:"comment",target:entry,body },Date.now(),true);
+    return { ok:true };
+  }
+
+  // 仅内部按图文取未结举报，不返回举报人。本人删除或管理员下架后仍可核对并结案。
+  function reports(actor, { id }, authority) {
+    requireValue(actor.admin === true,403,"需要社区管理员权限");
+    const local = scope(actor,id,authority);
+    const items = q(`SELECT r.id,r.target,r.body,r.created,e.status,e.body AS excerpt
+      FROM reports r JOIN entries e ON e.id=r.target
+      WHERE e.kind='comment' AND e.target_kind='post' AND e.target_id=? AND r.resolved=0
+      ORDER BY r.id LIMIT 50`).all(local.discussion.target);
+    return { items };
+  }
+
   // 仅内部审核调用，不把国际图文或评论交给原站审批。沿用原决策审计和下架级联。
   function moderate(actor, { id, target, action }, authority) {
     requireValue(actor.admin === true,403,"需要社区管理员权限");
-    requireValue(Number.isSafeInteger(target) && target > 0 && ["publish","hide"].includes(action));
+    requireValue(Number.isSafeInteger(target) && target > 0 && ["publish","hide","resolve"].includes(action));
     const local = scope(actor,id,authority);
+    if (action === "resolve") return decide(local,"report",target,action,Date.now(),true);
     const row = comment.get(target,local.discussion.target);
     requireValue(row,404,unavailable);
     if (action === "publish") {
@@ -61,5 +96,5 @@ export function publicationDiscussion(q, visibility, discussion, decide) {
     decide(local,"comment",target,action,Date.now(),true);
   }
 
-  return { access, moderate };
+  return { access, moderate, interact, reports };
 }

@@ -3,7 +3,14 @@ import { apiCredential } from "./http.mjs";
 import { isSubject, readJson, requireValue } from "./protocol.mjs";
 import { validAuthority } from "./publication-visibility.mjs";
 
+const interactions = new Map([
+  ["/v1/publication-engagement", ["id", "comment"]],
+  ["/v1/publication-reaction", ["id", "comment", "emoji"]],
+  ["/v1/publication-remove", ["id", "comment"]],
+  ["/v1/publication-report", ["id", "comment", "body"]],
+]);
 const fields = new Map([
+  ...interactions,
   ["/v1/publication-query", ["query"]],
   ["/v1/publication-detail", ["id"]],
   ["/v1/publication-image", ["id", "slot"]],
@@ -31,7 +38,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
     const path = req.url;
     const reply = path === "/v1/publication-reply";
     const comments = reply || path === "/v1/publication-discussion";
-    requireValue(!comments || discussion === true, 404, "接口不存在");
+    requireValue(!(comments || interactions.has(path)) || discussion === true, 404, "接口不存在");
     requireValue(req.method === "POST", 405, "请求方式不支持");
     const token = apiCredential(req, communityOrigin);
     const subject = req.headers["x-lemo-subject"];
@@ -53,6 +60,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
         keys.every(key => Object.hasOwn(body, key)));
       const actor = await check();
       limit(subject, path);
+      if (interactions.has(path)) return store.publicationInteraction(actor, path, body, authority);
       if (comments) return store.publicationDiscussion(actor, body, authority, reply);
       if (path === "/v1/publication-query") return store.queryPublications(actor, body.query, authority);
       if (path === "/v1/publication-detail") return store.publicationDetail(actor, body.id, authority);
