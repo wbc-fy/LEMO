@@ -84,7 +84,7 @@ function operations(db, reviewEvidence) {
   const item = q("SELECT * FROM entries WHERE id=? AND kind=?");
   const mail = mailStore(q);
   const discussion = commentStore(q);
-  const local = publicationDiscussion(q, visibility, discussion, decide);
+  const local = publicationDiscussion(q, visibility, discussion, decide, report);
 
   function blocks(subject) {
     return { blocked: q("SELECT peer FROM blocks WHERE actor=? LIMIT 200").all(subject).map(row => row.peer) };
@@ -147,10 +147,10 @@ function operations(db, reviewEvidence) {
     q("INSERT OR IGNORE INTO blocks(actor,peer) VALUES(?,?)").run(subject, data.subject);
   }
 
-  function report(actor, data, now) {
+  function report(actor, data, now, localOnly = false) {
     const { subject } = actor;
     const row = item.get(id(data.target), data.kind);
-    requireValue(row?.status === "published" && row.author !== subject && !localComment(row), 404, unavailable);
+    requireValue(row?.status === "published" && row.author !== subject && localComment(row) === localOnly, 404, unavailable);
     if (row.kind === "message") requireValue(row.recipient === subject && !row.hidden_recipient, 404, unavailable);
     if (row.target_kind) checkDiscussion(actor, row.target_kind, row.target_id, false, row.old_parent);
     else if (row.kind === "comment") {
@@ -192,7 +192,10 @@ function operations(db, reviewEvidence) {
     const { subject, approvedAuthor } = actor;
     if (kind === "report") {
       requireValue(action === "resolve");
-      const result = q(`UPDATE reports SET resolved=1 WHERE id=? AND resolved=0
+      const result = localOnly ? q(`UPDATE reports SET resolved=1 WHERE id=? AND resolved=0
+        AND EXISTS (SELECT 1 FROM entries WHERE id=reports.target AND kind='comment'
+          AND target_kind='post' AND target_id=? AND target_id GLOB '@*')`).run(target, actor.discussion.target)
+        : q(`UPDATE reports SET resolved=1 WHERE id=? AND resolved=0
         AND NOT EXISTS (SELECT 1 FROM entries WHERE id=reports.target AND target_id GLOB '@*')`).run(target);
       requireValue(result.changes === 1, 404, unavailable);
     } else {
@@ -267,6 +270,8 @@ function operations(db, reviewEvidence) {
     publicationDetail: visibility.detail,
     publicationImage: visibility.image,
     publicationDiscussion: (actor, data, authority, reply) => atomic(db, () => local.access(actor, data, authority, reply)),
+    publicationInteraction: (actor, path, data, authority) => atomic(db, () => local.interact(actor, path, data, authority)),
+    publicationReports: (actor, data, authority) => atomic(db, () => local.reports(actor, data, authority)),
     moderatePublicationComment: (actor, data, authority) => atomic(db, () => local.moderate(actor, data, authority)),
     publication: (actor, input) => atomic(db, () => publication(actor, input)),
     // 仅供进程内审核适配器使用，不能透传浏览器请求。

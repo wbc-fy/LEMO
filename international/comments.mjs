@@ -6,6 +6,13 @@ const columns = `id,author,body,created,status,
 const visible = `target_kind=? AND target_id=? AND
   (status='published' OR (status='pending' AND (author=? OR ?)))`;
 const parentVisible = "(old_parent IS NULL OR old_parent IN (SELECT value FROM json_each(?)))";
+// 评论列表和互动聚合共用同一组双向屏蔽条件，均在排序和截断之前过滤。
+const blocked = `blocked(subject) AS MATERIALIZED (
+  SELECT peer FROM blocks WHERE actor=? UNION SELECT actor FROM blocks WHERE peer=?
+)`;
+const localVisible = ` AND author NOT IN blocked AND (reply_to IS NULL OR reply_to NOT IN blocked)
+  AND (parent IS NULL OR EXISTS (SELECT 1 FROM entries root WHERE root.id=entries.parent
+    AND root.target_id=entries.target_id AND root.status='published' AND root.author NOT IN blocked))`;
 const oldId = /^old_[a-zA-Z0-9_.-]{1,160}$/;
 
 export function discussionTarget({ kind, target, parent }) {
@@ -46,12 +53,8 @@ export function commentStore(q) {
     let where = `${visible} AND ${parentVisible}`;
     let prefix = "";
     if (target.startsWith("@")) {
-      prefix = `WITH blocked(subject) AS MATERIALIZED (
-        SELECT peer FROM blocks WHERE actor=? UNION SELECT actor FROM blocks WHERE peer=?
-      ) `;
-      where += ` AND author NOT IN blocked AND (reply_to IS NULL OR reply_to NOT IN blocked)
-        AND (parent IS NULL OR EXISTS (SELECT 1 FROM entries root WHERE root.id=entries.parent
-          AND root.target_id=entries.target_id AND root.status='published' AND root.author NOT IN blocked))`;
+      prefix = `WITH ${blocked} `;
+      where += localVisible;
       params.unshift(actor.subject,actor.subject);
     }
     const totalItems = q(`${prefix}SELECT COUNT(*) AS n FROM entries WHERE ${where}`).get(...params).n;
@@ -115,13 +118,16 @@ export function commentStore(q) {
     const kind = actor.discussion?.kind;
     checkDiscussion(actor, kind, target);
     // 只返回计数和本人的选择，单次聚合上限为最近 1000 条公开评论。
-    const rows = q(`WITH selected AS (
+    const local = target.startsWith("@");
+    const params = [kind, target, JSON.stringify(actor.discussion.validParents), comment ?? null, comment ?? null, actor.subject];
+    if (local) params.unshift(actor.subject,actor.subject);
+    const rows = q(`WITH ${local ? blocked + "," : ""} selected AS (
       SELECT id FROM entries WHERE target_kind=? AND target_id=? AND status='published' AND ${parentVisible}
-      AND (? IS NULL OR id=?)
+      AND (? IS NULL OR id=?) ${local ? localVisible : ""}
       ORDER BY id DESC LIMIT 1000
     ) SELECT r.entry,r.emoji,COUNT(*) AS total,MAX(r.actor=?) AS mine
-      FROM selected s JOIN reactions r ON r.entry=s.id GROUP BY r.entry,r.emoji`)
-      .all(kind, target, JSON.stringify(actor.discussion.validParents), comment ?? null, comment ?? null, actor.subject);
+      FROM selected s JOIN reactions r ON r.entry=s.id
+      ${local ? "WHERE r.actor NOT IN blocked" : ""} GROUP BY r.entry,r.emoji`).all(...params);
     const items = {};
     for (const row of rows) {
       const cell = items[row.entry] ??= { likes: 0, liked: false, reactions: {}, mine: {} };
