@@ -6,6 +6,25 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+test("模型库价格纯计算沿用 kits，未知包内文件及高风险混改仍全量", () => {
+  const expected = plan(["src/lib/kitMarketBars.ts"]);
+  assert.equal(expected.web, "targeted");
+  assert.ok(expected.unit.some(filter => "model-library.test.ts".includes(filter)));
+  assert.ok(expected.unit.includes("catalog-tools.test.ts"));
+  assert.ok(expected.unit.includes("hobby.test.ts"));
+  assert.ok(expected.e2e.includes("tests/e2e/specs/modparts-discovery.spec.ts"));
+  assert.ok(!plan(["src/lib/kitArt.ts"]).unit.includes("catalog-tools.test.ts"));
+  const files = ["packages/model-library/kitPrices.ts", "packages/model-library/kitMarketBars.ts",
+    "tests/lib/model-library.test.ts", "tests/kitPrices.test.ts", "tests/kitMarketBars.test.ts"];
+  for (const file of files) assert.deepEqual(plan([file]), expected, file);
+  assert.deepEqual(plan(files), expected);
+  for (const extra of ["packages/model-library/kitPrices.tsx", "packages/model-library/new.ts",
+    "src/lib/auth.ts", "src/features/cabinet/editDraft.ts", "src/lib/nativeCabinet.ts",
+    "apps/web-global/index.mjs", "next.config.mjs", "scripts/ci-impact.mjs"]) {
+    assert.ok(plan([...files, extra]).full, extra);
+  }
+});
+
 test("文档只做完整性和规则检查，后台测试不能被当成文档", () => {
   const docs = plan(["docs/planning/PLAN.md", "README.md", "CHANGELOG.md", "CLAUDE.md", "AGENTS.md",
     ".github/ISSUE_TEMPLATE/task.md", ".github/pull_request_template.md"]);
