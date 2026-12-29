@@ -47,7 +47,7 @@ export function makeBridge(issuer, secret) {
 
   // 会话状态以国内即时判定为准。网络异常或凭证失效时一律拒绝，不缓存角色。
   let inFlight = 0;
-  return async (exchange, credential, { recipient, author, discussion, web, signout, requirePauseStatus = false } = {}) => {
+  return async (exchange, credential, { recipient, author, discussion, web, signout, signal, requirePauseStatus = false } = {}) => {
     requireValue(isTicket(credential), 401, "请重新进入国际社区");
     requireValue(inFlight < 64, 503, "社区繁忙，请稍后再试");
     inFlight++;
@@ -55,7 +55,7 @@ export function makeBridge(issuer, secret) {
       const res = await fetch(base + "/api/lemo/international/" + (exchange ? "exchange" : "check"), {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(5000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
         headers: { "Content-Type": "application/json", "X-Lemo-Bridge": secret },
         body: JSON.stringify(exchange ? { code: credential } :
           { token: credential, recipient, author, discussion, web, signout }),

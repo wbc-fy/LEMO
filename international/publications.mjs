@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { publicationStorage } from "./publication-storage.mjs";
 import { publicationPreview } from "./publication-preview.mjs";
 import { requireValue } from "./protocol.mjs";
 
@@ -60,11 +61,18 @@ function present(row) {
 }
 
 export function publications(db) {
+  return openPublications(db).publication;
+}
+
+export function openPublications(db, remote, atomic = operation => operation()) {
   db.exec(schema);
+  const media = publicationStorage(db, remote);
   const get = db.prepare("SELECT * FROM publication_inbox WHERE owner=? AND id=?");
-  const file = db.prepare("INSERT INTO publication_files(owner,id,slot,mime,original) VALUES(?,?,?,?,?)");
-  const preview = publicationPreview(db);
-  return ({ subject, paused }, { metadata, files }) => {
+  const file = db.prepare(media
+    ? "INSERT INTO publication_files(owner,id,slot,mime,original,remote_key) VALUES(?,?,?,?,?,?)"
+    : "INSERT INTO publication_files(owner,id,slot,mime,original) VALUES(?,?,?,?,?)");
+  const preview = publicationPreview(db, media);
+  const apply = ({ subject, paused }, { metadata, files }, recheck, request, attach) => {
     const { action, id, post, rights, coverIndex } = metadata;
     const submit = action === "submit";
     requireValue(!files.length || submit);
@@ -79,7 +87,7 @@ export function publications(db) {
       const { slot, updated } = metadata;
       requireValue(Number.isSafeInteger(updated) && updated > 0 &&
         Number.isInteger(slot) && slot >= 0 && slot < 9);
-      return preview(subject, id, slot, updated);
+      return preview(subject, id, slot, updated, media && recheck, request);
     }
     const current = get.get(subject, id);
     if (action === "inspect" || action === "delete" || action === "dropDraft") {
@@ -89,6 +97,7 @@ export function publications(db) {
         return present(current);
       }
       if (action === "dropDraft") requireValue(!current || current.status === "draft", 409, "稿件已提交");
+      media?.cancel(subject, id);
       db.prepare("DELETE FROM publication_inbox WHERE owner=? AND id=?").run(subject, id);
       return { ok: true };
     }
@@ -114,12 +123,36 @@ export function publications(db) {
       const used = db.prepare("SELECT coalesce(sum(length(original)),0) n FROM publication_files WHERE owner=?").get(subject);
       requireValue(used.n + bytes <= 256 * 1024 ** 2, 413, "投稿图片空间不足");
     }
+    if (files.length && media && !attach) return media.stage(subject, id, files, fingerprint, current?.fingerprint, request);
+    const objectKeys = attach?.(fingerprint, current?.fingerprint);
     db.prepare("INSERT INTO publication_inbox(owner,id,updated,status,content,rights,images,cover,fingerprint) " +
       "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,id) DO UPDATE SET updated=excluded.updated,status=excluded.status," +
       "content=excluded.content,rights=excluded.rights,images=excluded.images,cover=excluded.cover,fingerprint=excluded.fingerprint")
       .run(subject, id, Date.now(), submit ? "pending" : "draft", JSON.stringify(post),
         submit ? JSON.stringify(rights) : null, files.length, coverIndex ?? null, fingerprint);
-    files.forEach(({ mime, bytes }, i) => file.run(subject, id, i, mime, bytes));
+    files.forEach(({ mime, bytes }, i) => {
+      if (media) file.run(subject, id, i, mime, bytes, objectKeys[i]);
+      else file.run(subject, id, i, mime, bytes);
+    });
     return present(get.get(subject, id));
   };
+  function publication(actor, input, recheck, request) {
+    function write(checked, attach) {
+      return atomic(() => {
+        request?.ensure();
+        const value = apply(checked, input, recheck, request, attach);
+        if (input.metadata.action !== "preview") request?.ensure();
+        return value;
+      });
+    }
+    const result = write(actor);
+    if (typeof result !== "function") return result;
+    // 第一段事务只做输入检查和临时登记。传输时释放写锁，提交时重验身份、配额及草稿版本。
+    return result(async attach => {
+      const checked = await recheck();
+      requireValue(checked?.subject === actor.subject, 401, "社区账号已切换");
+      return write(checked, attach);
+    });
+  }
+  return { publication, media };
 }
