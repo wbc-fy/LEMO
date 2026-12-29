@@ -8,8 +8,11 @@ RUN mkdir /client && cp /usr/bin/curl /etc/ssl/certs/ca-certificates.crt /client
 FROM node:24-bookworm-slim AS decoder
 WORKDIR /deps
 COPY package.json package-lock.json ./
+COPY packages/api-client/package.json ./packages/api-client/
 COPY packages/assembly/package.json ./packages/assembly/
+COPY packages/auth/package.json ./packages/auth/
 COPY packages/cabinet/package.json ./packages/cabinet/
+COPY packages/community/package.json ./packages/community/
 COPY packages/mascot/package.json ./packages/mascot/
 COPY packages/mod-parts/package.json ./packages/mod-parts/
 COPY packages/model-library/package.json ./packages/model-library/

@@ -1,0 +1,9 @@
+{
+  "name": "@lemo/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./timeoutSignal": "./timeoutSignal.ts",
+    "./records": "./records.ts"
+  }
+}

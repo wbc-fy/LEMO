@@ -38,6 +38,11 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
     expect(Object.keys(exports).length).toBeGreaterThan(0);
     for (const dest of Object.values<string>(exports)) {
       const path = pkg + "/" + dest.slice(2);
+      if (["packages/auth", "packages/api-client", "packages/community"].includes(pkg)) {
+        expect(workspaceFiles.has(path), path).toBe(false);
+        expect(productScope([path]).targets).toContain("community");
+        continue;
+      }
       expect(workspaceFiles.has(path), path).toBe(true);
       expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
     }
@@ -61,9 +66,32 @@ it("真实调用方保留原入口，兼容层按包名使用共享实现", () =
   }
 });
 
-it("工作区依赖图覆盖六组专项及原有模型库的测试", () => {
-  const sources = [...workspaceFiles.keys()].filter(path => path.startsWith("packages/"));
-  const { tests } = modelDependents(ts, process.cwd(), sources);
+it("安卓、安装清单和后台的产品范围仍覆盖原有消费者", () => {
+  for (const [app, previous] of [
+    ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"],
+    ["apps/pwa-cn/manifest.ts", "src/app/manifest.ts"],
+    ["apps/pwa-cn/install.ts", "src/features/pwa/platform.ts"],
+    ["apps/admin/AdminLoader.tsx", "src/app/admin/page.tsx"],
+    ["packages/auth/authFlow.ts", "src/features/auth/authFlow.ts"],
+    ["packages/api-client/records.ts", "src/lib/api/core/records.ts"],
+    ["packages/community/mail.ts", "src/lib/edition/mail.ts"],
+  ]) {
+    expect(productScope([app]).unknown).toEqual([]);
+    expect(productScope([app]).targets, app).toEqual(productScope([previous]).targets);
+  }
+});
+
+it("应用经原入口调用工作区实现，含国际版按需加载的评论与私信", () => {
+  const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
+    .map(dest => pkg + "/" + dest.slice(2)));
+  const { tests, callers } = modelDependents(ts, process.cwd(), sources);
+  for (const path of ["src/features/auth/useAuth.ts", "src/app/login/page.tsx", "src/lib/api/core/records.ts",
+    "src/lib/timeoutSignal.ts", "src/lib/api/messages.ts", "src/lib/api/posts/comments.ts", "apps/admin/AdminLoader.tsx"]) {
+    expect(callers).toContain(path);
+  }
+  for (const pkg of ["auth", "api-client", "community"]) {
+    expect(tests).toContain("tests/lib/workspace-" + pkg + ".test.ts");
+  }
   for (const path of workspaceFiles.keys()) {
     if (path.startsWith("tests/lib/workspace-")) expect(tests).toContain(path);
   }

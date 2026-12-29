@@ -6,7 +6,7 @@
  * RSC 读不到客户端会话）。低频深度设置（SMTP 测试/备份/超管改密/删号）仍留 /_/。
  * 底部导航隐藏：config.fullscreenRoutePrefixes 已含 "/admin"。
  */
-import AdminLoader from "@/features/admin/AdminLoader";
+import AdminLoader from "../../../apps/admin/AdminLoader";
 
 export const metadata = { title: "运营后台" };
 

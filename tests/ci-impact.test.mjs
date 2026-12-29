@@ -6,6 +6,32 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) {
+  test(entry + " 单改保留移动入口的域名、桥接与调试断言", () => {
+    const selected = plan([entry]);
+    assert.equal(selected.web, "targeted");
+    assert.ok(selected.unit.includes("app-targets-mobile.test.ts"));
+    assert.ok(selected.unit.includes("background.test.ts"));
+    assert.equal(selected.pocketbase, "targeted");
+    assert.equal(selected.browser, "skip");
+  });
+}
+
+test("安卓配置触发原生工作流，身份、请求、管理和社区契约保持全量", () => {
+  const android = "apps/android-cn/index.ts";
+  assert.deepEqual(plan([android]), plan(["mobile/capacitor.config.ts"]));
+  const workflow = readFileSync(".github/workflows/android-app.yml", "utf8");
+  const triggers = workflow.split("  workflow_dispatch:")[0].split("  push:");
+  assert.equal(triggers.length, 2);
+  for (const block of triggers) assert.ok(block.includes('- "apps/android-cn/**"'));
+  for (const file of ["packages/auth/authFlow.ts", "packages/auth/authTransition.ts",
+    "packages/api-client/records.ts", "packages/api-client/timeoutSignal.ts",
+    "packages/community/discussion.ts", "packages/community/mail.ts", "apps/admin/AdminLoader.tsx",
+    "src/lib/api/core/records.ts", "src/lib/timeoutSignal.ts", "src/lib/edition/mail.ts", "src/features/auth/authFlow.ts"]) {
+    assert.equal(plan([android, file]).full, true, file);
+  }
+});
+
 test("六个工作区仅按已登记的业务文件、旧入口和专项测试选测", () => {
   for (const [pkg, source, name, spec, unit] of [
     ["viewer-3d", "features/build", "overviewLayout", "trust", "viewer"],

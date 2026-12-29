@@ -1,0 +1,9 @@
+{
+  "name": "@lemo/community",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./discussion": "./discussion.ts",
+    "./mail": "./mail.ts"
+  }
+}
