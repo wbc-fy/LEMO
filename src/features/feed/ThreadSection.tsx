@@ -4,6 +4,7 @@
 import {
   useEffect,
   useMemo,
+  useSyncExternalStore,
   useRef,
   useState,
   type ReactNode,
@@ -40,7 +41,8 @@ import {
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
 import type { DiscussionComment } from "@/lib/edition/discussion";
-import { domesticEdition, internationalEdition } from "@/lib/config";
+import { observePublications, publicationVersion } from "@/lib/edition/session";
+import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
 
@@ -56,7 +58,18 @@ function AuthorName({ c }: { c: PostComment }) {
   return <span className="lm-cmt__author">{c.authorName}</span>;
 }
 
-export default function ThreadSection({
+// 授权变化时只重建国际图文讨论，清除上一张票的分页、未发回复和弹窗。
+function PublicationThread(props: Parameters<typeof Thread>[0]) {
+  const version = useSyncExternalStore(observePublications, publicationVersion, () => 0);
+  return <Thread {...props} key={props.postId + ":" + version} initialComments={[]} />;
+}
+
+export default function ThreadSection(props: Parameters<typeof Thread>[0]) {
+  if (internationalEdition && isPublicationId(props.postId, props.target)) return <PublicationThread {...props} />;
+  return <Thread {...props} />;
+}
+
+function Thread({
   postId,
   target = "post",
   postAuthorId = "",

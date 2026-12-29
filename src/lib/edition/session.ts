@@ -8,7 +8,7 @@ export class SessionEnded extends Error {}
 
 let subject: string | null = null;
 let binding: { subject: string; owner: string; revision: string } | undefined;
-let reading: { subject: string; revision: string } | undefined;
+let reading: { subject: string; revision: string; discussion: boolean } | undefined;
 
 // 仅通知图文消费者。权限撤销时换票版本可以不变，不应重置整个站点和未提交的草稿。
 let readVersion = 0;
@@ -61,16 +61,17 @@ async function request<T>(path: string, body: unknown, owner?: string, revision?
 export async function loadSession(): Promise<ActiveSession> {
   const n = ++verification;
   try {
-    const state = await request<ActiveSession & { publicationRead?: boolean }>("/v1/session", {});
+    const state = await request<ActiveSession & { publicationRead?: boolean; publicationDiscussion?: boolean }>("/v1/session", {});
     if (n !== verification || typeof state?.admin !== "boolean" ||
         typeof state.revision !== "string" || !/^[0-9a-f]{32}$/.test(state.revision) ||
         typeof state.subject !== "string" || !/^[a-zA-Z0-9]{32}$/.test(state.subject))
       throw new SessionEnded("登录状态已变化，请重新进入");
     if (binding?.subject !== state.subject || binding.revision !== state.revision) binding = undefined;
     subject = state.subject;
+    const discussion = state.publicationDiscussion === true;
     if (!internationalEdition || state.publicationRead !== true) setReading(undefined);
-    else if (reading?.subject !== subject || reading.revision !== state.revision)
-      setReading({ subject, revision: state.revision });
+    else if (reading?.subject !== subject || reading.revision !== state.revision || reading.discussion !== discussion)
+      setReading({ subject, revision: state.revision, discussion });
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
     if (n === verification) { subject = null; setReading(undefined); }
@@ -113,8 +114,10 @@ export function publicationTransport() {
   if (!current()) return null;
   const { subject: reader, revision } = grant;
 
-  async function send(action: "query" | "detail" | "image", body: object) {
-    if (!current() || !["query", "detail", "image"].includes(action)) throw new SessionEnded();
+  async function send(action: "query" | "detail" | "image" | "discussion" | "reply", body: object) {
+    const chat = action === "discussion" || action === "reply";
+    if (!current() || !(chat ? grant?.discussion : ["query", "detail", "image"].includes(action)))
+      throw new SessionEnded("此功能目前还不被支持");
     if (new TextEncoder().encode(JSON.stringify(body)).length > 16384) throw Error("查询条件过长");
     try {
       const data = await request<unknown>("/v1/publication-" + action, body, reader, revision);
@@ -128,7 +131,7 @@ export function publicationTransport() {
       throw Error("国际图文暂时不可用");
     }
   }
-  return { current, send };
+  return { current, send, discussion: grant.discussion };
 }
 
 export function clearIdentity() {

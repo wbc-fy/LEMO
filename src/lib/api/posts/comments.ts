@@ -1,3 +1,4 @@
+import { publicationTransport } from "../../edition/session";
 import { listPage } from "../core/records";
 import { domesticEdition, internationalEdition, isPublicationId } from "../../config";
 import { requirePhone } from "@/lib/phoneGate";
@@ -98,7 +99,12 @@ export async function getCommentsPage(
   page = 1,
   perPage = 30,
 ): Promise<CommentsPage> {
-  if (internationalEdition && isPublicationId(postId, target)) throw new Error("此功能目前还不被支持");
+  if (internationalEdition && isPublicationId(postId, target)) {
+    const transport = publicationTransport();
+    if (!transport?.discussion) throw Error("此功能目前还不被支持");
+    const { publicationComments } = await import("../../edition/publication-discussion");
+    return publicationComments(transport, postId, page, Math.min(50, perPage));
+  }
   const remote = await remoteBoot();
   if (!remote && target === "post" && isIntentionalMock()) {
     const items = findPostById(postId)?.comments ?? [];
@@ -191,7 +197,13 @@ export async function addComment(input: {
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
 }): Promise<PostComment & { pendingReview?: boolean }> {
-  if (domesticEdition || (internationalEdition && isPublicationId(input.postId, input.target))) throw new Error("此功能目前还不被支持");
+  if (domesticEdition) throw new Error("此功能目前还不被支持");
+  if (internationalEdition && isPublicationId(input.postId, input.target)) {
+    const transport = publicationTransport();
+    if (!transport?.discussion) throw Error("此功能目前还不被支持");
+    const { publicationReply } = await import("../../edition/publication-discussion");
+    return publicationReply(transport, input.postId, input.text, input.parentId, input.replyToSubject);
+  }
   const comment = {
     id: uid("cmt"),
     postId: input.postId,
@@ -224,6 +236,7 @@ export async function addComment(input: {
 
 /** 删除评论（仅作者本人；服务端按 authorId 隔离，非本人 404）。返回是否删除成功。 */
 export async function deleteComment(commentId: string): Promise<boolean> {
+  if (internationalEdition && commentId.startsWith("pubc_")) return false;
   if (internationalEdition && commentId.startsWith("net_")) {
     try {
       const { withdrawComment } = await import("@/lib/edition/discussion");
