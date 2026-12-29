@@ -1,0 +1,8 @@
+{
+  "name": "@lemo/mod-parts",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./placement": "./placement.ts"
+  }
+}

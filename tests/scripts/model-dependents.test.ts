@@ -13,6 +13,7 @@ it("新增的工作区转导出、别名和动态引用自动补测，保留已�
   const analyze = () => modelDependents(ts, root);
   try {
     for (const dir of ["src", "tests", "packages/model-library"]) mkdirSync(join(root, dir), { recursive: true });
+    put("package.json", JSON.stringify({ workspaces: ["packages/model-library"] }));
     const manifest = "packages/model-library/package.json";
     put(manifest, readFileSync(manifest, "utf8"));
     put(price, "export const amount = 1;");
@@ -30,6 +31,18 @@ it("新增的工作区转导出、别名和动态引用自动补测，保留已�
     expect(onlyTitles.unit).not.toContain("tests/first.test.ts");
     const mixed = withDependents([price, titles], scan);
     expect(mixed.unit).toEqual(expect.arrayContaining(["tests/first.test.ts", "tests/labels.test.ts"]));
+    mkdirSync(join(root, "packages/ui"));
+    put("package.json", JSON.stringify({ workspaces: ["packages/model-library", "packages/ui"] }));
+    put("packages/ui/package.json", JSON.stringify({ name: "@lemo/ui", exports: { "./drawerGesture": "./drawerGesture.ts" } }));
+    const gesture = "packages/ui/drawerGesture.ts";
+    put(gesture, "export const level = 1;");
+    put("src/drawer.ts", 'export * from "@lemo/ui/drawerGesture";');
+    put("tests/alternate.test.ts", 'import "@/drawer";');
+    const onlyGesture = withDependents([gesture], scan);
+    expect(onlyGesture.unit).toContain("tests/alternate.test.ts");
+    expect(onlyGesture.unit).not.toContain("tests/labels.test.ts");
+    expect(withDependents([gesture, titles], scan).unit)
+      .toEqual(expect.arrayContaining(["tests/alternate.test.ts", "tests/labels.test.ts"]));
     const before = withDependents([price], analyze);
     expect(before.unit).not.toContain("tests/labels.test.ts");
     expect(before.unit).toContain("tests/first.test.ts");
