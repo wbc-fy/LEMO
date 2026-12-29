@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Failure, isSubject, requireValue } from "./protocol.mjs";
 import { submissionDigest } from "./publications.mjs";
+import { publicationReviewEvidence } from "./publication-review-evidence.mjs";
 
 const invalid = "审核任务已失效";
 const bytesLimit = 5 * 1024 ** 2;
@@ -13,7 +14,7 @@ const actions = {
 
 // 没有审核记录的 pending 稿即为待领取项，兼容收稿阶段的旧库。
 // 删除稿件级联销毁票据。即使同一毫秒原样重投，也不会复用前一次审核。
-export function publicationReview(db) {
+export function publicationReview(db, evidenceOptions) {
   db.exec(`CREATE TABLE IF NOT EXISTS publication_reviews (
     owner TEXT NOT NULL, id TEXT NOT NULL, updated INTEGER NOT NULL, fingerprint TEXT NOT NULL,
     ticket TEXT NOT NULL UNIQUE, nonce_hash TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -22,6 +23,7 @@ export function publicationReview(db) {
     PRIMARY KEY(owner,id),
     FOREIGN KEY(owner,id) REFERENCES publication_inbox(owner,id) ON DELETE CASCADE
   ) STRICT`);
+  const service = publicationReviewEvidence(db, evidenceOptions);
   const next = db.prepare(`SELECT p.* FROM publication_inbox p
     WHERE p.owner=? AND p.status='pending' AND NOT EXISTS
       (SELECT 1 FROM publication_reviews r WHERE r.owner=p.owner AND r.id=p.id)
@@ -73,6 +75,7 @@ export function publicationReview(db) {
         expires, payload ? "claimed" : "error", JSON.stringify(payload?.parts ?? []));
     // 先提交坏稿的 error 记录，再由事务外通知调用方继续。一次领取最多检查一份原稿。
     if (!payload) return Object.assign(new Failure(409, "稿件需核查，请继续领取"), { code: "REVIEW_NEXT" });
+    service.mark(ticket);
     return { ticket, nonce, expires, text: payload.text, images: row.images };
   }
 
@@ -88,7 +91,7 @@ export function publicationReview(db) {
     const { ticket, nonce, index, results, error } = request;
     requireValue([ticket, nonce].every(x => typeof x === "string" && /^[a-f0-9]{48}$/.test(x)), 409, invalid);
     const row = lease.get(owner, ticket, hash(nonce), now, now + 90000);
-    requireValue(row, 409, invalid);
+    requireValue(row && service.owns(ticket), 409, invalid);
     const parts = JSON.parse(row.parts);
     requireValue(parts.length === row.images, 409, invalid);
     if (action === "image") {
@@ -106,8 +109,14 @@ export function publicationReview(db) {
       Array.from(results).every(value => value === "none");
     let state = error === true ? "error" : "risk";
     if (complete) {
-      snapshot(row);
-      state = "clear";
+      const current = snapshot(row);
+      try {
+        service.confirm?.(row, ticket, nonce, current);
+        state = "clear";
+      } catch {
+        // 可信模式下缺件、拒签、过期或存储错误均消耗本次票据，保留私有稿供核查。
+        state = "error";
+      }
     }
     const done = db.prepare(`UPDATE publication_reviews SET state=?,nonce_hash=''
       WHERE ticket=? AND state='claimed' AND expires>?`).run(state, ticket, Date.now());
