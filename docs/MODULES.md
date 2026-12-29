@@ -85,7 +85,7 @@
 ## 改件与加工
 
 - [设计师](../src/features/designers/)与[改件浏览](../src/features/modparts/)通过[作品索引](../src/lib/api/modparts/catalog.ts)、[店铺](../src/lib/api/modparts/shops.ts)、[统计](../src/lib/api/modparts/statistics.ts)读取 PB。`mod_parts` 归作者，适配关系在 `mod_part_kits`。[列表回归](../tests/e2e/specs/modparts-integrity.spec.ts)核对筛选、返回与失败重试不重不漏。
-- [投稿](../src/app/publish/mod-part/) → [续编与提交](../src/lib/api/modparts/authoring.ts) → [文件签发](../src/app/api/mod-parts/) → 直传对象存储。GLB 由 [worker](../worker/index.mjs) 加工，[任务接口](../src/lib/api/modparts/jobs.ts)读进度，[任务钩子](../backend/pb_hooks/workerjobs.pb.js)核租约与归属，[播放与下载](../src/lib/api/modparts/delivery.ts)另验授权。
+- [投稿](../src/app/publish/mod-part/) → [续编与提交](../src/lib/api/modparts/authoring.ts) → [文件签发](../src/app/api/mod-parts/) → 直传对象存储。GLB 由[原入口](../worker/index.mjs)调用[模型加工服务](../services/model-worker/)加工，[任务接口](../src/lib/api/modparts/jobs.ts)读进度，[任务钩子](../backend/pb_hooks/workerjobs.pb.js)核租约与归属，[播放与下载](../src/lib/api/modparts/delivery.ts)另验授权。
 - 排查时用作品 ID 找 `upload_jobs`，比对输入文件和当前任务。[重试](../tests/hooks/workerretry.test.ts)不能重复启动同一活跃任务，[加工](../tests/worker/)完成后仍需核对[稿件审核](../tests/e2e/specs/part-review.spec.ts)与访客可见性。
 
 ## 社区与消息
@@ -119,6 +119,7 @@
 | --- | --- | --- |
 | 六条路径的页面、接口、数据规则 | 默认 `web` 运行 Next.js，[路由](../src/app/api/)和浏览器 [PB 客户端](../src/lib/pocketbase.ts)都能访问 `pocketbase`。[迁移](../backend/pb_migrations/)管理结构、索引与权限，[钩子](../backend/pb_hooks/)处理写入、审核和事件 | 区分浏览器可达地址与服务端内网地址。按[部署手册](DEPLOY.md)验[就绪接口](../src/app/api/ready/)、登录与对应业务。变更字段时先保证旧客户端兼容 |
 | 备份、入口和监控 | `backup` 为默认服务。`proxy` 启用 Caddy，`monitoring` 和 `disk-monitoring` 分别启用社区与磁盘监控 | 对照[上线验收与恢复](RELEASE-CHECKLIST.md)检查备份、入口和告警。[升级演练](../scripts/migration-drill.mjs)验证数据结构，[恢复演练](../scripts/restore-drill.mjs)校验合成备份的行与文件 |
+| 原站内容审核 | [原命令](../scripts/green-review.mjs) 调用[审核模块](../services/moderation/green-review.mjs)，使用根依赖和各站内部接口 | [打包清单](../services/moderation/README.md)和[离线验收](../tests/scripts/workspace-green-review.test.ts) |
 | 改件加工 | `worker` 配置启用[加工进程](../worker/)，依赖 PB 任务和对象存储 | 对照输入文件、租约、加工回执及播放授权。只回退网页无法撤销已落库的任务 |
 | 小乐检索 | `knowledge` 配置启用[知识服务](../services/knowledge/)，[精排](../services/rerank/README.md)单独安装和回退 | 分别验证主路、服务不可用及降级结果，隔离测试不启用外部付费通道 |
 | 资料更新与管理任务 | [采集和运维脚本](../scripts/ops/)在宿主机按任务安装，[浏览器扩展](../extensions/lemo-prices/)单独加载 | 先核来源、执行记录与产物，再查公开页面。按[运维说明](OPERATIONS.md)定位故障 |

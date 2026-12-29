@@ -57,6 +57,16 @@ const scopes = {
     browser: ["cabinet-albums", "cabinet-cloud", "cabinet-save", "cabinet-stage", "collection-tags"],
   },
   // 仅专项用例单改时缩小范围。额度、推送与后端启动代码继续全量。
+  modelWorkerTests: {
+    match: /^tests\/worker\/model-service\.test\.ts$/,
+    unit: ["tests/worker/", "station-services.test.ts"],
+    pb: ["community"],
+  },
+  greenTests: {
+    match: /^tests\/scripts\/workspace-green-review\.test\.ts$/,
+    unit: ["workspace-green-review", "global-moderation", "station-services.test.ts"],
+    pb: ["green"],
+  },
   aiTests: {
     match: /^tests\/lib\/service-ai\.test\.ts$/,
     unit: ["service-ai", "agent", "p2g"],
