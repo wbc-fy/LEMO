@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { Failure, isSubject, requireValue, textField } from "./protocol.mjs";
 import { mailStore } from "./mail.mjs";
 import { checkDiscussion, commentStore, discussionTarget } from "./comments.mjs";
+import { publicationNotifications } from "./publication-notifications.mjs";
 import { localComment, publicationDiscussion } from "./publication-discussion.mjs";
 
 const unavailable = "内容不存在或已不可见";
@@ -83,6 +84,7 @@ function operations(db, reviewEvidence) {
   const peer = q("SELECT 1 FROM members WHERE subject=?");
   const item = q("SELECT * FROM entries WHERE id=? AND kind=?");
   const mail = mailStore(q);
+  const notifications = publicationNotifications(db, visibility);
   const discussion = commentStore(q);
   const local = publicationDiscussion(q, visibility, discussion, decide, report);
 
@@ -269,6 +271,7 @@ function operations(db, reviewEvidence) {
     queryPublications: visibility.query,
     publicationDetail: visibility.detail,
     publicationImage: visibility.image,
+    publicationNotifications: (actor, data, authority) => atomic(db, () => notifications(actor, data, authority)),
     publicationDiscussion: (actor, data, authority, reply) => atomic(db, () => local.access(actor, data, authority, reply)),
     publicationInteraction: (actor, path, data, authority) => atomic(db, () => local.interact(actor, path, data, authority)),
     publicationReports: (actor, data, authority) => atomic(db, () => local.reports(actor, data, authority)),
