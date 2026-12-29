@@ -18,7 +18,7 @@ const rules = [
   [/^(?:public\/(?:lemo-push\.js$|pwa\/)|src\/app\/manifest\.ts$)/, browser, "两站浏览器共用安装清单、离线资源和服务工作线程，原生壳跳过注册"],
   [/^src\/features\/pwa\//, pages, "安装提示与缓存界面由两站网页和安卓壳共同加载"],
   [/^src\/features\/edition\/(?:Forum|CommunityBoard|BoardEntries|BoardComposer)\.tsx$/, ["web-global"], "国际版论坛界面"],
-  [/^international\/(?:Dockerfile(?:\.dockerignore)?|compose\.yml|Caddyfile|(?:start|store|publications|publication-(?:files|preview|review|visibility)|mail|comments|http)\.mjs)$/, community, "国际社区及其网页调用方"],
+  [/^international\/(?:Dockerfile(?:\.dockerignore)?|compose\.yml|Caddyfile|(?:start|store|publications|publication-(?:files|preview|review|visibility|authority)|mail|comments|http)\.mjs)$/, community, "国际社区及其网页调用方"],
   [/^src\/features\/publish\/PublicationPreview\.tsx$/, [...pages, "community"], "共用页面加载国际预览，联验原站兼容和社区权限"],
   [/^(?:src\/features\/edition\/|src\/app\/community\/|src\/lib\/(?:api\/international\.ts$|edition\/)|international\/(?:protocol\.mjs|server\.mjs|publication-read\.mjs|schema\.sql)$)/, [...pages, "android-global", "community"], "跨站授权、账号或社区接口需核对两站及其客户端"],
   [/^worker\//, ["worker"], "模型加工服务独立运行，交付前验证产物可被网页读取"],

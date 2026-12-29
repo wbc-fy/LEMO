@@ -9,6 +9,24 @@ export class SessionEnded extends Error {}
 let subject: string | null = null;
 let binding: { subject: string; owner: string; revision: string } | undefined;
 let reading: { subject: string; revision: string } | undefined;
+
+// 仅通知图文消费者。权限撤销时换票版本可以不变，不应重置整个站点和未提交的草稿。
+let readVersion = 0;
+const listeners = new Set<() => void>();
+export function publicationVersion() { return readVersion; }
+export function observePublications(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function notifyReaders() {
+  readVersion++;
+  for (const listener of listeners) listener();
+}
+function setReading(next: typeof reading) {
+  if (reading === next) return;
+  reading = next;
+  notifyReaders();
+}
 export function connectedSubject(owner: string | null) {
   return binding && binding.owner === owner && binding.subject === subject ? subject : "";
 }
@@ -50,12 +68,12 @@ export async function loadSession(): Promise<ActiveSession> {
       throw new SessionEnded("登录状态已变化，请重新进入");
     if (binding?.subject !== state.subject || binding.revision !== state.revision) binding = undefined;
     subject = state.subject;
-    if (!internationalEdition || state.publicationRead !== true) reading = undefined;
+    if (!internationalEdition || state.publicationRead !== true) setReading(undefined);
     else if (reading?.subject !== subject || reading.revision !== state.revision)
-      reading = { subject, revision: state.revision };
+      setReading({ subject, revision: state.revision });
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
-    if (n === verification) { subject = null; reading = undefined; }
+    if (n === verification) { subject = null; setReading(undefined); }
     throw error;
   }
 }
@@ -72,7 +90,7 @@ export async function communityCall<T>(owner: string, path: string, body?: unkno
   } catch (error) {
     if (error instanceof SessionEnded && subject === owner && n === verification) {
       subject = null;
-      reading = undefined;
+      setReading(undefined);
     }
     throw error;
   }
@@ -104,7 +122,7 @@ export function publicationTransport() {
       return data;
     } catch (error) {
       if (error instanceof SessionEnded && current()) {
-        reading = undefined;
+        setReading(undefined);
         if (typeof window !== "undefined") window.dispatchEvent(new Event("lemo:community-expired"));
       }
       throw Error("国际图文暂时不可用");
@@ -114,7 +132,7 @@ export function publicationTransport() {
 }
 
 export function clearIdentity() {
-  reading = undefined;
+  setReading(undefined);
   binding = undefined;
   verification++;
   subject = null;
@@ -141,6 +159,7 @@ export async function connectAccount(session: ActiveSession, current: () => bool
       !data.token?.startsWith("lweb_") || !data.record?.id) throw new SessionEnded();
   pb().authStore.save(data.token, data.record);
   binding = { subject: data.subject, owner: data.record.id, revision: session.revision };
+  if (reading) notifyReaders();
 }
 
 export async function resolvePeople(ids: string[], direction: "toCommunity" | "toDomestic") {
