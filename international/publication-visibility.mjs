@@ -19,11 +19,15 @@ function list(values, limit) {
   return values;
 }
 
-// 调用方负责拆词和同义词。只按已授权展示字段匹配，不搜索作者、来源或其他私有字段。
-function matcher(query) {
-  const { kind, page, perPage } = query ?? {};
+function pagination({ page, perPage }) {
   requireValue(Number.isInteger(page) && page > 0 && page <= 1000000 &&
     Number.isInteger(perPage) && perPage > 0 && perPage <= 50);
+}
+
+// 调用方负责拆词和同义词。只按已授权展示字段匹配，不搜索作者、来源或其他私有字段。
+function matcher(query) {
+  const { kind } = query ?? {};
+  pagination(query ?? {});
   if (kind === "kit") {
     exact(query, ["kind", "page", "perPage", "kitIds", "tutorial"]);
     const { tutorial, kitIds } = query;
@@ -90,7 +94,14 @@ export function publicationVisibility(db, media) {
     public_id TEXT NOT NULL UNIQUE, published_at INTEGER NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1)),
     UNIQUE(owner,id)
-  ) STRICT;`);
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS publication_favorites (
+    sequence INTEGER PRIMARY KEY,
+    public_id TEXT NOT NULL REFERENCES publication_grants(public_id) ON DELETE CASCADE,
+    actor TEXT NOT NULL REFERENCES members(subject),
+    UNIQUE(public_id,actor)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS publication_favorites_actor ON publication_favorites(actor,sequence);`);
   // 授权时完整复算一次。后续任何稿件或原件变化立即作废授权，分页无需读取图片。
   for (const table of ["publication_files", "publication_inbox", "publication_reviews"]) {
     for (const op of ["INSERT","UPDATE","DELETE"]) {
@@ -111,6 +122,8 @@ export function publicationVisibility(db, media) {
     WHERE g.revoked=0 AND NOT EXISTS (SELECT 1 FROM blocks
       WHERE (actor=? AND peer=p.owner) OR (actor=p.owner AND peer=?))`;
   const visible = db.prepare(selection);
+  const saved = db.prepare(`SELECT v.* FROM publication_favorites f
+    JOIN (${selection}) v ON v.publicId=f.public_id WHERE f.actor=? ORDER BY f.sequence DESC`);
   const single = db.prepare(selection + " AND g.public_id=?");
   const preview = publicationPreview(db, media);
 
@@ -158,9 +171,9 @@ export function publicationVisibility(db, media) {
     return row;
   }
 
-  function detail(actor, id, authority) {
+  function detail(actor, id, authority, reports = false) {
     const row = lookup(actor, id, authority);
-    return { item: project(row), images: row.images, coverIndex: row.cover };
+    return { item: project(row), images: row.images, coverIndex: row.cover, canReport: reports === true && actor.subject !== row.owner };
   }
 
   async function image(actor, id, slot, authority, recheck, request) {
@@ -193,5 +206,22 @@ export function publicationVisibility(db, media) {
     return { items: rows.slice(start, start + perPage).map(row => row.item), totalItems: rows.length, page, perPage };
   }
 
-  return { authorize, revoke, query, detail, image };
+  function favorites(actor, request, authority) {
+    reader(actor, authority);
+    exact(request, ["page","perPage"]);
+    pagination(request);
+    const { page, perPage } = request;
+    const start = (page - 1) * perPage;
+    const items = [];
+    let totalItems = 0;
+    // 按最近收藏排序。先逐条核对实时授权再计数，撤权项不留下空位，也不暴露数量。
+    for (const row of saved.iterate(actor.subject, actor.subject, actor.subject)) {
+      if (!permitted(row, authority)) continue;
+      if (totalItems >= start && items.length < perPage) items.push(project(row));
+      totalItems++;
+    }
+    return { items, page, perPage, totalItems, totalPages:Math.ceil(totalItems / perPage) };
+  }
+
+  return { authorize, revoke, query, detail, image, favorites };
 }

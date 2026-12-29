@@ -99,15 +99,15 @@ async function fixture(t, enabled = true, injected, publicationDiscussion) {
     return session;
   }
   await login();
-  function publish(bytes, grant = true) {
+  function publish(bytes, grant = true, key = privateId) {
     const files = bytes ? [{ mime: "image/png", bytes }] : [];
     source.publication(author, { files, metadata: { action: "submit", post, rights,
-      id: privateId, coverIndex: bytes ? 0 : null } });
+      id: key, coverIndex: bytes ? 0 : null } });
     const { ticket, nonce } = source.publicationReview(author,{ action:"claim" });
     if (bytes) source.publicationReview(author,{ action:"image", ticket, nonce, index:0 });
     source.publicationReview(author,{ action:"finish", ticket, nonce, error:false,
       results:bytes ? ["none","none"] : ["none"] });
-    relay.ref = { id:privateId,ticket };
+    relay.ref = { id:key,ticket };
     if (grant) return source.authorizePublication(author,relay.ref,authority).id;
   }
   return { source, relay, request, publish, login, session, database, author, query, authority, viewer };
@@ -148,7 +148,7 @@ test("只读授权文字和去除元数据的缩略图，签发端只见票据",
     status:"published", publishedAt:page.items[0].publishedAt };
   assert.ok(Number.isSafeInteger(item.publishedAt));
   assert.deepEqual(page,{ items:[item],totalItems:1,page:1,perPage:5 });
-  assert.deepEqual(await f.request("publication-detail",{ id }),{ item,images:1,coverIndex:0 });
+  assert.deepEqual(await f.request("publication-detail",{ id }),{ item,images:1,coverIndex:0,canReport:false });
   const image = await f.request("publication-image",{ id,slot:0 });
   assert.deepEqual(Object.keys(image).sort(),["id","jpeg","slot"]);
   assert.equal(image.id,id);

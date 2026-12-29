@@ -13,6 +13,7 @@ const snapshot = z.object({
 }).strict();
 const result = z.object({ items: z.record(key, snapshot) }).strict();
 const confirmation = z.object({ ok: z.literal(true) }).strict();
+const flagReceipt = confirmation.extend({ created: z.boolean() }).strict();
 const likeState = snapshot.pick({ liked: true, likes: true }).strict();
 
 // 帖子点赞只认服务端的当前值，不写入旧站的互动队列或本地计数。
@@ -23,6 +24,25 @@ export async function publicationLike(transport: Transport, id: string, toggle: 
   if (!transport.current() || !state.success || (state.data.liked && !state.data.likes))
     throw Error("笔记点赞状态无效");
   return state.data;
+}
+
+const favoriteState = z.object({ favorited: z.boolean(), favorites: z.number().int().nonnegative().safe() }).strict();
+
+export async function publicationFavorite(transport: Transport, id: string, toggle: boolean) {
+  if (!transport.favorites || !transport.current() || !publicNoteId.safeParse(id).success || typeof toggle !== "boolean")
+    throw Error("笔记收藏暂不可用");
+  const state = favoriteState.safeParse(await transport.send("favorite", { id, toggle }));
+  if (!transport.current() || !state.success || (state.data.favorited && !state.data.favorites))
+    throw Error("笔记收藏状态无效");
+  return state.data;
+}
+
+export async function flagPublication(transport: Transport, id: string, body: string) {
+  if (!transport.reports || !transport.current() || !publicNoteId.safeParse(id).success || !body.trim() || body.length > 300)
+    throw Error("笔记举报暂不可用");
+  const result = flagReceipt.safeParse(await transport.send("flag", { id, body }));
+  if (!transport.current() || !result.success) throw Error("未能确认举报结果");
+  return result.data.created;
 }
 
 function ensure(valid: unknown): asserts valid {
