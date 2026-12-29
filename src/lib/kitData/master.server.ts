@@ -1,4 +1,5 @@
 import "server-only";
+import { configuredRoutes } from "../api/core/site-routing";
 import { createHash } from "node:crypto";
 
 export const hash = (value: string) =>
@@ -91,7 +92,12 @@ export async function pages(
   throw Error("公开目录不完整");
 }
 
-export function publicBase() {
+export function publicBase(scope: "kits" | "site" = "kits") {
+  // 匿名型号目录来自工具库。改件、站点凭据和用户数据不得随目录迁往工具端。
+  if (scope === "kits") {
+    const routes = configuredRoutes();
+    if (routes) return routes.pb.tools;
+  }
   const base = process.env.LEMO_PB_SERVER_URL?.replace(/\/+$/, "");
   if (!base) throw Error("未配置公开数据服务");
   return base;

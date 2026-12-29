@@ -132,6 +132,11 @@ async function main() {
   let internationalNext;
   let internationalExited;
   const editions = process.env.E2E_EDITIONS === "1";
+  const shared = process.env.E2E_SHARED_ACCOUNT === "1";
+  if (shared && !editions) throw Error("共享账号联验必须启用双站隔离");
+  let site;
+  const siteCleanup = [];
+  delete env.E2E_SITE_PB;
   delete env.E2E_COMMUNITY_URL;
   let pocketbase;
   let next;
@@ -139,30 +144,43 @@ async function main() {
   try {
     let pbEnv = env;
     if (editions) {
-      const { createCommunityServer } = await import("../../services/backend-global/index.mjs");
-      const { serveInternational } = await import("./support/international.mjs");
       const secret = randomBytes(32).toString("hex");
       // localhost 和 127.0.0.1 是不同站点，能真实检查 Cookie、授权跳转和本地存储隔离。
       let port;
       do { port = await getFreePort(); } while (port === webPort || port === Number(new URL(pbUrl()).port));
       const origin = "http://localhost:" + port;
-      const { testAuthority } = await import("./support/publication-flow.mjs");
-      communityDir = await mkdtemp(join(tmpdir(),"lemo-editions-"));
-      community = createCommunityServer({ database: join(communityDir,"community.sqlite"), origin: webUrl,
-        publicationAuthority: testAuthority, publicationDiscussion: true,
-        communityOrigin: origin, issuer: pbUrl(), secret });
-      await new Promise((resolve, reject) => {
-        community.once("error", reject);
-        community.listen(0, host, resolve);
-      });
-      do { internationalPort = await getFreePort(); } while ([port, webPort, Number(new URL(pbUrl()).port)].includes(internationalPort));
-      gateway = await serveInternational(port, internationalPort, community.address().port, webUrl);
+      if (shared) {
+        internationalPort = port;
+      } else {
+        const { createCommunityServer } = await import("../../services/backend-global/index.mjs");
+        const { serveInternational } = await import("./support/international.mjs");
+        const { testAuthority } = await import("./support/publication-flow.mjs");
+        communityDir = await mkdtemp(join(tmpdir(),"lemo-editions-"));
+        community = createCommunityServer({ database: join(communityDir,"community.sqlite"), origin: webUrl,
+          publicationAuthority: testAuthority, publicationDiscussion: true,
+          communityOrigin: origin, issuer: pbUrl(), secret });
+        await new Promise((resolve, reject) => {
+          community.once("error", reject);
+          community.listen(0, host, resolve);
+        });
+        do { internationalPort = await getFreePort(); } while ([port, webPort, Number(new URL(pbUrl()).port)].includes(internationalPort));
+        gateway = await serveInternational(port, internationalPort, community.address().port, webUrl);
+      }
       Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
       pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
         LEMO_COMMUNITY_CONTACT: "test@example.invalid", LEMO_COMMUNITY_RIGHTS: "测试帮助中心" };
     }
+    if (shared) pbEnv.LEMO_SHARED_ACCOUNT = "1";
     pocketbase = await startPocketBase({ env: pbEnv });
+    if (shared) {
+      const { startPocketBase: startSite } = await import("../pocketbase/instance.mjs");
+      site = await startSite({ after(cleanup) { siteCleanup.push(cleanup); }, diagnostic() { /* 不回显临时账号日志 */ } }, {
+        LEMO_EDITION: "legacy", LEMO_SHARED_ACCOUNT: "1", LEMO_PB_ORIGIN: pocketbase.baseUrl,
+        LEMO_COMMUNITY_ORIGIN: env.E2E_COMMUNITY_URL, LEMO_BRIDGE_SECRET: pbEnv.LEMO_BRIDGE_SECRET,
+        LEMO_SECURITY_STRICT: "1", LEMO_AI_REVIEW: "relaxed", LEMO_GREEN_WORKER_TOKEN: randomBytes(32).toString("hex"),
+      }, { baseEnv: env });
+    }
     const seeded = await seed(pocketbase.baseUrl, {
       superuser: pocketbase.superuser,
       runId,
@@ -202,6 +220,11 @@ async function main() {
       const environment = {
         ...env, LEMO_E2E_DIST_DIR: name, NEXT_PUBLIC_LEMO_EDITION: "international",
         NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: webUrl,
+        ...(site ? {
+          NEXT_PUBLIC_LEMO_EDITION: "legacy", NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1",
+          NEXT_PUBLIC_LEMO_TOOL_PB_URL: pocketbase.baseUrl,
+          NEXT_PUBLIC_POCKETBASE_URL: site.baseUrl, LEMO_PB_SERVER_URL: site.baseUrl,
+        } : {}),
       };
       assertE2EIsolation(environment);
       await rm(join(repoRoot, name), { recursive: true, force: true });
@@ -243,6 +266,7 @@ async function main() {
       E2E_STATE_FILE: statePath,
       E2E_BASE_URL: webUrl,
       E2E_PB_URL: pbUrl(),
+      ...(site ? { E2E_SITE_PB: site.baseUrl } : {}),
       E2E_REPO_ROOT: repoRoot,
       E2E_RUN_ID: runId,
     };
@@ -277,7 +301,7 @@ async function main() {
     }
     if (community) await new Promise(done => community.close(done));
     if (communityDir) await rm(communityDir,{ recursive:true,force:true });
-    if (pocketbase) await pocketbase.stop();
+    try { for (const cleanup of siteCleanup) await cleanup(); } finally { if (pocketbase) await pocketbase.stop(); }
   }
 }
 

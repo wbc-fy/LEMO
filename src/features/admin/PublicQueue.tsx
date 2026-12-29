@@ -1,8 +1,10 @@
 import { businessApi } from "@/lib/edition/business";
-import { useState } from "react";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { resolvePicture } from "@/lib/api/privatePictures";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { confirmAction } from "@/components/ui/ActionDialog";
-import { pb } from "@/lib/pocketbase";
+import { pb, toolPb, toolToken, toolUserId, sessionUserId } from "@/lib/pocketbase";
 import { publicQueue, type PublicEntry as Entry, type PublicPage as Page } from "@/lib/api/admin/patrol";
 import { MediaReview } from "./MediaReview";
 import { errText } from "./shared";
@@ -61,14 +63,44 @@ function EntryView({ row, done }: { row: Entry; done: () => void }) {
   const { images, text } = projection(row);
   const ids = row.cloud.split(",").filter(Boolean);
   const title = labels[row.kind];
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => {
+    function invalidate() {
+      pending.current?.abort();
+      show([]);
+      mark([]);
+    }
+    const off = sharedAccount ? toolPb().authStore.onChange(invalidate) : undefined;
+    return () => { off?.(); pending.current?.abort(); };
+  }, []);
   async function preview() {
+    const site = sharedAccount ? sessionUserId() : null;
+    const owner = sharedAccount ? toolUserId() : null;
+    const token = sharedAccount ? toolToken() : null;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const current = () => !controller.signal.aborted && (!sharedAccount || (!!site && !!owner && !!token &&
+      sessionUserId() === site && toolUserId() === owner && toolToken() === token));
     if (!(await confirmAction("核对云端图片", "读取图片可能产生存储流量费用。是否继续？"))) return;
+    if (!current()) return;
     fail("");
     try {
+      if (sharedAccount) {
+        // 展柜待审图片由国内工具端判权，站点的管理员身份不能替代工具端权限。
+        const flags = await toolPb().send<{ ok: boolean; isAdmin: boolean; isBanned: boolean }>("/api/lemo/self-flags", {
+          method: "GET", cache: "no-store", requestKey: null, signal: controller.signal,
+        });
+        if (!current() || flags.ok !== true || flags.isAdmin !== true || flags.isBanned !== false) throw Error();
+      }
       const urls = await Promise.all(
         ids.map(async (value) => {
           const id = value.slice(0, 28);
           if (!/^[a-zA-Z0-9]{28}$/.test(id)) throw Error();
+          if (sharedAccount) {
+            if (!current()) throw Error();
+            return resolvePicture("/api/cabinet/photos?id=" + id + "&edge=2560#lemo-review", controller.signal);
+          }
           const res = await fetch(businessApi("/api/cabinet/photos?preview=1&edge=2560&id=" + id), {
             headers: { Authorization: pb().authStore.token },
             cache: "no-store",
@@ -80,9 +112,9 @@ function EntryView({ row, done }: { row: Entry; done: () => void }) {
           return url.href;
         }),
       );
-      show(urls);
+      if (current()) show(urls);
     } catch {
-      fail("云端图片读取失败，请刷新或退回");
+      if (current()) fail("云端图片读取失败，请刷新或退回");
     }
   }
   return (

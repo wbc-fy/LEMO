@@ -1,3 +1,5 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { profileAccount, profileFields, profileRow, publicFile, publicProfile } from "./core/shared-profile";
 import { countRows } from "./core/records";
 /**
  * 用户域（数据访问层拆分模块 2/8）—— Phase 2 已接真实账号体系（批次2），
@@ -13,7 +15,7 @@ import { countRows } from "./core/records";
  */
 import { CURRENT_USER_ID, findUserByHandle, findUserById } from "../mock/users";
 import { apiConfig } from "../config";
-import { currentUserRecord, pb, sessionUserId } from "../pocketbase";
+import { currentUserRecord, pb, sessionUserId, toolPublic, toolUserId } from "../pocketbase";
 import type { CoverStyle, User, UserGender } from "../types";
 import { EMPTY_STATS, demoLocal, mapUserRow, mockReturn, q, remoteBoot, rk, uploadPhoto } from "./core";
 import type { Row } from "./core";
@@ -35,10 +37,14 @@ export { currentOwnerId } from "./core";
  * collection_sets 见迁移 1792229127 系列 + 1792441600），RSC 服务端匿名可直调；
  * 单路失败（规则/网络）独立回落 0，不拖垮整组。
  */
-export async function getUserStats(userId: string): Promise<User["stats"]> {
+export async function getUserStats(userId: string, publicOwner?: string): Promise<User["stats"]> {
   const remote = await remoteBoot();
   if (!remote || !userId) return EMPTY_STATS;
   const count = (collection: string, filter: string) => countRows(collection, filter).catch(() => 0);
+  const cabinetId = sharedAccount ? (publicOwner || (userId === sessionUserId() ? toolUserId() : null)) : userId;
+  const cabinetCount = (table: string) => !cabinetId ? 0 : sharedAccount
+    ? countRows(table, "ownerId=" + q(cabinetId), toolPublic()).catch(() => 0)
+    : count(table, "ownerId=" + q(cabinetId));
   const [following, followers, posts, collections, virtual, sets] = await Promise.all([
     count("follows", `ownerId=${q(userId)}`),
     count("follows", `targetId=${q(userId)}`),
@@ -46,9 +52,9 @@ export async function getUserStats(userId: string): Promise<User["stats"]> {
     // 但**作者本人**带会话调用时自己的草稿是读得到的——批次14 上线自动草稿后，
     // 不写这道 filter 就会出现「还没发出去的东西算进了主页帖子数」。
     count("posts", `authorId=${q(userId)} && status='published'`),
-    count("owned_models", `ownerId=${q(userId)}`),
-    count("virtual_collectibles", `ownerId=${q(userId)}`),
-    count("collection_sets", `ownerId=${q(userId)}`),
+    cabinetCount("owned_models"),
+    cabinetCount("virtual_collectibles"),
+    cabinetCount("collection_sets"),
   ]);
   return { collections, virtual, sets, posts, following, followers };
 }
@@ -73,6 +79,18 @@ export async function getUserStats(userId: string): Promise<User["stats"]> {
  */
 function mapRecordToUser(rec: Row): User {
   return { ...mapUserRow(rec), stats: EMPTY_STATS };
+}
+
+function mappedProfile(row: Row, siteId: string): User {
+  const user = mapRecordToUser(profileRow(row, siteId));
+  return { ...user, coverUrl: publicFile(row.id, row.cover) || undefined };
+}
+
+async function saveProfile(siteId: string, body: Row) {
+  const account = profileAccount(siteId);
+  const row = await account.client.collection("users").update<Row>(account.owner, body, { requestKey: null });
+  account.check(row);
+  return mappedProfile(row, account.site);
 }
 
 /**
@@ -100,13 +118,24 @@ export async function getCurrentUser(): Promise<User> {
   const remote = await remoteBoot();
   const rec = currentUserRecord();
   if (rec) {
+    if (sharedAccount) {
+      const account = profileAccount(String(rec.id));
+      const [profile, flags] = await Promise.all([
+        account.client.collection("users").getOne<Row>(account.owner, {
+          fields: profileFields, cache: "no-store", requestKey: null,
+        }), fetchSelfFlags(),
+      ]);
+      account.check(profile);
+      if (!profile.handle) throw Error("账号资料暂时不可用");
+      return { ...mappedProfile(profile, account.site), ...flags, verified: profile.verified === true };
+    }
     const base = mapRecordToUser(rec);
     // 1795500000 起四特权字段 hidden：users 返回体（含自读）不再带 → 本人走
     // self-flags 只读通道 overlay；通道失败回落 base（特权位按 false，门控另有 checkAdmin 抛错语义）
     const flags = await fetchSelfFlags();
     return flags ? { ...base, ...flags } : base;
   }
-  if (remote && !demoLocal()) throw new Error("未登录：无当前用户会话");
+  if (sharedAccount || (remote && !demoLocal())) throw new Error("未登录：无当前用户会话");
   const user = findUserById(CURRENT_USER_ID);
   if (!user) throw new Error("当前用户不存在（mock 数据异常）");
   return mockReturn(user);
@@ -172,6 +201,12 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
         .collection("users")
         .getFirstListItem<Row>(`handle=${q(handle)}`, { requestKey: rk() });
       if (rec) {
+        if (sharedAccount) {
+          if (rec.handle !== handle || typeof rec.id !== "string") return undefined;
+          const profile = await publicProfile(handle);
+          if (!profile) return undefined;
+          return { ...mappedProfile(profile, rec.id), stats: await getUserStats(rec.id, String(profile.id)) };
+        }
         const base = mapRecordToUser(rec);
         // 公开主页 / 公开展柜 / 收藏集页都要展示关注·粉丝数 → 在这里显式补齐
         //（一次访问一轮，不像 getCurrentUser 那样每页重挂载都跑一遍）
@@ -182,6 +217,7 @@ export async function getUserByHandle(handle: string): Promise<User | undefined>
     }
     if (!demoLocal()) return undefined;
   }
+  if (sharedAccount) return undefined;
   return mockReturn(findUserByHandle(handle)); // 离线回落 / 本地演示
 }
 
@@ -212,6 +248,7 @@ export async function updateMyProfile(input: {
     gender: input.gender,
     region: input.region,
   };
+  if (sharedAccount) return saveProfile(String(rec.id), body);
   const p = pb();
   const myId = String(rec.id);
   const updated = await p.collection("users").update<Row>(myId, body);
@@ -224,6 +261,7 @@ export async function saveUserAvatarPreset(avatarStyle: CoverStyle, expectedUser
   const rec = currentUserRecord();
   if (!rec || rec.id !== expectedUserId) throw new Error("登录状态已变化，请重新打开编辑资料。");
   const { url: _url, ...style } = avatarStyle;
+  if (sharedAccount) return saveProfile(expectedUserId, { avatarStyle: { gradient: style.gradient, emoji: style.emoji }, avatar: null });
   const updated = await pb().collection("users").update<Row>(rec.id, { avatarStyle: style, avatar: null });
   return mapRecordToUser(updated);
 }
@@ -264,6 +302,7 @@ export async function clearUserCover(expectedUserId?: string): Promise<void> {
   if (!(await remoteBoot())) throw new Error("离线模式无法修改封面");
   const rec = currentUserRecord();
   if (!rec || (expectedUserId && rec.id !== expectedUserId)) throw new Error("登录状态已变化，请重新打开编辑资料。");
+  if (sharedAccount) { await saveProfile(String(rec.id), { cover: null }); return; }
   await pb().collection("users").update(String(rec.id), { cover: null });
 }
 
@@ -291,7 +330,7 @@ export async function subscribeSelfBan(onBanned: () => void): Promise<() => void
   const noop = () => {};
   if (!(await remoteBoot())) return noop;
   const me = sessionUserId();
-  if (!me) return noop;
+  if (!me || sharedAccount) return noop; // 共享账号在每次请求及回前台时复核撤权。
   try {
     return await pb()
       .collection("users")

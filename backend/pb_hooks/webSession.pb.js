@@ -1,14 +1,28 @@
 /// <reference path="../pb_data/types.d.ts" />
 routerUse((e) => {
   const token = e.request.header.get("Authorization").replace(/^Bearer\s+/i, "");
-  if (token.startsWith("lweb_")) require(__hooks + "/_webSession.js").authenticate(e, token);
+  if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy")
+    require(__hooks + "/_sharedAccount.js").authorize(e, token);
+  else if (token.startsWith("lweb_")) {
+    require(__hooks + "/_webSession.js").authenticate(e, token);
+    if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "cn")
+      require(__hooks + "/_sharedAccount.js").partition(e, true);
+  }
   e.next();
 });
 
 routerAdd("POST", "/api/lemo/international/web", (e) => {
   e.response.header().set("Cache-Control", "private, no-store");
-  return e.json(200, require(__hooks + "/_webSession.js").redeem(e));
+  const full = $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy";
+  return e.json(200, require(__hooks + (full ? "/_sharedAccount.js" : "/_webSession.js")).redeem(e));
 }, $apis.bodyLimit(1024));
+
+if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+  routerAdd("POST", "/api/lemo/international/logout", (e) => {
+    e.response.header().set("Cache-Control", "private, no-store");
+    return e.json(200, { ok:true });
+  }, $apis.requireAuth("users"), $apis.bodyLimit(1024));
+}
 
 // 原站业务服务只需要主体编号，不能把临时网页凭证刷成长期账号令牌。
 routerAdd("POST", "/api/lemo/international/identity", (e) => {

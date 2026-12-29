@@ -29,6 +29,7 @@
 | 提交前 | `node scripts/ci-impact.mjs --check` | 运行规则自检，有需要时按顺序执行类型检查和选定的 Vitest |
 | 高风险或影响不明 | `node scripts/ci-impact.mjs --full --check` | 执行规则、完整类型检查和全部 Vitest，继续按守则构建与专项验收 |
 | 本地复现浏览器用例 | `npm run test:e2e -- tests/e2e/specs/kit-library.spec.ts` | 需锁定版本的 PocketBase、无头 Chromium 和独立端口。只取指定用例，仍重新构建隔离网站 |
+| 双库共用账号浏览器联验 | 同一临时进程设置 `E2E_EDITIONS=1` 和 `E2E_SHARED_ACCOUNT=1` 后执行 `npm run test:e2e -- tests/e2e/specs/shared-account.spec.ts` | 启动国内工具站与完整原站的隔离构建，各用独立临时 PocketBase。只用合成账号和回环地址，保留实际授权跳转、消息和展柜读写。勿在日常会话长期设置这两个变量 |
 
 `--check` 的范围到 Vitest 为止。数据库、浏览器、Android、知识服务和演练以专项验证及 CI 回执为准。首轮安装按[协作流程](CONTRIBUTING.md)办理。只调整文档无需安装项目依赖。
 

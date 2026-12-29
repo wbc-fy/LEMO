@@ -1,3 +1,5 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { pb, sessionUserId } from "../pocketbase";
 import { notificationSchema, parseRow } from "../schemas";
 import type { AppNotification } from "../types";
@@ -227,6 +229,11 @@ export async function subscribeNotifications(
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return noop;
   const source = await notificationSource();
   if (sessionUserId() !== ownerId) return noop;
+  if (sharedAccount) {
+    const notes = watchSiteTopic("notifications", ownerId, onChange);
+    const read = watchSiteTopic("user_prefs", ownerId, onReadChange);
+    return () => { notes(); read(); };
+  }
   const { client, stop } = createIsolatedRealtime();
   const notify = () => { if (sessionUserId() === ownerId) onChange(); };
   const refresh = () => { if (!document.hidden && sessionUserId() === ownerId) onReadChange(); };

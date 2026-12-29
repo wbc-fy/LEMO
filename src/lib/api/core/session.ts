@@ -1,4 +1,5 @@
-import { ensureSession, isServer, pb, remoteAvailable, sessionUserId } from "../../pocketbase";
+import { sharedAccount } from "./site-routing";
+import { ensureSession, toolPb, toolOwner, isServer, pb, remoteAvailable, sessionUserId } from "../../pocketbase";
 import { interactionSession, observeInteractionSession, syncInteraction } from "./interaction-sync";
 import type { BuildSessionState } from "../../types";
 import { listRows, q, rk } from "./records";
@@ -37,7 +38,7 @@ export function remoteBoot(force = false): Promise<boolean> {
           if (owner) {
             if (bootOwner === account) bootOwner = owner;
             // 已完成的账号不加载旧版序列化和查重逻辑。分包加载失败留到下次启动。
-            if (!storageGet("lemo.migrated.v1", false) && storageGet<string[] | null>("lemo.migrated.v2:" + owner, null)?.length !== 0) {
+            if (!sharedAccount && !storageGet("lemo.migrated.v1", false) && storageGet<string[] | null>("lemo.migrated.v2:" + owner, null)?.length !== 0) {
               await import("./legacy-migration").then(m => m.migrateLocalData(owner)).catch(() => {});
             }
             // 首次迁移仍需完成。预拼装存档不参与身份、帖子或展柜读取。
@@ -60,25 +61,28 @@ export function remoteBoot(force = false): Promise<boolean> {
  *  get-then-create 非原子，并发双写（多标签页/fire-and-forget）都查无行同去
  *  create 时输家撞 400 → 重查转 update 重试一次（幂等收敛，照 toggleFollow 先例）。 */
 export async function upsertSession(state: BuildSessionState): Promise<void> {
-  const filter = `ownerId=${q(currentOwnerId())} && modelId=${q(state.modelId)}`;
   try {
+    const owner = sharedAccount ? toolOwner(currentOwnerId()) : currentOwnerId();
+    const filter = `ownerId=${q(owner)} && modelId=${q(state.modelId)}`;
     const data = serializeSession(state);
-    const existing = await pb()
+    if (sharedAccount) data.ownerId = owner;
+    const client = sharedAccount ? toolPb() : pb();
+    const existing = await client
       .collection("build_sessions")
       .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
       .catch(() => null);
     if (existing) {
-      await pb().collection("build_sessions").update(existing.id, data);
+      await client.collection("build_sessions").update(existing.id, data);
     } else {
       try {
-        await pb().collection("build_sessions").create(data);
+        await client.collection("build_sessions").create(data);
       } catch {
         // UNIQUE 竞态兜底：对手先插入成功 → 重查其行转 update
-        const raced = await pb()
+        const raced = await client
           .collection("build_sessions")
           .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
           .catch(() => null);
-        if (raced) await pb().collection("build_sessions").update(raced.id, data);
+        if (raced) await client.collection("build_sessions").update(raced.id, data);
       }
     }
   } catch {
@@ -95,7 +99,7 @@ export async function syncSessionInteraction(kind: InteractionKind, postId: stri
 /** 只合并当前账号缺少的进度。网络返回前切号或本地保存均以当前状态为准。 */
 async function pullBuildSessions(owner: string): Promise<void> {
   try {
-    const rows = await listRows("build_sessions", `ownerId=${q(owner)}`, "-updated");
+    const rows = await listRows("build_sessions", `ownerId=${q(sharedAccount ? toolOwner(owner) : owner)}`, "-updated");
     if (sessionUserId() !== owner) return;
     const remote = parseRows(buildSessionSchema, rows);
     if (remote.length) {

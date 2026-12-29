@@ -1,3 +1,5 @@
+import { reader, readOwner, siteRow, cabinetOwner } from "./identity";
+import { sharedAccount } from "../core/site-routing";
 import { requirePhone } from "@/lib/phoneGate";
 import { findPublicModel, publicModelRows, saveStage, showcaseRows } from "./repository";
 import { ownedModelSchema, parseRow, virtualCollectibleSchema } from "../../schemas";
@@ -19,10 +21,10 @@ export async function getShowcaseReferences(owner: string, keys: string[]) {
       const rows = await showcaseRows(table, owner, batch);
       for (const row of rows) {
         if (table === "owned_models") {
-          const item = parseRow(ownedModelSchema, withId(row));
+          const item = parseRow(ownedModelSchema, withId(siteRow(row)));
           if (item) refs.push(withPhotos(row,item));
         } else {
-          const item = parseRow(virtualCollectibleSchema, withId(row));
+          const item = parseRow(virtualCollectibleSchema, withId(siteRow(row)));
           if (item) refs.push(withPhotos(row,item));
         }
       }
@@ -73,7 +75,7 @@ async function fetchServerOwnedModel(
   try {
     const row = await findPublicModel(ownerId, legacyId);
     if (!row) return undefined;
-    const parsed = parseRow(ownedModelSchema, withId(row));
+    const parsed = parseRow(ownedModelSchema, withId(siteRow(row)));
     return parsed ? withPhotos(row, parsed) : undefined;
   } catch {
     return undefined; // 查无行（getFirstListItem 无匹配即抛）与网络失败同口径：当作"没有"
@@ -102,14 +104,14 @@ export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
   if (!(await remoteBoot())) return [];
   try {
     const [stage] = await listPreview<{ items: string[]; expand?: { items?: Row[] } }>("cabinet_stages", 1, {
-      filter: "owner=" + q(owner), expand: "items", cache: "no-store",
-    });
+      filter: "owner=" + q(readOwner(owner)), expand: "items", cache: "no-store",
+    }, sharedAccount ? reader(owner) : undefined);
     if (!stage || !Array.isArray(stage.items)) return [];
     const rows = new Map(stage.expand?.items?.map(row => [row.id, row]));
     return stage.items.flatMap(id => {
       const row = rows.get(id);
-      if (!row || row.ownerId !== owner || !derivePhotoList(row).length) return [];
-      const model = parseRow(ownedModelSchema, withId(row));
+      if (!row || row.ownerId !== readOwner(owner) || !derivePhotoList(row).length) return [];
+      const model = parseRow(ownedModelSchema, withId(siteRow(row)));
       return model ? [withPhotos(row, model)] : [];
     });
   } catch {
@@ -121,5 +123,6 @@ export async function getCabinetStage(owner: string): Promise<OwnedModel[]> {
 export async function saveCabinetStage(owner: string, previous: string[], ids: string[]) {
   if (!(await remoteBoot()) || currentOwnerId() !== owner) throw new Error("登录后才能同步展台");
   if (ids.some(id => !previous.includes(id))) await requirePhone();
+  if (sharedAccount) cabinetOwner(owner);
   await saveStage(previous, ids);
 }

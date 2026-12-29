@@ -7,6 +7,8 @@
  *
  * 未公开集合只提示不泄露内容；失效引用由 CollectionBlocks 局部提示。
  */
+import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -32,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CollectionPage({ params }: Props) {
   const { handle, id } = await params;
-  const user = await getUserByHandle(handle);
+  const user = await (sharedAccount ? publicCabinetOwner(handle) : getUserByHandle(handle));
   if (!user) notFound();
   const set = await getCollectionSet(handle, id);
   if (!set) notFound();

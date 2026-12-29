@@ -16,8 +16,6 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { getUnreadCount, subscribeInbox } from "@/lib/api/messages";
-import { getNewNotifCount, subscribeNotifications } from "@/lib/api/notifications";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { featureFlags } from "@/lib/config";
 
@@ -39,48 +37,58 @@ export default function MessagesBadge() {
     let active = true;
     let unsubInbox: (() => void) | undefined;
     let unsubNotif: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let request = 0;
-    /* 只提交最新一次读取，避免重连后迟到的响应覆盖当前未读。 */
-    const pull = () => {
-      const version = ++request;
-      Promise.all([featureFlags.privateMessages ? getUnreadCount() : 0, getNewNotifCount()]).then(([inbox, notif]) => {
-        if (active && version === request && sessionUserId() === uid) {
-          setBadge({ ownerId: uid, count: Math.max(0, inbox) + Math.max(0, notif) });
-        }
+    // 登录确定后再加载消息订阅。卸载或换号期间不能接管旧订阅。
+    let disconnect: (() => void) | undefined;
+    void Promise.all([import("@/lib/api/messages"), import("@/lib/api/notifications")]).then(([
+      { getUnreadCount, subscribeInbox }, { getNewNotifCount, subscribeNotifications },
+    ]) => {
+      if (!active || sessionUserId() !== uid) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let request = 0;
+      /* 只提交最新一次读取，避免重连后迟到的响应覆盖当前未读。 */
+      const pull = () => {
+        const version = ++request;
+        Promise.all([featureFlags.privateMessages ? getUnreadCount() : 0, getNewNotifCount()]).then(([inbox, notif]) => {
+          if (active && version === request && sessionUserId() === uid) {
+            setBadge({ ownerId: uid, count: Math.max(0, inbox) + Math.max(0, notif) });
+          }
+        });
+      };
+      pull(); // 挂载基线
+      const schedule = () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(pull, 600);
+      };
+      let connecting = false;
+      const connectInbox = () => {
+        if (!featureFlags.privateMessages || unsubInbox || connecting) return;
+        connecting = true;
+        void subscribeInbox(schedule, { ownerId: uid }).then((stop) => {
+          connecting = false;
+          if (active) unsubInbox = stop ?? undefined;
+          else stop?.();
+        });
+      };
+      const resume = () => { schedule(); connectInbox(); };
+      const onVisibility = () => { if (document.visibilityState === "visible") resume(); };
+      window.addEventListener("online", resume);
+      document.addEventListener("visibilitychange", onVisibility);
+      connectInbox();
+      subscribeNotifications(schedule).then((fn) => {
+        if (active) unsubNotif = fn;
+        else fn();
       });
-    };
-    pull(); // 挂载基线
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(pull, 600);
-    };
-    let connecting = false;
-    const connectInbox = () => {
-      if (!featureFlags.privateMessages || unsubInbox || connecting) return;
-      connecting = true;
-      void subscribeInbox(schedule, { ownerId: uid }).then((stop) => {
-        connecting = false;
-        if (active) unsubInbox = stop ?? undefined;
-        else stop?.();
-      });
-    };
-    const resume = () => { schedule(); connectInbox(); };
-    const onVisibility = () => { if (document.visibilityState === "visible") resume(); };
-    window.addEventListener("online", resume);
-    document.addEventListener("visibilitychange", onVisibility);
-    connectInbox();
-    subscribeNotifications(schedule).then((fn) => {
-      if (active) unsubNotif = fn;
-      else fn();
-    });
+      disconnect = () => {
+        window.removeEventListener("online", resume);
+        document.removeEventListener("visibilitychange", onVisibility);
+        if (timer) clearTimeout(timer);
+        if (unsubInbox) unsubInbox();
+        if (unsubNotif) unsubNotif();
+      };
+    }).catch(() => { if (active) setBadge(null); });
     return () => {
       active = false;
-      window.removeEventListener("online", resume);
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (timer) clearTimeout(timer);
-      if (unsubInbox) unsubInbox();
-      if (unsubNotif) unsubNotif();
+      disconnect?.();
     };
   }, [uid, isRemote]);
 

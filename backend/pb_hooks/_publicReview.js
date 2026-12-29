@@ -118,7 +118,7 @@ function decide(tx, b, actor, note) {
       throw new BadRequestError("请先复核改件");
     if (!b.checked || (entry.cloud && !b.attachmentChecked)) throw new BadRequestError("请核验全部内容");
     const u = tx.findRecordById("users", owner(tx, kind, r));
-    require(__hooks+"/_phoneGate.js").check(u);
+    require(__hooks+"/_phoneGate.js").checkAuthor(tx,u);
     if (
       u.getBool("isBanned") &&
       (!u.getString("bannedUntil") ||
@@ -126,6 +126,7 @@ function decide(tx, b, actor, note) {
     )
       throw new ForbiddenError("作者已封禁");
     if (kind === "comments") {
+      require(__hooks + "/_sharedOwned.js").check(tx,r);
       const target = r.getString("targetType");
       const col =
         target === "owned"

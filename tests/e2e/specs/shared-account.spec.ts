@@ -1,0 +1,102 @@
+import { expect, test } from "../support/fixtures";
+import { loginAs, logout, state } from "../support/helpers";
+
+test.skip(process.env.E2E_SHARED_ACCOUNT !== "1", "仅在两台临时 PocketBase 和两套原站页面下运行");
+
+test("原站从设置授权进入，展柜与消息各用本端身份，撤权和切号不复用旧凭据", async ({ page, network }) => {
+  test.setTimeout(120000);
+  const full = process.env.E2E_COMMUNITY_URL!;
+  const site = process.env.E2E_SITE_PB!;
+  const tools = process.env.E2E_PB_URL!;
+  const wrong: string[] = [];
+  const successes = new Set<string>();
+  page.on("request", req => {
+    const url = new URL(req.url());
+    const token = req.headers().authorization?.replace(/^Bearer /, "");
+    if (!token?.startsWith("lweb_")) return;
+    const { aud } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+    const allowed = aud === "lemo-full" ? [site, full] : aud === "lemo-web" ? [tools, process.env.E2E_BASE_URL] : [];
+    if (!allowed.includes(url.origin) || url.search.includes(token)) wrong.push(url.pathname);
+  });
+  page.on("response", response => {
+    if (response.status() !== 200 || response.request().method() !== "GET") return;
+    const url = new URL(response.url());
+    if (response.request().headers().authorization) successes.add(url.origin + url.pathname);
+  });
+
+  async function enter(user: typeof state.accounts.alice) {
+    await loginAs(page, user);
+    await page.goto("/me/settings");
+    await page.getByRole("link", { name: "国际版", exact: true }).click();
+    await page.getByRole("button", { name: "我已了解风险，继续" }).click();
+    const exchange = (base: string) => page.waitForResponse(r =>
+      r.url() === base + "/api/lemo/international/web" && r.request().method() === "POST");
+    const local = exchange(site);
+    const original = exchange(tools);
+    await page.getByRole("button", { name: /单独同意/ }).click();
+    await expect(page).toHaveURL(full + "/");
+    const [a, b] = await Promise.all([local, original]);
+    expect(a.status()).toBe(200);
+    expect(b.status()).toBe(200);
+    const { record, subject } = await a.json();
+    const shared = await b.json();
+    expect(shared.subject).toBe(subject);
+    expect(shared.record.id).toBe(user.id);
+    expect(record.id).not.toBe(user.id);
+    expect(record.handle).toBe(user.handle);
+    expect(record.name).toBe(user.name);
+    await expect.poll(() => page.evaluate(() =>
+      Object.keys(sessionStorage).some(k => k.startsWith("lemo.shared.v1:")))).toBe(true);
+    await page.goto(full + "/me");
+    await expect(page.getByText("LEMO号：" + record.handle)).toBeVisible();
+    return record;
+  }
+
+  const first = await enter(state.accounts.alice);
+  const detail = await page.goto(full + "/kits/gallerykit00001");
+  expect(detail?.ok()).toBe(true);
+  const html = await detail!.text();
+  expect(html).toContain("<h1>图库测试机甲</h1>");
+  expect(html).not.toContain("共享型号 gallerykit00001");
+  await expect(page.locator(".lm-product h1:visible")).toHaveText("图库测试机甲");
+  await page.goto(full + "/messages");
+  await page.getByRole("tab", { name: "私信", exact: true }).click();
+  await expect.poll(() => successes.has(site + "/api/lemo/messages/conversations")).toBe(true);
+  await page.goto(full + "/cabinet");
+  await expect(page.getByRole("button", { name: "编辑展柜信息" })).toBeVisible();
+  await expect.poll(() => successes.has(tools + "/api/lemo/cabinet/journal")).toBe(true);
+  await page.getByRole("button", { name: "编辑展柜信息" }).click();
+  const settings = page.getByRole("dialog", { name: "展柜设置" });
+  await settings.getByLabel("展柜名称").fill("双站联验展柜");
+  const written = page.waitForResponse(r => r.url() === tools + "/api/lemo/cabinet/journal" &&
+    r.request().method() === "PUT" && r.request().postData()?.includes("双站联验展柜") === true);
+  await settings.getByRole("button", { name: "保存", exact: true }).click();
+  const receipt = await written;
+  expect(receipt.status()).toBe(200);
+  expect(receipt.request().postDataJSON().owner).toBe(state.accounts.alice.id);
+  expect((await receipt.json()).owner).toBe(state.accounts.alice.id);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "编辑展柜信息" })).toHaveText("双站联验展柜");
+  expect(successes.has(site + "/api/lemo/cabinet/journal")).toBe(false);
+  expect(successes.has(tools + "/api/lemo/messages/conversations")).toBe(false);
+  await page.goto("/community?manage=1");
+  await page.getByRole("button", { name: "撤回社区授权" }).click();
+  await page.locator(".lm-confirm-actions").getByRole("button", { name: "撤回社区授权" }).click();
+  await expect(page.getByText(/授权已撤回/)).toBeVisible();
+  const revoked = page.waitForResponse(r => r.url() === site + "/api/lemo/international/identity" &&
+    r.request().method() === "POST");
+  await page.goto(full + "/me");
+  expect((await revoked).status()).toBe(401);
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(sessionStorage).some(k => k.startsWith("lemo.shared.v1:")))).toBe(false);
+  await expect(page.getByText("LEMO号：" + first.handle)).toHaveCount(0);
+  await logout(page);
+  const second = await enter(state.accounts.tagReviewer);
+  expect(second.id).not.toBe(first.id);
+  await expect(page.getByText("LEMO号：" + first.handle)).toHaveCount(0);
+  await page.goto(full + "/cabinet");
+  await expect(page.getByRole("button", { name: "编辑展柜信息" })).toBeVisible();
+  await expect(page.getByText("双站联验展柜", { exact: true })).toHaveCount(0);
+  expect(wrong).toEqual([]);
+  expect(network.offenders).toEqual([]);
+});

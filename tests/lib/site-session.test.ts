@@ -1,0 +1,94 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { loadPair, redeemSiteAccount, restorePair } from "../../src/lib/api/core/site-session";
+
+const routes = { site: "https://site.test", tools: "https://tools.test" };
+const code = "1".repeat(48);
+const webCode = "2".repeat(48);
+const subject = "a".repeat(32);
+const sid = "f".repeat(64);
+function reply(site: boolean, options = {}) {
+  const claims = { exp: Math.floor(Date.now() / 1000) + 600, ...(site ?
+    { aud: "lemo-full", subject, toolSid: sid } : { aud: "lemo-web", sid }), ...options };
+  return { subject, token: "lweb_x." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".x",
+    record: { id: (site ? "s" : "d").repeat(15) } };
+}
+const site = reply(true), tools = reply(false);
+const signal = new AbortController().signal;
+const saved = JSON.stringify({ site, tools });
+const json = (value: unknown) => Response.json(value);
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it("只向同源领取一次，两个 PB 分别兑换独立码和复核真实用户号", async () => {
+  const request = vi.fn().mockResolvedValueOnce(json({ code })).mockResolvedValueOnce(json({ ...site, webCode }))
+    .mockResolvedValueOnce(json(tools)).mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(json({ record: tools.record }));
+  vi.stubGlobal("fetch", request);
+  const pair = await loadPair(routes, null, signal);
+  expect(pair?.site.record.id).toBe(site.record.id);
+  expect(pair?.tools.record.id).toBe(tools.record.id);
+  expect(request.mock.calls.map(([url, init]) => [url, init.headers?.Authorization, init.body])).toEqual([
+    ["/api/lemo/shared-entry", undefined, undefined],
+    [routes.site + "/api/lemo/international/web", undefined, JSON.stringify({ code })],
+    [routes.tools + "/api/lemo/international/web", undefined, JSON.stringify({ webCode })],
+    [routes.site + "/api/lemo/international/identity", site.token, undefined],
+    [routes.tools + "/api/lemo/international/identity", tools.token, undefined],
+  ]);
+  for (const [, init] of request.mock.calls.slice(1)) expect(init).toMatchObject({ redirect: "error", credentials: "omit", cache: "no-store" });
+  expect(JSON.stringify(pair)).not.toContain(webCode);
+});
+
+it("刷新凭证只复核不重新消费兑换码，撤权后拒绝恢复", async () => {
+  const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(json({ record: tools.record }))
+    .mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", request);
+  expect(await loadPair(routes, saved, signal)).toMatchObject({ site, tools });
+  await expect(restorePair(routes, saved, signal)).rejects.toThrow();
+  expect(request.mock.calls.some(([url]) => url.endsWith("/web"))).toBe(false);
+});
+
+it("切入标签页从请求体提交证明，交接丢失时禁止借旧账号恢复", async () => {
+  const proof = "9".repeat(64);
+  const storage = new Map([["lemo.shared.entry.v1",proof]]);
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    removeItem: (key: string) => storage.delete(key),
+  });
+  const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  await expect(loadPair(routes, saved, signal)).rejects.toThrow();
+  expect(storage.size).toBe(0);
+  expect(request).toHaveBeenCalledExactlyOnceWith("/api/lemo/shared-entry",
+    expect.objectContaining({ body: proof, credentials: "same-origin", redirect: "error", cache: "no-store" }));
+  expect(await loadPair(routes, null, signal)).toBeNull();
+  expect(request.mock.calls[1][1]).toMatchObject({ credentials:"omit", body:undefined });
+});
+
+it("拒绝混配、过期和受众错误，拒绝前不发送任一令牌", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  for (const pair of [
+    { site: tools, tools: site }, { site, tools: reply(false, { sid: "b".repeat(64) }) },
+    { site, tools: reply(false, { exp: 0 }) }, { site, tools: { ...tools, subject: "c".repeat(32) } },
+    { site: reply(true, { aud: "lemo-web" }), tools },
+  ]) await expect(restorePair(routes, JSON.stringify(pair), signal)).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("换票失败不能借旧会话登录，回执编号错误不能恢复", async () => {
+  const request = vi.fn().mockResolvedValueOnce(json({ code })).mockResolvedValueOnce(json({ ...site, webCode: code }))
+    .mockResolvedValueOnce(json({ record: tools.record }));
+  vi.stubGlobal("fetch", request);
+  await expect(loadPair(routes, saved, signal)).rejects.toThrow();
+  await expect(restorePair(routes, saved, signal)).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("切换会话丢弃迟到的第一次兑换，不能继续访问工具端", async () => {
+  const controller = new AbortController();
+  const request = vi.fn(async () => { controller.abort(); return json({ ...site, webCode }); });
+  vi.stubGlobal("fetch", request);
+  await expect(redeemSiteAccount(routes, code, controller.signal)).rejects.toThrow();
+  expect(request).toHaveBeenCalledOnce();
+});

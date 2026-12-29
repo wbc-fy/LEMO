@@ -1,3 +1,4 @@
+import { cabinetOwner } from "./identity";
 import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig } from "../../config";
 import { sessionUserId } from "../../pocketbase";
@@ -169,7 +170,7 @@ export async function setVirtualVisibility(item: VirtualCollectible, isPublic: b
   const row = await ownerRecord("virtual_collectibles", item.ownerId, item.id);
   checkOwner(item.ownerId);
   checkVersion(row, item.baseUpdated);
-  if (!row || row.ownerId !== item.ownerId) throw Error("请刷新藏品后重试");
+  if (!row || row.ownerId !== cabinetOwner(item.ownerId)) throw Error("请刷新藏品后重试");
   const updated = await updateRecord("virtual_collectibles", row.id, { isPublic }, item.baseUpdated);
   checkReceipt(item, updated);
   if (updated.isPublic !== isPublic) throw Error("请刷新后重试");

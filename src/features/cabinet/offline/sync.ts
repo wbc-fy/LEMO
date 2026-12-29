@@ -5,7 +5,7 @@ import {
   account, canSync, clearMarkerIfEmpty, confirmJob, localItem,
   pendingKey, pendingRows, queueJob, type Pending,
 } from "./store";
-import { tryAdd, upload } from "./upload";
+import { tryAdd, unmappedParts, upload } from "./upload";
 
 export const syncEvent = "lemo:cabinet-sync";
 type Progress =
@@ -59,6 +59,10 @@ async function flush(owner: string, retry: boolean) {
   for (const job of await pendingRows(owner)) {
     if (account() !== owner) break;
     if (job.item.ownerId !== owner) continue;
+    if (unmappedParts(job)) {
+      notify(job, { state: "conflict", failed: true });
+      continue;
+    }
     try {
       if (!await nativeTransfer(job, retry)) {
         // 原生仍在排队时避免反复广播同一进度，监听者会重新读取含照片的列表。

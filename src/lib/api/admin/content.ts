@@ -13,7 +13,8 @@ import {
 } from "../core";
 import type { PhotoEdit, Row } from "../core";
 import { getById, listAllRows, listRowsByIds } from "../core/records";
-import { pb, sessionUserId } from "../../pocketbase";
+import { sharedAccount } from "../core/site-routing";
+import { pb, toolPb, sessionUserId } from "../../pocketbase";
 
 /* ---------- 内容编辑：机体索引 / 改件 / 预拼装型号（「内容」页签） ----------
    写权限服务端兜底：kits=isAdmin（迁移 1796400000）；mod_parts=本人||isAdmin
@@ -94,8 +95,8 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
   }
   try {
     const rec = id
-      ? await pb().collection("kits").update(id, body, { requestKey: rk() })
-      : await pb().collection("kits").create(body, { requestKey: rk() });
+      ? await (sharedAccount ? toolPb() : pb()).collection("kits").update(id, body, { requestKey: rk() })
+      : await (sharedAccount ? toolPb() : pb()).collection("kits").create(body, { requestKey: rk() });
     return parseRow(kitSchema, { ...rec, photos:derivePhotoList(rec) }) ?? { id: String(rec.id), name };
   } catch (err) {
     if (isUniqueConflict(err)) throw new Error("名称、同厂商品番或 JAN 条码已存在，请核对资料");
@@ -259,7 +260,7 @@ export async function adminUpdateBuildModel(id: string, patch: BuildModelAdminPa
   if (patch.cover !== undefined) body.cover = patch.cover;
   if (patch.layout !== undefined) body.layout = patch.layout;
   if (!Object.keys(body).length) return;
-  await pb().collection("build_models").update(id, body, { requestKey: rk() });
+  await (sharedAccount ? toolPb() : pb()).collection("build_models").update(id, body, { requestKey: rk() });
 }
 
 /** 预拼装封面上传（单图替换即覆盖；uploadPhoto 静默 null 转真错——管理端教义）。

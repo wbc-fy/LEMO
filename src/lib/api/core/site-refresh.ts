@@ -1,0 +1,84 @@
+import { pb, sessionUserId } from "../../pocketbase";
+import { q } from "@lemo/api-client/records";
+
+// 站点逐次验权，不能让长连接越过撤权。页面可见且仍为同一票据时才执行原有补拉。
+export function watchSite(refresh: (current: () => boolean) => Promise<void>, delay = 45000) {
+  const store = pb().authStore;
+  const owner = sessionUserId();
+  const token = store.token;
+  let active = true;
+  let busy = false;
+  let failures = 0;
+  const current = () => active && token === store.token && sessionUserId() === owner;
+  async function tick() {
+    if (!current()) return stop();
+    if (busy || document.hidden || !navigator.onLine || failures >= 3) return;
+    busy = true;
+    try {
+      await refresh(current);
+      failures = 0;
+    } catch {
+      failures++;
+    } finally { busy = false; }
+  }
+  const resume = () => { failures = 0; void tick(); };
+  const timer = window.setInterval(tick, delay);
+  const off = store.onChange(() => { if (!current()) stop(); });
+  function stop() {
+    if (!active) return;
+    active = false;
+    off();
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", resume);
+    window.removeEventListener("online", resume);
+  }
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("online", resume);
+  void tick();
+  return stop;
+}
+
+type Topic = "notifications" | "private_messages" | "user_prefs";
+type Listener = (created: boolean) => void;
+const streams = new Map<string, { listeners: Set<Listener>; stop: () => void; token: string }>();
+
+// 徽标、列表和前台提醒共用一次最小投影。首屏、已读变化和删除不能重放新消息提醒。
+export function watchSiteTopic(topic: Topic, owner: string, listener: Listener, sent = false) {
+  const key = [owner, topic, sent].join(":");
+  const token = pb().authStore.token;
+  let stream = streams.get(key);
+  if (!stream || stream.token !== token) {
+    stream?.stop();
+    const listeners = new Set<Listener>();
+    const recipient = "recipientId=" + q(owner);
+    const filter = topic === "private_messages" ? (sent ? recipient + " || senderId=" + q(owner) : recipient) : "ownerId=" + q(owner);
+    let previous: string | undefined;
+    let latest: string | undefined;
+    const stop = watchSite(async current => {
+      const page = await pb().collection(topic).getList(1, 1, {
+        filter, sort: topic === "private_messages" ? "-updated,-id" : "-created,-id",
+        fields: topic === "private_messages" ? "id,created,updated,read,deletedForRecipient" : "id,created,updated,notifReadAt",
+        requestKey: null, cache: "no-store",
+      });
+      if (!current()) return;
+      const item = page.items[0];
+      const name = item ? item.created + ":" + item.id : "";
+      const revision = JSON.stringify([page.totalItems, item]);
+      const changed = previous !== undefined && revision !== previous;
+      const created = latest !== undefined && name > latest && !item?.read && !item?.deletedForRecipient;
+      previous = revision;
+      if (latest === undefined || name > latest) latest = name;
+      if (changed) for (const fn of listeners) fn(created);
+    });
+    stream = { listeners, stop, token };
+    streams.set(key, stream);
+  }
+  stream.listeners.add(listener);
+  return () => {
+    stream.listeners.delete(listener);
+    if (!stream.listeners.size) {
+      stream.stop();
+      if (streams.get(key) === stream) streams.delete(key);
+    }
+  };
+}

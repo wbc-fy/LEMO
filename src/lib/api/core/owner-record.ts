@@ -1,3 +1,5 @@
+import { sharedAccount } from "./site-routing";
+import { cabinetClient, cabinetOwner } from "../cabinet/identity";
 import { sessionUserId } from "../../pocketbase";
 import { listPreview, q, rk, type Row } from "./records";
 
@@ -23,13 +25,15 @@ export async function ownerRecord(
 ) {
   checkOwner(owner);
   if (!id) throw new CabinetConflict("缺少编号，请刷新后重试");
+  const remoteOwner = cabinetOwner(owner);
   const items = await listPreview<Row & { id: string }>(table, 2, {
-    filter: ownerFilter(owner, id), cache: "no-store",
-  });
+    filter: ownerFilter(remoteOwner, id), cache: "no-store",
+  }, sharedAccount ? cabinetClient() : undefined);
   checkOwner(owner);
+  if (cabinetOwner(owner) !== remoteOwner) throw new CabinetConflict("账号已变化，请返回原账号重试");
   if (items.length > 1) throw new CabinetConflict("存在重复编号，已停止保存，请联系管理员");
   const row = items[0];
-  if (row && (!row.id || row.ownerId !== owner || (row.legacyId || row.id) !== id))
+  if (row && (!row.id || row.ownerId !== remoteOwner || (row.legacyId || row.id) !== id))
     throw new CabinetConflict("无法核对记录，请刷新后重试");
   return row ?? null;
 }

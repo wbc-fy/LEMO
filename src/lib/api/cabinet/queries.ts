@@ -1,3 +1,5 @@
+import { cabinetPublic, siteRow } from "./identity";
+import { sharedAccount } from "../core/site-routing";
 import { findSetById, mockCollectionSets, mockVirtualCollectibles } from "../../mock/cabinet";
 import { collectionSetSchema, parseRows } from "../../schemas";
 import type { CollectionSet, OwnedModel, VirtualCollectible } from "../../types";
@@ -13,8 +15,8 @@ export async function getFeaturedSets(): Promise<CollectionSet[]> {
   let pub: CollectionSet[] = [];
   if (remote) {
     try {
-      const rows = await listPreview("collection_sets", 200, { filter: "isPublic=true", sort: "-created" });
-      pub = parseRows(collectionSetSchema, rows.map(withId));
+      const rows = await listPreview("collection_sets", 200, { filter: "isPublic=true", sort: "-created" }, sharedAccount ? cabinetPublic() : undefined);
+      pub = parseRows(collectionSetSchema, rows.map(row => withId(siteRow(row))));
     } catch { pub = []; }
   }
   const pad = !remote || demoLocal();

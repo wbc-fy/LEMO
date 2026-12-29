@@ -1,3 +1,5 @@
+import { cabinetClient, cabinetOwner } from "../cabinet/identity";
+import { sharedAccount } from "./site-routing";
 import { buildConfig, domesticEdition, internationalEdition, storageKeys } from "../../config";
 import { pb, sessionUserId } from "../../pocketbase";
 import { normalizeCabinetStatus } from "../../schemas";
@@ -67,7 +69,7 @@ function candidates(owner: string) {
 function matches(row: Row, { table, id }: Candidate, owner: string) {
   const account = table === "posts" ? row.authorId : row.ownerId;
   const key = table === "build_sessions" ? row.modelId : row.legacyId || row.id;
-  return typeof row.id === "string" && !!row.id && account === owner && key === id;
+  return typeof row.id === "string" && !!row.id && account === (table === "posts" ? owner : cabinetOwner(owner)) && key === id;
 }
 
 async function exists(candidate: Candidate, owner: string) {
@@ -75,8 +77,9 @@ async function exists(candidate: Candidate, owner: string) {
   if (table !== "posts" && table !== "build_sessions") return !!await ownerRecord(table, owner, id);
   const filter = table === "posts"
     ? `authorId=${q(owner)} && (legacyId=${q(id)} || (legacyId="" && id=${q(id)}))`
-    : `ownerId=${q(owner)} && modelId=${q(id)}`;
-  const { items } = await pb().collection(table).getList(1, 2, { filter, requestKey: rk(), cache: "no-store" });
+    : `ownerId=${q(cabinetOwner(owner))} && modelId=${q(id)}`;
+  const client = table === "posts" ? pb() : cabinetClient();
+  const { items } = await client.collection(table).getList(1, 2, { filter, requestKey: rk(), cache: "no-store" });
   if (items.length > 1 || (items.length === 1 && !matches(items[0], candidate, owner)))
     throw Error("无法核对旧记录归属或编号");
   return items.length === 1;
@@ -105,7 +108,10 @@ async function resume(owner: string, key: string) {
         // 查重期间可能已经删除、修改、撤回或由正常同步确认，重新核对后再创建。
         const latest = candidates(owner).get(id);
         if (!latest || JSON.stringify(latest.serialize()) !== JSON.stringify(candidate.serialize())) continue;
-        const row = await pb().collection(candidate.table).create<Row>(candidate.serialize());
+        const tools = sharedAccount && candidate.table !== "posts";
+        const data = candidate.serialize();
+        if (tools) data.ownerId = cabinetOwner(owner);
+        const row = await (tools ? cabinetClient() : pb()).collection(candidate.table).create<Row>(data);
         checkOwner(owner);
         if (!matches(row, candidate, owner)) continue;
       }

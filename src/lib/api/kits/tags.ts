@@ -1,5 +1,6 @@
 import { businessApi } from "@/lib/edition/business";
-import { pb } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb, toolPb } from "@/lib/pocketbase";
 import type { KitTagSnapshot } from "@/lib/kitTags/model";
 
 export type Row = KitTagSnapshot & {
@@ -38,14 +39,14 @@ export type History = {
 export async function load(query: Record<string, string>) {
   const r = await fetch(businessApi("/api/kit-tags?" + new URLSearchParams(query)), {
     cache: "no-store",
-    headers: query.fresh ? { Authorization: pb().authStore.token } : {},
+    headers: query.fresh ? { Authorization: (sharedAccount ? toolPb() : pb()).authStore.token } : {},
   });
   if (!r.ok) throw Error();
   return r.json() as Promise<Result>;
 }
 
 export function save(row: Row, action: string, data: Record<string, unknown>) {
-  return pb().send<{ head: string }>("/api/lemo/kit-tags", {
+  return (sharedAccount ? toolPb() : pb()).send<{ head: string }>("/api/lemo/kit-tags", {
     method: "POST",
     body: {
       kit: row.kitId,
@@ -59,7 +60,7 @@ export function save(row: Row, action: string, data: Record<string, unknown>) {
 }
 
 export function listProposals(page: number) {
-  return pb().collection("kit_tag_proposals").getList<Proposal>(page, 10, {
+  return (sharedAccount ? toolPb() : pb()).collection("kit_tag_proposals").getList<Proposal>(page, 10, {
     filter: 'status="pending"',
     sort: "created,id",
     requestKey: null,
@@ -67,7 +68,7 @@ export function listProposals(page: number) {
 }
 
 export function listTagAudits(id: string, ed: string) {
-  const db = pb();
+  const db = (sharedAccount ? toolPb() : pb());
   return db.collection("kit_tag_audits").getList<History>(1, 30, {
     sort: "-created,-id",
     filter: db.filter("kit={:id} && edition={:ed}", { id, ed }),

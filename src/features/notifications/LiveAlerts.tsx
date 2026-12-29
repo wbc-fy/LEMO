@@ -1,5 +1,7 @@
 "use client";
 
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { useEffect, useSyncExternalStore } from "react";
 import { featureFlags, internationalEdition } from "@/lib/config";
 import { pb, sessionUserId } from "@/lib/pocketbase";
@@ -29,6 +31,13 @@ export default function LiveAlerts() {
           stopMail = watchInbox(owner, "alert", () => alert("收到新私信"));
         }
       }).catch(() => { if (active) show("私信提醒暂不可用", "info"); });
+    }
+    if (sharedAccount) {
+      const notes = watchSiteTopic("notifications", owner, created => { if (created) alert("有新互动或通知"); });
+      const mail = featureFlags.privateMessages && watchSiteTopic("private_messages", owner, created => {
+        if (created) alert("收到新私信");
+      });
+      return () => { active = false; notes(); if (mail) mail(); };
     }
     const { client, stop } = createIsolatedRealtime();
     void Promise.all([

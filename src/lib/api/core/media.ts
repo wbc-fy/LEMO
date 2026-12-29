@@ -1,8 +1,10 @@
+import { collectionSide, sharedAccount } from "./site-routing";
 import type { Row } from "./records";
-import { pb, pbPublic } from "../../pocketbase";
+import { pb, pbPublic, toolPublic, toolPb } from "../../pocketbase";
 import type { CoverStyle, ModelPhoto } from "../../types";
-import { compressImageFile } from "../../image";
+
 import { rk } from "./records";
+import { profileAccount, publicFile } from "./shared-profile";
 
 /** photo 文件字段值归一为 filename 数组（批次13④：maxSelect>1 的集合行返回
  *  string[]，maxSelect=1 返回 string——P-I3.0 探针实证数组形；两态通吃） */
@@ -36,7 +38,15 @@ function prefersOriginal(filename: string): boolean {
 
 /** 文件直链统一出口：thumb 只对会真正变小的格式生效（消费面基址恒走 pbPublic） */
 function fileUrl(row: Row, filename: string, thumb?: string): string {
-  return pbPublic().files.getURL(row, filename, thumb && !prefersOriginal(filename) ? { thumb } : undefined);
+  const options = thumb && !prefersOriginal(filename) ? { thumb } : undefined;
+  if (!sharedAccount) return pbPublic().files.getURL(row, filename, options);
+  const client = collectionSide(String(row.collectionName), "site") === "tools" ? toolPublic() : pbPublic();
+  // 使用集合名，使受限图片回读能核对目标端，避免按不透明的 collectionId 猜测。
+  return client.files.getURL({ collectionName: String(row.collectionName), id: String(row.id) }, filename, options);
+}
+
+function mediaClient(collection: string) {
+  return sharedAccount && collectionSide(collection, "site") === "tools" ? toolPb() : pb();
 }
 
 export function derivePhotoUrl(row: Row, thumb?: string): string {
@@ -65,7 +75,7 @@ export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）
       url: fileUrl(row, filename, "640x0")+preview,
       urlLg: fileUrl(row, filename, "1080x0")+preview,
-      urlFull: pbPublic().files.getURL(row, filename)+preview,
+      urlFull: fileUrl(row, filename)+preview,
     }));
     // 读图只依赖原站签发入口。国际站未配置 CDN 或停用直传时也要保留已绑定的云图。
     if (fieldKey !== "photo" || typeof row.cloudPhotos !== "string") return legacy;
@@ -87,6 +97,10 @@ export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
  */
 function deriveAvatarUrl(rec: Row): string {
   try {
+    if (sharedAccount) {
+      const source = (rec.avatarStyle as { sourceAvatar?: { id?: unknown; file?: unknown } } | undefined)?.sourceAvatar;
+      return publicFile(source?.id, source?.file, true);
+    }
     const filename = typeof rec.avatar === "string" ? rec.avatar : "";
     if (!filename) return "";
     // 批次14：头像直链同款消费面教义（RSC 页作者头像此前同样受容器内网基址影响）
@@ -106,7 +120,7 @@ export function deriveCoverUrl(rec: Row): string {
   try {
     const filename = typeof rec.cover === "string" ? rec.cover : "";
     if (!filename) return "";
-    return pbPublic().files.getURL(rec, filename);
+    return fileUrl(rec, filename);
   } catch {
     return "";
   }
@@ -125,7 +139,7 @@ export function deriveAvatarCover(rec: Row): CoverStyle {
   let style: CoverStyle | undefined;
   if (raw) {
     const { url: _ignored, ...rest } = raw;
-    style = rest;
+    style = sharedAccount ? { gradient: raw.gradient, emoji: raw.emoji } : rest;
   }
   const base: CoverStyle =
     style && Array.isArray(style.gradient) && style.gradient.length === 2 ? style : FALLBACK_AVATAR;
@@ -152,16 +166,23 @@ export async function uploadPhoto(
   fieldKey = "photo"
 ): Promise<{ url: string } | null> {
   try {
-    const compressed = await compressImageFile(file);
+    const account = sharedAccount && collection === "users" ? profileAccount(recordId) : undefined;
+    const compressed = await (await import("../../image")).compressImageFile(file);
+    account?.check();
     const fd = new FormData();
     fd.append(fieldKey, compressed, compressed.name || `cover_${Date.now()}.jpg`);
-    const row = await pb()
+    const row = await (account?.client ?? mediaClient(collection))
       .collection(collection)
-      .update<Record<string, unknown>>(recordId, fd);
+      .update<Record<string, unknown>>(account?.owner ?? recordId, fd);
+    account?.check(row);
     const filename = photoNames(row, fieldKey)[0] ?? "";
     if (!filename && collection==="users" && row.reviewKey) return { url: "" };
     if (!filename) return null;
-    return { url: pb().files.getURL(row, filename) };
+    if (account) {
+      const url = publicFile(account.owner, filename);
+      return url ? { url } : null;
+    }
+    return { url: mediaClient(collection).files.getURL(row, filename) };
   } catch {
     return null;
   }
@@ -178,11 +199,11 @@ function batchQuery(batch?: PostBatch) {
   return index != null && index >= 0 ? { postCoverIndex: String(index) } : undefined;
 }
 export async function prepareUpload(file: File, index: number, total: number, batch?: PostBatch) {
-  if (!batch) return compressImageFile(file);
+  if (!batch) return (await import("../../image")).compressImageFile(file);
   const cached = batch.prepared.get(file);
   if (cached) return cached;
   batch.progress?.(`正在处理图片 ${index + 1}/${total}`);
-  const ready = await compressImageFile(file);
+  const ready = await (await import("../../image")).compressImageFile(file);
   batch.prepared.set(file, ready);
   return ready;
 }
@@ -214,7 +235,7 @@ export async function uploadPhotoMulti(
       fd.append(fieldKey, cf, cf.name || `photo_${Date.now()}.jpg`);
     }
     batch?.progress?.("图片上传中，请保留当前页面");
-    const row = await pb()
+    const row = await mediaClient(collection)
       .collection(collection)
       .update<Row>(recordId, fd, { requestKey: rk(), query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : batchQuery(batch) });
     const photos = derivePhotoList(row, fieldKey);
@@ -271,14 +292,14 @@ export async function applyPhotoEdit(
     if (edit.add.length) {
       if (edit.keep.length) {
         batch?.progress?.("正在读取保留的图片");
-        const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
+        const row = await mediaClient(collection).collection(collection).getOne<Row>(recordId, { requestKey: rk() });
         // 展柜补图按三张一组并发取回旧图，仍按原顺序提交，任一失败则取消整批替换。
         const size = batch || collection === "owned_models" || collection === "virtual_collectibles" ? 3 : 1;
         for (let i = 0; i < edit.keep.length; i += size) {
           const names = edit.keep.slice(i, i + size);
           const blobs = await Promise.all(names.map(async name => {
-            const res = await fetch(pb().files.getURL(row, name), {
-              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+            const res = await fetch(mediaClient(collection).files.getURL(row, name), {
+              headers: { Authorization: mediaClient(collection).authStore.token }, redirect:"error", cache:"no-store"
             });
             if (!res.ok) throw new Error("原图片读取失败");
             return res.blob();
@@ -293,10 +314,10 @@ export async function applyPhotoEdit(
     } else if (edit.reorder && edit.keep.length) {
       /* 纯重排：keep 顺序即终态顺序（REPLACE 语义），kept 逐张 fetch-blob 重传；
          任一拉取失败整体放弃（不静默丢图，add 路径同款教义） */
-      const row = await pb().collection(collection).getOne<Row>(recordId, { requestKey: rk() });
+      const row = await mediaClient(collection).collection(collection).getOne<Row>(recordId, { requestKey: rk() });
       for (const name of edit.keep) {
-        const res = await fetch(pb().files.getURL(row, name), {
-              headers: { Authorization: pb().authStore.token }, redirect:"error", cache:"no-store"
+        const res = await fetch(mediaClient(collection).files.getURL(row, name), {
+              headers: { Authorization: mediaClient(collection).authStore.token }, redirect:"error", cache:"no-store"
             });
         if (!res.ok) return null;
         fd.append(fieldKey, await res.blob(), name);
@@ -305,7 +326,7 @@ export async function applyPhotoEdit(
       for (const name of edit.remove) fd.append(`${fieldKey}-`, name);
     }
     batch?.progress?.("图片上传中，请保留当前页面");
-    return await pb().collection(collection).update<Row>(recordId, fd, {
+    return await mediaClient(collection).collection(collection).update<Row>(recordId, fd, {
       requestKey: rk(),
       // B5 版本基线走 query（multipart body 不经 JSON  bind，query 恒可达钩子）
       query: baseUpdated ? { expectedUpdatedAt: baseUpdated } : batchQuery(batch),

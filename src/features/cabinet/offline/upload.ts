@@ -1,10 +1,16 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { addOwnedModel, syncOwnedModTags } from "@/lib/api/cabinet";
 import { remoteBoot } from "@/lib/api/core";
 import { cabinetBridge } from "@/lib/nativeCabinet";
 import { canSync, localItem, mock, type Pending } from "./store";
 
+export function unmappedParts(job: Pending) {
+  return sharedAccount && job.parts.length > 0;
+}
+
 // 普通联网新增先直传，原生多图和临时网络故障交给队列。明确拒绝与版本冲突直接上报。
 export async function tryAdd(job: Pending) {
+  if (unmappedParts(job)) return;
   const { item, files, coverIndex } = job;
   if (!navigator.onLine || (files.length && cabinetBridge())) return;
   try {
@@ -21,6 +27,10 @@ export async function upload(job: Pending) {
     // 演示照片在确认任务时留在本机，临时地址只给当前页面使用。
     await addOwnedModel(item);
     return localItem(job);
+  }
+  // 未映射的改件不能在国内重放。沿用队列冲突分支保留原任务、照片和标签，不发成功回执。
+  if (unmappedParts(job)) {
+    throw Object.assign(Error("改件尚未关联国内目录，已保留本机任务"), { status: 409 });
   }
   if (!await remoteBoot() || !canSync(item.ownerId)) throw Error();
   const saved = await addOwnedModel(item, files, coverIndex, true);

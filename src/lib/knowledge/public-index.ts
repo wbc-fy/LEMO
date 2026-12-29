@@ -67,7 +67,7 @@ export const refreshCatalog = () =>
 
 export async function publishedParts() {
   const rows = await pages(
-    publicBase(),
+    publicBase("site"),
     "mod_parts",
     "id,updated,title,fitText,status",
     'status="published"',

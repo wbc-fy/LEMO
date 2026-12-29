@@ -97,6 +97,8 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
   const incomingSeen = useRef<ChatCursor | undefined>(undefined);
   const pending = useRef<{ text: string; token: string } | null>(null);
   const hidden = useRef(new Set<string>());
+  const visibleIds = useRef<string[]>([]);
+  useEffect(() => { visibleIds.current = items?.map(item => item.id) ?? []; }, [items]);
 
   useEffect(() => {
     let active = true;
@@ -153,7 +155,7 @@ function ChatSession({ ownerId, userId }: { ownerId: string; userId: string }) {
         }
       }, (isConnected) => {
         if (active) setConnected(isConnected);
-      }, start).then((cleanup) => {
+      }, start, () => visibleIds.current).then((cleanup) => {
         connecting = false;
         if (active) stop = cleanup;
         else cleanup?.();

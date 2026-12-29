@@ -1,3 +1,4 @@
+import { siteRow } from "./identity";
 import { collectionSetSchema, ownedModelSchema, parseRow, virtualCollectibleSchema } from "../../schemas";
 import type { CollectionSet, CoverStyle, ModelPhoto, OwnedModel, VirtualCollectible } from "../../types";
 import { derivePhotoList, withId } from "../core";
@@ -47,17 +48,17 @@ export function savedModel(item: OwnedModel, row: Row): OwnedModel {
 
 /** 只有可编辑的读取路径携带版本基线，分享路径不使用这个字段。 */
 export function mapOwned(row: Row): OwnedModel | null {
-  const parsed = parseRow(ownedModelSchema, withId(row));
+  const parsed = parseRow(ownedModelSchema, withId(siteRow(row)));
   return parsed ? { ...withPhotos(row, parsed), baseUpdated: String(row.updated ?? "") } : null;
 }
 
 export function mapVirtual(row: Row): VirtualCollectible | null {
-  const parsed = parseRow(virtualCollectibleSchema, withId(row));
+  const parsed = parseRow(virtualCollectibleSchema, withId(siteRow(row)));
   return parsed ? { ...withPhotos(row, parsed), baseUpdated: String(row.updated ?? "") } : null;
 }
 
 export function mapSet(row: Row): CollectionSet | null {
-  const parsed = parseRow(collectionSetSchema, withId(row));
+  const parsed = parseRow(collectionSetSchema, withId(siteRow(row)));
   return parsed ? { ...parsed, baseUpdated: String(row.updated ?? "") } : null;
 }
 

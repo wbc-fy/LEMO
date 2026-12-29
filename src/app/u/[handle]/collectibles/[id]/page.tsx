@@ -1,4 +1,6 @@
 import { AlbumLeadProvider } from "@/features/cabinet/AlbumLead";
+import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import ModelAlbum from "@/features/cabinet/ModelAlbum";
 import Guestbook from "@/features/cabinet/Guestbook";
 import { OwnerStageAction } from "@/features/cabinet/StageAction";
@@ -42,7 +44,7 @@ interface Props {
 const itemPath = (handle: string, id: string) => "/u/" + encodeURIComponent(handle) + "/collectibles/" + encodeURIComponent(id);
 
 const loadItem = cache(async (handle: string, id: string) => {
-  const user = await getUserByHandle(handle);
+  const user = await (sharedAccount ? publicCabinetOwner(handle) : getUserByHandle(handle));
   if (!user) return { user: null as null, model: undefined };
   return { user, model: await getPublicOwnedModel(user.id, id) };
 });
