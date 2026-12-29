@@ -2,6 +2,7 @@
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定
  */
+import { webForEdition } from "./apps/web.mjs";
 import { randomUUID } from "node:crypto";
 
 // 同一次构建的浏览器代码、静态版本接口和展柜文档共用一个版本。
@@ -19,7 +20,7 @@ const nextConfig = {
     const origin = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
     const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
       /^http:\/\/localhost:\d+$/.test(origin ?? "");
-    if (process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" && (origin === "https://lemo67.net" || local)) {
+    if (webForEdition(process.env.NEXT_PUBLIC_LEMO_EDITION)?.servesSharedApi && (origin === "https://lemo67.net" || local)) {
       // 仅开放原有网页使用的路由。无跨站 Cookie，接口仍逐个核验显式凭证。
       const shared = ["agent/chat", "agent/history", "agent/state", "cabinet/photos", "admin/automation",
         "mod-parts/play-url", "mod-parts/job-status", "mod-parts/upload-ticket", "model-sync", "model-sync/admin",

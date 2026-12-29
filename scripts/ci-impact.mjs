@@ -18,6 +18,11 @@ const scopes = {
     pb: ["agent-citations"],
     browser: ["agent-citations", "agent-personal"],
   },
+  kitPrices: {
+    match: /^(?:(?:packages\/model-library|src\/lib)\/kit(?:Prices|MarketBars)\.ts|tests\/(?:lib\/model-library|kitPrices|kitMarketBars)\.test\.ts)$/,
+    unit: ["catalog-tools.test.ts", "hobby.test.ts"],
+    browser: ["modparts-discovery"],
+  },
   kits: {
     match: /^(?:src\/features\/kits\/(?:Library|KitPrices|KitCovers|MarketChart|ProductGallery|DealerPrices|KitCommunity|kitPosition|discovery\.module)\.(?:ts|tsx|css)|src\/app\/kits\/(?:\[id\]\/)?page\.tsx|src\/lib\/(?:kit(?:Art|Discovery|Lines|Market|MarketBars|Matching|Previews|Prices|Product|Query|References|Text|Titles)|appearance)\.ts)$/,
     unit: ["kit", "search", "appearance", "model", "price"],
@@ -72,6 +77,12 @@ export function plan(files, force = "") {
     if (docs.test(file)) continue;
     if (knownSpecs.has(file)) {
       specs.add(file);
+      continue;
+    }
+    // 价格还被知识问答和改件来源消费。先于通用 kit 测试匹配，避免丢掉调用方。
+    if (scopes.kitPrices.match.test(file)) {
+      active.add("kits");
+      active.add("kitPrices");
       continue;
     }
     // 只有选中的模块会自动包含其测试；独立的未知用例变动不能被忽略。
