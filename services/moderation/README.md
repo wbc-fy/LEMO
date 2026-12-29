@@ -1,4 +1,10 @@
-# 国际图文审核任务
+# 原站审核和审核协议
+
+完整原站的两套部署共用 [审核实现](green-review.mjs) 和 [判定协议](green-protocol.mjs)。原命令仍是 `node scripts/green-review.mjs --watch`。独立打包要保持相对目录，复制 `scripts/green-review.mjs`、`services/moderation/green-review.mjs` 和 `services/moderation/green-protocol.mjs`，并从根锁文件安装运行依赖。原有调用方若引用 `scripts/lib/green-protocol.mjs` 则同时保留此转发文件。
+
+沿用各站已有 PB 内部审核接口、预算和启用条件。只在进程管理器注入当前站点的配置，凭据不进构建上下文。联验使用合成数据及模拟客户端，不启动在线审核。
+
+## 既有独立社区审核任务
 
 独立后台进程一次处理一个社区号的一份待审稿。默认关闭，不在网页、国际站启动流程或定时器中自动运行。一次任务最多审核一次正文和九张原图，不重试。只有平台确认了数据处理地域、服务额度和本批费用授权才可启用真实调用。
 
@@ -17,7 +23,7 @@
 - `issueReceipt({ binding, nonceHash, expires, items })` 接收稿件绑定及逐项的 `{ digest, reference }`。引用来自服务请求编号。只允许依据独立核实的记录签发，不能根据任务进程的成功状态签发。返回 `{ record, report, receiptSignature, evidenceSignature }`，两份签名均为标准 Base64。签名输入沿用 `receiptPayload` 和 `evidencePayload`。
 - `runReviewTask({ enabled, owner, openIntake, service, issueReceipt })` 仅在 `enabled === true` 时工作。接收器由 `openIntake()` 独占创建，调用完成后自动关闭。所需方法为 `claim(owner)`、`image(owner,ticket,nonce,index)`、`receive({nonce,envelope})`、`reject(owner,ticket,nonce,state)`、`close()`。负向收尾只允许 `risk` 或 `error`，不得传入逐项通过数组。
 
-国际端只从 `scripts/lib/green-protocol.mjs` 导入 `once` 与 `verdict`，不加载国内审核脚本、阿里云 SDK 或 OSS 客户端。国内入口 `scripts/green-review.mjs` 保留原接口，打包该脚本时须同时包含相邻的 `lib/green-protocol.mjs`。原脚本用主模块路径判断是否运行命令行循环，导入不会调用 `run`、创建收费客户端或提交审核。原 `detector` 对图片使用限定地域的国内临时桶，国际任务不调用它，也不调用原站内部接口。
+国际端只从 `scripts/lib/green-protocol.mjs` 导入 `once` 与 `verdict`，不加载国内审核脚本、阿里云 SDK 或 OSS 客户端。原站入口按上节清单打包。原脚本用主模块路径判断是否运行命令行循环，导入不会调用 `run`、创建收费客户端或提交审核。原 `detector` 对图片使用限定地域的国内临时桶，国际任务不调用它，也不调用原站内部接口。
 
 ## 单次命令
 

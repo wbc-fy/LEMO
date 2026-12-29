@@ -6,6 +6,31 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+test("原站加工和审核专项覆盖实际调用端，独立依赖在选测前安装", () => {
+  const model = "tests/worker/model-service.test.ts";
+  const green = "tests/scripts/workspace-green-review.test.ts";
+  const workflow = readFileSync(".github/workflows/pr-checks.yml", "utf8");
+  for (const [file, unit, pb] of [[model, "tests/worker/", "community"], [green, "workspace-green-review", "green"]]) {
+    const p = plan([file]);
+    assert.equal(p.web, "targeted");
+    assert.equal(p.pocketbase, "targeted");
+    assert.ok(p.unit.includes(unit) && p.unit.includes("station-services.test.ts"));
+    assert.deepEqual(p.pb, ["tests/pocketbase/" + pb + ".integration.mjs"]);
+  }
+  const both = plan([model, green]);
+  assert.ok(both.unit.includes("global-moderation"));
+  assert.equal(both.pb.length, 2);
+  for (const [job, output, needle] of [["web", "unit", "tests/worker/"], ["pocketbase", "pb", both.pb[0]]]) {
+    assert.ok(workflow.replaceAll("\r", "").includes("npm ci --prefix worker\n        if: needs.impact.outputs." +
+      job + " == 'full' || contains(needs.impact.outputs." + output + ", '" + needle + "')"));
+  }
+  for (const file of ["services/model-worker/index.mjs", "services/moderation/green-review.mjs",
+    "services/moderation/green-protocol.mjs", "scripts/green-review.mjs", "worker/Dockerfile",
+    "worker/package-lock.json", "docker-compose.yml", "src/lib/auth.ts", "services/unknown.mjs"]) {
+    assert.equal(plan([green, model, file]).full, true, file);
+  }
+});
+
 for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) {
   test(entry + " 单改保留移动入口的域名、桥接与调试断言", () => {
     const selected = plan([entry]);

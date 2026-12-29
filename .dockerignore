@@ -40,6 +40,9 @@ proxy/
 # （不加这条的话 `COPY . .` 会因 worker/ 变动重跑 ~24 分钟 next build；
 #  且顶部的 `node_modules` 只匹配根级，worker/node_modules 不会被排除）
 worker/
+services/model-worker/
+services/moderation/
+.green-package-*/
 
 # 国际互动服务与两份浏览器临时构建不进 Next 镜像。
 international/

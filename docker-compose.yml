@@ -436,7 +436,9 @@ services:
   #   否则发版不会确认它活着（caddy/backup 同样不在检查面里，是既有缺口）。
   worker:
     build:
-      context: ./worker
+      # 专用 Dockerfile.dockerignore 仅允许加工源码和独立依赖清单。
+      context: .
+      dockerfile: worker/Dockerfile
     profiles: ["worker"]
     container_name: lemo-worker
     restart: unless-stopped
