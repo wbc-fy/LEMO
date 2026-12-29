@@ -1,4 +1,5 @@
 /** 本地和 PR 共用的影响分析。只允许已知边界缩减检查，路径不会直接拼进 CI 命令。 */
+import { modelDependents, loadCompiler } from "./lib/model-dependents.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -128,6 +129,19 @@ function git(...args) {
 const paths = output => output.split("\0").filter(Boolean);
 const diff = (...refs) => paths(git("diff", "--no-renames", "--name-only", "-z", ...refs, "--"));
 
+// 纯规则不依赖 TypeScript。只在价格命中且未全量时追加实际反向依赖。
+export function withDependents(files, analyze = () => modelDependents(loadCompiler())) {
+  const selected = plan(files);
+  if (selected.full || !files.some(file => scopes.kitPrices.match.test(file))) return selected;
+  try {
+    const { tests } = analyze();
+    const extra = tests.filter(file => !selected.unit.some(filter => file.includes(filter)));
+    return { ...selected, unit: [...new Set([...selected.unit, ...extra])].sort() };
+  } catch {
+    return plan([], "模型库依赖无法确认");
+  }
+}
+
 export function collect({ ci = false, base, head, event, target } = {}) {
   try {
     if (ci) {
@@ -135,10 +149,10 @@ export function collect({ ci = false, base, head, event, target } = {}) {
       // checkout 的浅克隆深度为 2。父提交身份不匹配时不猜测比较范围。
       if (!base || !head || git("rev-parse", "HEAD^1").trim() !== base ||
           git("rev-parse", "HEAD^2").trim() !== head) return plan([], "无法确认 PR 基线");
-      return plan(diff("HEAD^1", "HEAD"));
+      return withDependents(diff("HEAD^1", "HEAD"), () => modelDependents(loadCompiler(true)));
     }
     const fork = git("merge-base", "HEAD", base || "origin/main").trim();
-    return plan([...new Set([...diff(fork, "HEAD"), ...diff("HEAD", "--cached"), ...diff(),
+    return withDependents([...new Set([...diff(fork, "HEAD"), ...diff("HEAD", "--cached"), ...diff(),
       ...paths(git("ls-files", "--others", "--exclude-standard", "-z"))])]);
   } catch {
     return plan([], "Git 差异不完整");

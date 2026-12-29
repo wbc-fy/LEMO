@@ -13,7 +13,8 @@ import { SRC, walk } from "../perf/import-graph";
 it("模型详情经原有价格与行情入口消费同一份实现", () => {
   const { files } = walk(["app/kits/[id]/page.tsx"]);
   for (const name of ["kitPrices", "kitMarketBars"]) {
-    expect(files.has(resolve(SRC, "../packages/model-library", name + ".ts"))).toBe(true);
+    expect(files.has(resolve(SRC, "lib", name + ".ts"))).toBe(true);
+    expect(walk(["lib/" + name + ".ts"]).packages.has("@lemo/model-library")).toBe(true);
   }
   expect(prices).toEqual(sharedPrices);
   expect(chart).toEqual(sharedChart);
