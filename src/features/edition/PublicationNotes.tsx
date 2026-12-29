@@ -9,6 +9,8 @@ import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
 import NoteBody from "@/components/post/NoteBody";
 import ThreadSection from "@/features/feed/ThreadSection";
+import ReportSheet from "@/features/feed/ReportSheet";
+import type { PublicNote } from "@/lib/edition/publication-query";
 import { usePublicationContent } from "@/lib/edition/publication-content";
 import { observePublications, publicationTransport, publicationVersion } from "@/lib/edition/session";
 
@@ -31,6 +33,35 @@ export function PublicationNotes({ active }: { active: boolean }) {
     {result.phase === "loading" && <p role="status">正在搜索笔记…</p>}
     {result.phase === "unavailable" && <p role="alert">暂时无法读取笔记</p>}
     {data && !data.items.length && <EmptyState text="未找到相关笔记" />}
+    <NotePage data={data} page={page} setPage={setPage} />
+  </section>;
+}
+
+export function PublicationFavorites() {
+  const revision = useSyncExternalStore(observePublications, publicationVersion, () => 0);
+  return publicationTransport()?.favorites ? <FavoriteList key={revision} /> : null;
+}
+
+function FavoriteList() {
+  const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
+  const result = usePublicationContent(expanded ? { kind: "favorites", page, perPage: 10 } : null);
+  const data = result.phase === "ready" && result.data.kind === "favorites" ? result.data : null;
+  return <section className="lm-col" aria-label="收藏的社区笔记">
+    <Button variant="soft" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "收起社区笔记" : "收藏的社区笔记"}
+    </Button>
+    {result.phase === "loading" && <p role="status">正在读取收藏…</p>}
+    {result.phase === "unavailable" && <p role="alert">暂时无法读取收藏，请收起后重试</p>}
+    {data && !data.items.length && <EmptyState text={page > 1 ? "本页已无可见笔记" : "还没有收藏的社区笔记"} />}
+    <NotePage data={data} page={page} setPage={setPage} />
+  </section>;
+}
+
+function NotePage({ data, page, setPage }: {
+  data: { items: PublicNote[]; totalPages: number } | null; page: number; setPage: (n: number) => void;
+}) {
+  return <>
     {data?.items.map(note => <Link key={note.id} prefetch={false} href={"/posts/" + note.id}
       className="lm-card lm-col">
       <h2 className="lm-section-title">{note.title}</h2>
@@ -41,18 +72,19 @@ export function PublicationNotes({ active }: { active: boolean }) {
       <span className="lm-meta">第 {page} 页</span>
       <Button variant="soft" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>下一页</Button>
     </div>}
-  </section>;
+  </>;
 }
 
 export function PublicationDetail({ id }: { id: string }) {
   const revision = useSyncExternalStore(observePublications, publicationVersion, () => 0);
   return <>
     <TopBar title="笔记详情" showBack backHref="/community" />
-    <div className="lm-page lm-page--thread"><Note key={revision} id={id} /></div>
+    <div className="lm-page lm-page--thread"><Note key={id + ":" + revision} id={id} /></div>
   </>;
 }
 
 function Note({ id }: { id: string }) {
+  const [report, setReport] = useState(false);
   const [slot, setSlot] = useState<number>();
   const result = usePublicationContent({ kind: "detail", id, slot });
   const data = result.phase === "ready" && result.data.kind === "detail" ? result.data : null;
@@ -70,6 +102,11 @@ function Note({ id }: { id: string }) {
       <h1 className="lm-note-view__title">{data.item.title}</h1>
       {data.src && data.slot !== null && <Photo src={data.src} current={data.slot} count={data.images} select={setSlot} />}
       <NoteBody text={data.item.excerpt} tags={data.item.tags} preview />
+      {publicationTransport()?.reports && <div className="lm-row">
+        <Button variant="soft" onClick={() => setReport(true)}>举报笔记</Button>
+        <ReportSheet open={report} onClose={() => setReport(false)} targetKind="post"
+          targetId={id} postId={id} targetLabel="笔记" />
+      </div>}
     </div>
   </article> : loading;
   return publicationTransport()?.discussion ? <ThreadSection postId={id}>{content}</ThreadSection> : content;

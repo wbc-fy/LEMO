@@ -99,15 +99,15 @@ async function fixture(t, enabled = true, injected, publicationDiscussion) {
     return session;
   }
   await login();
-  function publish(bytes, grant = true) {
+  function publish(bytes, grant = true, key = privateId) {
     const files = bytes ? [{ mime: "image/png", bytes }] : [];
     source.publication(author, { files, metadata: { action: "submit", post, rights,
-      id: privateId, coverIndex: bytes ? 0 : null } });
+      id: key, coverIndex: bytes ? 0 : null } });
     const { ticket, nonce } = source.publicationReview(author,{ action:"claim" });
     if (bytes) source.publicationReview(author,{ action:"image", ticket, nonce, index:0 });
     source.publicationReview(author,{ action:"finish", ticket, nonce, error:false,
       results:bytes ? ["none","none"] : ["none"] });
-    relay.ref = { id:privateId,ticket };
+    relay.ref = { id:key,ticket };
     if (grant) return source.authorizePublication(author,relay.ref,authority).id;
   }
   return { source, relay, request, publish, login, session, database, author, query, authority, viewer };

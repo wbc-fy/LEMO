@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { usePublicationLike } from "@/features/edition/PublicationLike";
+import { usePublicationFavorite, usePublicationLike } from "@/features/edition/PublicationLike";
 
 const ctx = vi.hoisted(() => ({
-  likes: true, current: vi.fn(() => true), send: vi.fn(), show: vi.fn(), feedback: vi.fn(),
+  likes: true, favorites: true, current: vi.fn(() => true), send: vi.fn(), show: vi.fn(), feedback: vi.fn(),
 }));
 vi.mock("@/lib/edition/session", () => ({ publicationTransport: () => ctx }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ctx }));
@@ -43,6 +43,19 @@ it("连点只切换一次，丢失回执后只重查，不猜测计数或补发�
   expect(result.current?.state).toEqual({ liked: false, likes: 4 });
   expect(ctx.feedback).toHaveBeenCalledExactlyOnceWith(button, false);
   expect(ctx.send.mock.calls).toEqual([false, true, false, true].map(toggle => ["like", { id, toggle }]));
+});
+
+it("收藏在点赞关闭时仍可单独查询，连点不重复切换", async () => {
+  document.body.append(button);
+  ctx.likes = false;
+  ctx.send.mockResolvedValueOnce({ favorited: false, favorites: 2 }).mockResolvedValueOnce({ favorited: true, favorites: 5 });
+  const { result } = renderHook(() => usePublicationFavorite(id));
+  await waitFor(() => expect(result.current?.loading).toBe(false));
+  const click = () => result.current!.activate(button);
+  await act(async () => { await Promise.all([click(), click()]); });
+  expect(result.current?.state).toEqual({ favorited: true, favorites: 5 });
+  expect(ctx.send.mock.calls).toEqual([false, true].map(toggle => ["favorite", { id, toggle }]));
+  expect(ctx.feedback).toHaveBeenCalledExactlyOnceWith(button, true);
 });
 
 it("切号时丢弃先前账号的迟到结果与提示", async () => {

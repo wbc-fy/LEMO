@@ -42,8 +42,16 @@ export interface ReportInput {
  * UI 提示"已收到举报"而非报错）。
  */
 export async function submitReport(input: ReportInput): Promise<boolean> {
-  if (internationalEdition && input.targetKind === "post" && isPublicationId(input.targetId))
-    throw Error("此功能目前还不被支持");
+  if (internationalEdition && input.targetKind === "post" &&
+      (isPublicationId(input.targetId) || isPublicationId(input.postId ?? ""))) {
+    const transport = publicationTransport();
+    if (!transport?.reports || (input.postId !== undefined && input.postId !== input.targetId))
+      throw Error("此功能目前还不被支持");
+    const body = [reportReasonLabel(input.reason), input.detail?.trim()].filter(Boolean).join("\n");
+    const { flagPublication } = await import("../edition/publication-interactions");
+    await flagPublication(transport, input.targetId, body);
+    return true;
+  }
   if (internationalEdition && input.targetKind === "comment" &&
       (input.targetId.startsWith("pubc_") || /^pub_[a-f0-9]{32}$/.test(input.postId ?? ""))) {
     const transport = publicationTransport();

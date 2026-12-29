@@ -25,6 +25,24 @@ export async function publicationLike(transport: Transport, id: string, toggle: 
   return state.data;
 }
 
+const favoriteState = z.object({ favorited: z.boolean(), favorites: z.number().int().nonnegative().safe() }).strict();
+
+export async function publicationFavorite(transport: Transport, id: string, toggle: boolean) {
+  if (!transport.favorites || !transport.current() || !publicNoteId.safeParse(id).success || typeof toggle !== "boolean")
+    throw Error("笔记收藏暂不可用");
+  const state = favoriteState.safeParse(await transport.send("favorite", { id, toggle }));
+  if (!transport.current() || !state.success || (state.data.favorited && !state.data.favorites))
+    throw Error("笔记收藏状态无效");
+  return state.data;
+}
+
+export async function flagPublication(transport: Transport, id: string, body: string) {
+  if (!transport.reports || !transport.current() || !publicNoteId.safeParse(id).success || !body.trim() || body.length > 300)
+    throw Error("笔记举报暂不可用");
+  const result = await transport.send("flag", { id, body });
+  if (!transport.current() || !confirmation.safeParse(result).success) throw Error("未能确认举报结果");
+}
+
 function ensure(valid: unknown): asserts valid {
   if (!valid) throw Error("图文评论互动暂不可用");
 }

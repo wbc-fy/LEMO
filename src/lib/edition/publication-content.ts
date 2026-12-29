@@ -6,6 +6,7 @@ import { observePublications, publicationVersion } from "./session";
 
 type Page = { page: number; perPage: number };
 type Request =
+  | ({ kind: "favorites" } & Page)
   | ({ kind: "search"; keyword: string } & Page)
   | ({ kind: "kit"; kitIds: string[]; tutorial: boolean | null } & Page)
   | { kind: "detail"; id: string; slot?: number };
@@ -13,6 +14,8 @@ type Request =
 async function load(request: Request) {
   const reader = openPublicationReader();
   if (!reader) throw Error("图文暂不可用");
+  if (request.kind === "favorites")
+    return { kind: "favorites" as const, ...await reader.favorites(request.page, request.perPage) };
   if (request.kind === "search") {
     const { posts, ...page } = await reader.searchPostsPaged(request);
     return { kind: "search" as const, items: posts, ...page };

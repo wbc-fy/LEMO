@@ -274,6 +274,8 @@ function operations(db, reviewEvidence) {
     publicationNotifications: (actor, data, authority) => atomic(db, () => notifications(actor, data, authority)),
     publicationDiscussion: (actor, data, authority, reply) => atomic(db, () => local.access(actor, data, authority, reply)),
     publicationInteraction: (actor, path, data, authority) => atomic(db, () => local.interact(actor, path, data, authority)),
+    publicationFlags: (actor, data, authority) => atomic(db, () => local.flags(actor, data, authority)),
+    resolvePublicationFlag: (actor, data, authority) => atomic(db, () => local.resolveFlag(actor, data, authority)),
     publicationReports: (actor, data, authority) => atomic(db, () => local.reports(actor, data, authority)),
     moderatePublicationComment: (actor, data, authority) => atomic(db, () => local.moderate(actor, data, authority)),
     publication: (actor, input) => atomic(db, () => publication(actor, input)),

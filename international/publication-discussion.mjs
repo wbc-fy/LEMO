@@ -1,4 +1,4 @@
-import { requireValue } from "./protocol.mjs";
+import { requireValue, textField } from "./protocol.mjs";
 
 const unavailable = "内容不存在或已不可见";
 
@@ -14,6 +14,16 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
     actor TEXT NOT NULL REFERENCES members(subject),
     PRIMARY KEY(public_id, actor)
   ) STRICT`).run();
+  // 旧举报只指向 entries。帖子举报独立绑定本次公开号，编号不复用以便审计。
+  q(`CREATE TABLE IF NOT EXISTS publication_flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    public_id TEXT NOT NULL REFERENCES publication_grants(public_id) ON DELETE CASCADE,
+    reporter TEXT NOT NULL REFERENCES members(subject),
+    created INTEGER NOT NULL, body TEXT NOT NULL,
+    resolved INTEGER NOT NULL DEFAULT 0 CHECK(resolved IN (0,1)),
+    UNIQUE(public_id,reporter)
+  ) STRICT`).run();
+  q("CREATE INDEX IF NOT EXISTS publication_flags_queue ON publication_flags(public_id,resolved,id)").run();
   const blocked = q("SELECT 1 FROM blocks WHERE (actor=? AND peer=?) OR (actor=? AND peer=?)");
   const comment = q("SELECT * FROM entries WHERE id=? AND kind='comment' AND target_kind='post' AND target_id=?");
 
@@ -50,23 +60,34 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
   }
 
   // 在同一互动事务内切换并读取。只返回当前账号的选择和可见总数。
-  function like(subject, id, toggle) {
+  function selection(subject, id, toggle, favorite) {
     requireValue(typeof toggle === "boolean");
-    if (toggle && !q("DELETE FROM publication_likes WHERE public_id=? AND actor=?").run(id,subject).changes) {
-      q("INSERT INTO publication_likes(public_id,actor) VALUES(?,?)").run(id,subject);
+    const table = favorite ? "publication_favorites" : "publication_likes";
+    if (toggle && !q(`DELETE FROM ${table} WHERE public_id=? AND actor=?`).run(id,subject).changes) {
+      q(`INSERT INTO ${table}(public_id,actor) VALUES(?,?)`).run(id,subject);
     }
-    const row = q(`SELECT COUNT(*) AS likes,MAX(l.actor=?) AS liked
-      FROM publication_likes l JOIN publication_grants g USING(public_id)
+    const row = q(`SELECT COUNT(*) AS total,MAX(l.actor=?) AS mine
+      FROM ${table} l JOIN publication_grants g USING(public_id)
       WHERE l.public_id=? AND NOT EXISTS (
         SELECT 1 FROM blocks WHERE (actor IN (?,g.owner) AND peer=l.actor)
           OR (actor=l.actor AND peer IN (?,g.owner))
       )`).get(subject,id,subject,subject);
-    return { liked:!!row.liked, likes:row.likes };
+    return favorite ? { favorited:!!row.mine, favorites:row.total } : { liked:!!row.mine, likes:row.total };
   }
 
-  function interact(actor, path, { id, comment:entry, emoji, body, toggle }, authority) {
+  function interact(actor, path, data, authority) {
+    if (path === "/v1/publication-favorites") return visibility.favorites(actor,data,authority);
+    const { id, comment:entry, emoji, body, toggle } = data;
     const local = scope(actor,id,authority);
-    if (path === "/v1/publication-like") return like(local.subject,id,toggle);
+    if (path === "/v1/publication-like" || path === "/v1/publication-favorite")
+      return selection(local.subject,id,toggle,path === "/v1/publication-favorite");
+    if (path === "/v1/publication-flag") {
+      const grant = q("SELECT owner FROM publication_grants WHERE public_id=?").get(id);
+      requireValue(grant && grant.owner !== local.subject,404,unavailable);
+      q(`INSERT INTO publication_flags(public_id,reporter,created,body) VALUES(?,?,?,?)
+        ON CONFLICT(public_id,reporter) DO NOTHING`).run(id,local.subject,Date.now(),textField(body,300));
+      return { ok:true };
+    }
     const { target } = local.discussion;
     const aggregate = path === "/v1/publication-engagement";
     if (aggregate && entry === null) return discussion.engagement(local,{ target });
@@ -88,10 +109,33 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
     return { ok:true };
   }
 
+  // 仅供进程内治理调用。查件和结案都重验图文权限，不向管理端披露举报人。
+  function checkAdmin(actor, id, authority) {
+    requireValue(actor.admin === true,403,"需要社区管理员权限");
+    return scope(actor,id,authority);
+  }
+
+  function flags(actor, { id }, authority) {
+    checkAdmin(actor,id,authority);
+    const items = q(`SELECT id,body,created FROM publication_flags
+      WHERE public_id=? AND resolved=0 ORDER BY id LIMIT 50`).all(id);
+    return { items };
+  }
+
+  function resolveFlag(actor, { id, target }, authority) {
+    checkAdmin(actor,id,authority);
+    requireValue(Number.isSafeInteger(target) && target > 0);
+    const result = q("UPDATE publication_flags SET resolved=1 WHERE public_id=? AND id=? AND resolved=0")
+      .run(id,target);
+    requireValue(result.changes === 1,404,unavailable);
+    q("INSERT INTO decisions(actor,action,kind,target,created) VALUES(?,'resolve','publication_flag',?,?)")
+      .run(actor.subject,target,Date.now());
+    return { ok:true };
+  }
+
   // 仅内部按图文取未结举报，不返回举报人。本人删除或管理员下架后仍可核对并结案。
   function reports(actor, { id }, authority) {
-    requireValue(actor.admin === true,403,"需要社区管理员权限");
-    const local = scope(actor,id,authority);
+    const local = checkAdmin(actor,id,authority);
     const items = q(`SELECT r.id,r.target,r.body,r.created,e.status,e.body AS excerpt
       FROM reports r JOIN entries e ON e.id=r.target
       WHERE e.kind='comment' AND e.target_kind='post' AND e.target_id=? AND r.resolved=0
@@ -118,5 +162,5 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
     decide(local,"comment",target,action,Date.now(),true);
   }
 
-  return { access, moderate, interact, reports };
+  return { access, moderate, interact, reports, flags, resolveFlag };
 }

@@ -5,6 +5,9 @@ import { validAuthority } from "./publication-visibility.mjs";
 
 const interactions = new Map([
   ["/v1/publication-like", ["id", "toggle"]],
+  ["/v1/publication-favorite", ["id", "toggle"]],
+  ["/v1/publication-favorites", ["page", "perPage"]],
+  ["/v1/publication-flag", ["id", "body"]],
   ["/v1/publication-engagement", ["id", "comment"]],
   ["/v1/publication-reaction", ["id", "comment", "emoji"]],
   ["/v1/publication-remove", ["id", "comment"]],
