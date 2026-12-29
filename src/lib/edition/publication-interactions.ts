@@ -13,6 +13,17 @@ const snapshot = z.object({
 }).strict();
 const result = z.object({ items: z.record(key, snapshot) }).strict();
 const confirmation = z.object({ ok: z.literal(true) }).strict();
+const likeState = snapshot.pick({ liked: true, likes: true }).strict();
+
+// 帖子点赞只认服务端的当前值，不写入旧站的互动队列或本地计数。
+export async function publicationLike(transport: Transport, id: string, toggle: boolean) {
+  if (!transport.likes || !transport.current() || !publicNoteId.safeParse(id).success || typeof toggle !== "boolean")
+    throw Error("笔记点赞暂不可用");
+  const state = likeState.safeParse(await transport.send("like", { id, toggle }));
+  if (!transport.current() || !state.success || (state.data.liked && !state.data.likes))
+    throw Error("笔记点赞状态无效");
+  return state.data;
+}
 
 function ensure(valid: unknown): asserts valid {
   if (!valid) throw Error("图文评论互动暂不可用");

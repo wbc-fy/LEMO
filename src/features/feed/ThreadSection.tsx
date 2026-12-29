@@ -97,7 +97,8 @@ function Thread({
   const embedded = target !== "post";
   const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
   const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
-  const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
+  const publication = internationalEdition && isPublicationId(postId, target);
+  const liveLikes = embedded || publication ? 0 : likeCountOf(postId, initialLikes);
   const {
     comments, count, page, loadedPage, pages, loadState, loadNext, retryPage, appendComment, removeComment,
   } = useCommentPages(postId, target, initialComments);
@@ -525,7 +526,7 @@ function Thread({
 
         <div ref={discussion} className="lm-discussion">
           <div className="lm-posttabs">
-            {embedded ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
+            {embedded || publication ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
               tabs={[
                 { key: "comments", label: `评论 ${count}` },
                 { key: "likes", label: `赞 ${liveLikes}` },

@@ -39,6 +39,7 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   const handoffs: boolean[] = [];
   const issued: string[] = [];
   const writes: string[] = [];
+  const likeRequests: boolean[] = [];
   const accountEndpoint = process.env.E2E_PB_URL + "/api/lemo/international/account";
   const leaked: string[] = [];
   page.on("request", request => {
@@ -47,6 +48,10 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
       if (action === "accept" || action === "issue") issued.push(action);
     }
     const url = new URL(request.url());
+    if (request.url() === origin + "/v1/publication-like" && request.method() === "POST")
+      likeRequests.push(request.postDataJSON().toggle);
+    if (["POST","PATCH","DELETE"].includes(request.method()) && url.pathname.includes("/collections/user_interactions/records"))
+      writes.push(url.pathname);
     if (url.origin !== origin && (url.origin === domestic || url.origin === process.env.E2E_PB_URL)) {
       const payload = url.href + (request.postData() ?? "");
       if (/pub_[a-f0-9]{32}|仅国际站接收本稿|国际笔记楼层|国际笔记作者回复/.test(payload)) leaked.push(url.pathname);
@@ -414,8 +419,25 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await expect(page).toHaveURL(detailUrl);
   await expect(page.getByRole("heading",{ name:title })).toBeVisible();
   await expect(page.getByText("仅国际站接收本稿",{ exact:true })).toBeVisible();
+  const heart = page.locator(".lm-qreply__like");
+  async function expectLike(liked: boolean, count: number) {
+    await expect(heart).toHaveAttribute("aria-pressed",String(liked));
+    await expect(heart).toHaveText(String(count));
+    await expect(heart).toHaveAccessibleName(liked ? "取消喜欢" : "喜欢");
+  }
+  async function toggleLike(liked: boolean, likes: number) {
+    const response = page.waitForResponse(r => r.url() === origin + "/v1/publication-like" &&
+      r.request().method() === "POST" && r.request().postDataJSON().toggle === true);
+    await heart.click();
+    const result = await response;
+    expect(result.request().postDataJSON()).toEqual({ id:publicId,toggle:true });
+    expect(result.status()).toBe(200);
+    expect(await result.json()).toEqual({ liked,likes });
+    await expectLike(liked,likes);
+  }
   for (const [index,width] of [390,1280].entries()) {
     await page.setViewportSize({ width,height:840 });
+    await expectLike(false,0);
     if (index) await page.getByRole("button",{ name:"下一张",exact:true }).click();
     const photo = page.getByAltText("笔记图片 " + (index + 1));
     await expect(photo).toHaveJSProperty("naturalWidth",320);
@@ -425,15 +447,23 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
     expect(channels[index * 2].mean).toBeGreaterThan(200);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+  await toggleLike(true,1);
   await page.setViewportSize({ width:390,height:840 });
+  await page.reload();
+  await expectLike(true,1);
+  await toggleLike(false,0);
+  await toggleLike(true,1);
+  expect(likeRequests.filter(Boolean)).toHaveLength(3);
   await page.locator("#lm-comments .lm-cmt__prompttext").click();
   const floor = await sendNoteComment("国际笔记楼层");
   await expect(page.locator("#lm-comments").getByText("国际笔记楼层",{ exact:true })).toBeVisible();
   approve(publicId,String(floor));
   expect(writes).toEqual([]);
   expect(leaked).toEqual([]);
+  const beforeLegacy = likeRequests.length;
   await page.goto(origin + "/posts/" + state.posts.search.legacyId);
   await noEditionBadge();
+  await expect(heart).toHaveAccessibleName(/^(取消)?喜欢$/);
   await page.locator("#lm-comments .lm-cmt__prompttext").click();
   await page.getByLabel("评论输入框").fill("国际站在原作品下的新评论");
   const write = page.waitForResponse(r => r.url() === origin + "/v1/reply" && r.request().method() === "POST");
@@ -441,6 +471,7 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   expect((await write).status()).toBe(200);
   await page.reload();
   await expect(page.locator("#lm-comments").getByText("国际站在原作品下的新评论", {exact:true})).toBeVisible();
+  expect(likeRequests).toHaveLength(beforeLegacy);
   await page.goto(origin + "/messages/" + state.accounts.tagReviewer.id);
   const chat = page.getByRole("region", { name: "私信会话" });
   await chat.locator("textarea").fill("方便分享一下材料清单吗？");
@@ -460,6 +491,7 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await risk.click();
   await goForum();
   await page.goto(detailUrl + "#lm-comments");
+  await expectLike(false,1);
   const root = page.locator("#lm-comments .lm-cmt__item").filter({ hasText:"国际笔记楼层" });
   await expect(root).toBeInViewport();
   const reacted = page.waitForResponse(r => r.url() === origin + "/v1/publication-reaction");
@@ -479,6 +511,7 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
   await layerClosed();
   await page.goto(detailUrl);
   await expect(page.getByText("笔记不存在或已不可见")).toBeVisible();
+  await expect(heart).toHaveCount(0);
   await expect(page.locator("#lm-comments")).toHaveCount(0);
   await expect(page.getByAltText(/笔记图片/)).toHaveCount(0);
   // 即使持有旧编号并绕开界面，也不能继续取图或读取楼层。
@@ -491,8 +524,10 @@ test("国内消息和评论入口由小乐提示，仅从设置切换，授权�
     return Promise.all([
       read("publication-image",{ id,slot:0 },headers).then(r => r.status),
       read("publication-discussion",{ id,page:1,perPage:10 },headers).then(r => r.status),
+      read("publication-like",{ id,toggle:false },headers).then(r => r.status),
+      read("publication-like",{ id,toggle:true },headers).then(r => r.status),
     ]);
-  },publicId)).toEqual([404,404]);
+  },publicId)).toEqual([404,404,404,404]);
   await page.goto(origin + "/community");
   await notes.click();
   await lookup.fill("独立图文");

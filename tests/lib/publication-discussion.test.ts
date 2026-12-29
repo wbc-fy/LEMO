@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { publicationLike } from "@/lib/edition/publication-interactions";
 import { clearIdentity, connectAccount, loadSession, publicationTransport } from "@/lib/edition/session";
 import {
   getCommentEngagement, getCommentEngagementOne, toggleCommentReaction,
@@ -44,6 +45,46 @@ afterEach(() => {
   expect(mock.boot).not.toHaveBeenCalled();
   expect(mock.collection).not.toHaveBeenCalled();
   vi.resetAllMocks();
+});
+
+it("评论权限不能代替帖子点赞权限，撤权后旧请求和旧句柄均失效", async () => {
+  reply({ ...session, publicationInteractions: true });
+  await loadSession();
+  const old = publicationTransport()!;
+  mock.send.mockClear();
+  await expect(publicationLike(old, id, true)).rejects.toThrow();
+  await expect(old.send("like", { id, toggle: true })).rejects.toThrow();
+  expect(mock.send).not.toHaveBeenCalled();
+  reply({ ...session, publicationLikes: true });
+  await loadSession();
+  expect(old.current()).toBe("");
+  const transport = publicationTransport()!;
+  mock.send.mockClear();
+  for (const toggle of [false, true]) {
+    const state = { liked: toggle, likes: Number(toggle) };
+    reply(state);
+    expect(await publicationLike(transport, id, toggle)).toEqual(state);
+    expect(mock.send).toHaveBeenCalledExactlyOnceWith("/v1/publication-like", expect.objectContaining({
+      method: "POST", body: JSON.stringify({ id, toggle }), mode: "same-origin", redirect: "error",
+      cache: "no-store", headers: expect.objectContaining({ "X-Lemo-Subject": subject, "X-Lemo-Revision": revision }),
+    }));
+    mock.send.mockClear();
+  }
+  for (const invalid of ["intl_private", "old_5", "pubc_1"])
+    await expect(publicationLike(transport, invalid, true)).rejects.toThrow();
+  expect(mock.send).not.toHaveBeenCalled();
+  for (const invalid of [{ liked: true, likes: 0 }, { liked: false, likes: -1 }, { liked: false, likes: 2, owner: subject }]) {
+    reply(invalid);
+    await expect(publicationLike(transport, id, false)).rejects.toThrow();
+  }
+  let complete!: (value: Response) => void;
+  mock.send.mockReturnValueOnce(new Promise<Response>(resolve => { complete = resolve; }));
+  const pending = publicationLike(transport, id, true);
+  reply(session);
+  await loadSession();
+  complete(Response.json({ liked: true, likes: 1 }));
+  await expect(pending).rejects.toThrow();
+  expect(transport.current()).toBe("");
 });
 
 it("独立分页只读同源接口，不拉原站作者，子楼保持父楼编号", async () => {
