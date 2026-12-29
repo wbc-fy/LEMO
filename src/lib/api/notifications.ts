@@ -1,14 +1,24 @@
 import { pb, sessionUserId } from "../pocketbase";
 import { notificationSchema, parseRow } from "../schemas";
 import type { AppNotification } from "../types";
-import { featureFlags } from "../config";
+import { featureFlags, internationalEdition, isPublicationId } from "../config";
 import { createIsolatedRealtime } from "../isolatedRealtime";
 import { listRows, q, remoteBoot, rk, withId, type Row } from "./core";
 
+// 首页徽标也导入本文件，国际会话和图文查询只按需加载。
+async function notificationSource() {
+  if (!internationalEdition) return null;
+  return (await import("./publication-notifications")).notificationSource();
+}
+
 export type NotificationFilter = "all" | "feedback" | "follow" | "comment";
 
-type NotificationCursor = { created: string; recordId: string };
+type LegacyCursor = { created: string; recordId: string };
+type NotificationCursor = { legacy?: LegacyCursor | null; publication: number | null; scope?: string };
 export type NotificationItem = AppNotification & {
+  recordId?: string;
+  event?: number;
+  scope?: string;
   created: string;
   target?: { href: string; title?: string } | null;
 };
@@ -16,6 +26,7 @@ export type NotificationPage = {
   items: NotificationItem[];
   next: NotificationCursor | null;
   latest: string;
+  publication?: { latest: number; read: number; scope: string };
 };
 
 export function getNotificationHref(notification: AppNotification): string | undefined {
@@ -71,15 +82,18 @@ function attachTarget(item: NotificationItem, targets: Awaited<ReturnType<typeof
 
 export async function refreshNotificationTarget(item: NotificationItem, ownerId: string) {
   if (sessionUserId() !== ownerId) throw new Error("登录已失效");
+  if (item.event || (internationalEdition && item.postId && isPublicationId(item.postId, item.targetType))) {
+    const source = await notificationSource();
+    if (!source || !item.event || source.scope !== item.scope) return null;
+    const [row] = (await source.list(0, item.event)).items;
+    const href = getNotificationHref(item);
+    return source.current() && row && row.post === item.postId && href ? { href, title: row.title } : null;
+  }
   return attachTarget(item, await targetIndex([item])).target;
 }
 
 /** 以写入时间和记录 ID 分页，聚合通知刷新展示时间不会移动翻页边界。 */
-export async function getNotifications(
-  ownerId: string,
-  before?: NotificationCursor,
-  category: NotificationFilter = "all",
-): Promise<NotificationPage> {
+async function legacyPage(ownerId: string, before: LegacyCursor | undefined, category: NotificationFilter) {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) throw new Error("暂时无法连接通知服务");
   const collection = pb().collection("notifications");
   const mine = `ownerId=${q(ownerId)}`;
@@ -96,7 +110,7 @@ export async function getNotifications(
   const tail = page.at(-1);
   const items = page.flatMap((row) => {
     const item = parseRow(notificationSchema, withId(row));
-    return item ? [{ ...item, created: String(row.created) }] : [];
+    return item && !(internationalEdition && item.postId && isPublicationId(item.postId, item.targetType)) ? [{ ...item, recordId: String(row.id), created: String(row.created) }] : [];
   });
   const targets = await targetIndex(items);
   if (sessionUserId() !== ownerId) throw new Error("登录已失效");
@@ -105,6 +119,61 @@ export async function getNotifications(
     next: tail && res.items.length > 30 ? { created: String(tail.created), recordId: String(tail.id) } : null,
     latest: String((newest ? newest.items[0] : page[0])?.created ?? ""),
   };
+}
+
+// 各自分页，仅合并展示。未消费的行由各自游标重新读取，不用国际事件号拼原站查询。
+export async function getNotifications(
+  ownerId: string, before?: NotificationCursor, category: NotificationFilter = "all",
+): Promise<NotificationPage> {
+  if (sessionUserId() !== ownerId) throw Error("登录已失效");
+  const source = await notificationSource();
+  if (sessionUserId() !== ownerId) throw Error("登录已失效");
+  if (before && before.scope !== source?.scope) throw Error("通知会话已变化");
+  const [legacy, local] = await Promise.all([
+    before?.legacy === null ? null : legacyPage(ownerId, before?.legacy, category),
+    before?.publication === null ? null : source?.list(before?.publication),
+  ]);
+  if (sessionUserId() !== ownerId || (source && !source.current())) throw Error("登录已失效");
+  const include = category === "all" || category === "comment";
+  const events: NotificationItem[] = !include || !local ? [] : local.items.map(row => {
+    const time = new Date(row.created).toISOString();
+    const item: NotificationItem = {
+      id: "publication:" + row.event, event: row.event, scope: source?.scope,
+      created: time, time, kind: "comment", postId: row.post, targetType: "post",
+      text: row.reply ? "有人回复了你的评论" : "有人评论了你的图文",
+    };
+    return { ...item, target: { href: getNotificationHref(item)!, title: row.title } };
+  });
+  const old = legacy?.items ?? [];
+  const items: NotificationItem[] = [];
+  let i = 0, j = 0;
+  while (items.length < 30 && (i < old.length || j < events.length)) {
+    if (i === old.length || (j < events.length && events[j].time > old[i].created.replace(" ", "T")))
+      items.push(events[j++]);
+    else items.push(old[i++]);
+  }
+  const moreOld = i < old.length || !!legacy?.next;
+  const moreLocal = include && (j < events.length || !!local?.more);
+  const next = moreOld || moreLocal ? {
+    scope: source?.scope,
+    legacy: i === old.length ? legacy?.next ?? null : i ? { created: old[i-1].created, recordId: old[i-1].recordId! }
+      : before?.legacy,
+    publication: moreLocal ? events[j-1]?.event ?? before?.publication ?? 0 : null,
+  } : null;
+  return {
+    items, next, latest: legacy?.latest ?? "",
+    publication: source && local ? { latest: local.items[0]?.event ?? 0, read: local.read, scope: source.scope } : undefined,
+  };
+}
+
+export function isUnread(item: NotificationItem, readAt: string, page: NotificationPage | null) {
+  return item.event ? item.event > (page?.publication?.read ?? 0) : item.created > readAt;
+}
+
+export async function markPublicationSeen(scope: string, through: number) {
+  const source = await notificationSource();
+  if (!source || source.scope !== scope) throw Error("通知会话已变化");
+  return source.mark(through);
 }
 
 /** 列表和徽标读取同一个私有游标。旧版存下的秒级游标仍可读。 */
@@ -127,6 +196,13 @@ export async function markNotifsSeen(ownerId: string, through: string): Promise<
 }
 
 export async function getNewNotifCount(): Promise<number> {
+  const source = await notificationSource();
+  if (!source) return legacyCount();
+  const [old, local] = await Promise.all([legacyCount(), source.list().catch(() => null)]);
+  return source.current() ? old + (local?.unread ?? 0) : 0;
+}
+
+async function legacyCount(): Promise<number> {
   if (!(await remoteBoot())) return 0;
   const me = sessionUserId();
   if (!me) return 0;
@@ -149,8 +225,21 @@ export async function subscribeNotifications(
 ): Promise<() => void> {
   const noop = () => {};
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return noop;
+  const source = await notificationSource();
+  if (sessionUserId() !== ownerId) return noop;
   const { client, stop } = createIsolatedRealtime();
   const notify = () => { if (sessionUserId() === ownerId) onChange(); };
+  const refresh = () => { if (!document.hidden && sessionUserId() === ownerId) onReadChange(); };
+  const watch = () => {
+    if (!source || typeof window === "undefined") return stop;
+    const timer = window.setInterval(refresh, 60000);
+    if (onChange === onReadChange) window.addEventListener("lemo:publication-read", notify);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("lemo:publication-read", notify);
+      stop();
+    };
+  };
   try {
     await client.collection("notifications").subscribe("*", notify, { filter: `ownerId=${q(ownerId)}`, requestKey: rk() });
     await client.collection("user_prefs").subscribe("*", () => {
@@ -160,10 +249,11 @@ export async function subscribeNotifications(
       notify();
       if (onReadChange !== onChange && sessionUserId() === ownerId) onReadChange();
     });
-    if (sessionUserId() === ownerId) return stop;
+    if (sessionUserId() === ownerId) return watch();
   } catch {
     // 拉取失败的重试与实时连接独立。
   }
+  if (source && sessionUserId() === ownerId) return watch();
   stop();
   return noop;
 }

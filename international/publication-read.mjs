@@ -11,6 +11,7 @@ const interactions = new Map([
 ]);
 const fields = new Map([
   ...interactions,
+  ["/v1/publication-notifications", ["before", "event", "through"]],
   ["/v1/publication-query", ["query"]],
   ["/v1/publication-detail", ["id"]],
   ["/v1/publication-image", ["id", "slot"]],
@@ -37,8 +38,9 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
   async function read(req) {
     const path = req.url;
     const reply = path === "/v1/publication-reply";
+    const notifications = path === "/v1/publication-notifications";
     const comments = reply || path === "/v1/publication-discussion";
-    requireValue(!(comments || interactions.has(path)) || discussion === true, 404, "接口不存在");
+    requireValue(!(notifications || comments || interactions.has(path)) || discussion === true, 404, "接口不存在");
     requireValue(req.method === "POST", 405, "请求方式不支持");
     const token = apiCredential(req, communityOrigin);
     const subject = req.headers["x-lemo-subject"];
@@ -60,6 +62,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
         keys.every(key => Object.hasOwn(body, key)));
       const actor = await check();
       limit(subject, path);
+      if (notifications) return store.publicationNotifications(actor, body, authority);
       if (interactions.has(path)) return store.publicationInteraction(actor, path, body, authority);
       if (comments) return store.publicationDiscussion(actor, body, authority, reply);
       if (path === "/v1/publication-query") return store.queryPublications(actor, body.query, authority);

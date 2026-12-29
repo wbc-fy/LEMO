@@ -13,10 +13,12 @@ import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import {
-  getNotificationReadAt, getNotifications, markNotifsSeen, refreshNotificationTarget, subscribeNotifications,
+  getNotificationReadAt, getNotifications, isUnread, markNotifsSeen, markPublicationSeen, refreshNotificationTarget, subscribeNotifications,
   type NotificationItem, type NotificationPage, type NotificationFilter,
 } from "@/lib/api/notifications";
 import { pb, sessionUserId } from "@/lib/pocketbase";
+import { internationalEdition } from "@/lib/config";
+import { observePublications, publicationVersion } from "@/lib/edition/session";
 import { timeAgo } from "@/lib/utils";
 import { notificationGroups } from "./notification-groups";
 
@@ -48,8 +50,10 @@ function NotificationFrame({ standalone, action, children }: {
 
 export default function NotificationsLoader({ standalone = false, active = true }: { standalone?: boolean; active?: boolean }) {
   const ownerId = useSyncExternalStore(subscribeSession, sessionUserId, () => null);
+  const version = useSyncExternalStore(observePublications, publicationVersion, () => 0);
   const { ready, isRemote, refresh } = useAuth();
-  if (ownerId) return <NotificationCenter key={ownerId} ownerId={ownerId} standalone={standalone} active={active} />;
+  const centerKey = internationalEdition ? ownerId + ":" + version + ":" + active : ownerId;
+  if (ownerId) return <NotificationCenter key={centerKey} ownerId={ownerId} standalone={standalone} active={active} />;
   return (
     <NotificationFrame standalone={standalone}>
       {!ready ? <SkeletonRows count={4} /> : isRemote ? <LoginPrompt title="登录后查看通知" /> :
@@ -74,7 +78,14 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   const request = useRef(false);
   const targeted = useRef<string | null>(null);
 
-  async function load(more = false) {
+  const reload = useRef<() => boolean>(() => false);
+  reload.current = () => {
+    if (!page?.publication) return false;
+    void load(false, true);
+    return true;
+  };
+
+  async function load(more = false, recheck = false) {
     if (request.current || (more && !page?.next)) return;
     request.current = true;
     setBusy(true);
@@ -85,9 +96,18 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
       const [data, bound] = await Promise.all([
         getNotifications(ownerId, more ? page?.next ?? undefined : undefined, filter), getNotificationReadAt(ownerId),
       ]);
+      // 恢复可见时重查已展开范围，避免保留撤权前的标题和链接。
+      while (recheck && data.next && data.items.length < (page?.items.length ?? 0)) {
+        const older = await getNotifications(ownerId, data.next, filter);
+        data.items.push(...older.items);
+        data.next = older.next;
+      }
       if (sessionUserId() !== ownerId) return;
       setReadAt((current) => current > bound ? current : bound);
       setPage((previous) => {
+        if (previous?.publication && data.publication) {
+          data.publication.read = Math.max(previous.publication.read, data.publication.read);
+        }
         if (!more || !previous) return data;
         const seen = new Set(previous.items.map((item) => item.id));
         return { ...previous, next: data.next, items: [...previous.items, ...data.items.filter((item) => !seen.has(item.id))] };
@@ -95,7 +115,10 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
       if (!more && version === pendingUpdate.current) setUpdates(false);
     } catch {
       if (more) setMoreError(true);
-      else setInitialError(true);
+      else {
+        if (page?.publication) setPage(null);
+        setInitialError(true);
+      }
     } finally {
       request.current = false;
       setBusy(false);
@@ -117,6 +140,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
       setUpdates(true);
     };
     const syncRead = () => {
+      if (internationalEdition && reload.current()) return;
       void getNotificationReadAt(ownerId).then((bound) => {
         if (alive && sessionUserId() === ownerId) setReadAt((current) => current > bound ? current : bound);
       }).catch(() => {});
@@ -145,11 +169,19 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   }, [active, ownerId]);
 
   async function readAll() {
-    if (!page?.latest || marking) return;
+    if (!page || marking) return;
     setMarking(true);
     try {
-      const bound = await markNotifsSeen(ownerId, page.latest);
-      setReadAt((current) => current > bound ? current : bound);
+      const local = page.publication;
+      if (local && local.latest > local.read) {
+        const read = await markPublicationSeen(local.scope, local.latest);
+        setPage(current => current?.publication?.scope === local.scope
+          ? { ...current, publication: { ...current.publication, read } } : current);
+      }
+      if (page.latest > readAt) {
+        const bound = await markNotifsSeen(ownerId, page.latest);
+        setReadAt((current) => current > bound ? current : bound);
+      }
     } catch {
       toast.show("标记已读失败，请重试", "error");
     } finally {
@@ -165,10 +197,12 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
       if (sessionUserId() !== ownerId) return;
       if (target?.href) router.push(target.href);
       else setPage((previous) => previous && {
-        ...previous, items: previous.items.map((row) => row.id === item.id ? { ...row, target: null } : row),
+        ...previous, items: item.event ? previous.items.filter(row => row.id !== item.id) : previous.items.map((row) => row.id === item.id ? { ...row, target: null } : row),
       });
+      if (!target?.href && item.event) reload.current();
       if (!target?.href) toast.show("相关内容已删除或不可访问", "info");
     } catch {
+      if (item.event) reload.current();
       toast.show("暂时无法检查相关内容，请重试", "error");
     } finally {
       targeted.current = null;
@@ -176,10 +210,11 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   }
 
   const rows = page?.items ?? [];
-  const unreadRows = rows.filter(item => item.created > readAt);
+  const unreadRows = rows.filter(item => isUnread(item, readAt, page));
   const groups = notificationGroups(unreadOnly ? unreadRows : rows);
-  const action = page?.latest ? (
-    <button className="lm-notify__read" type="button" disabled={marking || page.latest <= readAt} onClick={() => void readAll()}>
+  const local = page?.publication;
+  const action = page && (page.latest || local?.latest) ? (
+    <button className="lm-notify__read" type="button" disabled={marking || (page.latest <= readAt && (!local || local.latest <= local.read))} onClick={() => void readAll()}>
       {marking ? "标记中…" : "全部已读"}
     </button>
   ) : null;
@@ -220,7 +255,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
               <h2>{label}</h2>
               <ul>
                 {items.map((item) => {
-                  const unread = item.created > readAt;
+                  const unread = isUnread(item, readAt, page);
                   const content = (
                     <>
                       <span className="lm-notify__avatar" aria-hidden>
