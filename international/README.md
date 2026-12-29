@@ -96,6 +96,14 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - `kind: "search"` 接受 `keyword` 和 `groups`，由上游准备最多 16 组、合计 64 个词，关键词和单词各限 128 个 UTF-16 单位。组内任选、组间全部匹配。按标题全等、标题前缀、全部组命中标题、其余结果依次排列。`kind: "kit"` 取 `kitIds` 并集，最多 100 项，每项最长 180，`tutorial` 为布尔值或 null。两种查询都带 `page, perPage`，同层按展示时间降序和编号升序排列。
 - 新增 `publication_grants` 表及失效触发器。改稿、变更原件或审核记录会使授权失效，撤稿级联清理。回退保留完整库及 WAL，旧版忽略展示授权。现有恢复工具未比较该表，正式启用前需复核独立授权来源、恢复与撤回流程、查询容量及隐私边界。
 
+### 自动审核回执与独立证据
+
+- 仅供内部离线适配。通过 `communityStore(path, { reviewEvidence: { receiptKey, lookup, evidence } })` 注入服务公钥、已落地回执的同步查询和独立的 `openPublicationAuthority` 实例。查询在社区写事务中执行，只接收票号，不联网。生产启动和浏览器都没有接入口。
+- 领取时记录 Ed25519 服务公钥指纹。普通队列与可信队列不能互相接管，换钥后旧任务须核查。原有模拟 `once` 的全量 none 或历史 clear 均不能单独生成证据。
+- 外部服务提供 `{ report, record, receiptSignature, evidenceSignature }`。第一份签名覆盖 `receiptPayload(report, record)`，第二份由审核角色独立签署 `evidencePayload(record)`。运行模块不持有私钥。report 必须明确 service、pass、无错误，绑定本次 nonce 的 SHA-256 和领取时限，并按正文、原图顺序逐项给出 SHA-256 和 none。record 必须是本次领取期间签发的有效 review/clear，绑定作者、私稿编号、票号和稿件指纹。
+- 只有完整取图、逐项通过、复核当前稿件、验签和证据库回读均成功，队列才能记为 clear。社区与证据分库提交，意外中断可能留下孤立证据，需核查两库。展示仍须当前有效的审核记录、独立作者资格及发布许可。撤回重投不可沿用旧票。
+- 用 `node --test tests/international/publication-review-evidence.test.mjs` 做合成联验。真实服务接入、签发方和密钥管理尚未启用。
+
 ### 独立授权证据（仅离线适配）
 
 在独立临时库中用 `openPublicationAuthority(path, trustedKeys)` 创建适配器。三个来源分别提供 `author`、`review`、`publication` 的 Ed25519 公钥对象，禁止角色共用密钥。服务只接收返回值中的 `authority` 作为 `publicationAuthority`。后台导入方保留 `accept(record, signature)` 和 `close()`，无 HTTP 写入口。服务不持有签发私钥，也不会根据私稿或模拟审核记录签发授权。

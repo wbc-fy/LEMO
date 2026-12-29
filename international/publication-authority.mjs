@@ -90,7 +90,7 @@ export function openPublicationAuthority(path, trustedKeys) {
   }
 
   // 写入只交给后台导入方。每个来源单独排序，票据撤回后不可凭更新序号复活。
-  function accept(record, signature) {
+  function accept(record, signature, deadline = Number.MAX_SAFE_INTEGER) {
     const json = JSON.stringify(record);
     const value = verified(json, signature);
     const { kind, owner, ticket, sequence, issuedAt, expiresAt } = value;
@@ -98,7 +98,7 @@ export function openPublicationAuthority(path, trustedKeys) {
     db.exec("BEGIN IMMEDIATE");
     try {
       const now = Date.now();
-      check(issuedAt <= now && (expiresAt === null || now < expiresAt));
+      check(natural(deadline) && now < deadline && issuedAt <= now && (expiresAt === null || now < expiresAt));
       const last = existing(kind,target);
       if (last) {
         check(last.owner === owner && last.id === value.id && last.fingerprint === value.fingerprint);
@@ -110,6 +110,7 @@ export function openPublicationAuthority(path, trustedKeys) {
         check(kind === "author" || last.decision !== "revoke" || value.decision === "revoke");
       }
       save.run(kind,target,json,signature);
+      check(Date.now() < deadline && (expiresAt === null || Date.now() < expiresAt));
       db.exec("COMMIT");
       return true;
     } catch (error) {
