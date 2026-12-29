@@ -159,6 +159,13 @@ export function openPublicationIntake(env) {
       return { ...task, binding:{ ...binding } };
     },
     image:(owner,ticket,nonce,index) => store.publicationReview(actor(owner),{ action:"image",ticket,nonce,index }),
+    // 负向收尾不接受外部逐项结论。固定空列表永远无法满足正文及所有图片通过的条件。
+    reject(owner,ticket,nonce,state) {
+      check(state === "risk" || state === "error");
+      return store.publicationReview(actor(owner),{
+        action:"finish", ticket, nonce, results:[], error:state === "error",
+      });
+    },
     authorize:(owner,id,ticket) => store.authorizePublication(actor(owner),{ id,ticket },authority),
     close() { try { store.close(); } finally { runtime.close(); } },
   };

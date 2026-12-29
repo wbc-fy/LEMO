@@ -27,6 +27,24 @@ const response = z.object({
   items: z.array(publicNoteCard).max(50),
 }).strict();
 
+const favoriteResponse = response.extend({ totalPages: z.number().int().nonnegative().safe() }).strict();
+
+export async function favoritePage(read: (request: Pagination) => Promise<unknown>, page: number, perPage: number) {
+  checkPage(page, perPage);
+  const parsed = favoriteResponse.safeParse(await read({ page, perPage }));
+  ensure(parsed.success);
+  ensure(parsed.data.totalPages === Math.ceil(parsed.data.totalItems / perPage));
+  validatePage(parsed.data, page, perPage);
+  return parsed.data;
+}
+
+function validatePage(data: z.infer<typeof response>, page: number, perPage: number) {
+  const { items, totalItems } = data;
+  ensure(data.page === page && data.perPage === perPage);
+  ensure(items.length === Math.min(perPage, Math.max(0, totalItems - (page - 1) * perPage)));
+  ensure(new Set(items.map(item => item.id)).size === items.length);
+}
+
 function ensure(valid: unknown): asserts valid {
   if (!valid) throw Error("国际图文查询无效，请刷新重试");
 }
@@ -58,9 +76,7 @@ export function publicationReader(read: (query: PublicationQuery) => unknown, cu
     const parsed = response.safeParse(result);
     ensure(parsed.success);
     const { items, totalItems } = parsed.data;
-    ensure(parsed.data.page === page && parsed.data.perPage === perPage);
-    ensure(items.length === Math.min(perPage, Math.max(0, totalItems - (page - 1) * perPage)));
-    ensure(new Set(items.map(item => item.id)).size === items.length);
+    validatePage(parsed.data, page, perPage);
     if (query.kind === "kit") {
       ensure(items.every(item => item.kitId && query.kitIds.includes(item.kitId) &&
         (query.tutorial === null || item.tags.includes("教程") === query.tutorial)));

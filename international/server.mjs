@@ -26,7 +26,7 @@ const fields = new Map([
   ["/v1/moderate", ["kind", "target", "action"]],
   ["/v1/remove", ["kind", "target"]],
 ]);
-const reads = new Set(["/v1/publication-notifications", "/v1/publication-query", "/v1/publication-detail", "/v1/publication-image",
+const reads = new Set(["/v1/publication-favorites", "/v1/publication-notifications", "/v1/publication-query", "/v1/publication-detail", "/v1/publication-image",
   "/v1/publication-discussion", "/v1/publication-engagement", "/v1/feed", "/v1/session", "/v1/web", "/v1/signout", "/v1/mail",
   "/v1/mail/read", "/v1/blocks", "/v1/reports", "/v1/discussion", "/v1/engagement"]);
 const optional = new Map([["/v1/messages", ["clientToken"]], ["/v1/engagement", ["kind", "comment"]]]);
@@ -43,7 +43,8 @@ function rateLimiter() {
     }
     const actor = actors.get(subject) ?? { reads: 0, writes: 0, decisions: 0 };
     actors.set(subject, actor);
-    const reading = reads.has(path) || (path === "/v1/publication-like" && toggle === false);
+    const reading = reads.has(path) || (toggle === false &&
+      (path === "/v1/publication-like" || path === "/v1/publication-favorite"));
     const limit = reading ? ++actor.reads <= 120 :
       path === "/v1/moderate" ? ++actor.decisions <= 100 : ++actor.writes <= 20;
     requireValue(limit, 429, "操作过于频繁，请稍后重试");
@@ -179,6 +180,7 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
       revision: sessionRevision(token), ...(reader ? { publicationRead: true } : {}),
       ...(reader && publicationDiscussion === true ? {
         publicationDiscussion: true, publicationInteractions: true, publicationNotifications: true, publicationLikes: true,
+        publicationFavorites: true, publicationReports: true,
       } : {}) };
     if (path === "/v1/web" || path === "/v1/signout") {
       // 先确认当前页面和 Cookie 是同一人，避免旧标签页退出新账号或领取其网页授权码。

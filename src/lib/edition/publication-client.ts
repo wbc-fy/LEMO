@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { publicationReader, publicNoteCard, publicNoteId } from "./publication-query";
+import { favoritePage, publicationReader, publicNoteCard, publicNoteId } from "./publication-query";
 import { publicationTransport } from "./session";
 
 const detailReceipt = z.object({
   item: publicNoteCard,
+  canReport: z.boolean().optional(),
   images: z.number().int().min(0).max(9),
   coverIndex: z.number().int().nonnegative().nullable(),
 }).strict();
@@ -26,6 +27,12 @@ export function openPublicationReader() {
   const { current, send } = transport;
   return {
     ...publicationReader(query => send("query", { query }), current),
+    async favorites(page: number, perPage: number) {
+      if (!transport.favorites || !current()) throw Error("收藏暂不可用");
+      const data = await favoritePage(request => send("favorites", request), page, perPage);
+      if (!current()) throw Error("收藏暂不可用");
+      return data;
+    },
     async detail(id: string) {
       if (!publicNoteId.safeParse(id).success) throw Error("图文编号无效");
       const receipt = detailReceipt.safeParse(await send("detail", { id }));

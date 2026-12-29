@@ -13,6 +13,7 @@ import "./publication-review-evidence.test.mjs";
 import "./publication-discussion.test.mjs";
 import "./publication-notifications.test.mjs";
 import "./publication-likes.test.mjs";
+import "./publication-favorites.test.mjs";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";

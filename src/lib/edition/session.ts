@@ -8,7 +8,10 @@ export class SessionEnded extends Error {}
 
 let subject: string | null = null;
 let binding: { subject: string; owner: string; revision: string } | undefined;
-let reading: { subject: string; revision: string; discussion: boolean; interactions: boolean; notifications: boolean; likes: boolean } | undefined;
+let reading: {
+  subject: string; revision: string; discussion: boolean; interactions: boolean; notifications: boolean;
+  likes: boolean; favorites: boolean; reports: boolean;
+} | undefined;
 
 // 仅通知图文消费者。权限撤销时换票版本可以不变，不应重置整个站点和未提交的草稿。
 let readVersion = 0;
@@ -63,7 +66,7 @@ export async function loadSession(): Promise<ActiveSession> {
   try {
     const state = await request<ActiveSession & {
       publicationRead?: boolean; publicationDiscussion?: boolean; publicationInteractions?: boolean;
-      publicationNotifications?: boolean; publicationLikes?: boolean;
+      publicationNotifications?: boolean; publicationLikes?: boolean; publicationFavorites?: boolean; publicationReports?: boolean;
     }>("/v1/session", {});
     if (n !== verification || typeof state?.admin !== "boolean" ||
         typeof state.revision !== "string" || !/^[0-9a-f]{32}$/.test(state.revision) ||
@@ -75,10 +78,13 @@ export async function loadSession(): Promise<ActiveSession> {
     const interactions = discussion && state.publicationInteractions === true;
     const notifications = discussion && state.publicationNotifications === true;
     const likes = discussion && state.publicationLikes === true;
+    const favorites = discussion && state.publicationFavorites === true;
+    const reports = discussion && state.publicationReports === true;
     if (!internationalEdition || state.publicationRead !== true) setReading(undefined);
     else if (reading?.subject !== subject || reading.revision !== state.revision || reading.discussion !== discussion ||
-      reading.interactions !== interactions || reading.notifications !== notifications || reading.likes !== likes)
-      setReading({ subject, revision: state.revision, discussion, interactions, notifications, likes });
+      reading.interactions !== interactions || reading.notifications !== notifications || reading.likes !== likes ||
+      reading.favorites !== favorites || reading.reports !== reports)
+      setReading({ subject, revision: state.revision, discussion, interactions, notifications, likes, favorites, reports });
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
     if (n === verification) { subject = null; setReading(undefined); }
@@ -125,9 +131,15 @@ export function publicationTransport() {
   if (grant.discussion) for (const name of ["discussion", "reply"]) allowed.add(name);
   if (grant.notifications) allowed.add("notifications");
   if (grant.likes) allowed.add("like");
+  if (grant.favorites) {
+    allowed.add("favorite");
+    allowed.add("favorites");
+  }
+  if (grant.reports) allowed.add("flag");
   if (grant.interactions) for (const name of ["engagement", "reaction", "remove", "report"]) allowed.add(name);
   async function send(
-    action: "query" | "detail" | "image" | "discussion" | "reply" | "engagement" | "reaction" | "remove" | "report" | "notifications" | "like",
+    action: "query" | "detail" | "image" | "discussion" | "reply" | "engagement" | "reaction" | "remove" | "report" |
+      "notifications" | "like" | "favorite" | "favorites" | "flag",
     body: object,
   ) {
     if (!current() || !allowed.has(action))
@@ -146,7 +158,7 @@ export function publicationTransport() {
     }
   }
   return { current, send, viewer: reader, discussion: grant.discussion, interactions: grant.interactions,
-    notifications: grant.notifications, likes: grant.likes };
+    notifications: grant.notifications, likes: grant.likes, favorites: grant.favorites, reports: grant.reports };
 }
 
 export function clearIdentity() {
