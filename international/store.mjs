@@ -46,7 +46,7 @@ function upgrade(db, schema) {
     DROP TABLE entries_v1;`);
 }
 
-export function communityStore(path) {
+export function communityStore(path, { reviewEvidence } = {}) {
   const db = new DatabaseSync(path);
   try {
     db.exec("PRAGMA busy_timeout=1000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL");
@@ -60,16 +60,16 @@ export function communityStore(path) {
     } else if (version !== 2) {
       throw new Error("不支持此社区数据库版本");
     }
-    return operations(db);
+    return operations(db, reviewEvidence);
   } catch (error) {
     db.close();
     throw error;
   }
 }
 
-function operations(db) {
+function operations(db, reviewEvidence) {
   const publication = atomic(db, () => publications(db));
-  const review = atomic(db, () => publicationReview(db));
+  const review = atomic(db, () => publicationReview(db, reviewEvidence));
   const visibility = atomic(db, () => publicationVisibility(db));
   // 只有服务端写死的 SQL 文本进入缓存，用户输入始终经占位符绑定。
   const statements = new Map();
