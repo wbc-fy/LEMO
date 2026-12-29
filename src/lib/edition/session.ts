@@ -1,6 +1,6 @@
 import type { RecordModel } from "pocketbase";
 import { apiConfig, domesticOrigin, internationalEdition } from "@/lib/config";
-import { pb } from "@/lib/pocketbase";
+import { pb, sessionUserId } from "@/lib/pocketbase";
 
 export type Session = { subject: string; admin: boolean };
 export type ActiveSession = Session & { revision: string };
@@ -8,6 +8,7 @@ export class SessionEnded extends Error {}
 
 let subject: string | null = null;
 let binding: { subject: string; owner: string; revision: string } | undefined;
+let reading: { subject: string; revision: string } | undefined;
 export function connectedSubject(owner: string | null) {
   return binding && binding.owner === owner && binding.subject === subject ? subject : "";
 }
@@ -19,7 +20,7 @@ export function domesticUrl(path: "/community" | "/community?manage=1" | "/me" |
 }
 
 // 国际站只请求同源相对路径。浏览器只发送本站会话 Cookie，脚本不接触凭证。
-async function request<T>(path: string, body: unknown, owner?: string): Promise<T> {
+async function request<T>(path: string, body: unknown, owner?: string, revision?: string): Promise<T> {
   const multipart = path === "/v1/publications" && body instanceof FormData;
   const response = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
@@ -28,6 +29,7 @@ async function request<T>(path: string, body: unknown, owner?: string): Promise<
     signal: AbortSignal.timeout(multipart && body.has("photo") ? 120000 : 15000),
     headers: {
       ...(owner ? { "X-Lemo-Subject": owner } : {}),
+      ...(revision ? { "X-Lemo-Revision": revision } : {}),
       ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
     },
     body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
@@ -41,16 +43,19 @@ async function request<T>(path: string, body: unknown, owner?: string): Promise<
 export async function loadSession(): Promise<ActiveSession> {
   const n = ++verification;
   try {
-    const state = await request<ActiveSession>("/v1/session", {});
+    const state = await request<ActiveSession & { publicationRead?: boolean }>("/v1/session", {});
     if (n !== verification || typeof state?.admin !== "boolean" ||
         typeof state.revision !== "string" || !/^[0-9a-f]{32}$/.test(state.revision) ||
         typeof state.subject !== "string" || !/^[a-zA-Z0-9]{32}$/.test(state.subject))
       throw new SessionEnded("登录状态已变化，请重新进入");
     if (binding?.subject !== state.subject || binding.revision !== state.revision) binding = undefined;
     subject = state.subject;
+    if (!internationalEdition || state.publicationRead !== true) reading = undefined;
+    else if (reading?.subject !== subject || reading.revision !== state.revision)
+      reading = { subject, revision: state.revision };
     return { subject, admin: state.admin, revision: state.revision };
   } catch (error) {
-    if (n === verification) subject = null;
+    if (n === verification) { subject = null; reading = undefined; }
     throw error;
   }
 }
@@ -65,7 +70,10 @@ export async function communityCall<T>(owner: string, path: string, body?: unkno
     if (subject !== owner) throw new SessionEnded("当前账号已切换");
     return data;
   } catch (error) {
-    if (error instanceof SessionEnded && subject === owner && n === verification) subject = null;
+    if (error instanceof SessionEnded && subject === owner && n === verification) {
+      subject = null;
+      reading = undefined;
+    }
     throw error;
   }
 }
@@ -77,7 +85,36 @@ export function internationalCall<T>(path: string, body?: unknown) {
   });
 }
 
+// 只有启用图文读取并完成账号换票后才能创建。旧读取器不能随账号或开关变化重新生效。
+export function publicationTransport() {
+  const grant = reading;
+  const account = binding;
+  if (!grant || !account || account.revision !== grant.revision || account.subject !== grant.subject) return null;
+  const current = () => grant === reading && account === binding && subject === grant.subject &&
+    sessionUserId() === account.owner ? grant.subject + ":" + grant.revision : "";
+  if (!current()) return null;
+  const { subject: reader, revision } = grant;
+
+  async function send(action: "query" | "detail" | "image", body: object) {
+    if (!current() || !["query", "detail", "image"].includes(action)) throw new SessionEnded();
+    if (new TextEncoder().encode(JSON.stringify(body)).length > 16384) throw Error("查询条件过长");
+    try {
+      const data = await request<unknown>("/v1/publication-" + action, body, reader, revision);
+      if (!current()) throw new SessionEnded();
+      return data;
+    } catch (error) {
+      if (error instanceof SessionEnded && current()) {
+        reading = undefined;
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("lemo:community-expired"));
+      }
+      throw Error("国际图文暂时不可用");
+    }
+  }
+  return { current, send };
+}
+
 export function clearIdentity() {
+  reading = undefined;
   binding = undefined;
   verification++;
   subject = null;

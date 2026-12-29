@@ -9,8 +9,9 @@ export type PublicationQuery = Pagination & (
 );
 
 // 不使用旧帖解析器的状态默认值。任何私有字段、未知稿态或异常编号都会使整页失效。
-const card = z.object({
-  id: z.string().regex(/^pub_[0-9a-f]{32}$/),
+export const publicNoteId = z.string().regex(/^pub_[0-9a-f]{32}$/);
+export const publicNoteCard = z.object({
+  id: publicNoteId,
   status: z.literal("published"),
   title: z.string().max(40).refine(value => !!value.trim()),
   excerpt: z.string().max(1000),
@@ -18,12 +19,12 @@ const card = z.object({
   kitId: z.string().max(180).nullable(),
   publishedAt: z.number().int().positive().safe(),
 }).strict();
-export type PublicNote = z.infer<typeof card>;
+export type PublicNote = z.infer<typeof publicNoteCard>;
 const response = z.object({
   page: z.number().int().positive(),
   perPage: z.number().int().min(1).max(50),
   totalItems: z.number().int().nonnegative().safe(),
-  items: z.array(card).max(50),
+  items: z.array(publicNoteCard).max(50),
 }).strict();
 
 function ensure(valid: unknown): asserts valid {
