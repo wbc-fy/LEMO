@@ -15,7 +15,7 @@
  *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
 import { requirePhone } from "@/lib/phoneGate";
-import { internationalEdition } from "@/lib/config";
+import { internationalEdition, isPublicationId } from "@/lib/config";
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
 import { pb, sessionUserId } from "../../pocketbase";
 import type { CommentTarget } from "./comments";
@@ -142,6 +142,7 @@ async function readDomesticEngagement(
 async function readEngagement(
   postId: string, target: CommentTarget, commentId?: string,
 ): Promise<EngagementRead<Record<string, CommentEngagement>>> {
+  if (internationalEdition && isPublicationId(postId, target)) return { ok: false };
   if (!internationalEdition || (commentId && !commentId.startsWith("net_"))) {
     return readDomesticEngagement(postId, commentId);
   }
@@ -181,11 +182,13 @@ export async function getCommentEngagementOne(
  * @returns true = 现在处于「已表态」；false = 已取消。
  */
 export async function toggleCommentReaction(input: {
+  target?: CommentTarget;
   postId: string;
   commentId: string;
   /** 不传 = 点赞；传 COMMENT_REACTIONS 之一 = 表情回应 */
   emoji?: string;
 }): Promise<boolean> {
+  if (internationalEdition && isPublicationId(input.postId, input.target)) throw new Error("此功能目前还不被支持");
   const ownerId = sessionUserId();
   if (!ownerId) throw new Error("登录后才能点赞或发表情");
   if (internationalEdition && input.commentId.startsWith("net_")) {

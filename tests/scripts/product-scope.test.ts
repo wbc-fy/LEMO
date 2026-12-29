@@ -34,7 +34,7 @@ it("国际安卓预览读取网页账号、草稿和队列时联验原站", () =
 });
 
 it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
-  for (const name of ["publications", "publication-files", "publication-preview", "publication-review", "publication-visibility", "publication-authority"]) {
+  for (const name of ["publications", "publication-files", "publication-preview", "publication-review", "publication-visibility", "publication-authority", "publication-review-evidence"]) {
     expect(productScope([`international/${name}.mjs`]).targets).toEqual(["web-global", "community"]);
   }
   expect(productScope(["src/features/publish/PublicationPreview.tsx"]).targets)
@@ -60,6 +60,7 @@ it("多个产品取并集，顺序与重复项不改变判断，改件上传还�
   const files = ["worker/process.mjs", "mobile/capacitor.config.ts", "worker/process.mjs"];
   expect(productScope(files)).toMatchObject({ targets: ["android-cn", "android-global", "worker"], shared: true });
   expect(productScope(files)).toEqual(productScope(files.slice(0, 2).reverse()));
+  expect(productScope(["src/lib/api/modparts/model-upload.ts"]).targets).toEqual([...pages, "worker"]);
   expect(productScope(["src/lib/api/modparts/authoring.ts"]).targets).toEqual([...pages, "worker"]);
 });
 

@@ -331,7 +331,7 @@ export default function ThreadSection({
 
     setActive(!before);
     try {
-      const active = await toggleCommentReaction({ postId, commentId: id, emoji });
+      const active = await toggleCommentReaction({ postId, commentId: id, emoji, target });
       if (inflight.get(id) === pending) setActive(active);
     } catch (err) {
       if (inflight.get(id) === pending) {

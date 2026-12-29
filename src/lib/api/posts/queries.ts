@@ -2,7 +2,7 @@ import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
 import { searchPage } from "../searchPage";
 import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
-import { apiConfig, featureFlags, internationalEdition, postCategories } from "../../config";
+import { apiConfig, featureFlags, internationalEdition, isPublicationId, postCategories } from "../../config";
 import {
   demoLocal,
   isIntentionalMock,
@@ -371,11 +371,6 @@ export async function getPlazaFeedPaged(
   return { items, totalItems: res.totalItems, page: res.page, totalPages: res.totalPages, paged: true, remote };
 }
 
-// 国际公开编号和作者私稿都不能交给旧帖的批量查询或浏览上报。
-function communityId(id: string) {
-  return internationalEdition && (id.startsWith("pub_") || id.startsWith("intl_"));
-}
-
 export async function getPostById(id: string): Promise<Post | undefined> {
   if (internationalEdition && id.startsWith("pub_")) return;
   if (internationalEdition && id.startsWith("intl_")) {
@@ -474,7 +469,7 @@ async function originalManagedPosts(authorId: string, draftsOnly: boolean): Prom
 
 /** 按 ID 批量取帖子（保持传入顺序；远程用户帖优先，其余回落 mock；查不到静默跳过） */
 export async function getPostsByIds(ids: string[], { reportFailure = false }: { reportFailure?: boolean } = {}): Promise<Post[]> {
-  const safeIds = (ids ?? []).filter(id => !communityId(id));
+  const safeIds = (ids ?? []).filter(id => !(internationalEdition && isPublicationId(id)));
   if (!safeIds.length) return [];
   const remote = await remoteBoot();
   if (!remote && reportFailure && apiConfig.backend !== "mock") {
@@ -556,7 +551,7 @@ export async function getPublicLikes(userId: string): Promise<Post[]> {
  * - 展示值不乐观 +1：浏览数无即时反馈需求，刷新见真值。
  */
 export function recordPostView(legacyId: string): void {
-  if (!legacyId || isServer() || communityId(legacyId)) return;
+  if (!legacyId || isServer() || (internationalEdition && isPublicationId(legacyId))) return;
   const KEY = "lemo.viewed.v1";
   try {
     const seen = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]") as unknown;
@@ -598,7 +593,7 @@ export async function kitPosts(kitId: string | string[], tutorial: boolean | nul
 
 /** 详情页只查最近几篇公开笔记，避免整批读取作者历史。 */
 export async function otherAuthorNotes(authorId: string, currentId: string) {
-  if (!authorId || communityId(currentId)) return [];
+  if (!authorId || (internationalEdition && isPublicationId(currentId))) return [];
   try {
     const remote = await remoteBoot();
     const rows = remote ? await pb().collection("posts").getList<Row>(1, 4, {

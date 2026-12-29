@@ -235,7 +235,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
     const canReply = isLoggedIn && !book.closed && !c.pendingReview;
     async function like() {
       if (!book) return;
-      const liked = demo ? !current.liked : await toggleCommentReaction({ postId: book.id, commentId: c.id });
+      const liked = demo ? !current.liked : await toggleCommentReaction({ postId: book.id, commentId: c.id, target: "owned" });
       const likes = Math.max(0, current.likes + Number(liked) - Number(current.liked));
       update({ ...book, likes: { ...book.likes, [c.id]: { likes, liked } } });
     }

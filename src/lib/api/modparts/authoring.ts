@@ -1,4 +1,6 @@
-import { businessApi } from "@/lib/edition/business";
+import { canAttachModel, type GlbTicket, type StepResult } from "./model-upload";
+export type { GlbTicket, StepResult } from "./model-upload";
+export { requestGlbTicket, putGlbToOss } from "./model-upload";
 import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
 import { pb } from "../../pocketbase";
 import type { ModDisplayBody, ModelPhoto, ModPart, ModPlacement } from "../../types";
@@ -18,20 +20,6 @@ import { modPartRowSchema, parseRow } from "../../schemas";
  * authorId 一律不写：服务端钩子盖（modparts.pb.js 职责一）。客户端传了也会被覆盖，
  * 不传是**默认正确姿势**（红线：规则决定谁能写，钩子决定他声称自己是谁）。
  */
-export interface GlbTicket {
-  key: string;
-  uploadUrl: string;
-  fields: Record<string, string>;
-  contentType: string;
-  expiresAt: number;
-}
-
-export interface StepResult<T = undefined> {
-  ok: boolean;
-  error?: string;
-  data?: T;
-}
-
 const fail = <T,>(error: string): StepResult<T> => ({ ok: false, error });
 
 /** PocketBase 的拒绝形状有三类（400 create / 404 update·delete / 403 规则），
@@ -56,64 +44,6 @@ function pbErrorText(e: unknown, fallback: string): string {
     }
     default:
       return fallback;
-  }
-}
-
-/** ① 索取直传票据（Bearer = 浏览器自己的 PB 会话；uid 由服务端向 PB 验真得出，不经客户端） */
-export async function requestGlbTicket(file: File, partId?: string): Promise<StepResult<GlbTicket>> {
-  if (!(await remoteBoot())) return fail("未连接后端服务，上传通道不可用");
-  const token = pb().authStore.token;
-  if (!token) return fail("请先登录后再上传");
-  let res: Response;
-  try {
-    res = await fetch(businessApi("/api/mod-parts/upload-ticket"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ fileName: file.name, size: file.size, partId }),
-    });
-  } catch {
-    return fail("签发服务连不上，稍后再试");
-  }
-  const j = (await res.json().catch(() => null)) as
-    | (GlbTicket & { ok?: boolean; error?: string })
-    | null;
-  if (!res.ok || !j?.uploadUrl || !j.key || !j.fields) {
-    return fail(j?.error || `签发失败（${res.status}）`);
-  }
-  return { ok: true, data: { key: j.key, fields: j.fields, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt } };
-}
-
-/** ② 浏览器直传 OSS（字节不过 VPS；Content-Type 必须与签发时同值，否则签名不匹配） */
-export async function putGlbToOss(ticket: GlbTicket, file: File): Promise<StepResult> {
-  // 超时从**票据自己的到期时刻**推出来，不另拍一个数字：过期之后 OSS 必然回 403，
-  // 再等下去只是让用户对着转圈。+30s 宽限留给"已经在传、正在收尾"的那一段；
-  // 票据已过期（msLeft 为负）时下限 30s 兜住，不至于算出负超时。
-  const msLeft = ticket.expiresAt * 1000 - Date.now();
-  const timeoutMs = Math.max(30_000, msLeft + 30_000);
-  try {
-    const form = new FormData();
-    for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);
-    // OSS 会按文件分段的 MIME 验签。系统可能没有为 .glb/.stl 注册类型。
-    form.append("file", file.slice(0, file.size, ticket.contentType), file.name);
-    const r = await fetch(ticket.uploadUrl, {
-      method: "POST",
-      body: form,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!r.ok) {
-      const body = (await r.text().catch(() => "")).slice(0, 160);
-      const code = (body.match(/<Code>([^<]+)<\/Code>/) || [])[1];
-      return fail(`上传被存储端拒绝（${r.status}${code ? " " + code : ""}）`);
-    }
-    return { ok: true };
-  } catch (e) {
-    // AbortSignal.timeout 抛的是 name="TimeoutError" 的 DOMException，网络断是 TypeError
-    const timedOut = (e as { name?: string })?.name === "TimeoutError";
-    return fail(
-      timedOut
-        ? `上传超过 ${Math.round(timeoutMs / 60000)} 分钟没传完，已中止——换个网络环境或压缩后再试`
-        : "上传中断（网络或票据过期），请重试"
-    );
   }
 }
 
@@ -308,13 +238,21 @@ export async function saveModPartPlacement(
 }
 
 /** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
-export async function attachModPartModel(partId: string, key: string, rev: number,rightsPayload?:string, sourceSha?: string): Promise<StepResult<{ rev: number }>> {
+export async function attachModPartModel(
+  partId: string, key: string, rev: number, rightsPayload?: string, sourceSha?: string, ticket?: GlbTicket | null,
+): Promise<StepResult<{ rev: number }>> {
+  const invalid = "上传授权已变化，请重新选择文件";
+  if (!canAttachModel(ticket, key, partId)) return fail(invalid);
   if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
+  if (!canAttachModel(ticket, key, partId)) return fail(invalid);
   try {
     const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev, ...(sourceSha ? { sourceSha } : {}),...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
+    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
     return { ok: true, data: { rev: Number(row.rev ?? 0) } };
   } catch (error) {
+    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
     const saved = await getMyModPart(partId).catch(() => null);
+    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
     if (saved?.data?.glbKey === key) return { ok: true, data: { rev: saved.data.rev ?? 0 } };
     return fail(pbErrorText(error, "文件已上传，绑定作品失败，可在原作品重试"));
   }

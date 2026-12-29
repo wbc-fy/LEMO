@@ -3,11 +3,12 @@ import { pb, sessionUserId } from "../../pocketbase";
 import { isUniqueConflict, q, rk } from "./records";
 import type { Row } from "./records";
 import { completeInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds } from "../interaction-storage";
-import { INTERACTION_EVENT } from "../../config";
+import { INTERACTION_EVENT, internationalEdition, isPublicationId } from "../../config";
 
 /** 互动写穿按发起时的账号鉴权，换号后留在原账号待同步。 */
 export async function syncInteraction(kind: InteractionKind, postId: string, active: boolean, ownerId: string): Promise<boolean> {
   if (sessionUserId() !== ownerId) return false;
+  if (internationalEdition && isPublicationId(postId)) return false;
   const client = pb();
   const options = { headers: { Authorization: client.authStore.token }, requestKey: rk() };
   const filter = `ownerId=${q(ownerId)} && kind=${q(kind)} && postId=${q(postId)}`;
