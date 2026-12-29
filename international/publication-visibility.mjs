@@ -87,7 +87,7 @@ const cleared = `FROM publication_inbox p JOIN publication_reviews r USING(owner
   WHERE p.status='pending' AND r.state='clear' AND r.nonce_hash='' AND r.delivered=p.images
   AND r.updated=p.updated AND r.fingerprint=p.fingerprint`;
 
-export function publicationVisibility(db) {
+export function publicationVisibility(db, media) {
   db.exec(`CREATE TABLE IF NOT EXISTS publication_grants (
     ticket TEXT PRIMARY KEY REFERENCES publication_reviews(ticket) ON DELETE CASCADE,
     owner TEXT NOT NULL, id TEXT NOT NULL, fingerprint TEXT NOT NULL,
@@ -125,7 +125,7 @@ export function publicationVisibility(db) {
   const saved = db.prepare(`SELECT v.* FROM publication_favorites f
     JOIN (${selection}) v ON v.publicId=f.public_id WHERE f.actor=? ORDER BY f.sequence DESC`);
   const single = db.prepare(selection + " AND g.public_id=?");
-  const preview = publicationPreview(db);
+  const preview = publicationPreview(db, media);
 
   function authorize(actor, request, authority) {
     requireValue(active(actor) && member.get(actor.subject), 403, denied);
@@ -176,11 +176,11 @@ export function publicationVisibility(db) {
     return { item: project(row), images: row.images, coverIndex: row.cover, canReport: reports === true && actor.subject !== row.owner };
   }
 
-  async function image(actor, id, slot, authority, recheck) {
+  async function image(actor, id, slot, authority, recheck, request) {
     requireValue(Number.isInteger(slot) && slot >= 0 && slot < 9 && typeof recheck === "function");
     const row = lookup(actor, id, authority);
     requireValue(slot < row.images, 404, "图文不可见");
-    const { jpeg } = await preview(row.owner, row.id, slot, row.updated);
+    const { jpeg } = await preview(row.owner, row.id, slot, row.updated, undefined, request);
     const checked = await recheck();
     requireValue(checked?.subject === actor.subject, 401, "社区账号已切换");
     const after = lookup(checked, id, authority);

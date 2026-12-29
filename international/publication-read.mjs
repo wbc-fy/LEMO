@@ -39,7 +39,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
     pending.delete(subject);
   }
 
-  async function read(req) {
+  async function read(req, request) {
     const path = req.url;
     const reply = path === "/v1/publication-reply";
     const notifications = path === "/v1/publication-notifications";
@@ -54,7 +54,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
     pending.set(subject, batch);
     batch.count++;
     async function check() {
-      const actor = await verify(false, token, { requirePauseStatus: true });
+      const actor = await verify(false, token, { requirePauseStatus: true, signal: request?.signal });
       requireValue(actor.subject === subject && pending.get(subject) === batch, 401, "社区会话已变化");
       requireValue(actor.paused === false, 403, "暂时不能读取图文");
       return { subject, eligible: true, paused: false, admin: actor.admin };
@@ -71,7 +71,7 @@ export function publicationReader(store, communityOrigin, verify, limit, authori
       if (comments) return store.publicationDiscussion(actor, body, authority, reply);
       if (path === "/v1/publication-query") return store.queryPublications(actor, body.query, authority);
       if (path === "/v1/publication-detail") return store.publicationDetail(actor, body.id, authority, discussion);
-      return await store.publicationImage(actor, body.id, body.slot, authority, check);
+      return await store.publicationImage(actor, body.id, body.slot, authority, check, request);
     } finally {
       if (--batch.count === 0 && pending.get(subject) === batch) pending.delete(subject);
     }
