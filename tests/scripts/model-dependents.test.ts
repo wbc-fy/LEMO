@@ -1,0 +1,54 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import ts from "typescript";
+import { expect, it, vi } from "vitest";
+import { plan, withDependents } from "../../scripts/ci-impact.mjs";
+import { modelDependents } from "../../scripts/lib/model-dependents.mjs";
+
+const price = "packages/model-library/kitPrices.ts";
+it("新增的工作区转导出、别名和动态引用自动补测，保留已有过滤和跨端检查", () => {
+  const root = mkdtempSync(join(tmpdir(), "lemo-model-"));
+  const put = (path: string, source: string) => writeFileSync(join(root, path), source);
+  const analyze = () => modelDependents(ts, root);
+  try {
+    for (const dir of ["src", "tests", "packages/model-library"]) mkdirSync(join(root, dir), { recursive: true });
+    const manifest = "packages/model-library/package.json";
+    put(manifest, readFileSync(manifest, "utf8"));
+    put(price, "export const amount = 1;");
+    put("packages/model-library/kitMarketBars.ts", 'export * from "./kitPrices";');
+    put("src/bridge.ts", 'export { amount } from "@lemo/model-library/kitMarketBars";');
+    put("tests/first.test.ts", 'import "@/bridge";');
+    put("tests/other.test.ts", 'export {};');
+    const before = withDependents([price], analyze);
+    expect(before.unit).toContain("tests/first.test.ts");
+    put("src/reuse.ts", 'export const load = () => import("./bridge");');
+    put("tests/added.test.tsx", 'import "@/reuse";');
+    const after = withDependents([price], analyze);
+    expect(after).toEqual({ ...before, unit: [...before.unit, "tests/added.test.tsx"].sort() });
+    expect(after.unit).not.toContain("tests/other.test.ts");
+    expect(after.unit).toEqual(expect.arrayContaining(plan([price]).unit));
+    for (const invalid of ['export * from "./missing"', "import(x)", "export const = 1"]) {
+      put("src/reuse.ts", invalid);
+      expect(withDependents([price], analyze).full).toBe(true);
+    }
+    put("src/reuse.ts", "");
+    put(price, 'import "@/bridge";');
+    expect(withDependents([price], analyze).full).toBe(true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("纯文档和其他模块不加载编译器，混入高风险或未知改动不降级", () => {
+  const analyze = vi.fn(() => { throw Error("无解析器"); });
+  expect(withDependents(["README.md"], analyze).web).toBe("skip");
+  expect(withDependents(["src/lib/kitArt.ts"], analyze).web).toBe("targeted");
+  for (const extra of ["src/lib/auth.ts", "src/lib/nativeCabinet.ts", "src/lib/api/kits/prices.ts",
+    "packages/model-library/unknown.ts", "Dockerfile"]) {
+    expect(withDependents([price, extra], analyze).full).toBe(true);
+  }
+  expect(analyze).not.toHaveBeenCalled();
+  expect(withDependents([price], analyze).full).toBe(true);
+  expect(analyze).toHaveBeenCalledOnce();
+});

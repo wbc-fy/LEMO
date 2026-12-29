@@ -18,6 +18,7 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/model-library/package.json ./packages/model-library/
 RUN npm ci --no-audit --no-fund
 
 ########## ② build：产出 .next/standalone ##########

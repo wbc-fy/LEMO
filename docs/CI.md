@@ -4,6 +4,12 @@
 
 适用于乐模所有功能分支。以 [工作守则](../CLAUDE.md#验证闸门) 为准。[选择器](../scripts/ci-impact.mjs) 同时供本机和 GitHub Actions 使用。没有涉及真实服务的授权时，只用隔离环境和测试数据。
 
+### 价格模块的反向依赖
+
+仅价格增量会按 [工作区清单](../packages/model-library/package.json) 解析公开子路径，从两份计算文件反查 `src`、`packages/model-library` 和 `tests` 里的静态导入、转导出和字面量动态导入，支持相对路径与 `@/`。命中的 Vitest 文件只追加到原计划，后端和浏览器仍由原规则选取。无法解析、纯计算引入新依赖或编译器不可用时全量。新增包、未知文件和高风险变动先按原规则全量，不进入反查。此功能不分析运行时网络、字符串协议和原生端调用。
+
+本机复用已安装的 TypeScript。远端 impact 在项目安装前，仅命中价格增量时按根锁文件和完整性值在临时目录安装 TypeScript 一项，禁用安装脚本。文档和其他范围不触发安装。回归见 [自动补测用例](../tests/scripts/model-dependents.test.ts)。
+
 ## 开发时
 
 在功能工作树根目录使用 Node 22 或更高版本。先核对本地基线与 PR 目标。Fork 可设置环境变量 `IMPACT_BASE=upstream/main`。涉及多次提交时合并整个分支的范围。
