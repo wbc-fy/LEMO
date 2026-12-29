@@ -1,1 +1,1 @@
-export * from "../../packages/model-library/kitPrices";
+export * from "@lemo/model-library/kitPrices";

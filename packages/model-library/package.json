@@ -1,0 +1,9 @@
+{
+  "name": "@lemo/model-library",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./kitPrices": "./kitPrices.ts",
+    "./kitMarketBars": "./kitMarketBars.ts"
+  }
+}
