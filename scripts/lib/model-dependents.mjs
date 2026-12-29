@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 
-// impact 在 npm ci 前运行。仅价格增量需要编译器，按根锁文件安装这一项，禁用生命周期脚本。
+// impact 在 npm ci 前运行。仅模型库增量需要编译器，按根锁文件安装这一项，禁用生命周期脚本。
 export function loadCompiler(ci = false) {
   const require = createRequire(import.meta.url);
   if (!ci || process.env.GITHUB_ACTIONS !== "true") return require("typescript");
@@ -28,7 +28,7 @@ export function loadCompiler(ci = false) {
 }
 
 // 只跟踪仓库内可静态解析的业务代码和 Vitest。npm ci 前也能解析工作区的公开子路径。
-export function modelDependents(ts, root = process.cwd()) {
+export function modelDependents(ts, root = process.cwd(), modules = ["kitPrices", "kitMarketBars"]) {
   const local = path => relative(root, path).split(sep).join("/");
   const pkg = "packages/model-library";
   const manifest = JSON.parse(readFileSync(resolve(root, pkg, "package.json"), "utf8"));
@@ -79,7 +79,7 @@ export function modelDependents(ts, root = process.cwd()) {
     }
     visit(source);
   }
-  const seen = new Set([pkg + "/kitPrices.ts", pkg + "/kitMarketBars.ts"]);
+  const seen = new Set(modules.map(name => pkg + "/" + name + ".ts"));
   for (const file of seen) {
     if (!files.has(file)) throw Error("缺少模型库文件 " + file);
     for (const caller of reverse.get(file) ?? []) seen.add(caller);

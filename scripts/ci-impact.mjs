@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const docs = /^(?:(?:README|CHANGELOG|CLAUDE|AGENTS)\.md|\.github\/(?:pull_request_template|ISSUE_TEMPLATE\/[^/]+)\.md|docs\/(?!help\/)(?:[^/]+\/)*[^/]+\.md)$/;
+const titleFiles = /^(?:(?:packages\/model-library|src\/lib)\/kitTitles\.ts|tests\/lib\/model-titles\.test\.ts)$/;
 const scopes = {
   android: {
     // 网页不消费原生代码。保留涉及账号和相册的服务端契约，原生构建由 android-app.yml 负责。
@@ -25,7 +26,7 @@ const scopes = {
     browser: ["modparts-discovery"],
   },
   kits: {
-    match: /^(?:src\/features\/kits\/(?:Library|KitPrices|KitCovers|MarketChart|ProductGallery|DealerPrices|KitCommunity|kitPosition|discovery\.module)\.(?:ts|tsx|css)|src\/app\/kits\/(?:\[id\]\/)?page\.tsx|src\/lib\/(?:kit(?:Art|Discovery|Lines|Market|MarketBars|Matching|Previews|Prices|Product|Query|References|Text|Titles)|appearance)\.ts)$/,
+    match: /^(?:src\/features\/kits\/(?:Library|KitPrices|KitCovers|MarketChart|ProductGallery|DealerPrices|KitCommunity|kitPosition|discovery\.module)\.(?:ts|tsx|css)|src\/app\/kits\/(?:\[id\]\/)?page\.tsx|src\/lib\/(?:kit(?:Art|Discovery|Lines|Market|MarketBars|Matching|Previews|Prices|Product|Query|References|Text)|appearance)\.ts)$/,
     unit: ["kit", "search", "appearance", "model", "price"],
     pb: ["kit-tags", "quotes"],
     browser: ["kit-library", "kit-selector", "kit-tags", "search", "modparts-filter"],
@@ -80,6 +81,10 @@ export function plan(files, force = "") {
       specs.add(file);
       continue;
     }
+    if (titleFiles.test(file)) {
+      active.add("kits");
+      continue;
+    }
     // 价格还被知识问答和改件来源消费。先于通用 kit 测试匹配，避免丢掉调用方。
     if (scopes.kitPrices.match.test(file)) {
       active.add("kits");
@@ -129,12 +134,16 @@ function git(...args) {
 const paths = output => output.split("\0").filter(Boolean);
 const diff = (...refs) => paths(git("diff", "--no-renames", "--name-only", "-z", ...refs, "--"));
 
-// 纯规则不依赖 TypeScript。只在价格命中且未全量时追加实际反向依赖。
-export function withDependents(files, analyze = () => modelDependents(loadCompiler())) {
+// 纯规则不依赖 TypeScript。只在价格或标题命中且未全量时追加实际反向依赖。
+export function withDependents(files, analyze = modules => modelDependents(loadCompiler(), process.cwd(), modules)) {
   const selected = plan(files);
-  if (selected.full || !files.some(file => scopes.kitPrices.match.test(file))) return selected;
+  if (selected.full) return selected;
+  const modules = [];
+  if (files.some(file => scopes.kitPrices.match.test(file))) modules.push("kitPrices", "kitMarketBars");
+  if (files.some(file => titleFiles.test(file))) modules.push("kitTitles");
+  if (!modules.length) return selected;
   try {
-    const { tests } = analyze();
+    const { tests } = analyze(modules);
     const extra = tests.filter(file => !selected.unit.some(filter => file.includes(filter)));
     return { ...selected, unit: [...new Set([...selected.unit, ...extra])].sort() };
   } catch {
@@ -149,7 +158,7 @@ export function collect({ ci = false, base, head, event, target } = {}) {
       // checkout 的浅克隆深度为 2。父提交身份不匹配时不猜测比较范围。
       if (!base || !head || git("rev-parse", "HEAD^1").trim() !== base ||
           git("rev-parse", "HEAD^2").trim() !== head) return plan([], "无法确认 PR 基线");
-      return withDependents(diff("HEAD^1", "HEAD"), () => modelDependents(loadCompiler(true)));
+      return withDependents(diff("HEAD^1", "HEAD"), modules => modelDependents(loadCompiler(true), process.cwd(), modules));
     }
     const fork = git("merge-base", "HEAD", base || "origin/main").trim();
     return withDependents([...new Set([...diff(fork, "HEAD"), ...diff("HEAD", "--cached"), ...diff(),

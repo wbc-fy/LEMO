@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./kitTitles": "./kitTitles.ts",
     "./kitPrices": "./kitPrices.ts",
     "./kitMarketBars": "./kitMarketBars.ts"
   }
