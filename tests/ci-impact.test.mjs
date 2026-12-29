@@ -6,6 +6,17 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) {
+  test(entry + " 单改保留移动入口的域名、桥接与调试断言", () => {
+    const selected = plan([entry]);
+    assert.equal(selected.web, "targeted");
+    assert.ok(selected.unit.includes("app-targets-mobile.test.ts"));
+    assert.ok(selected.unit.includes("background.test.ts"));
+    assert.equal(selected.pocketbase, "targeted");
+    assert.equal(selected.browser, "skip");
+  });
+}
+
 test("安卓配置触发原生工作流，身份、请求、管理和社区契约保持全量", () => {
   const android = "apps/android-cn/index.ts";
   assert.deepEqual(plan([android]), plan(["mobile/capacitor.config.ts"]));
