@@ -4,6 +4,7 @@ import { existsSync, lstatSync, realpathSync, openSync, closeSync, readSync } fr
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { commentKind } from "./lib/comment-integrity-core.mjs";
 
@@ -12,7 +13,7 @@ function component(value) {
     !value.endsWith(".") && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(value);
 }
 
-function checkImage(root, collection, id, file, digest) {
+export function checkImage(root, collection, id, file, digest) {
   if (![collection, id, file].every(component)) return "unsafePath";
   let path = root;
   for (const part of ["storage", collection, id, file]) {
@@ -37,7 +38,7 @@ function checkImage(root, collection, id, file, digest) {
   }
 }
 
-function array(text, single = false) {
+export function array(text, single = false) {
   if (text == null || text === "") return [];
   if (single && !text.trimStart().startsWith("[")) return [text];
   try {
@@ -154,31 +155,40 @@ function audit(db, root, revision, compare) {
 }
 
 function inspect(root, revision, compare) {
+  return withSnapshot(root, revision, compare, (_, result) => result);
+}
+
+// 同一只读事务内复用盘点结果，回调结束即关闭快照。
+export function withSnapshot(root, revision, compare, consume) {
   const file = join(root, "data.db");
   if (!lstatSync(file).isFile() || ["-wal", "-shm", "-journal"].some(s => existsSync(file + s))) throw Error();
   const db = new DatabaseSync(file, { readOnly: true });
-  try { return audit(db, root, revision, compare); }
-  finally { db.close(); }
+  let result;
+  try { result = consume(db, audit(db, root, revision, compare)); }
+  finally { if (!(result instanceof Promise)) db.close(); }
+  return result instanceof Promise ? result.finally(() => db.close()) : result;
 }
 
-try {
-  const { values } = parseArgs({ options: { snapshot: { type: "string" }, restored: { type: "string" }, revision: { type: "string" } } });
-  if (!values.snapshot || values.restored === "" || (values.revision !== undefined && !/^[a-f0-9]{64}$/.test(values.revision))) throw Error();
-  const root = realpathSync(resolve(values.snapshot));
-  const { report, hashes } = inspect(root, values.revision, !!values.restored);
-  if (values.restored) {
-    const copy = realpathSync(resolve(values.restored));
-    const a = lstatSync(join(root, "data.db"), { bigint: true });
-    const b = lstatSync(join(copy, "data.db"), { bigint: true });
-    if (a.dev === b.dev && a.ino === b.ino) throw Error();
-    const restored = inspect(copy, values.revision, true);
-    report.restored = restored.report;
-    report.changed = Object.keys(hashes).filter(k => hashes[k] !== restored.hashes[k]);
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    const { values } = parseArgs({ options: { snapshot: { type: "string" }, restored: { type: "string" }, revision: { type: "string" } } });
+    if (!values.snapshot || values.restored === "" || (values.revision !== undefined && !/^[a-f0-9]{64}$/.test(values.revision))) throw Error();
+    const root = realpathSync(resolve(values.snapshot));
+    const { report, hashes } = inspect(root, values.revision, !!values.restored);
+    if (values.restored) {
+      const copy = realpathSync(resolve(values.restored));
+      const a = lstatSync(join(root, "data.db"), { bigint: true });
+      const b = lstatSync(join(copy, "data.db"), { bigint: true });
+      if (a.dev === b.dev && a.ino === b.ino) throw Error();
+      const restored = inspect(copy, values.revision, true);
+      report.restored = restored.report;
+      report.changed = Object.keys(hashes).filter(k => hashes[k] !== restored.hashes[k]);
+    }
+    console.log(JSON.stringify(report));
+    process.exitCode = Object.keys(report.issues).length || report.changed?.length ||
+      Object.keys(report.restored?.issues ?? {}).length ? 1 : 0;
+  } catch {
+    console.error("无法盘点。请核对离线副本 --snapshot、独立恢复件 --restored 和可选的 --revision。");
+    process.exitCode = 2;
   }
-  console.log(JSON.stringify(report));
-  process.exitCode = Object.keys(report.issues).length || report.changed?.length ||
-    Object.keys(report.restored?.issues ?? {}).length ? 1 : 0;
-} catch {
-  console.error("无法盘点。请核对离线副本 --snapshot、独立恢复件 --restored 和可选的 --revision。");
-  process.exitCode = 2;
 }
