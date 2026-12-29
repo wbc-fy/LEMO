@@ -6,6 +6,17 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+test("标题纯计算和兼容入口继承模型库检查，新增文件和接口混改不缩减", () => {
+  const files = ["packages/model-library/kitTitles.ts", "src/lib/kitTitles.ts", "tests/lib/model-titles.test.ts"];
+  const expected = plan(["src/lib/kitArt.ts"]);
+  assert.equal(expected.web, "targeted");
+  for (const file of files) assert.deepEqual(plan([file]), expected);
+  for (const other of ["packages/model-library/kitTitles.tsx", "packages/model-library/package.json",
+    "src/lib/api/kits/search.ts", "src/lib/nativeCabinet.ts", "src/lib/auth.ts", "tests/liveKitNotes.test.ts"]) {
+    assert.ok(plan([...files, other]).full, other);
+  }
+});
+
 test("模型库价格纯计算沿用 kits，未知包内文件及高风险混改仍全量", () => {
   const expected = plan(["src/lib/kitMarketBars.ts"]);
   assert.equal(expected.web, "targeted");

@@ -20,7 +20,18 @@ it("新增的工作区转导出、别名和动态引用自动补测，保留已�
     put("src/bridge.ts", 'export { amount } from "@lemo/model-library/kitMarketBars";');
     put("tests/first.test.ts", 'import "@/bridge";');
     put("tests/other.test.ts", 'export {};');
+    const titles = "packages/model-library/kitTitles.ts";
+    put(titles, "export const title = 1;");
+    put("src/labels.ts", 'export * from "@lemo/model-library/kitTitles";');
+    put("tests/labels.test.ts", 'import "@/labels";');
+    const scan = (modules: string[]) => modelDependents(ts, root, modules);
+    const onlyTitles = withDependents([titles], scan);
+    expect(onlyTitles.unit).toContain("tests/labels.test.ts");
+    expect(onlyTitles.unit).not.toContain("tests/first.test.ts");
+    const mixed = withDependents([price, titles], scan);
+    expect(mixed.unit).toEqual(expect.arrayContaining(["tests/first.test.ts", "tests/labels.test.ts"]));
     const before = withDependents([price], analyze);
+    expect(before.unit).not.toContain("tests/labels.test.ts");
     expect(before.unit).toContain("tests/first.test.ts");
     put("src/reuse.ts", 'export const load = () => import("./bridge");');
     put("tests/added.test.tsx", 'import "@/reuse";');
