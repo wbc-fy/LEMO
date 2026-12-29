@@ -47,7 +47,7 @@ export function makeBridge(issuer, secret) {
 
   // 会话状态以国内即时判定为准。网络异常或凭证失效时一律拒绝，不缓存角色。
   let inFlight = 0;
-  return async (exchange, credential, { recipient, author, discussion, web, signout } = {}) => {
+  return async (exchange, credential, { recipient, author, discussion, web, signout, requirePauseStatus = false } = {}) => {
     requireValue(isTicket(credential), 401, "请重新进入国际社区");
     requireValue(inFlight < 64, 503, "社区繁忙，请稍后再试");
     inFlight++;
@@ -74,7 +74,8 @@ export function makeBridge(issuer, secret) {
       if (exchange) {
         actor.token = data.token;
       } else {
-        requireValue(data.paused === undefined || typeof data.paused === "boolean",
+        // 新图文读取须有明确状态。此选项只约束本地验票结果，不送往签发端。
+        requireValue((!requirePauseStatus && data.paused === undefined) || typeof data.paused === "boolean",
           503, "无法确认社区状态");
         actor.paused = data.paused === true;
         if (recipient !== undefined) actor.allowed = data.allowed === true;

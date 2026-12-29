@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { isSubject, requireValue } from "./protocol.mjs";
 import { submissionDigest } from "./publications.mjs";
+import { publicationPreview } from "./publication-preview.mjs";
 
 const denied = "未取得图文展示授权";
 const active = actor => isSubject(actor?.subject) && actor.eligible === true && actor.paused === false;
@@ -49,9 +50,19 @@ function matcher(query) {
   };
 }
 
+export function validAuthority(authority) {
+  return typeof authority?.author === "function" && typeof authority.review === "function" &&
+    typeof authority.publication === "function" && authority.review !== authority.publication;
+}
+
 function checkAuthority(authority) {
-  requireValue(typeof authority?.author === "function" && typeof authority.review === "function" &&
-    typeof authority.publication === "function" && authority.review !== authority.publication, 403, denied);
+  requireValue(validAuthority(authority), 403, denied);
+}
+
+function project(row) {
+  const { title, excerpt, tags, kitId } = JSON.parse(row.content);
+  return { id: row.publicId, status: "published", title, excerpt, tags,
+    kitId: kitId ?? null, publishedAt: row.publishedAt };
 }
 
 // 两份证据来自进程内独立的可信来源。不能从查询参数或 clear 状态构造。
@@ -93,12 +104,15 @@ export function publicationVisibility(db) {
   const member = db.prepare("SELECT 1 FROM members WHERE subject=?");
   const current = db.prepare("SELECT p.*,r.ticket " + cleared + " AND p.owner=? AND p.id=? AND r.ticket=?");
   const originals = db.prepare("SELECT slot,mime,original FROM publication_files WHERE owner=? AND id=? ORDER BY slot");
-  const visible = db.prepare(`SELECT p.owner,p.id,p.fingerprint,p.content,p.ticket,
+  const selection = `SELECT p.owner,p.id,p.fingerprint,p.content,p.ticket,p.images,p.cover,p.updated,
     g.public_id AS publicId,g.published_at AS publishedAt
-    FROM publication_grants g JOIN (SELECT p.owner,p.id,p.fingerprint,p.content,r.ticket
+    FROM publication_grants g JOIN (SELECT p.owner,p.id,p.fingerprint,p.content,r.ticket,p.images,p.cover,p.updated
       ${cleared}) p USING(owner,id,ticket,fingerprint)
     WHERE g.revoked=0 AND NOT EXISTS (SELECT 1 FROM blocks
-      WHERE (actor=? AND peer=p.owner) OR (actor=p.owner AND peer=?))`);
+      WHERE (actor=? AND peer=p.owner) OR (actor=p.owner AND peer=?))`;
+  const visible = db.prepare(selection);
+  const single = db.prepare(selection + " AND g.public_id=?");
+  const preview = publicationPreview(db);
 
   function authorize(actor, request, authority) {
     requireValue(active(actor) && member.get(actor.subject), 403, denied);
@@ -131,17 +145,45 @@ export function publicationVisibility(db) {
       .run(actor.subject, request.id, request.ticket);
   }
 
-  function query(actor, request, authority) {
+  function reader(actor, authority) {
     requireValue(active(actor) && member.get(actor.subject), 403, denied);
     checkAuthority(authority);
+  }
+
+  function lookup(actor, id, authority) {
+    reader(actor, authority);
+    requireValue(typeof id === "string" && /^pub_[0-9a-f]{32}$/.test(id));
+    const row = single.get(actor.subject, actor.subject, id);
+    requireValue(row && permitted(row, authority), 404, "图文不可见");
+    return row;
+  }
+
+  function detail(actor, id, authority) {
+    const row = lookup(actor, id, authority);
+    return { item: project(row), images: row.images, coverIndex: row.cover };
+  }
+
+  async function image(actor, id, slot, authority, recheck) {
+    requireValue(Number.isInteger(slot) && slot >= 0 && slot < 9 && typeof recheck === "function");
+    const row = lookup(actor, id, authority);
+    requireValue(slot < row.images, 404, "图文不可见");
+    const { jpeg } = await preview(row.owner, row.id, slot, row.updated);
+    const checked = await recheck();
+    requireValue(checked?.subject === actor.subject, 401, "社区账号已切换");
+    const after = lookup(checked, id, authority);
+    requireValue(row.ticket === after.ticket && row.fingerprint === after.fingerprint &&
+      row.updated === after.updated && slot < after.images, 404, "图文不可见");
+    return { id, slot, jpeg };
+  }
+
+  function query(actor, request, authority) {
+    reader(actor, authority);
     const match = matcher(request);
     const { page, perPage } = request;
     const rows = [];
     for (const row of visible.iterate(actor.subject, actor.subject)) {
       if (!permitted(row, authority)) continue;
-      const { title, excerpt, tags, kitId } = JSON.parse(row.content);
-      const item = { id: row.publicId, status: "published", title, excerpt, tags,
-        kitId: kitId ?? null, publishedAt: row.publishedAt };
+      const item = project(row);
       const rank = match(item);
       if (rank >= 0) rows.push({ rank, item });
     }
@@ -151,5 +193,5 @@ export function publicationVisibility(db) {
     return { items: rows.slice(start, start + perPage).map(row => row.item), totalItems: rows.length, page, perPage };
   }
 
-  return { authorize, revoke, query };
+  return { authorize, revoke, query, detail, image };
 }

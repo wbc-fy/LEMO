@@ -259,6 +259,8 @@ function operations(db) {
     authorizePublication: (actor, request, authority) => atomic(db, () => visibility.authorize(actor, request, authority)),
     revokePublication: (actor, request) => atomic(db, () => visibility.revoke(actor, request)),
     queryPublications: visibility.query,
+    publicationDetail: visibility.detail,
+    publicationImage: visibility.image,
     publication: (actor, input) => atomic(db, () => publication(actor, input)),
     // 仅供进程内审核适配器使用，不能透传浏览器请求。
     publicationReview(actor, request) {
