@@ -1,4 +1,5 @@
 /** 本地和 PR 共用的影响分析。只允许已知边界缩减检查，路径不会直接拼进 CI 命令。 */
+import { workspaceFiles } from "./lib/workspace-scope.mjs";
 import { modelDependents, loadCompiler } from "./lib/model-dependents.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
@@ -6,7 +7,6 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const docs = /^(?:(?:README|CHANGELOG|CLAUDE|AGENTS)\.md|\.github\/(?:pull_request_template|ISSUE_TEMPLATE\/[^/]+)\.md|docs\/(?!help\/)(?:[^/]+\/)*[^/]+\.md)$/;
-const titleFiles = /^(?:(?:packages\/model-library|src\/lib)\/kitTitles\.ts|tests\/lib\/model-titles\.test\.ts)$/;
 const scopes = {
   android: {
     // 网页不消费原生代码。保留涉及账号和相册的服务端契约，原生构建由 android-app.yml 负责。
@@ -21,7 +21,6 @@ const scopes = {
     browser: ["agent-citations", "agent-personal"],
   },
   kitPrices: {
-    match: /^(?:(?:packages\/model-library|src\/lib)\/kit(?:Prices|MarketBars)\.ts|tests\/(?:lib\/model-library|kitPrices|kitMarketBars)\.test\.ts)$/,
     unit: ["catalog-tools.test.ts", "hobby.test.ts"],
     browser: ["modparts-discovery"],
   },
@@ -57,6 +56,9 @@ const scopes = {
     pb: ["owned-albums", "media-quota", "privacy", "guestbook"],
     browser: ["cabinet-albums", "cabinet-cloud", "cabinet-save", "cabinet-stage", "collection-tags"],
   },
+  workbench: { unit: ["assembly", "build/", "viewer", "geometry", "overview"], browser: ["trust"] },
+  gesture: { unit: ["drawer", "workspace-ui"], browser: ["drawer-motion"] },
+  mascot: { unit: ["mascot", "tapLines"], browser: ["mascot-collection", "mascot-dock"] },
   background: { match: /^tests\/background\.test\.ts$/, unit: ["background.test.ts"] },
 };
 const specPath = name => "tests/e2e/specs/" + name + ".spec.ts";
@@ -81,14 +83,9 @@ export function plan(files, force = "") {
       specs.add(file);
       continue;
     }
-    if (titleFiles.test(file)) {
-      active.add("kits");
-      continue;
-    }
-    // 价格还被知识问答和改件来源消费。先于通用 kit 测试匹配，避免丢掉调用方。
-    if (scopes.kitPrices.match.test(file)) {
-      active.add("kits");
-      active.add("kitPrices");
+    const workspace = workspaceFiles.get(file);
+    if (workspace) {
+      for (const group of workspace.groups) active.add(group);
       continue;
     }
     // 只有选中的模块会自动包含其测试；独立的未知用例变动不能被忽略。
@@ -99,7 +96,7 @@ export function plan(files, force = "") {
         prefix.startsWith("cabinet") ? "cabinet" : "search");
       continue;
     }
-    const found = Object.keys(scopes).find(key => scopes[key].match.test(file));
+    const found = Object.keys(scopes).find(key => scopes[key].match?.test(file));
     if (!found) {
       reason = "共享、高风险或尚未映射的文件";
       break;
@@ -134,20 +131,18 @@ function git(...args) {
 const paths = output => output.split("\0").filter(Boolean);
 const diff = (...refs) => paths(git("diff", "--no-renames", "--name-only", "-z", ...refs, "--"));
 
-// 纯规则不依赖 TypeScript。只在价格或标题命中且未全量时追加实际反向依赖。
+// 纯规则不依赖 TypeScript。只在工作区命中且未全量时追加实际反向依赖。
 export function withDependents(files, analyze = modules => modelDependents(loadCompiler(), process.cwd(), modules)) {
   const selected = plan(files);
   if (selected.full) return selected;
-  const modules = [];
-  if (files.some(file => scopes.kitPrices.match.test(file))) modules.push("kitPrices", "kitMarketBars");
-  if (files.some(file => titleFiles.test(file))) modules.push("kitTitles");
+  const modules = [...new Set(files.flatMap(file => workspaceFiles.get(file)?.roots ?? []))];
   if (!modules.length) return selected;
   try {
     const { tests } = analyze(modules);
     const extra = tests.filter(file => !selected.unit.some(filter => file.includes(filter)));
-    return { ...selected, unit: [...new Set([...selected.unit, ...extra])].sort() };
+    return { ...selected, unit: [...new Set([...selected.unit, "workspace-boundaries.test.ts", ...extra])].sort() };
   } catch {
-    return plan([], "模型库依赖无法确认");
+    return plan([], "工作区依赖无法确认");
   }
 }
 

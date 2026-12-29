@@ -1,0 +1,71 @@
+// @vitest-environment node
+import { readFileSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import ts from "typescript";
+import { expect, it } from "vitest";
+import config from "../../next.config.mjs";
+import { productScope } from "../../scripts/lib/product-scope.mjs";
+import { workspaceFiles } from "../../scripts/lib/workspace-scope.mjs";
+import { modelDependents } from "../../scripts/lib/model-dependents.mjs";
+import { SRC, walk } from "../perf/import-graph";
+
+const read = (file: string) => readFileSync(resolve(SRC, "..", file), "utf8");
+const root = JSON.parse(read("package.json"));
+const lock = JSON.parse(read("package-lock.json")).packages;
+const packages: string[] = root.workspaces;
+
+it("两个镜像在安装前均有全部工作区清单，国际解码器只放行所需文件", () => {
+  expect(lock[""].workspaces).toEqual(packages);
+  const allowed = read("international/Dockerfile.dockerignore").trim().split(/\r?\n/);
+  expect(allowed[0]).toBe("**");
+  expect(allowed.slice(1).sort()).toEqual(["!package.json", "!package-lock.json", "!international/*.mjs",
+    "!international/schema.sql", ...packages.map(pkg => "!" + pkg + "/package.json")].sort());
+  const targets = ["Dockerfile", "international/Dockerfile"].map(file => {
+    const [before, install] = read(file).split("RUN npm ci");
+    expect(install).toBeTruthy();
+    return before.split(/\r?\n/);
+  });
+  for (const pkg of packages) {
+    const { name, version, private: internal, exports } = JSON.parse(read(pkg + "/package.json"));
+    expect(name).toBe(pkg.replace("packages/", "@lemo/"));
+    expect(internal).toBe(true);
+    expect(version).toBe("0.1.0");
+    expect(root.dependencies[name]).toBe(version);
+    expect(lock["node_modules/" + name]).toEqual({ link: true, resolved: pkg });
+    expect(realpathSync("node_modules/" + name)).toBe(realpathSync(pkg));
+    expect(config.transpilePackages).toContain(name);
+    for (const stage of targets) expect(stage).toContain("COPY " + pkg + "/package.json ./" + pkg + "/");
+    expect(Object.keys(exports).length).toBeGreaterThan(0);
+    for (const dest of Object.values<string>(exports)) {
+      const path = pkg + "/" + dest.slice(2);
+      expect(workspaceFiles.has(path), path).toBe(true);
+      expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
+    }
+  }
+});
+
+it("真实调用方保留原入口，兼容层按包名使用共享实现", () => {
+  for (const [entry, adapter, pkg] of [
+    ["features/build/PartMesh", "features/build/partGeometry", "viewer-3d"],
+    ["features/build/PartMesh", "features/build/partVisibility", "viewer-3d"],
+    ["features/build/Viewport3D", "features/build/overviewLayout", "viewer-3d"],
+    ["features/build/useBuildSession", "features/build/assemblyPlan", "assembly"],
+    ["features/cabinet/BrowseTools", "features/cabinet/browse", "cabinet"],
+    ["features/modparts/PlacementEditor", "features/modparts/placement", "mod-parts"],
+    ["components/ui/useDrawerMotion", "components/ui/drawerGesture", "ui"],
+    ["features/mascot/MascotPet", "features/mascot/tapLines", "mascot"],
+  ]) {
+    const source = entry + (/\/use/.test(entry) ? ".ts" : ".tsx");
+    expect(walk([source]).files.has(resolve(SRC, adapter + ".ts")), entry).toBe(true);
+    expect(walk([adapter + ".ts"]).packages.has("@lemo/" + pkg), adapter).toBe(true);
+  }
+});
+
+it("工作区依赖图覆盖六组专项及原有模型库的测试", () => {
+  const sources = [...workspaceFiles.keys()].filter(path => path.startsWith("packages/"));
+  const { tests } = modelDependents(ts, process.cwd(), sources);
+  for (const path of workspaceFiles.keys()) {
+    if (path.startsWith("tests/lib/workspace-")) expect(tests).toContain(path);
+  }
+  expect(tests).toContain("tests/liveKitNotes.test.ts");
+}, 30000);

@@ -1,0 +1,8 @@
+{
+  "name": "@lemo/mascot",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./tapLines": "./tapLines.ts"
+  }
+}

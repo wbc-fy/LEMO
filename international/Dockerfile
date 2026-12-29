@@ -1,6 +1,13 @@
 FROM node:24-bookworm-slim AS decoder
 WORKDIR /deps
 COPY package.json package-lock.json ./
+COPY packages/assembly/package.json ./packages/assembly/
+COPY packages/cabinet/package.json ./packages/cabinet/
+COPY packages/mascot/package.json ./packages/mascot/
+COPY packages/mod-parts/package.json ./packages/mod-parts/
+COPY packages/model-library/package.json ./packages/model-library/
+COPY packages/ui/package.json ./packages/ui/
+COPY packages/viewer-3d/package.json ./packages/viewer-3d/
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-bookworm-slim

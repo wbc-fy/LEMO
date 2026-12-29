@@ -1,0 +1,10 @@
+{
+  "name": "@lemo/viewer-3d",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./partGeometry": "./partGeometry.ts",
+    "./overviewLayout": "./overviewLayout.ts",
+    "./partVisibility": "./partVisibility.ts"
+  }
+}
