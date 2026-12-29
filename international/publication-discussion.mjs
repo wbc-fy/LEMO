@@ -8,6 +8,12 @@ export function localComment(row) {
 }
 
 export function publicationDiscussion(q, visibility, discussion, decide, report) {
+  // 评论 reactions 的外键只接受 entries.id。图文绑定本次展示授权，撤稿重投不继承旧赞。
+  q(`CREATE TABLE IF NOT EXISTS publication_likes (
+    public_id TEXT NOT NULL REFERENCES publication_grants(public_id) ON DELETE CASCADE,
+    actor TEXT NOT NULL REFERENCES members(subject),
+    PRIMARY KEY(public_id, actor)
+  ) STRICT`).run();
   const blocked = q("SELECT 1 FROM blocks WHERE (actor=? AND peer=?) OR (actor=? AND peer=?)");
   const comment = q("SELECT * FROM entries WHERE id=? AND kind='comment' AND target_kind='post' AND target_id=?");
 
@@ -43,8 +49,24 @@ export function publicationDiscussion(q, visibility, discussion, decide, report)
     return discussion.reply(local,{ kind,target,parent,replyTo,body },Date.now());
   }
 
-  function interact(actor, path, { id, comment:entry, emoji, body }, authority) {
+  // 在同一互动事务内切换并读取。只返回当前账号的选择和可见总数。
+  function like(subject, id, toggle) {
+    requireValue(typeof toggle === "boolean");
+    if (toggle && !q("DELETE FROM publication_likes WHERE public_id=? AND actor=?").run(id,subject).changes) {
+      q("INSERT INTO publication_likes(public_id,actor) VALUES(?,?)").run(id,subject);
+    }
+    const row = q(`SELECT COUNT(*) AS likes,MAX(l.actor=?) AS liked
+      FROM publication_likes l JOIN publication_grants g USING(public_id)
+      WHERE l.public_id=? AND NOT EXISTS (
+        SELECT 1 FROM blocks WHERE (actor IN (?,g.owner) AND peer=l.actor)
+          OR (actor=l.actor AND peer IN (?,g.owner))
+      )`).get(subject,id,subject,subject);
+    return { liked:!!row.liked, likes:row.likes };
+  }
+
+  function interact(actor, path, { id, comment:entry, emoji, body, toggle }, authority) {
     const local = scope(actor,id,authority);
+    if (path === "/v1/publication-like") return like(local.subject,id,toggle);
     const { target } = local.discussion;
     const aggregate = path === "/v1/publication-engagement";
     if (aggregate && entry === null) return discussion.engagement(local,{ target });
