@@ -1,3 +1,4 @@
+import { createTapLinePicker } from "@lemo/mascot/tapLines";
 import { mascotConfig } from "@/lib/config";
 import { LEVEL_NAMES } from "@/lib/agent/level";
 
@@ -120,31 +121,9 @@ const personal = {
   ],
 } satisfies Record<(typeof LEVEL_NAMES)[number], string[]>;
 
-// 每一袋抽完才重新洗牌，换袋时也避开上一句。
-function makeBag(lines: readonly string[]) {
-  const bag: string[] = [];
-  let last: string | undefined;
-  return () => {
-    if (!bag.length) {
-      bag.push(...lines);
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j], bag[i]];
-      }
-      const end = bag.length - 1;
-      if (bag[end] === last) [bag[0], bag[end]] = [bag[end], bag[0]];
-    }
-    last = bag.pop()!;
-    return last;
-  };
-}
-
 export function createTapLines() {
-  const general = makeBag([...mascotConfig.tapLines, ...common]);
-  const stages = LEVEL_NAMES.map(name => makeBag(personal[name]));
-  let turn = 0;
-  return (level: number) => {
-    const index = Number.isInteger(level) && level > 0 ? Math.min(level, stages.length) - 1 : 0;
-    return turn++ % 3 === 0 ? stages[index]() : general();
-  };
+  return createTapLinePicker(
+    [...mascotConfig.tapLines, ...common],
+    LEVEL_NAMES.map(name => personal[name]),
+  );
 }

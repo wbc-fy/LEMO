@@ -1,0 +1,8 @@
+{
+  "name": "@lemo/cabinet",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./browse": "./browse.ts"
+  }
+}

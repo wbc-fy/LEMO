@@ -6,6 +6,31 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { collect, plan } from "../scripts/ci-impact.mjs";
 
+test("六个工作区仅按已登记的业务文件、旧入口和专项测试选测", () => {
+  for (const [pkg, source, name, spec, unit] of [
+    ["viewer-3d", "features/build", "overviewLayout", "trust", "viewer"],
+    ["assembly", "features/build", "assemblyPlan", "trust", "assembly"],
+    ["cabinet", "features/cabinet", "browse", "cabinet-stage", "cabinet"],
+    ["mod-parts", "features/modparts", "placement", "modparts-discovery", "modparts"],
+    ["ui", "components/ui", "drawerGesture", "drawer-motion", "ui"],
+    ["mascot", "features/mascot", "tapLines", "mascot-dock", "mascot"],
+  ]) {
+    const file = "packages/" + pkg + "/" + name + ".ts";
+    const selected = plan([file]);
+    assert.equal(selected.web, "targeted", pkg);
+    assert.ok(selected.e2e.includes("tests/e2e/specs/" + spec + ".spec.ts"));
+    assert.deepEqual(plan(["src/" + source + "/" + name + ".ts"]), selected);
+    assert.deepEqual(plan(["tests/lib/workspace-" + unit + ".test.ts"]), selected);
+    for (const extra of ["package.json", "new.ts", name + ".tsx"]) {
+      assert.ok(plan([file, "packages/" + pkg + "/" + extra]).full);
+    }
+    for (const extra of ["src/lib/auth.ts", "src/features/cabinet/editDraft.ts", "src/lib/nativeCabinet.ts",
+      "src/lib/api/modparts/upload.ts", "scripts/lib/workspace-scope.mjs"]) {
+      assert.ok(plan([file, extra]).full);
+    }
+  }
+});
+
 test("标题纯计算和兼容入口继承模型库检查，新增文件和接口混改不缩减", () => {
   const files = ["packages/model-library/kitTitles.ts", "src/lib/kitTitles.ts", "tests/lib/model-titles.test.ts"];
   const expected = plan(["src/lib/kitArt.ts"]);
