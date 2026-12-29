@@ -1,4 +1,5 @@
 import { publicationPaths, publicationReader, sessionRevision } from "./publication-read.mjs";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { apiCredential, protect, setCommunityCookie, signIn } from "./http.mjs";
 import { discussionTarget } from "./comments.mjs";
@@ -83,6 +84,10 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
   const verify = makeBridge(issuer, secret);
   const store = communityStore(database, { publicationRemote });
   const limit = rateLimiter();
+  // 单实例内，未读完表单的请求还没有稿号。只为活跃请求保留随后撤回的稿号摘要，
+  // 最多覆盖 120 秒内三个自然分钟的写入额度。对象开始传输后另有库内凭据保护。
+  const uploads = new Set();
+  const digest = id => createHash("sha256").update(id).digest("hex");
   const reader = publicationReader(store, communityOrigin, verify, limit, publicationAuthority, publicationDiscussion);
 
   async function exchange(codeMode, code) {
@@ -117,16 +122,34 @@ export function createCommunityServer({ database, origin, communityOrigin, issue
       const subject = req.headers["x-lemo-subject"];
       requireValue(isSubject(subject), 401, "请重新进入国际社区");
       const recheck = () => verify(false, token, { signal: request.signal });
-      const actor = await recheck();
-      requireValue(actor.subject === subject, 401, "社区账号已切换");
-      limit(subject, path);
-      return readPublication(req, async input => {
-        // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
-        if (!input.files.length) request.short();
-        const checked = await recheck();
-        requireValue(checked.subject === subject, 401, "社区账号已切换");
-        return store.publication(checked, input, recheck, request);
-      });
+      const upload = { subject, withdrawn: new Set() };
+      uploads.add(upload);
+      try {
+        const actor = await recheck();
+        requireValue(actor.subject === subject, 401, "社区账号已切换");
+        limit(subject, path);
+        return await readPublication(req, async input => {
+          // 文件传输期间可能发生撤权或退出。写事务前再次核验，桥接不携带图文。
+          if (!input.files.length) request.short();
+          const checked = await recheck();
+          requireValue(checked.subject === subject, 401, "社区账号已切换");
+          const { action, id } = input.metadata;
+          if ((action === "submit" || action === "draft") && typeof id === "string") {
+            requireValue(upload.withdrawn && !upload.withdrawn.has(digest(id)), 409, "稿件已撤回，请刷新");
+          }
+          const result = store.publication(checked, input, recheck, request);
+          // 删除为同步事务。成功返回后立即标记，不能在事务和标记间让出执行权。
+          if (action === "delete" || action === "dropDraft") {
+            const key = digest(id);
+            for (const earlier of uploads) {
+              if (earlier.subject !== subject || !earlier.withdrawn) continue;
+              if (earlier.withdrawn.size >= 64) earlier.withdrawn = null;
+              else earlier.withdrawn.add(key);
+            }
+          }
+          return result;
+        });
+      } finally { uploads.delete(upload); }
     }
     const expected = fields.get(path);
     requireValue(["/v1/feed", "/v1/blocks", "/v1/reports"].includes(path) || !!expected, 404, "接口不存在");

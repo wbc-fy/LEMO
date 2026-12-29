@@ -72,6 +72,10 @@ async function fixture(t, publicationRemote) {
       return res.end(JSON.stringify({ subject, token, admin: false }));
     }
     if (req.url === "/api/lemo/international/check" && sessions.has(data.token)) {
+      if (relay.pauseAt === relay.requests.length) {
+        relay.entered.resolve();
+        await relay.resume.promise;
+      }
       if (relay.revokeAt === relay.requests.length) return res.writeHead(401).end();
       return res.end(JSON.stringify({ subject: sessions.get(data.token), paused: relay.paused, admin: false }));
     }
@@ -126,7 +130,24 @@ async function fixture(t, publicationRemote) {
       return db.prepare("SELECT original FROM publication_files ORDER BY slot").all().map(row => Buffer.from(row.original));
     } finally { db.close(); }
   }
-  return { call, relay, restart, originals };
+  async function slowUpload(subject, metadata, gate) {
+    const form = new FormData();
+    form.append("metadata", JSON.stringify(metadata));
+    form.append("photo", photos[0], "photo.png");
+    const encoded = new Response(form);
+    const bytes = Buffer.from(await encoded.arrayBuffer());
+    async function* chunks() {
+      yield bytes.subarray(0, 10);
+      await gate.promise;
+      yield bytes.subarray(10);
+    }
+    return fetch(base + "/v1/publications", {
+      method:"POST", body:chunks(), duplex:"half",
+      headers:{ Origin:communityOrigin, Cookie:cookies.get(subject), "X-Lemo-Subject":subject,
+        "Content-Type":encoded.headers.get("content-type") },
+    });
+  }
+  return { call, relay, restart, originals, slowUpload };
 }
 
 test("私有预览只返回本人当前版本的静态缩略图，撤稿后不可再读", async t => {
@@ -268,4 +289,58 @@ test("断线中止对象传输和重试，两个名额归还，旧上传不能�
   await call(alice,inspect,[],404);
   assert.equal(calls,2);
   assert.deepEqual(originals(),[]);
+});
+
+for (const stage of ["接收表单","首次验票","二次验票"]) {
+  test(stage + "期间同号新稿提交又撤回，旧请求不能重新落稿或传图", { timeout:15000 }, async t => {
+    const objects = new Map();
+    const remote = {
+      destination:"local",
+      async put(key,value) { objects.set(key,Buffer.from(value)); },
+      async get(key) { return objects.get(key); },
+      async remove(key) { objects.delete(key); },
+    };
+    const { call,relay,originals,slowUpload } = await fixture(t,remote);
+    const gate = Promise.withResolvers();
+    relay.entered = Promise.withResolvers();
+    relay.resume = Promise.withResolvers();
+    relay.pauseAt = relay.requests.length + (stage === "二次验票" ? 2 : 1);
+    const slow = slowUpload(alice,submit,gate);
+    if (stage !== "接收表单") gate.resolve();
+    await relay.entered.promise;
+    if (stage === "接收表单") relay.resume.resolve();
+    try {
+      await call(alice,submit,[photos[1]]);
+      await call(alice,{ action:"delete",id });
+    } finally {
+      gate.resolve();
+      relay.resume.resolve();
+    }
+    const response = await slow;
+    assert.equal(response.status,409);
+    assert.match((await response.json()).message,/撤回/);
+    assert.equal(objects.size,1);
+    assert.deepEqual(originals(),[]);
+    await call(alice,inspect,[],404);
+    await call(alice,submit,[photos[0]]);
+    assert.equal(objects.size,2);
+  });
+}
+
+test("慢上传不受另一账号同号撤稿或本人其他稿件删除影响", { timeout:15000 }, async t => {
+  const { relay,slowUpload,call } = await fixture(t);
+  const gate = Promise.withResolvers();
+  relay.entered = Promise.withResolvers();
+  relay.resume = Promise.withResolvers();
+  relay.pauseAt = relay.requests.length + 1;
+  const slow = slowUpload(alice,submit,gate);
+  await relay.entered.promise;
+  relay.resume.resolve();
+  try {
+    await call(bob,{ action:"delete",id });
+    await call(alice,{ action:"delete",id:"intl_post_other" });
+  } finally { gate.resolve(); }
+  const response = await slow;
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).id,id);
 });
