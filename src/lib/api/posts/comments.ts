@@ -1,5 +1,5 @@
 import { listPage } from "../core/records";
-import { domesticEdition, internationalEdition } from "../../config";
+import { domesticEdition, internationalEdition, isPublicationId } from "../../config";
 import { requirePhone } from "@/lib/phoneGate";
 import type { CoverStyle, PostComment } from "../../types";
 import {
@@ -48,7 +48,7 @@ export async function subscribeComments(
   target: CommentTarget = "post"
 ): Promise<() => void> {
   const noop = () => {};
-  if (!(await remoteBoot()) || !postId) return noop;
+  if (!postId || (internationalEdition && isPublicationId(postId, target)) || !(await remoteBoot())) return noop;
   try {
     return await pb()
       .collection("comments")
@@ -98,6 +98,7 @@ export async function getCommentsPage(
   page = 1,
   perPage = 30,
 ): Promise<CommentsPage> {
+  if (internationalEdition && isPublicationId(postId, target)) throw new Error("此功能目前还不被支持");
   const remote = await remoteBoot();
   if (!remote && target === "post" && isIntentionalMock()) {
     const items = findPostById(postId)?.comments ?? [];
@@ -190,7 +191,7 @@ export async function addComment(input: {
   /** 评论目标类型（缺省 post；改件作品评论传 mod_part，迁移 1797100000） */
   target?: CommentTarget;
 }): Promise<PostComment & { pendingReview?: boolean }> {
-  if (domesticEdition) throw new Error("此功能目前还不被支持");
+  if (domesticEdition || (internationalEdition && isPublicationId(input.postId, input.target))) throw new Error("此功能目前还不被支持");
   const comment = {
     id: uid("cmt"),
     postId: input.postId,

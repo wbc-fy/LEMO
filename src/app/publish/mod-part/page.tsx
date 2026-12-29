@@ -237,7 +237,7 @@ export default function ModPartUploadPage() {
         const sourceSha = /\.stl$/i.test(glb.name) ? Array.from(new Uint8Array(
           await crypto.subtle.digest("SHA-256", await glb.arrayBuffer())
         ), byte => byte.toString(16).padStart(2,"0")).join("") : undefined;
-        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev, isDraft?undefined:rightsPayload, sourceSha);
+        const linked = await attachModPartModel(current.id, uploadedKey.current, current.rev, isDraft?undefined:rightsPayload, sourceSha, ticketRef.current);
         if (!linked.ok || !linked.data) throw new Error(linked.error || "模型没有绑定，仍可重试");
         current = { ...current, glbKey: uploadedKey.current, rev: linked.data.rev };
         setWork(current);

@@ -11,6 +11,8 @@ const oldId = /^old_[a-zA-Z0-9_.-]{1,160}$/;
 export function discussionTarget({ kind, target, parent }) {
   requireValue(["post", "mod_part", "kit", "owned"].includes(kind) &&
     typeof target === "string" && /^[a-zA-Z0-9_.-]{1,160}$/.test(target));
+  // 旧讨论会把目标交给原站验权。国际图文有独立授权，不能走这条路径。
+  requireValue(kind !== "post" || !/^(pub_|intl_)/.test(target), 404, unavailable);
   if (typeof parent === "string" && oldId.test(parent)) return { kind, target, oldParents: [parent] };
   return { kind, target };
 }

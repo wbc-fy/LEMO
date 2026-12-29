@@ -113,6 +113,18 @@ async function fixture(t, enabled = true, injected) {
   return { source, relay, request, publish, login, session, database, author, query };
 }
 
+test("旧讨论接口在向签发端发送国际帖子编号前拒绝请求", async t => {
+  const { request, relay } = await fixture(t);
+  const before = relay.requests.length;
+  for (const target of [privateId, "pub_" + "e".repeat(32), "pub_bad"]) {
+    const ref = { kind:"post", target };
+    await request("discussion",{ ...ref, page:1, perPage:10 },404);
+    await request("reply",{ ...ref, body:"测试", parent:null, replyTo:null },404);
+    await request("engagement",ref,404);
+  }
+  assert.equal(relay.requests.length,before);
+});
+
 const png = () => sharp({ create:{ width:1024,height:512,channels:3,background:"blue" } })
   .withMetadata().png().toBuffer();
 

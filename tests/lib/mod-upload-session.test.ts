@@ -1,0 +1,67 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { attachModPartModel, putGlbToOss, requestGlbTicket } from "@/lib/api/modparts/authoring";
+
+const mock = vi.hoisted(() => ({ owner: "alice", token: "t1", send: vi.fn(), update: vi.fn() }));
+vi.mock("@/lib/config", async original => ({ ...await original<typeof import("@/lib/config")>(), internationalEdition: true }));
+vi.mock("@/lib/api/core", () => ({ remoteBoot: async () => true, rk: () => null }));
+vi.mock("@/lib/pocketbase", () => ({
+  sessionUserId: () => mock.owner,
+  pb: () => ({ authStore: { token: mock.token }, collection: () => ({ update: mock.update }) }),
+}));
+
+const file = new File(["model"], "原型.GLB");
+const key = "mod-parts/alice/ticket-abc.glb";
+const contentType = "model/gltf-binary";
+function ticket() {
+  return { ok: true, key, contentType, uploadUrl: "https://fixture.oss-cn-beijing.aliyuncs.com/",
+    expiresAt: Math.floor(Date.now() / 1000) + 900,
+    fields: { key, "Content-Type": contentType, "x-oss-forbid-overwrite": "true", policy: "p", Signature: "s", OSSAccessKeyId: "a" } };
+}
+beforeEach(() => {
+  vi.stubGlobal("fetch", mock.send);
+  mock.owner = "alice";
+  mock.token = "t1";
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+it("绑定只接受当前会话已完成的原文件与原作品，网络失败可用同票重试", async () => {
+  mock.send.mockResolvedValueOnce(Response.json(ticket())).mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const t = (await requestGlbTicket(file, "work")).data!;
+  const link = (part = "work") => attachModPartModel(part, key, 2, undefined, undefined, t);
+  expect((await link()).ok).toBe(false);
+  expect((await putGlbToOss(t, new File(["other"], file.name))).ok).toBe(false);
+  expect((await putGlbToOss({ ...t }, file)).ok).toBe(false);
+  expect((await putGlbToOss(t, file)).ok).toBe(false);
+  expect((await putGlbToOss(t, file)).ok).toBe(true);
+  expect(mock.send).toHaveBeenCalledTimes(3);
+  expect(mock.send.mock.calls[2][1]).toMatchObject({ credentials: "omit", redirect: "error" });
+  expect((await link("other")).ok).toBe(false);
+  mock.update.mockResolvedValueOnce({ rev: 3 });
+  expect(await link()).toEqual({ ok: true, data: { rev: 3 } });
+  mock.token = "t2";
+  expect((await link()).ok).toBe(false);
+  expect(mock.update).toHaveBeenCalledTimes(1);
+});
+
+it("签发和直传途中切换账号均不允许继续", async () => {
+  mock.send.mockImplementationOnce(() => { mock.owner = "bob"; return Response.json(ticket()); });
+  expect((await requestGlbTicket(file, "work")).ok).toBe(false);
+  mock.owner = "alice";
+  mock.send.mockResolvedValueOnce(Response.json(ticket())).mockImplementationOnce(() => {
+    mock.token = "replacement";
+    return new Response(null, { status: 204 });
+  });
+  const t = (await requestGlbTicket(file, "work")).data!;
+  expect((await putGlbToOss(t, file)).ok).toBe(false);
+  expect((await putGlbToOss(t, file)).ok).toBe(false);
+  expect(mock.send).toHaveBeenCalledTimes(3);
+});
+
+it("过期、异主、错误类型和外站地址不能用于上传", async () => {
+  for (const changed of [{ expiresAt: 1 }, { key: key.replace("alice", "bob") },
+    { contentType: "model/stl" }, { uploadUrl: "https://example.invalid/" }, { fields: {} }]) {
+    mock.send.mockResolvedValueOnce(Response.json({ ...ticket(), ...changed }));
+    expect((await requestGlbTicket(file, "work")).ok).toBe(false);
+  }
+});
