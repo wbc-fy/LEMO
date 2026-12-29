@@ -11,7 +11,9 @@ const entries = [
   "app/api/search/kits/route.ts",
   "app/api/search/discover/route.ts",
 ];
-const forbidden = /^(?:components\/|features\/|lib\/api\/(?:posts|messages|interactions|international|notifications)[./]|lib\/edition\/(?:discussion|mail|archive|publications)[./])/;
+const forbidden = /^(?:components\/|features\/|lib\/api\/(?:posts|messages|interactions|international|notifications)[./]|lib\/edition\/(?:discussion|mail|archive|publications|publication-query)[./])/;
+const query = "lib/edition/publication-query.ts";
+const queryForbidden = /^(?:\.\.\/|app\/|components\/|features\/|lib\/(?:api\/|edition\/|pocketbase[./]))/;
 const root = resolve(SRC, "..");
 const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile).config;
 const { options } = ts.convertCompilerOptionsFromJson(config.compilerOptions, root);
@@ -39,13 +41,18 @@ function violations(starts: string[], read = (name: string) => readFileSync(reso
   const paths = new Map<string, string[]>(starts.map(name => [name, [name]]));
   const problems: string[] = [];
   for (const [name, chain] of paths) {
-    if (forbidden.test(name)) {
+    const publicQuery = chain[0] === query;
+    if (publicQuery ? name !== query && queryForbidden.test(name) : forbidden.test(name)) {
       problems.push(chain.join(" → "));
       continue;
     }
     const file = resolve(SRC, name);
-    for (const spec of dependencies(file, read(name))) {
-      if (!spec.startsWith(".") && !spec.startsWith("@/")) continue;
+    for (const spec of dependencies(file, read(name), publicQuery)) {
+      if (!spec.startsWith(".") && !spec.startsWith("@/")) {
+        // 公开查询只用本地纯函数和 zod，传输与凭证交给调用方。
+        if (publicQuery && spec !== "zod") problems.push([...chain, spec].join(" → "));
+        continue;
+      }
       const target = ts.resolveModuleName(spec, file, options, ts.sys).resolvedModule;
       if (!target) throw Error(`无法解析 ${name} → ${spec}`);
       if (/\.d\.[cm]?ts$|\.json$/.test(target.resolvedFileName)) continue;
@@ -99,6 +106,25 @@ it("国际审核可以复用协议，但不能直接加载原站执行入口", (
 
 it("共享模型搜索不能经中间模块依赖社区业务或界面", () => {
   expect(violations(entries)).toEqual([]);
+});
+
+it("国际图文查询复用检索词，不依赖页面、写入、私有预览、会话或审核 SDK", () => {
+  expect(violations([query])).toEqual([]);
+  const search = "lib/api/kits/search.ts";
+  expect(violations([search], () => 'export * from "@/lib/edition/publication-query"'))
+    .toEqual([search + " → " + query]);
+});
+
+it("查询经共享词表间接加载私有依赖也会被拦截", () => {
+  const bridge = "lib/searchTerms.ts";
+  const problems = violations([query], name => name === query
+    ? 'import "zod"; import "../searchTerms";'
+    : 'import "@/app/page"; import "./pocketbase"; export * from "./api/posts/publishing";' +
+      'import "./edition/publications"; import("./edition/session"); require("@alicloud/green20220302");');
+  expect(problems.sort()).toEqual([
+    "app/page.tsx", "lib/pocketbase.ts", "lib/api/posts/publishing.ts",
+    "lib/edition/publications.ts", "lib/edition/session.ts", "@alicloud/green20220302",
+  ].map(target => [query, bridge, target].join(" → ")).sort());
 });
 
 it("循环中重导出的延迟加载仍会被检出，纯类型引用不参与", () => {
