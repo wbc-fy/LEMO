@@ -242,6 +242,28 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await page.goto(full + "/cabinet");
   await expect(page.getByRole("button", { name: "编辑展柜信息" })).toBeVisible();
   await expect(page.getByText("双站联验展柜", { exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 与改件市场测试一致，合成目录下的外部商品缩略图保持离线。
+  await page.route("https://img.alicdn.com/bao/uploaded/**", route => route.abort());
+  await page.route("https://img30.360buyimg.com/n7/**", route => route.abort());
+  await page.goto(full + "/mod-parts");
+  await page.getByRole("link", { name: "查看改件：仅本站联验改件（图文展示）", exact: true }).click();
+  await expect(page).toHaveURL(/\/mod-parts\//);
+  const favorite = page.locator(".lm-favorite-toggle:visible").first();
+  await expect(favorite).toHaveAttribute("aria-label", "收藏");
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-label", "取消收藏");
+  await page.reload();
+  await expect(favorite).toHaveAttribute("aria-label", "取消收藏");
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-label", "收藏");
+  // 换号后整页直达，不能在原站与本站凭据恢复前误判为游客。
+  await page.goto(full + "/publish/mod-part");
+  const title = page.locator("#mod-publish-title");
+  await expect(title).toBeVisible();
+  await expect(title).toHaveValue("");
+  await title.fill("换号后首次输入");
+  await expect(title).toHaveValue("换号后首次输入");
   expect(wrong).toEqual([]);
   expect(network.offenders).toEqual([]);
 });
