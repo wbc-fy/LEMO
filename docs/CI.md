@@ -1,6 +1,6 @@
 # 按影响范围验证
 
-全量 PocketBase 和浏览器作业分别追加共享账号双库测试与原站双站联测，保留旧版测试。两项均要求已校验的 PB_BINARY，浏览器使用 E2E_EDITIONS=1 与 E2E_SHARED_ACCOUNT=1。仅在独立回环环境创建合成账号，不传生产配置。
+PocketBase 作业在非跳过时通过 international.integration.mjs 导入共享账号双库测试，只运行一次。全量浏览器作业保留旧版测试并追加原站双站联测。两项均要求已校验的 PB_BINARY，浏览器使用 E2E_EDITIONS=1 与 E2E_SHARED_ACCOUNT=1。仅在独立回环环境创建合成账号，不传生产配置。
 
 只改 `tests/worker/model-service.test.ts` 时检查 worker 用例、镜像边界与 PocketBase 的 community 集成，两个作业都安装 worker 独立锁定依赖。只改 `tests/scripts/workspace-green-review.test.ts` 时检查审核打包、协议调用方、服务边界与 PocketBase 的 green 集成。加工与审核实现、权限、依赖清单、镜像配置和未知文件仍全量。
 

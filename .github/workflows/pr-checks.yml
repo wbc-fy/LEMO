@@ -159,11 +159,6 @@ jobs:
         # 分级流程跳过整个后端作业内容时，检出代码和准备测试实例也会跳过。
         if: env.PB_BINARY != ''
         run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
-      - name: 配对工具站与完整原站双库权限
-        if: needs.impact.outputs.pocketbase == 'full'
-        run: |
-          test -x "$PB_BINARY"
-          node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs
       - run: npm run test:pb
         if: needs.impact.outputs.pocketbase == 'full'
       - name: 服务端契约回归
