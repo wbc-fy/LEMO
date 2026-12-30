@@ -1,6 +1,8 @@
 export interface GlbTicket {
   key: string;
   uploadUrl: string;
+  method?: "PUT";
+  verifyUrl?: string;
   fields: Record<string, string>;
   contentType: string;
   expiresAt: number;
@@ -41,6 +43,23 @@ export function createModelUpload({ strict, sessionUserId, tokenNow, remoteBoot,
     const ext = modModelExt(file.name);
     const prefix = prefixOf() + "/" + owner + "/ticket-";
     const fields = ticket.fields;
+    if (ticket.method === "PUT") {
+      try {
+        const url = new URL(ticket.uploadUrl);
+        const check = new URL(ticket.verifyUrl ?? "");
+        if (check.origin !== url.origin || check.pathname !== url.pathname || check.username || check.password ||
+            check.searchParams.get("X-Amz-SignedHeaders") !== "host" ||
+            !/^[a-f0-9]{64}$/.test(check.searchParams.get("X-Amz-Signature") ?? "")) return false;
+        return !!ext && ticket.key.startsWith(prefix) && ticket.key.endsWith(ext) &&
+          /^[a-zA-Z0-9]+$/.test(ticket.key.slice(prefix.length, -ext.length)) &&
+          ticket.contentType === modModelContentType(file.name) &&
+          Number.isSafeInteger(ticket.expiresAt) && ticket.expiresAt * 1000 > Date.now() &&
+          /^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(url.origin) &&
+          !url.username && !url.password && url.pathname === "/lemo-intl-mods/" + ticket.key &&
+          url.searchParams.get("X-Amz-SignedHeaders") === "content-length;content-type;host;if-none-match" &&
+          /^[a-f0-9]{64}$/.test(url.searchParams.get("X-Amz-Signature") ?? "");
+      } catch { return false; }
+    }
     return ext && typeof ticket.key === "string" && ticket.key.startsWith(prefix) &&
       ticket.key.endsWith(ext) && /^[a-zA-Z0-9]+$/.test(ticket.key.slice(prefix.length, -ext.length)) &&
       ticket.contentType === modModelContentType(file.name) && fields.key === ticket.key &&
@@ -76,7 +95,8 @@ export function createModelUpload({ strict, sessionUserId, tokenNow, remoteBoot,
     if (!res.ok || !j?.uploadUrl || !j.key || !j.fields) {
       return fail(j?.error || `签发失败（${res.status}）`);
     }
-    const ticket = { key: j.key, fields: j.fields, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt };
+    if (j.method && (!strict() || j.method !== "PUT")) return fail(expired);
+    const ticket = { ...(j.method ? { method: j.method, verifyUrl: j.verifyUrl } : {}), key: j.key, fields: j.fields, uploadUrl: j.uploadUrl, contentType: j.contentType, expiresAt: j.expiresAt };
     if (strict()) {
       if (!owner || !current() || j.ok !== true || !validTicket(ticket, file, owner)) return fail(expired);
       Object.freeze(ticket.fields);
@@ -93,20 +113,42 @@ export function createModelUpload({ strict, sessionUserId, tokenNow, remoteBoot,
     const grant = issued.get(ticket);
     if (strict() && (!grant?.current() || grant.file !== file || ticket.expiresAt * 1000 <= Date.now()))
       return fail(expired);
+    if (grant?.uploaded && ticket.method === "PUT") return { ok: true };
     const msLeft = ticket.expiresAt * 1000 - Date.now();
     const timeoutMs = Math.max(30_000, msLeft + 30_000);
     try {
+      const blob = file.slice(0, file.size, ticket.contentType);
       const form = new FormData();
       for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);
       // OSS 会按文件分段的 MIME 验签。系统可能没有为 .glb/.stl 注册类型。
-      form.append("file", file.slice(0, file.size, ticket.contentType), file.name);
+      form.append("file", blob, file.name);
       const r = await fetch(ticket.uploadUrl, {
-        method: "POST",
-        body: form,
+        ...(ticket.method === "PUT" ? {
+          method: "PUT", body: blob, headers: { "Content-Type": ticket.contentType, "If-None-Match": "*" },
+        } : { method: "POST", body: form }),
         ...(strict() ? { redirect: "error" as const, credentials: "omit" as const } : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (strict() && !grant?.current()) return fail(expired);
+      if (r.status === 412 && grant && ticket.method === "PUT" && ticket.verifyUrl) {
+        // PUT 回执丢失时只读本次凭据的同一对象。禁止覆盖，不能凭 412 或文件大小推断上传成功。
+        const stored = await fetch(ticket.verifyUrl, {
+          method: "GET", credentials: "omit", redirect: "error", cache: "no-store",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const mismatch = "已存模型与原文件不一致，请重新选择文件";
+        if (stored.status !== 200 || Number(stored.headers.get("Content-Length")) !== file.size ||
+            stored.headers.get("Content-Type") !== ticket.contentType || stored.headers.has("Content-Encoding")) {
+          await stored.body?.cancel();
+          return fail(mismatch);
+        }
+        const [a, b] = await Promise.all([blob.arrayBuffer(), stored.arrayBuffer()]);
+        if (!grant.current() || ticket.expiresAt * 1000 <= Date.now()) return fail(expired);
+        const bytes = new Uint8Array(b);
+        if (a.byteLength !== bytes.length || !new Uint8Array(a).every((v, i) => v === bytes[i])) return fail(mismatch);
+        grant.uploaded = true;
+        return { ok: true };
+      }
       if (!r.ok) {
         const body = (await r.text().catch(() => "")).slice(0, 160);
         const code = (body.match(/<Code>([^<]+)<\/Code>/) || [])[1];

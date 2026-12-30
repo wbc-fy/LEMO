@@ -34,7 +34,7 @@ import {
   getUserByHandle,
   listModTagsByLegacy,
 } from "@/lib/api";
-import { cabinetStatusMeta } from "@/lib/config";
+import { cabinetStatusMeta, publicUrl } from "@/lib/config";
 import { formatDate } from "@/lib/utils";
 
 interface Props {
@@ -60,8 +60,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title, description,
     openGraph: { title, description, siteName: "乐模 LEMO", type: "website",
-      url: "https://lemo67.com" + itemPath(handle, id),
-      images: [new URL(cover, "https://lemo67.com").href] },
+      url: publicUrl(itemPath(handle, id)),
+      images: [publicUrl(cover)] },
   };
 }
 

@@ -42,6 +42,8 @@ ARG NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN=
 ENV NEXT_PUBLIC_LEMO_EDITION=$NEXT_PUBLIC_LEMO_EDITION NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN=$NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN
 # 完整原站仅在显式配置时共享账号。公开地址和开关会内联进客户端，修改后须重新构建。
 ARG NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=0
+ARG NEXT_PUBLIC_LEMO_MEDIA=0
+ENV NEXT_PUBLIC_LEMO_MEDIA=$NEXT_PUBLIC_LEMO_MEDIA
 ARG NEXT_PUBLIC_LEMO_TOOL_PB_URL=
 ARG NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN=
 ENV NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=$NEXT_PUBLIC_LEMO_SHARED_ACCOUNT \
@@ -70,6 +72,8 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 # runner 独立起层，重新声明同一组公开参数，供服务端读取。
 ARG NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=0
+ARG NEXT_PUBLIC_LEMO_MEDIA=0
+ENV NEXT_PUBLIC_LEMO_MEDIA=$NEXT_PUBLIC_LEMO_MEDIA
 ARG NEXT_PUBLIC_LEMO_TOOL_PB_URL=
 ARG NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN=
 ENV NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=$NEXT_PUBLIC_LEMO_SHARED_ACCOUNT \
@@ -86,6 +90,8 @@ COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
 # 采集器只在运行时挂载源码，Next standalone 无法追踪它通过 modelSync 使用的校验库。
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules/zod ./node_modules/zod
+COPY --from=deps --chown=nextjs:nodejs /app/node_modules/aws4fetch ./node_modules/aws4fetch
+RUN mkdir /media-state && chown nextjs:nodejs /media-state
 USER nextjs
 RUN node --input-type=module -e "import { z } from 'zod'; import sharp from 'sharp'; z.iso.date(); sharp.cache(false)"
 EXPOSE 3000

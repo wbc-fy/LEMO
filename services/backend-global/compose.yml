@@ -4,16 +4,15 @@ name: lemo-global
 x-core: &core
   LEMO_SECURITY_STRICT: "1"
   APP_URL: https://lemo67.net
-  TURNSTILE_SECRET: ${GLOBAL_TURNSTILE_SECRET:?请配置本站校验密钥}
+  TURNSTILE_SECRET: ${GLOBAL_TURNSTILE_SECRET:-${TURNSTILE_SECRET:?请配置本站校验密钥}}
   LEMO_INTERNAL_SECRET: ${GLOBAL_INTERNAL_SECRET:?请配置本站内部凭证}
   LEMO_PUSH_SECRET: ${GLOBAL_PUSH_SECRET:-}
 x-models: &models
   LEMO_PB_SERVER_URL: http://pocketbase:8090
-  OSS_MODS_AK: ${GLOBAL_OSS_MODS_AK:-}
-  OSS_MODS_SK: ${GLOBAL_OSS_MODS_SK:-}
-  OSS_MODS_BUCKET: ${GLOBAL_OSS_MODS_BUCKET:-}
-  OSS_MODS_ENDPOINT: ${GLOBAL_OSS_MODS_ENDPOINT:-}
-  OSS_MODS_INTERNAL_ENDPOINT: ${GLOBAL_OSS_MODS_INTERNAL_ENDPOINT:-}
+  R2_ENDPOINT: ${R2_ENDPOINT:?请配置本站 R2 地址}
+  R2_MODS_BUCKET: ${R2_MODS_BUCKET:?请配置本站改件桶}
+  R2_MODS_AK: ${R2_MODS_AK:?请配置本站改件凭据}
+  R2_MODS_SK: ${R2_MODS_SK:?请配置本站改件凭据}
 services:
   pocketbase:
     build:
@@ -64,12 +63,9 @@ services:
         NEXT_PUBLIC_PHOTO_CDN: ${NEXT_PUBLIC_PHOTO_CDN:-}
         NEXT_PUBLIC_PHOTO_UPLOAD: ${NEXT_PUBLIC_PHOTO_UPLOAD:-0}
         NEXT_PUBLIC_LEMO_OPERATOR: ${NEXT_PUBLIC_LEMO_OPERATOR:-}
-        NEXT_PUBLIC_TURNSTILE_SITEKEY: ${GLOBAL_TURNSTILE_SITEKEY:-}
+        NEXT_PUBLIC_TURNSTILE_SITEKEY: ${GLOBAL_TURNSTILE_SITEKEY:-${NEXT_PUBLIC_TURNSTILE_SITEKEY:?请配置本站公开校验键}}
     environment:
       <<: [*core, *models]
-      LEMO_MOD_DELIVERY: ${GLOBAL_MOD_DELIVERY:-}
-      CDN_MODS_BASE: ${GLOBAL_CDN_MODS_BASE:-}
-      CDN_MODS_AUTH_KEY: ${GLOBAL_CDN_MODS_AUTH_KEY:-}
       LEMO_VAPID_PUBLIC_KEY: ${GLOBAL_VAPID_PUBLIC_KEY:-}
       LEMO_VAPID_PRIVATE_KEY: ${GLOBAL_VAPID_PRIVATE_KEY:-}
       LEMO_VAPID_SUBJECT: ${GLOBAL_VAPID_SUBJECT:-}
@@ -95,6 +91,12 @@ services:
     container_name: lemo-global-worker
     environment:
       <<: *models
+      # 清空 extends 继承的同名旧凭据。即使主机环境有值，也不向本站传递。
+      OSS_MODS_AK: ""
+      OSS_MODS_SK: ""
+      OSS_MODS_BUCKET: ""
+      OSS_MODS_ENDPOINT: ""
+      OSS_MODS_INTERNAL_ENDPOINT: ""
 
 volumes:
   global_data:

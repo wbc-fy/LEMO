@@ -62,6 +62,13 @@ it("显式配对时旧社区启动器必须在打开数据库和监听之前拒�
   const compose = readFileSync(path, "utf8");
   expect(compose).toContain("context: ../../backend");
   expect(compose).toContain("service: worker");
+  expect(compose).toContain("GLOBAL_TURNSTILE_SITEKEY:-${NEXT_PUBLIC_TURNSTILE_SITEKEY:?");
+  expect(compose).toContain("GLOBAL_TURNSTILE_SECRET:-${TURNSTILE_SECRET:?");
+  expect(compose).not.toMatch(/SMTP_|GLOBAL_OSS_MODS_|CDN_MODS_AUTH_KEY/);
+  for (const name of ["R2_ENDPOINT", "R2_MODS_BUCKET", "R2_MODS_AK", "R2_MODS_SK"])
+    expect(compose).toContain(name + ": ${" + name + ":?");
+  expect(compose).toContain("<<: [*core, *models]");
+  expect(compose).toContain("<<: *models");
   expect(compose).toContain('NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1"');
   expect(compose).not.toMatch(/international\/Dockerfile|\/run\/lemo-automation|OSS_BACKUP|pb_data:\/pb\/pb_data/);
   expect(productScope([path]).targets).toEqual(productScope(["docker-compose.yml"]).targets);

@@ -1,3 +1,5 @@
+import { pairedSite, publicOrigin } from "./config";
+
 export function installedApp(ua: string) {
   const match = /\bLemoAndroid\/([1-9]\d*)\/([\w.+-]+)/.exec(ua);
   return match ? { code: Number(match[1]), name: match[2] } : null;
@@ -15,9 +17,11 @@ export function parseRelease(data: unknown) {
     ? highlights.filter((line): line is string => typeof line === "string" && !!line.trim() && line.length <= 100).slice(0, 5)
     : [];
   let url = "";
-  if (typeof updateUrl === "string" && updateUrl !== feedbackUrl && updateUrl.startsWith("https://lemo67.com/")) {
+  if (typeof updateUrl === "string" && updateUrl !== feedbackUrl && updateUrl.startsWith(publicOrigin + "/")) {
     const target = new URL(updateUrl);
-    if (target.origin === "https://lemo67.com" && target.pathname !== "/help") url = target.href;
+    if (target.origin === publicOrigin && target.pathname !== "/help") url = target.href;
   }
+  // 共用静态目录时可能仍是国内版清单，不能把它的版本号和下载链接当作本站更新。
+  if (pairedSite && !url) throw new Error("本站暂未提供更新包");
   return { code, name, url, minimum, changes };
 }

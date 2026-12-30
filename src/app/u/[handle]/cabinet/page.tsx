@@ -16,7 +16,7 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import RetryShelf from "./RetryShelf";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { apiConfig } from "@/lib/config";
+import { apiConfig, publicUrl } from "@/lib/config";
 import { pb, toolPublic } from "@/lib/pocketbase";
 import type { Journal } from "@/features/cabinet/journalTypes";
 import { getAuthorSummary } from "@/lib/api/posts/authorStats";
@@ -69,8 +69,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title, description,
     openGraph: { title, description, siteName: "乐模 LEMO", type: "website",
-      url: "https://lemo67.com/u/" + encodeURIComponent(handle) + "/cabinet",
-      images: [new URL(cover, "https://lemo67.com").href] },
+      url: publicUrl("/u/" + encodeURIComponent(handle) + "/cabinet"),
+      images: [publicUrl(cover)] },
   };
 }
 

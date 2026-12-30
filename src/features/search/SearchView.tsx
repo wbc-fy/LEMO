@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
 import SearchInput from "@/components/ui/SearchInput";
 import SearchTabs from "@/features/search/SearchTabs";
-import SearchResults from "@/features/search/SearchResults";
+import dynamic from "next/dynamic";
 import SearchStart from "@/features/search/SearchStart";
 import DiscoveryTools, { type DiscoveryMode } from "./DiscoveryTools";
 import SearchSuggest from "@/features/search/SearchSuggest";
@@ -51,6 +51,11 @@ import {
 } from "@/features/search/searchUtils";
 import { searchUsersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
 import type { BuildModelSummary, Post } from "@/lib/types";
+
+// 空搜索页只展示历史和发现工具。输入关键词后再加载各类结果卡片，取数仍由本页并行发起。
+const SearchResults = dynamic(() => import("./SearchResults"), {
+  loading: () => <p role="status">正在加载搜索结果…</p>,
+});
 
 const PARTS_PER_PAGE = 24;
 const NOTES_PER_PAGE = 10;

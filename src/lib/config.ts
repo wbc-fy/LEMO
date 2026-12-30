@@ -74,12 +74,20 @@ export function isFullscreenRoute(pathname: string): boolean {
   );
 }
 
-/** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
-export const forumEnabled = accountMode(
+export const pairedSite = accountMode(
   process.env.NEXT_PUBLIC_LEMO_EDITION,
   process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT,
   process.env.NEXT_PUBLIC_LEMO_BACKEND,
 ) === "paired";
+
+/** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
+export const forumEnabled = pairedSite;
+
+// 公开链接只按构建目标生成，不使用请求 Host、授权回跳地址或 PB 的 API 域名。
+export const publicOrigin = pairedSite ? "https://lemo67.net" : "https://lemo67.com";
+export function publicUrl(path: string) {
+  return new URL(path, publicOrigin).href;
+}
 
 // 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
 const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;

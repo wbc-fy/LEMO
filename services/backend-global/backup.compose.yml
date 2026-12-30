@@ -1,0 +1,17 @@
+# 单独使用，明确从香港加密任务管道传入 HK01，不启动线上编排。
+name: lemo-global-backup
+services:
+  backup:
+    image: lemo-global-web:latest
+    pull_policy: never
+    command: ["node", "/app/backup.mjs"]
+    environment:
+      R2_BACKUP_ENDPOINT: ${R2_BACKUP_ENDPOINT:?缺少备份端点}
+      R2_BUCKET: ${R2_BUCKET:?缺少独立备份桶}
+      R2_BACKUP_AK: ${R2_BACKUP_AK:?缺少备份凭证}
+      R2_BACKUP_SK: ${R2_BACKUP_SK:?缺少备份凭证}
+    read_only: true
+    volumes:
+      - ./backup.mjs:/app/backup.mjs:ro
+    healthcheck:
+      disable: true

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import { IconShare } from "@/components/ui/Icons";
+import { publicUrl } from "@/lib/config";
 import { isLocalBackend } from "@/lib/pocketbase";
 import { copyText } from "@/lib/utils";
 import { download } from "./posterCanvas";
@@ -17,7 +18,7 @@ interface Props {
 
 export function SharePanel({ title, path, image, item = false }: Props) {
   const local = isLocalBackend();
-  const url = path && new URL(path, local ? location.origin : "https://lemo67.com").href;
+  const url = path && (local ? new URL(path, location.origin).href : publicUrl(path));
   const [message, setMessage] = useState("");
   const [card, setCard] = useState<{ file: File; src: string }>();
   const [failed, setFailed] = useState(false);

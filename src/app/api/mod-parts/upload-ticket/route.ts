@@ -1,3 +1,4 @@
+import { modStorage, signModel } from "@/lib/server/r2";
 /** 浏览器直传入口：向 PB 验证用户并原子预留件数和字节，再签发限时 OSS 表单。 */
 import { NextResponse } from "next/server";
 
@@ -53,7 +54,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const creds = ossCreds();
+  const storage = modStorage();
+  const creds = storage === "oss" ? ossCreds() : storage;
   if (!creds) {
     return NextResponse.json(
       { ok: false, error: "上传通道未配置（桶凭据缺失），请联系管理员" },
@@ -84,5 +86,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "未取得上传登记" }, { status: 503 });
   }
   const key = buildModKey(uid, "ticket-" + row.id, ext);
+  if ("accessKeyId" in creds) {
+    const { url, expiresAt } = await signModel(creds, key, { contentType, bytes: parsed.data.size });
+    const { url: verifyUrl } = await signModel(creds, key, "verify");
+    return NextResponse.json({ ok: true, method: "PUT", uploadUrl: url, verifyUrl, expiresAt, key, fields: {}, contentType },
+      { headers: { "Cache-Control": "private, no-store" } });
+  }
   return NextResponse.json({ ok: true, ...signUploadForm(creds, key, contentType, parsed.data.size) });
 }
