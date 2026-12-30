@@ -117,6 +117,29 @@ test("版权声明、匿名通知、反通知和暂停恢复", { timeout: 120000
   const file = baseUrl + "/api/files/kits/" + kit.id + "/" + kit.photo[0];
   const holds = async () => (await guest.request("GET", "/api/lemo/kit-image-holds")).body;
   const notice = { ...claim, kind: "kits", target: kit.id, owner: user.user.id };
+  const fields = "id,updated,name,brand,grade,scale,productType,productNo,priceJpy,machineCode,version,englishName,aliases,jan,janUrl,releaseDate,intro,sourceUrl,extraBarcodes,photo,photoCredit,collectionId,collectionName";
+  const page = async (columns = fields, number = 1) => {
+    const params = new URLSearchParams({fields:columns,sort:"id",filter:'id="' + kit.id + '"',page:String(number),perPage:"1000"});
+    const result = await guest.request("GET", "/api/collections/kits/records?" + params);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.totalItems, 1);
+    assert.equal(result.body.page, number);
+    return result.body.items;
+  };
+  assert.deepEqual(Object.keys((await page("id,updated"))[0]).sort(), ["id","updated"]);
+  assert.deepEqual(await page(fields,2), []);
+  assert.deepEqual((await page())[0].photo, kit.photo);
+  const batch = async () => {
+    const params = new URLSearchParams({ fields, sort:"id", filter:"", page:"1", perPage:"1000" });
+    const result = await guest.request("GET", "/api/collections/kits/records?" + params);
+    assert.equal(result.status, 200);
+    const { items, totalItems } = result.body;
+    assert.equal(items.length, Math.min(1000, totalItems));
+    assert.ok(items.length > 500);
+    assert.ok(items.every((item, i) => item.updated && (!i || item.id > items[i-1].id)));
+    assert.ok(items.every(item => Object.keys(item).every(key => fields.split(",").includes(key))));
+    return items.find(item => item.id === kit.id);
+  };
   const artwork = await ok(guest, notice);
   const act = (action, rev) => ({ ...check(action, rev), id: artwork.id, confirm: true });
   assert.equal((await fetch(file)).status, 200);
@@ -124,6 +147,11 @@ test("版权声明、匿名通知、反通知和暂停恢复", { timeout: 120000
   assert.deepEqual(await holds(), []);
   await ok(admin, act("hide", 0));
   assert.deepEqual(await holds(), [kit.id]);
+  assert.equal((await page())[0].photo, undefined);
+  const held = await batch();
+  assert.equal(held.id, kit.id);
+  assert.equal(held.photo, undefined);
+  assert.equal((await page("id,name,photo"))[0].photo, undefined);
   const other = await ok(guest, notice);
   assert.equal((await call(admin, {...act("hide", 0), id:other.id})).status, 409);
   assert.equal((await call(admin, {...act("uphold",1),confirm:false})).status,400);
@@ -137,6 +165,7 @@ test("版权声明、匿名通知、反通知和暂停恢复", { timeout: 120000
   await ok(admin, act("restore", 2));
   assert.deepEqual(await holds(), []);
   assert.equal((await fetch(file)).status, 200);
+  assert.deepEqual((await page())[0].photo, kit.photo);
   const stale = await ok(guest, notice);
   await superuser.update("kits", kit.id, {name:"新版本"});
   assert.equal((await call(admin, {...act("hide", 0), id:stale.id})).status, 409);
