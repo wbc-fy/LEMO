@@ -1,5 +1,8 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { showUnsupported } from "@/features/mascot/unsupported";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { VerifyBadge } from "@/components/ui/Badges";
@@ -92,6 +95,7 @@ function Directory({ ownerId, initialTab }: { ownerId: string; initialTab: Direc
 
   async function change(person: User, next: boolean, direction: Direction, currentButton: HTMLButtonElement) {
     if (writes.current.has(person.id) || sessionUserId() !== ownerId) return;
+    if (toolsOnly && next) return showUnsupported();
     writes.current.add(person.id);
     setPending(new Set(writes.current));
     try {

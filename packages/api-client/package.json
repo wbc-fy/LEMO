@@ -4,6 +4,7 @@
   "private": true,
   "exports": {
     "./timeoutSignal": "./timeoutSignal.ts",
+    "./site-routing": "./site-routing.ts",
     "./records": "./records.ts"
   }
 }

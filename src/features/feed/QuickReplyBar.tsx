@@ -1,5 +1,7 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
 import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
 import { usePublicationFavorite, usePublicationLike } from "@/features/edition/PublicationLike";
@@ -168,6 +170,7 @@ export default function QuickReplyBar({
         disabled={publication && like?.loading}
         onClick={async (event) => {
           const target = event.currentTarget;
+          if (toolsOnly && !liked) return showUnsupported();
           if (publication) return like?.activate(target);
           if (!liked && !(await canPublish())) return;
           if (!target.isConnected) return;

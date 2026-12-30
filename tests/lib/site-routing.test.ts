@@ -1,3 +1,4 @@
+import * as routing from "@lemo/api-client/site-routing";
 import { expect, it } from "vitest";
 import { collectionSide, nextSide, pbSide, siteRoutes } from "../../src/lib/api/core/site-routing";
 
@@ -34,4 +35,9 @@ it("换票不能借道带凭证的 SDK，未分类和越界路径一律拒绝", 
     expect(() => pbSide(path)).toThrow();
     expect(() => nextSide(path)).toThrow();
   }
+});
+
+it("原站路由与共享包使用同一组归属规则，配置和票据留在应用端", () => {
+  expect(Object.keys(routing).sort()).toEqual(["collectionSide", "nextSide", "pbSide", "siteRoutes"]);
+  for (const fn of [collectionSide, nextSide, pbSide, siteRoutes]) expect(Object.values(routing)).toContain(fn);
 });

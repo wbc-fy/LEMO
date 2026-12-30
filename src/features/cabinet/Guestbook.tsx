@@ -1,5 +1,7 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackLayer } from "@/components/ui/useBackLayer";
@@ -249,7 +251,7 @@ export default function Guestbook({ ownerId, modelId }: { ownerId: string; model
           {(owner || mine) && <button type="button" disabled={busy} onClick={() => void act(() => remove(c))}>删除</button>}
           {!demo && !mine && isLoggedIn && <button type="button" onClick={() => setReport(c.id)}>举报</button>}
           <button type="button" disabled={!isLoggedIn || busy || c.pendingReview || (book.closed && !!c.communityAuthor)} aria-label={current.liked ? "取消点赞" : "点赞"}
-            aria-pressed={current.liked} onClick={() => void act(like)}><IconHeart size={16} />{current.likes || ""}</button>
+            aria-pressed={current.liked} onClick={() => toolsOnly && !current.liked ? showUnsupported() : void act(like)}><IconHeart size={16} />{current.likes || ""}</button>
         </div>
       </div>
     </article>;

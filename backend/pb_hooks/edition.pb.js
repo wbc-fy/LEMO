@@ -34,7 +34,10 @@ if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") ===
   onRecordCreateRequest(e => {
     if (!e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin")) throw new ForbiddenError("工具站未开放该操作");
     e.next();
-  }, "mod_parts", "upload_reservations", "comment_reactions", "follows", "mod_part_likes");
+  }, "mod_parts", "upload_reservations");
+  onRecordCreateRequest(() => {
+    throw new ForbiddenError("工具站未开放该操作");
+  }, "comment_reactions", "follows", "mod_part_likes");
   onRecordUpdateRequest(e => {
     if (!e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin")) throw new ForbiddenError("工具站未开放该操作");
     e.next();

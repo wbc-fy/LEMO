@@ -1,5 +1,7 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+
 import { domesticEdition, featureFlags } from "@/lib/config";
 import { showUnsupported } from "@/features/mascot/unsupported";
 
@@ -80,6 +82,7 @@ export default function PostHead({ post }: { post: Post }) {
   }, [isOwn, post.authorId]);
 
   const onFollow = async () => {
+    if (toolsOnly && !followed) return showUnsupported();
     const next = await toggleFollow(post.authorId);
     setFollowed(next);
     toast.show(next ? "已关注" : "已取消关注", next ? "success" : "info");

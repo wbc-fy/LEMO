@@ -159,6 +159,11 @@ jobs:
         # 分级流程跳过整个后端作业内容时，检出代码和准备测试实例也会跳过。
         if: env.PB_BINARY != ''
         run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
+      - name: 配对工具站与完整原站双库权限
+        if: needs.impact.outputs.pocketbase == 'full'
+        run: |
+          test -x "$PB_BINARY"
+          node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs
       - run: npm run test:pb
         if: needs.impact.outputs.pocketbase == 'full'
       - name: 服务端契约回归
@@ -247,7 +252,7 @@ jobs:
     needs: impact
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 除原站外，双版联测分别构建国内和国际两个完整 Next 站点。
+    # 全量保留旧双版验收，另用两台临时 PB 验证配对的工具站与完整站。
     timeout-minutes: 32
     # 改件发现页视觉证据：spec 在 E2E_EVIDENCE=1 时额外产出六档宽度截图与首屏指标
     env:
@@ -312,6 +317,14 @@ jobs:
         env:
           E2E_EDITIONS: "1"
         run: npm run test:e2e -- editions.spec.ts
+      - name: 共享账号双站原页面（独立构建）
+        if: needs.impact.outputs.browser == 'full'
+        env:
+          E2E_EDITIONS: "1"
+          E2E_SHARED_ACCOUNT: "1"
+        run: |
+          test -x "$PB_BINARY"
+          npm run test:e2e -- shared-account.spec.ts
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
         if: failure() && needs.impact.outputs.browser != 'skip'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

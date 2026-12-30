@@ -1,5 +1,8 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { showUnsupported } from "@/features/mascot/unsupported";
+
 /**
  * 个人主页操作按钮（小红书式）—— 批次4 解禁真关注：
  * - 看自己：白底「编辑资料」按钮，跳转 /me/edit（批次10 资料编辑页，此前指回 /me 是死循环）；
@@ -68,6 +71,7 @@ export default function FollowButton({ profileUserId, compact = false }: FollowB
   }
 
   const onClick = async () => {
+    if (toolsOnly && !following) return showUnsupported();
     /* 三态门控：离线演示 → 提示；登出 → 引导登录；远程登录 → 真关注 */
     if (!ready || !isRemote) {
       toast.show("离线时无法关注", "info");

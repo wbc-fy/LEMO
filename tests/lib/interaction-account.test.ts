@@ -3,13 +3,18 @@ import { storageKeys } from "../../src/lib/config";
 import { applyPostLikeCountChange, getFavoritedPostIds, getLikedPostIds, getLikeCount, removePostFavorite, removePostLike, toggleFavoritePost, toggleLikePost } from "../../src/lib/api/interactions";
 import { syncInteraction } from "../../src/lib/api/core";
 import { refreshInteractionIds } from "../../src/lib/api/core/interaction-sync";
-import { completeInteraction } from "../../src/lib/api/interaction-storage";
+import { queueInteraction, readPendingInteractions, completeInteraction } from "../../src/lib/api/interaction-storage";
 
 const session = vi.hoisted(() => ({
+  tools: false,
   owner: "alice",
   find: vi.fn(),
   list: vi.fn(),
   create: vi.fn(),
+}));
+vi.mock("../../src/lib/api/core/site-routing", async importOriginal => ({
+  ...await importOriginal<typeof import("../../src/lib/api/core/site-routing")>(),
+  get toolsOnly() { return session.tools; },
 }));
 vi.mock("../../src/lib/pocketbase", () => ({
   sessionUserId: () => session.owner || null,
@@ -36,6 +41,7 @@ beforeEach(() => {
     },
   });
   session.owner = "alice";
+  session.tools = false;
   session.find.mockReset();
   session.list.mockReset();
   session.create.mockReset();
@@ -120,4 +126,20 @@ describe("按账号隔离互动本地状态", () => {
     expect(await syncInteraction("fav", "post-a", true, "alice")).toBe(false);
     expect(session.create).not.toHaveBeenCalled();
   });
+});
+
+it("工具端不新建或补发点赞，不清除原账号待办，保留撤销和私人收藏", async () => {
+  session.tools = true;
+  queueInteraction("alice", "like", "previous", true);
+  expect(toggleLikePost("new")).toBe(false);
+  expect(getLikedPostIds()).toEqual([]);
+  expect(await syncInteraction("like", "previous", true, "alice")).toBe(false);
+  expect(session.find).not.toHaveBeenCalled();
+  expect(readPendingInteractions("alice", "like")).toEqual({ previous: true });
+  session.find.mockRejectedValue({ status: 404 });
+  session.create.mockResolvedValue({ id: "favorite" });
+  expect(await syncInteraction("like", "previous", false, "alice")).toBe(true);
+  expect(await syncInteraction("fav", "new", true, "alice")).toBe(true);
+  expect(session.create).toHaveBeenCalledTimes(1);
+  expect(session.create.mock.calls[0][0].kind).toBe("fav");
 });

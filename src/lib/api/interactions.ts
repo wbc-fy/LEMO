@@ -1,3 +1,4 @@
+import { toolsOnly } from "./core/site-routing";
 /**
  * 互动域（数据访问层拆分模块 8/8）—— 点赞 / 收藏（小红书式星标）。
  * 模式详见 ./index.ts 总纲；本域特有：本地优先 + 写穿，读为同步（列表渲染
@@ -65,6 +66,7 @@ function toggleInteraction(kind: InteractionKind, postId: string): boolean {
   const ownerId = sessionUserId();
   const ids = readInteractionIds(kind, ownerId);
   const active = !ids.includes(postId);
+  if (toolsOnly && kind === "like" && active) return false;
   writeInteractionIds(kind, ownerId, active ? [...ids, postId] : ids.filter((id) => id !== postId));
 
   const counts = countsFor(ownerId);

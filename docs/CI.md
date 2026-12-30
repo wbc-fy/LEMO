@@ -1,5 +1,7 @@
 # 按影响范围验证
 
+全量 PocketBase 和浏览器作业分别追加共享账号双库测试与原站双站联测，保留旧版测试。两项均要求已校验的 PB_BINARY，浏览器使用 E2E_EDITIONS=1 与 E2E_SHARED_ACCOUNT=1。仅在独立回环环境创建合成账号，不传生产配置。
+
 只改 `tests/worker/model-service.test.ts` 时检查 worker 用例、镜像边界与 PocketBase 的 community 集成，两个作业都安装 worker 独立锁定依赖。只改 `tests/scripts/workspace-green-review.test.ts` 时检查审核打包、协议调用方、服务边界与 PocketBase 的 green 集成。加工与审核实现、权限、依赖清单、镜像配置和未知文件仍全量。
 
 模型库价格的两个纯计算文件 `packages/model-library/kitPrices.ts`、`kitMarketBars.ts` 与 `tests/lib/model-library.test.ts` 沿用 kits 范围，包含价格、模型、搜索、报价扩展、相关后端和浏览器验证，另覆盖知识问答的 catalog-tools、hobby 和改件来源筛选 modparts-discovery。新增包内文件、构建入口、选择器或账号等高风险混改仍走全量。

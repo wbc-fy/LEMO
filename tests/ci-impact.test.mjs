@@ -260,3 +260,24 @@ test("真实 Git 差异覆盖多次提交、暂存、未暂存、未跟踪、跨
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("共享账号双库和双站由全量检查执行并保留旧版联测", () => {
+  const yaml = readFileSync(".github/workflows/pr-checks.yml", "utf8").replaceAll("\r\n", "\n");
+  const steps = yaml.split("\n      - ");
+  for (const [name, group] of [["shared-account.integration.mjs", "pocketbase"], ["shared-account.spec.ts", "browser"]]) {
+    const matches = steps.filter(step => step.includes(name));
+    assert.equal(matches.length, 1);
+    const [step] = matches;
+    assert.ok(step.includes("if: needs.impact.outputs." + group + " == 'full'"));
+    assert.ok(step.includes('test -x "$PB_BINARY"'));
+    if (group === "browser") {
+      assert.ok(step.includes('E2E_EDITIONS: "1"'));
+      assert.ok(step.includes('E2E_SHARED_ACCOUNT: "1"'));
+    }
+  }
+  assert.ok(yaml.includes("npm run test:e2e -- editions.spec.ts"));
+  for (const path of ["packages/api-client/site-routing.ts", "src/lib/api/core/site-routing.ts",
+    "tests/pocketbase/shared-account.integration.mjs", "tests/e2e/specs/shared-account.spec.ts"]) {
+    assert.equal(plan([path]).full, true, path);
+  }
+});
