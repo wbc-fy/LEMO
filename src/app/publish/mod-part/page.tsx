@@ -23,6 +23,7 @@ import {
   type GlbTicket,
 } from "@/lib/api/modparts";
 import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatformMeta, uploadConfig } from "@/lib/config";
+import PublishSession from "../PublishSession";
 import { persistedUserId } from "@/lib/pocketbase";
 import { isFitScope } from "@/lib/modPartFits";
 import KitSelector from "@/features/modparts/KitSelector";
@@ -62,7 +63,7 @@ export default function ModPartUploadPage() {
   }, []);
   if (toolsOnly && allowed === null) return <p role="status">正在确认权限…</p>;
   if (toolsOnly && !allowed) return <ToolOnlyNotice />;
-  return <ModPartForm />;
+  return <PublishSession><ModPartForm /></PublishSession>;
 }
 
 function ModPartForm() {
@@ -177,6 +178,10 @@ function ModPartForm() {
 
   async function submit(publishing: boolean) {
     if (submitting.current) return;
+    if (!account || persistedUserId() !== account) {
+      setError("账号已切换，请重新打开发布页。");
+      return;
+    }
     const rightsPayload=publishing||!isDraft?declaration(rights,license):undefined;
     if((publishing||!isDraft)&&!rightsPayload){setError("请选择创作来源、确认用途并授权。");return;}
     if (!title.trim()) {
