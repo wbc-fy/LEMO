@@ -49,7 +49,35 @@ beforeEach(() => {
   api.open.mockResolvedValue(undefined);
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+it("配对站展示同一运营者及实际接收范围，管理页与首次确认一致", async () => {
+  vi.stubEnv("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT", "1");
+  api.account.mockResolvedValue(access(false));
+  const page = render(gate());
+  const risk = await warning();
+  expect(document.body.textContent).toContain("两站均由 社区运营方 运营");
+  expect(document.body.textContent).not.toContain("与本站无关");
+  fireEvent.click(risk);
+  await screen.findByRole("button", { name: consentButton });
+  function checkNotice() {
+    const text = document.body.textContent;
+    expect(text).toContain("测试地区");
+    expect(text).toContain("contact@example.invalid");
+    expect(text).toContain("公开资料");
+    expect(text).toContain("保留在国内，不迁入国际站");
+    expect(text).not.toContain("主动查看历史私信");
+  }
+  checkNotice();
+  page.unmount();
+  render(gate(true));
+  await screen.findByText("尚未同意当前版本");
+  checkNotice();
+  expect(api.open).not.toHaveBeenCalled();
+});
 
 it("已授权也必须明确确认风险，重新进入时上一次的确认不再生效", async () => {
   const state = access(true);
