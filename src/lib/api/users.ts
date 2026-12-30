@@ -1,4 +1,4 @@
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import { profileAccount, profileFields, profileRow, publicFile, publicProfile } from "./core/shared-profile";
 import { countRows } from "./core/records";
 /**
@@ -40,7 +40,8 @@ export { currentOwnerId } from "./core";
 export async function getUserStats(userId: string, publicOwner?: string): Promise<User["stats"]> {
   const remote = await remoteBoot();
   if (!remote || !userId) return EMPTY_STATS;
-  const count = (collection: string, filter: string) => countRows(collection, filter).catch(() => 0);
+  const count = (collection: string, filter: string) =>
+    toolsOnly && (collection === "posts" || collection === "follows") ? 0 : countRows(collection, filter).catch(() => 0);
   const cabinetId = sharedAccount ? (publicOwner || (userId === sessionUserId() ? toolUserId() : null)) : userId;
   const cabinetCount = (table: string) => !cabinetId ? 0 : sharedAccount
     ? countRows(table, "ownerId=" + q(cabinetId), toolPublic()).catch(() => 0)

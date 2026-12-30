@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// 联验显式传入临时库和模拟服务。命令行复用镜像中同一启动器及其配置检查。
+// 配对完整站由同目录 compose.yml 复用原 PB。旧命令与旧镜像共用 start.mjs 的互斥检查。
 export { createCommunityServer } from "../../international/server.mjs";
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

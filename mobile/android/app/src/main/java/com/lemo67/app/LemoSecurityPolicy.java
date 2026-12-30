@@ -33,6 +33,31 @@ final class LemoSecurityPolicy {
 
     private LemoSecurityPolicy() {}
 
+    static final String ACCOUNT_ENTRY = "https://lemo67.com/community";
+    static final String APP_ORIGIN = "https://" + APP_HOST;
+    static final String HANDOFF = APP_ORIGIN + "/sso";
+
+    // 仅国际壳、原页面的固定授权链接。管理、隐私及普通外链仍交给浏览器。
+    static boolean opensAccount(String current, String target, boolean redirect) {
+        return "lemo67.net".equals(APP_HOST) && !redirect && isBridgeOrigin(current)
+                && ACCOUNT_ENTRY.equals(target);
+    }
+
+    static boolean isAccountPage(String raw) {
+        URI uri = parse(raw);
+        return uri != null && "https".equals(uri.getScheme()) && "lemo67.com".equals(uri.getRawAuthority());
+    }
+
+    static boolean allowsAccountDocument(String method, String raw) {
+        return "lemo67.net".equals(APP_HOST) && (("GET".equals(method) && isAccountPage(raw))
+                || ("POST".equals(method) && HANDOFF.equals(raw)));
+    }
+
+    static boolean validEntry(String page, String value) {
+        return "lemo67.net".equals(APP_HOST) && HANDOFF.equals(page)
+                && value != null && value.matches("\"[a-f0-9]{64}\"");
+    }
+
     static boolean isAppHost(String host) {
         return host != null && APP_HOSTS.contains(host.toLowerCase(Locale.ROOT));
     }

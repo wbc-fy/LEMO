@@ -15,7 +15,7 @@ import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
 import { Picker as KitPicker } from "@/features/modparts/KitSelector";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { kitReference, partCountOf, unavailable } from "@lemo/cabinet/links";
+import { withoutKit, partCountOf, unavailable } from "@lemo/cabinet/links";
 import { siteKits } from "@/lib/api/cabinet/modTags";
 import { useTagNames } from "./CollectionTagLinks";
 import s from "./tags.module.css";
@@ -45,11 +45,12 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const [retry, setRetry] = useState(0);
   const cache = useRef<{ brand: string; data: Awaited<ReturnType<typeof brandCatalog>> } | null>(null);
   const { brand, productLine, kitId, modPartIds, marketPartIds } = tags;
-  const names = useTagNames(kitId, modPartIds, marketPartIds);
+  const names = useTagNames(kitId, modPartIds, marketPartIds, !!library);
   const count = partCountOf(modPartIds) + marketPartIds.length;
   const term = query.trim();
   const [extra, setExtra] = useState(false);
-  const extraKits = sharedAccount && allowParts && tab === "具体型号" && extra;
+  const pairedCabinet = sharedAccount && !!library;
+  const extraKits = pairedCabinet && allowParts && tab === "具体型号" && extra;
   const browseKits = !!library && tab === "具体型号" && !extraKits;
   const browseBrands = !!library && tab === "品牌" && !term;
   const group = browseBrands ? brandCategories[category] : undefined;
@@ -95,7 +96,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
         })), more: hits.length > page * batch };
       }
       const result = await listModPartsPage({ page, perPage: batch, keyword: term, strict: true });
-      return { items: result.parts.map(p => ({ id: sharedAccount ? "part:" + p.id : p.id, title: p.title, hint: p.authorName })), more: page < result.totalPages };
+      return { items: result.parts.map(p => ({ id: pairedCabinet ? "part:" + p.id : p.id, title: p.title, hint: p.authorName })), more: page < result.totalPages };
     }
     const timer = setTimeout(() => {
       load().then(result => {
@@ -120,10 +121,10 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       setTags(changeLine(tags, on ? "" : id));
       if (!on) switchTo("具体型号");
     } else if (extraKits) {
-      const rest = modPartIds.filter(value => !kitReference(value));
+      const rest = withoutKit(modPartIds);
       setTags({ ...tags, kitId:"", modPartIds:on ? rest : [...rest,id] });
     } else if (row.kit) {
-      setTags({ ...tags, ...(on ? { kitId: "" } : productTags(row.kit, tags.name, lastName || names[kitId], productLine)) });
+      setTags({ ...tags, modPartIds: withoutKit(modPartIds), ...(on ? { kitId: "" } : productTags(row.kit, tags.name, lastName || names[kitId], productLine)) });
       setLastName(row.kit.name);
       start();
     } else {
@@ -159,14 +160,14 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
           onClick={() => { setMarket(!!i); setPage(1); }}>{source}</button>)}
         <small>{count}/{collectionPartLimit}</small>
       </div>}
-      {sharedAccount && allowParts && tab === "具体型号" && <div className={s.sources}>
+      {pairedCabinet && allowParts && tab === "具体型号" && <div className={s.sources}>
         {["共享型号", "本站型号"].map((title,i) => <button key={title} type="button" aria-pressed={extra === !!i}
           onClick={() => { start(); setExtra(!!i); }}>{title}</button>)}
       </div>}
       {browseKits ? (
         <KitPicker library owned={library.owned} category={{ brand, line: line ?? "" }}
           value={kitId ? [kitId] : []}
-          onPickKit={kit => onSave({ ...tags, modPartIds:modPartIds.filter(id => !kitReference(id)), ...productTags(kit, tags.name, lastName || names[initial.kitId], productLine) }, kit)}
+          onPickKit={kit => onSave({ ...tags, modPartIds:withoutKit(modPartIds), ...productTags(kit, tags.name, lastName || names[initial.kitId], productLine) }, kit)}
         />
       ) : <>
       <SearchInput ariaLabel={"搜索" + tab} placeholder={tab === "具体型号" ? "搜索产品名称、型号或别名" : library && tab === "品牌" ? "搜索全部品牌" : "搜索" + tab}

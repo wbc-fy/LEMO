@@ -21,9 +21,16 @@ onRecordViewRequest((e) => {
 onRealtimeSubscribeRequest((e) => {
   if (require(__hooks + "/_edition.js").domestic()) {
     const id = e.app.findCollectionByNameOrId("private_messages").id;
+    const hidden = new Set(["private_messages", id]);
+    if (require(__hooks + "/_edition.js").toolsOnly()) {
+      for (const name of ["posts","comments","comment_reactions","follows"]) {
+        hidden.add(name);
+        hidden.add(e.app.findCollectionByNameOrId(name).id);
+      }
+    }
     e.subscriptions = e.subscriptions.filter(topic => {
       const collection = topic.split(/[/?]/, 1)[0];
-      return collection !== "private_messages" && collection !== id;
+      return !hidden.has(collection);
     });
   }
   e.next();
@@ -31,6 +38,25 @@ onRealtimeSubscribeRequest((e) => {
 
 // 保留旧记录的撤销和删除。管理员沿用原改件工作流，上传票据也必须先通过 PB 预留。
 if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1") {
+  // 不能通过查询结果条数、排序或反向关系推断国内隐藏的站外编号。
+  onRecordsListRequest(e => {
+    if (!e.auth?.isSuperuser() && e.requestEvent.get("lemoDelegated") !== true) {
+      const query = e.requestEvent.request.url.query();
+      if (["filter","sort"].some(key => /\bsiteRef\b/i.test(query.get(key) || "")))
+        throw new ForbiddenError("工具站不支持按站外编号查询");
+    }
+    e.next();
+  });
+  const hidden = ["posts", "comments", "comment_reactions", "follows"];
+  onRecordsListRequest(e => require(__hooks + "/_edition.js").guardCommunityRead(e), ...hidden);
+  onRecordViewRequest(e => require(__hooks + "/_edition.js").guardCommunityRead(e), ...hidden);
+  onFileDownloadRequest(e => require(__hooks + "/_edition.js").guardCommunityRead(e), "posts");
+  routerUse(e => {
+    const path = e.request.url.path;
+    if (["/api/lemo/author-posts", "/api/lemo/comment-engagement", "/api/lemo/posts/view", "/api/lemo/my-follows"].includes(path)
+        && e.request.method !== "OPTIONS") return require(__hooks + "/_edition.js").guardCommunityRead(e);
+    e.next();
+  });
   onRecordCreateRequest(e => {
     require(__hooks + "/_sitePermissions.js").guardModPart(e);
   }, "mod_parts", "upload_reservations", "mod_part_kits");

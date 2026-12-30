@@ -37,3 +37,15 @@ it("未配置仍用旧站，国内可先限制写入再开入口，错误版本�
     "LEMO_COMMUNITY_ORIGIN=https://lemo67.net/", "NEXT_PUBLIC_PHOTO_UPLOAD=1"])
     expect(() => webBuildSettings(input)).toThrow();
 });
+
+it("国内配对开关从 Compose 到外运构建一致，未设置保持关闭", () => {
+  const compose = readFileSync("docker-compose.yml", "utf8");
+  expect(compose).toContain("LEMO_SHARED_ACCOUNT: ${LEMO_SHARED_ACCOUNT:-0}");
+  expect(compose).toContain("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: ${LEMO_SHARED_ACCOUNT:-0}");
+  expect(readBuildSettings).toContain("LEMO_SHARED_ACCOUNT");
+  expect(readFileSync("scripts/deploy.mjs","utf8")).toContain("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=${pub.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT");
+  const env = "LEMO_SHARED_ACCOUNT=1\nLEMO_EDITION=cn\nNEXT_PUBLIC_LEMO_BACKEND=pocketbase";
+  expect(webBuildSettings(env).NEXT_PUBLIC_LEMO_SHARED_ACCOUNT).toBe("1");
+  for (const bad of [env.replace("=cn", "=legacy"), env.replace("=1", "=true"), env.replace("=pocketbase", "=auto")])
+    expect(() => webBuildSettings(bad)).toThrow();
+});

@@ -40,6 +40,7 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     }
     await page.goto("/me/settings");
     await page.getByRole("link", { name: "国际版", exact: true }).click();
+    await expect(page.getByText("当前乐模号 @" + user.handle, { exact:true })).toBeVisible();
     await page.getByRole("button", { name: "我已了解风险，继续" }).click();
     const exchange = (base: string) => page.waitForResponse(r =>
       r.url() === base + "/api/lemo/international/web" && r.request().method() === "POST");
@@ -54,6 +55,22 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     const shared = await b.json();
     expect(shared.subject).toBe(subject);
     expect(shared.record.id).toBe(user.id);
+    if (user === state.accounts.alice) {
+      // 用刚签发的工具票建立一条公开样本，不写底层库或跳过权限、审核。
+      const create = async (name: string, data: Record<string,unknown>) => {
+        const res = await page.request.post(tools + "/api/collections/" + name + "/records", {
+          headers:{ Origin:full, Authorization:shared.token }, data, maxRedirects:0,
+        });
+        const result = await res.json();
+        expect(res.status(), name + ": " + result.message).toBe(200);
+        return result.id;
+      };
+      const model = await create("owned_models", {
+        isPublic:true,ownerId:user.id,legacyId:"catalog_public",modelName:"联验公开成品",
+        status:"display",addedAt:new Date().toISOString(),cover:{gradient:["#123456","#234567"]},
+      });
+      await create("owned_model_parts", { ownedModelId:model, siteRef:"kit:sitefixture0001" });
+    }
     expect(record.id).not.toBe(user.id);
     expect(record.handle).toBe(user.handle);
     expect(record.name).toBe(user.name);
@@ -81,6 +98,10 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await page.goto("/search");
   await expect(page.getByRole("tab", { name:"模型", exact:true })).toBeVisible();
   await expect(page.getByRole("tab", { name:/^(笔记|用户)$/ })).toHaveCount(0);
+  await page.goto("/tags?type=brand&tab=posts&value=" + encodeURIComponent("联验厂"));
+  const categories = page.getByRole("navigation", { name:"标签内容" });
+  await expect(categories.getByRole("link", {name:"藏品"})).toHaveAttribute("aria-current","page");
+  await expect(categories.getByRole("link", {name:"帖子"})).toHaveCount(0);
   const first = await enter(state.accounts.alice);
   await page.goto(full + "/me/settings");
   await expect(page.getByRole("link", {name:"返回原站"})).toHaveAttribute("href",process.env.E2E_BASE_URL + "/me/settings");
@@ -150,6 +171,19 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("button", {name:"移除仅本站联验改件"})).toBeVisible();
   await expect(page.getByRole("button", {name:"本站型号"})).toBeVisible();
   await expect(page.getByRole("button", {name:/移除仅本站联验型号/})).toHaveCount(0);
+  // 使用已有搜索和标签页。私人关联、未入目录型号均不进入公开反查。
+  await page.goto(full + "/search?q=" + encodeURIComponent("仅本站联验型号"));
+  await page.locator('section[aria-label="本站型号"] a').filter({ hasText:"仅本站联验型号" }).click();
+  await expect(page.locator("h1").filter({hasText:"仅本站联验型号"})).toBeVisible();
+  const examples = page.locator('[data-tag-results="models"]');
+  await expect(examples.getByText("联验公开成品", {exact:true}).first()).toBeVisible();
+  await expect(examples.getByText(itemName)).toHaveCount(0);
+  await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
+  const siteTag = new URL(page.url());
+  await page.locator('section[aria-label="相关型号"] a').filter({hasText:"联验配套机体"}).click();
+  await expect(page.locator("h1").filter({hasText:"联验配套机体"})).toBeVisible();
+  const forbidden = await page.request.get(process.env.E2E_BASE_URL + siteTag.pathname + siteTag.search);
+  expect(await forbidden.text()).not.toContain("仅本站联验型号");
   await page.goto(full + "/?tab=news");
   await expect(page.locator("#lm-panel-news")).toBeVisible();
   await tab("论坛").click();

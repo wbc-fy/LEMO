@@ -7,6 +7,43 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class LemoSecurityPolicyTest {
+    @Test public void onlyInternationalPageOpensFixedAccountEntry() {
+        String original = "https://lemo67.net/login";
+        String account = "https://lemo67.com/community";
+        boolean global = "lemo67.net".equals(BuildConfig.LEMO_HOST);
+        assertEquals(global, LemoSecurityPolicy.opensAccount(original, account, false));
+        assertFalse(LemoSecurityPolicy.opensAccount(original, account, true));
+        assertFalse(LemoSecurityPolicy.opensAccount("https://localhost/", account, false));
+        assertFalse(LemoSecurityPolicy.opensAccount(original, account + "?return=foo", false));
+        assertFalse(LemoSecurityPolicy.opensAccount(original, account + "#secret", false));
+        assertFalse(LemoSecurityPolicy.opensAccount("https://lemo67.net.evil/", account, false));
+        if (global) assertFalse(LemoSecurityPolicy.isBridgeOrigin(account));
+    }
+
+    @Test public void onlyOriginalLoginAndExactHandoffDocuments() {
+        boolean global = "lemo67.net".equals(BuildConfig.LEMO_HOST);
+        assertEquals(global, LemoSecurityPolicy.allowsAccountDocument("GET", "https://lemo67.com/login?returnTo=%2Fcommunity"));
+        assertEquals(global, LemoSecurityPolicy.allowsAccountDocument("POST", "https://lemo67.net/sso"));
+        assertFalse(LemoSecurityPolicy.allowsAccountDocument("GET", "https://lemo67.net/sso"));
+        assertFalse(LemoSecurityPolicy.allowsAccountDocument("POST", "https://lemo67.net/sso?key=x"));
+        assertFalse(LemoSecurityPolicy.allowsAccountDocument("POST", "https://lemo67.com/community"));
+        for (String invalid : new String[]{"http://lemo67.com", "https://lemo67.com:8443/", "https://user@lemo67.com/",
+                "https://lemo67.com.evil/", "file:///x", "javascript:void(0)", "https://lemo67.net/"}) {
+            assertFalse(LemoSecurityPolicy.allowsAccountDocument("GET", invalid));
+        }
+    }
+
+    @Test public void handoffRequiresExactOriginAndProof() {
+        String page = "https://lemo67.net/sso";
+        String proof = "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"";
+        assertEquals("lemo67.net".equals(BuildConfig.LEMO_HOST), LemoSecurityPolicy.validEntry(page, proof));
+        assertFalse(LemoSecurityPolicy.validEntry("https://lemo67.com/sso", proof));
+        assertFalse(LemoSecurityPolicy.validEntry(page + "#", proof));
+        assertFalse(LemoSecurityPolicy.validEntry(page, proof.substring(1)));
+        assertFalse(LemoSecurityPolicy.validEntry(page, proof + ";x()"));
+        assertFalse(LemoSecurityPolicy.validEntry(page, null));
+    }
+
     @Test public void onlyTargetHasBridge() {
         String other = "lemo67.net".equals(BuildConfig.LEMO_HOST) ? "lemo67.com" : "lemo67.net";
         assertTrue(LemoSecurityPolicy.isBridgeOrigin("https://" + BuildConfig.LEMO_HOST));

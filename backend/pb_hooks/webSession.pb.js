@@ -57,17 +57,33 @@ routerAdd("GET", "/api/lemo/international/history", (e) => {
 // 共享库的同号外键占位行不参加选择，只有本站明确列入目录的型号可读。
 if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
   routerAdd("GET", "/api/lemo/site-kits", e => {
-    if (!e.auth) throw new UnauthorizedError();
+    if (!e.auth || e.auth.collection().name !== "users") throw new UnauthorizedError();
     const query = e.request.url.query();
-    const term = query.get("q") || "";
+    const term = (query.get("q") || "").trim();
     const id = query.get("id") || "";
     const page = Number(query.get("page") || "1");
+    const detail = query.get("detail") === "1";
     if (term.length > 60 || !Number.isInteger(page) || page < 1 || page > 10000 ||
-        (id && !/^[a-z0-9]{15}$/.test(id))) throw new BadRequestError();
+        (detail && !id) || (id && (!/^[a-z0-9]{15}$/.test(id) || page !== 1 || term))) throw new BadRequestError();
+    const search = "name~{:term} || aliases~{:term} || brand~{:term} || productNo~{:term} || englishName~{:term}";
     const rows = e.app.findRecordsByFilter("kits", "siteCatalog=true" +
-      (id ? " && id={:id}" : term ? " && name~{:term}" : ""), "name,id", 21, (page-1)*20,
+      (id ? " && id={:id}" : term ? " && (" + search + ")" : ""), "name,id", 21, (page-1)*20,
       id ? {id} : term ? {term} : {});
     e.response.header().set("Cache-Control","no-store");
-    return e.json(200, { items:rows.slice(0,20).map(r => ({id:r.id,title:r.getString("name")})), more:rows.length>20 });
+    const summary = r => ({id:r.id,title:r.getString("name")});
+    const items = rows.slice(0,20).map(summary);
+    if (!detail) return e.json(200, {items, more:rows.length>20});
+    if (!rows.length) return e.json(200, {items, related:[], more:false});
+    // 只有本次明确可见的资料才能用于推荐，不借同号共享型号补图或补字段。
+    const current = items[0];
+    for (const field of ["brand","productNo","grade","productType","scale"]) {
+      current[field] = rows[0].getString(field);
+    }
+    const brand = current.brand;
+    const type = current.productType;
+    const related = brand || type ? e.app.findRecordsByFilter("kits",
+      "siteCatalog=true && id!={:id} && " + (brand ? "brand={:brand}" : "productType={:type}"),
+      "name,id", 6, 0, brand ? {id,brand} : {id,type}).map(summary) : [];
+    return e.json(200, {items, related, more:false});
   });
 }

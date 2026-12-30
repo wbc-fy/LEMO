@@ -1,6 +1,6 @@
 "use client";
 import { toolSearch } from "@lemo/auth/navigation";
-import { toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 
 import { resumeScroll } from "@/features/feed/homeReturn";
 import { MODPART_CATEGORY_KEYS } from "@/lib/config";
@@ -37,6 +37,7 @@ import type { SearchUserState, SearchNoteState, SearchPartState } from "@/featur
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
+import { SiteKitSearch } from "@/features/kits/SiteKitLinks";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
@@ -553,6 +554,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
                 if (tab === "models") setTab("parts");
               }} />}
+            {sharedAccount && visible("models") && !intent.filter && !composing && input.trim() === query &&
+              <SiteKitSearch key={query} keyword={query} />}
             <SearchResults
               selectedKit={!!kitId}
               tab={tab}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { getCommentsPage, subscribeComments, type CommentTarget } from "@/lib/api/posts/comments";
 import type { PostComment } from "@/lib/types";
 
@@ -57,6 +57,10 @@ function updateThread(state: Thread, change: Change): Thread {
 /** 讨论区按帖子或型号编号挂载。分页、实时事件和本人提交共用一份列表。 */
 export function useCommentPages(postId: string, target: CommentTarget, initialComments: PostComment[]) {
   const [{ comments }, dispatch] = useReducer(updateThread, initialComments, initialThread);
+  const loadedRows = useRef<string[]>([]);
+  useEffect(() => {
+    loadedRows.current = comments.flatMap(c => c.rowId ? [c.rowId] : []);
+  }, [comments]);
   const [page, setPage] = useState(1);
   const [loadedPage, setLoadedPage] = useState(0);
   const [pages, setPages] = useState(1);
@@ -88,6 +92,7 @@ export function useCommentPages(postId: string, target: CommentTarget, initialCo
       item => { if (active) dispatch({ type: "append", item }); },
       rowId => { if (active) dispatch({ type: "delete", rowId }); },
       target,
+      () => loadedRows.current,
     ).then(stop => {
       if (active) unsubscribe = stop;
       else stop();

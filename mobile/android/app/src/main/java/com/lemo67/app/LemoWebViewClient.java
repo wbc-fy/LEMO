@@ -25,7 +25,7 @@ import java.util.Map;
  * 受控 WebViewClient。
  *
  * 导航策略集中在这里，避免依赖 Capacitor 的 allowNavigation 默认行为：
- * - 主框架只允许 https://lemo67.com（apex）；www 先规范到 apex，
+ * - 主框架只允许构建目标站点（apex）；www 先规范到 apex，
  *   开发构建额外允许模拟器/本机 http 地址。
  * - 站外 http(s) 链接交给系统浏览器；javascript/file/content/data 不进入 WebView。
  * - 子资源允许 HTTPS（CDN/OSS/Turnstile），拒绝明文 HTTP（开发本机除外）和 file/content。
@@ -84,6 +84,10 @@ public class LemoWebViewClient extends BridgeWebViewClient {
             return !LemoSecurityPolicy.isAllowedSubresourceScheme(raw, BuildConfig.DEBUG);
         }
 
+        if (LemoSecurityPolicy.opensAccount(view.getUrl(), raw, isRedirect)) {
+            activity.openAccountWindow(view);
+            return true;
+        }
         if (LemoSecurityPolicy.isWwwMainFrame(raw)) {
             String canonical = LemoSecurityPolicy.canonicalMainFrame(raw);
             if (!canonical.equals(raw)) {
@@ -150,6 +154,7 @@ public class LemoWebViewClient extends BridgeWebViewClient {
 
     @Override
     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+        activity.closeAccountWindow();
         super.onPageStarted(view, url, favicon);
         if (url == null) return;
         // 服务端 30x 可能绕过 shouldOverrideUrlLoading：主框架只允许唯一桥 origin。

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { pb, toolPb } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { privatePicture } from "@/lib/api/privatePictures";
 import { fetchModPlayUrl } from "@/lib/api/modparts/delivery";
-import { pb } from "@/lib/pocketbase";
 import { decideMedia } from "@/lib/api/admin/patrol";
 import { askReason, errText } from "./shared";
 
@@ -23,7 +24,7 @@ function Preview({ path, mark }: { path: string; mark: () => void }) {
   const [failed, fail] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    privatePicture(pb().buildURL(path), controller.signal)
+    privatePicture(path, controller.signal)
       .then((url) => {
         if (!controller.signal.aborted) setUrl(url);
       })
@@ -62,7 +63,26 @@ export function MediaReview({
   const [busy, lock] = useState(false);
   const [error, fail] = useState("");
   const [expand, show] = useState(false);
+  // 展开过的图片和附件确认仅属于发起审核时的两张票据。
+  const review = useRef<AbortController | undefined>(undefined);
+  const [expired, expire] = useState(false);
+  useEffect(() => {
+    const session = new AbortController();
+    review.current = session;
+    const close = () => {
+      session.abort();
+      expire(true);
+      set([]);
+      check(false);
+    };
+    const off = sharedAccount ? pb().authStore.onChange(close) : undefined;
+    const stop = sharedAccount ? toolPb().authStore.onChange(close) : undefined;
+    return () => { off?.(); stop?.(); session.abort(); };
+  }, []);
+  if (expired) return <span role="alert">账号已变化，请刷新后重新核验</span>;
   async function download(prefer: "processed" | "original") {
+    const signal = review.current?.signal;
+    if (!signal || signal.aborted) return;
     if (
       !(await confirmAction(
         "获取待审附件",
@@ -70,6 +90,7 @@ export function MediaReview({
       ))
     )
       return;
+    if (signal.aborted) return;
     lock(true);
     fail("");
     try {
@@ -78,6 +99,7 @@ export function MediaReview({
       const url = new URL(result.link.url);
       if (url.protocol !== "https:") throw new Error("附件地址异常");
       const res = await fetch(url, {
+        signal,
         credentials: "omit",
         cache: "no-store",
         redirect: "error",
@@ -85,6 +107,7 @@ export function MediaReview({
       });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
+      if (signal.aborted) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
       a.download =
@@ -101,6 +124,8 @@ export function MediaReview({
     }
   }
   async function decide(action: "return" | "approve") {
+    const signal = review.current?.signal;
+    if (!signal || signal.aborted) return;
     const note =
       action === "return" ? await askReason("退回草稿", title) : "人工核对正文、图片及所附文件后放行";
     if (
@@ -112,11 +137,12 @@ export function MediaReview({
     lock(true);
     fail("");
     try {
+      if (signal.aborted) return;
       await decideMedia({
         kind, id, updated, action, note,
         attachmentChecked: checked || (kind !== "mod_parts" && !blocked),
       });
-      done();
+      if (!signal.aborted) done();
     } catch (e) {
       fail(errText(e));
     } finally {

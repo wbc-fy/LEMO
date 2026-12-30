@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
-import Cover from "@/components/ui/Cover";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
+import TagResults from "./TagResults";
+import SiteKit, { PartModels } from "./SiteKit";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { siteTag, tagHref, type SiteTag } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
 import { kitsByIds } from "@/lib/api/kits/search";
 import { getModPartPublic } from "@/lib/api/modparts/catalog";
-import { size, taggedModels, taggedParts, taggedPosts, type Entry } from "@/lib/api/tagHub";
+import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
 import type { Kit } from "@/lib/types";
 import s from "./page.module.css";
 
@@ -35,37 +38,26 @@ async function describeTag(tag: SiteTag): Promise<{ title: string; kit?: Kit; hr
   return { title: value };
 }
 
-function Card({ item }: { item: Entry }) {
-  const body = <>
-    <div className={s.thumb}>
-      {item.cover || item.image
-        ? <Cover ratio="1-1" cover={item.cover ?? { url: item.image, gradient: ["#f5f5f5", "#fafafa"] }} artSize={28} />
-        : <span>{item.title.slice(0, 36)}</span>}
-    </div>
-    <div className={s.caption}>
-      <strong className="lm-ellipsis-2">{item.title}</strong>
-      <small className="lm-ellipsis-1">{item.by}{item.external && " ↗"}</small>
-    </div>
-  </>;
-  return item.external ? <a href={item.href} target="_blank" rel="noopener noreferrer nofollow">{body}</a>
-    : <Link prefetch={false} href={item.href}>{body}</Link>;
-}
-
 type Params = Record<string, string | string[] | undefined>;
 export default async function TagPage({ searchParams }: { searchParams: Promise<Params> }) {
   const { type, value, tab, page } = await searchParams;
-  const tag = typeof type === "string" && typeof value === "string" ? siteTag(type, value) : null;
-  if (!tag) notFound();
-  const current = tabs.find(([name]) => name === tab) ?? tabs[0];
+  if (typeof type !== "string" || typeof value !== "string") notFound();
   const index = typeof page === "string" && /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1;
+  if (type === "kit" && siteKit(value)) {
+    if (!sharedAccount || !siteLink(value)) notFound();
+    return <SiteKit key={value + "/" + index} reference={value} index={index} />;
+  }
+  const tag = siteTag(type, value);
+  if (!tag) notFound();
+  const visible = toolsOnly ? tabs.filter(([name]) => name !== "posts") : tabs;
+  const current = visible.find(([name]) => name === tab) ?? visible[0];
   const base = tagHref(tag.kind, tag.value);
-  const href = (n: number) => base + "&tab=" + current[0] + "&page=" + n;
   const info = await describeTag(tag);
   if (!info) notFound();
   const load = () => current[0] === "posts" ? taggedPosts(tag, index)
     : current[0] === "models" ? taggedModels(tag, index) : taggedParts(tag, index, loadMarket, info.kit);
-  const result = await load().catch(() => null);
-  const total = Math.ceil((result?.total ?? 0) / size);
+  const pairedPart = sharedAccount && tag.kind === "part" && current[0] === "models";
+  const result = pairedPart ? null : await load().catch(() => null);
   return <>
     <TopBar showBack title="站内标签" />
     <div className={"lm-page " + s.root}>
@@ -75,17 +67,11 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
         {info.href && <Link href={info.href}>{tag.kind === "kit" ? "型号资料" : "改件详情"}<IconChevronRight size={14} /></Link>}
       </header>
       <nav aria-label="标签内容" className={s.tabs}>
-        {tabs.map(([name, label]) => <Link key={name} prefetch={false} replace href={base + "&tab=" + name}
+        {visible.map(([name, label]) => <Link key={name} prefetch={false} replace href={base + "&tab=" + name}
           aria-current={name === current[0] ? "page" : undefined}>{label}</Link>)}
       </nav>
-      {!result ? <p className={s.empty}>加载失败，<a href={href(index)}>重试</a></p> :
-        result.items.length ? <div className={s.grid} data-tag-results={current[0]}>{result.items.map(item => <Card key={item.href} item={item} />)}</div>
-        : <p className={s.empty}>暂无相关{current[1]}</p>}
-      {(index > 1 || total > 1) && <nav aria-label="分页" className={s.pages}>
-        {index > 1 && <Link href={href(Math.max(1, Math.min(total, index - 1)))}>上一页</Link>}
-        {total >= index && <span>{index} / {total}</span>}
-        {index < total && <Link href={href(index + 1)}>下一页</Link>}
-      </nav>}
+      {pairedPart ? <PartModels key={value + "/" + index} id={value} index={index} />
+        : <TagResults result={result} index={index} base={base} kind={current[0]} label={current[1]} />}
     </div>
   </>;
 }

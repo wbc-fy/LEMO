@@ -75,6 +75,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     };
     const a = await login("shared_a");
     const b = await login("shared_b");
+    const collectionId = (db, name) => db.prepare("SELECT id FROM _collections WHERE name=?").get(name).id;
     const writer = b.client;
     const interaction = {ownerId:b.original,postId:"legacy_sample"};
     const deniedLike = await writer.tryCreate("user_interactions",{...interaction,kind:"like"});
@@ -93,6 +94,20 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       const rejected = await writer.tryCreate(collection, { ownerId:b.original, authorId:b.original });
       assert.notEqual(rejected.status,200,collection);
     }
+    // 工具站隐藏旧社区内容，集合名和底层集合编号一致。保留管理入口和公开目录。
+    for (const name of ["posts","comments","comment_reactions","follows"]) {
+      for (const collection of [name,collectionId(cnDb,name)]) {
+        const path = "/api/collections/"+collection+"/records";
+        assert.equal((await writer.request("GET",path)).status,403,name);
+        assert.equal((await there(path,null)).status,403,name);
+      }
+    }
+    assert.equal((await a.client.request("GET","/api/collections/posts/records")).status,200);
+    for (const key of ["author-posts","comment-engagement","my-follows"]) {
+      assert.equal((await writer.request("GET","/api/lemo/"+key)).status,403,key);
+    }
+    assert.equal((await writer.request("POST","/api/lemo/posts/view",{legacyId:"legacy_sample"})).status,403);
+    assert.equal((await writer.request("GET","/api/collections/mod_parts/records")).status,200);
     const youth = "/api/lemo/youth";
     assert.equal((await there(youth,a.tools,{action:"status",accountId:a.original})).status,200);
     assert.equal((await there(youth,a.tools,{action:"status",accountId:b.original})).status,403);
@@ -119,7 +134,6 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await full.superuser.get("upload_jobs",queued.id)).status,"succeeded");
     assert.notEqual(a.id,b.id);
     assert.notEqual(claims(a.token).toolSid,claims(b.tools).sid);
-    const collectionId = (db, name) => db.prepare("SELECT id FROM _collections WHERE name=?").get(name).id;
     for (const name of ["owned_models","owned_albums","owned_model_parts","collection_sets","kits"]) {
       for (const key of [name,collectionId(localDb,name)]) {
         assert.equal((await here("/api/collections/"+key+"/records",a.token)).status,403);
@@ -159,10 +173,21 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       isPublic:true,ownerId:a.original,legacyId:"local_exhibit",modelName:"仅保留在工具端",status:"display",
       addedAt:new Date().toISOString(),cover:{gradient:["#123456","#234567"]},
     });
-    const special = await full.superuser.create("kits",{name:"站点专属",siteCatalog:true});
+    const special = await full.superuser.create("kits",{name:"站点专属",brand:"测试厂",siteCatalog:true});
+    const similar = await full.superuser.create("kits",{name:"联验推荐",brand:"测试厂",siteCatalog:true});
+    await full.superuser.create("kits",{name:"未授权档案",brand:"测试厂"});
+    await cn.superuser.create("kits",{id:special.id,name:"国内同号",brand:"国内厂"});
     const kitPath = "/api/lemo/site-kits?id=" + special.id;
     assert.equal((await here(kitPath,null)).status,401);
     assert.deepEqual((await here(kitPath,a.token)).body.items,[{ id:special.id,title:"站点专属" }]);
+    const detailPath = kitPath + "&detail=1";
+    assert.equal((await here(detailPath,null)).status,401);
+    const detail = (await here(detailPath,a.token)).body;
+    assert.equal(detail.items[0].brand,"测试厂");
+    assert.deepEqual(detail.related,[{id:similar.id,title:"联验推荐"}]);
+    localDb.prepare("UPDATE kits SET siteCatalog=0 WHERE id=?").run(special.id);
+    assert.deepEqual((await here(detailPath,a.token)).body,{items:[],related:[],more:false});
+    localDb.prepare("UPDATE kits SET siteCatalog=1 WHERE id=?").run(special.id);
     const linkPath = "/api/collections/owned_model_parts/records";
     const link = {ownedModelId:exhibit.id,siteRef:"kit:" + special.id};
     const rejected = await a.client.tryCreate("owned_model_parts",link);
@@ -175,6 +200,12 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await there(rowPath,a.tools)).body.siteRef,link.siteRef);
     assert.equal((await a.client.request("GET",rowPath)).body.siteRef,"kit:hidden");
     assert.equal((await there(rowPath,a.tools)).body.siteRef,link.siteRef);
+    const scoped = "?filter="+encodeURIComponent('siteRef="'+link.siteRef+'"');
+    assert.equal((await a.client.request("GET",linkPath+scoped)).status,403);
+    assert.equal((await a.client.request("GET",linkPath+"?sort=-siteRef")).status,403);
+    assert.equal((await a.client.request("GET","/api/collections/owned_models/records?filter="+
+      encodeURIComponent('owned_model_parts_via_ownedModelId.siteRef?="'+link.siteRef+'"'))).status,403);
+    assert.equal((await there(linkPath+scoped,a.tools)).body.items[0].id,created.body.id);
     const unlink = rowPath + "?unlink=" + created.body.id;
     assert.equal((await a.client.request("DELETE",rowPath)).status,403);
     assert.equal((await there(rowPath,a.tools,undefined,origin,"DELETE")).status,403);
@@ -214,6 +245,17 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       "/api/batch","/api/realtime","/api/lemo/sms/bind","/api/files/token",root+"account"])
       assert.equal((await here(path,a.token,{})).status,403);
     assert.equal((await here("/api/collections/users/records/"+a.id,a.token,{email:"x@example.invalid"},origin,"PATCH")).status,401);
+    // 配对端仍走原站收发，重试不能产生重复私信，工具端不落内容。
+    const mail = "/api/lemo/messages/";
+    const payload = { recipientId:b.id, text:"合成模型配色讨论", clientToken:randomBytes(16).toString("hex") };
+    const sent = await here(mail+"send",a.token,payload);
+    assert.equal(sent.status,200,JSON.stringify(sent.body));
+    const messageId = sent.body.message.id;
+    assert.equal((await here(mail+"send",a.token,payload)).body.message.id,messageId);
+    assert.equal((await here(mail+"read",b.token,{peerId:a.id})).body.marked,1);
+    assert.equal((await here(mail+"hide",b.token,{messageId})).status,200);
+    assert.equal((await writer.request("POST",mail+"send",{recipientId:a.original,text:"工具端不可发送"})).status,403);
+    assert.equal(cnDb.prepare("SELECT count(*) AS n FROM private_messages").get().n,0);
     const patrol = "/api/lemo/patrol";
     const manage = body => here(patrol,b.token,body);
     assert.equal((await here(patrol,a.token,{})).status,403);
@@ -255,6 +297,8 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await here(identity,a.token,{})).status,401);
     cnDb.prepare("UPDATE users SET smsReceipt=? WHERE id=?").run("v1."+randomBytes(36).toString("hex"),a.original);
     assert.equal((await a.account("revoke")).status,200);
+    assert.equal((await here(detailPath,a.token)).status,401);
+    assert.equal((await here(mail+"send",a.token,payload)).status,401);
     assert.equal((await approve()).status,403);
     assert.equal((await here(identity,a.token,{})).status,401);
     assert.equal((await there(identity,a.tools,{})).status,401);
