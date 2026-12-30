@@ -29,7 +29,7 @@ import { hostname } from "node:os";
 
 import { Pb } from "./pb.mjs";
 import { makeIO, processGlb, countPieces, PIPELINE_VERSION } from "./process.mjs";
-import { makeOssTransport } from "./transport-oss.mjs";
+import { makeModelTransport } from "./transport-private.mjs";
 import { resolveWorkerLimits, inspectGlb, assertWithinLimits, withTimeout, estimateStlTriangles } from "./limits.mjs";
 import { runTaskInChild } from "./task-runner.mjs";
 
@@ -165,7 +165,7 @@ export async function runOnce(args) {
       return { id: job.id, ok: true };
     }
     await bounded(pb.setStage(job.id, "download", leaseToken), "回写阶段");
-    const bytes = await bounded(transport.get(job.inputKey), "下载");
+    const bytes = await bounded(transport.get(job.inputKey, head), "下载");
     // 兜底：transport 的 head 可能不可信（本地 transport 与真实字节同源，但多一道不吃亏）
     if (bytes.length > cfg.maxGlbBytes) {
       throw new Error(
@@ -529,7 +529,7 @@ async function boot() {
     process.exit(1);
   }
   const pb = new Pb(cfg.pb);
-  const transport = makeOssTransport(cfg.oss);
+  const transport = makeModelTransport(cfg.oss, process.env);
   /* R-16 跟进：**父进程不再提前 makeIO()**。加工在子进程里（task-child.mjs）自己做 IO，
      父进程保持瘦身（省下的 wasm 常驻内存留给子进程工作集）；回填用 io 由 makeIo 工厂惰性创建。 */
   await mainLoop({ pb, transport, executor: "child", makeIo: makeIO, backfill: true });

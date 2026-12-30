@@ -223,7 +223,9 @@ export function runTaskInChild({
       child = fork(childPath, [], {
         // payload 走 env：只有路径与数字，远小于参数上限；避免大 Buffer 过 IPC
         env: {
-          ...process.env,
+          // 解码进程只处理本地文件，不继承对象存储密钥和加工身份凭据路径。
+          ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+            !/^(R2_|OSS_|WORKER_PASSWORD_FILE$)/i.test(key))),
           LEMO_TASK_PAYLOAD: JSON.stringify({ jobId, inputPath, outputPath, limits }),
           LEMO_TASK_JOB_ID: String(jobId),
           // 子进程自己也是 worker 逻辑：显式标记，排障时一眼能认出是 fork 出来的加工进程

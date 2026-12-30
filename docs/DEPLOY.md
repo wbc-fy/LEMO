@@ -1,6 +1,14 @@
 # LEMO 部署手册（本地生产化 批次5⑦ + 公网内测 批次6④）
 
-> 双站沿用国内 CDN 与 OSS，切换前完成[双站媒体和网关核验](../international/README.md)。本页单机步骤只适用于原站。外运镜像和服务器构建均从 Compose 配置读取版本、入口、静态前缀和媒体参数。修改这些公开参数后重新构建对应网页。
+## 配对完整站的独立存储
+
+只对 services/backend-global 使用独立环境文件。网页构建需要 NEXT_PUBLIC_TURNSTILE_SITEKEY，运行时需要 TURNSTILE_SECRET。兼容 GLOBAL_TURNSTILE_SITEKEY 和 GLOBAL_TURNSTILE_SECRET，后者优先。更换站点公钥后重新构建网页。正式实例必须提供独立 GLOBAL_SUPERUSER_EMAIL 和密码，禁止使用测试账户。保持严格模式，账号验证和找回密码由账号站处理，不把国内 SMTP 密码下发到本站。
+
+- 私有改件使用 R2_ENDPOINT、R2_MODS_BUCKET、R2_MODS_AK、R2_MODS_SK，桶限定 lemo-intl-mods。CORS 仅放行两条国际网页来源的 GET、HEAD、PUT，允许 Content-Type 和 If-None-Match。加工容器以 worker profile 运行。签名读取沿用原有权限，模型、加工件和受限文件不得放入公开桶。
+- 需要公开缩略图时在 compose.yml 后叠加 media.compose.yml 并重新构建 web，默认项目名 lemo-global。仅为 thumbnails 提供 R2_MEDIA_BUCKET、R2_MEDIA_AK、R2_MEDIA_SK、R2_MEDIA_PUBLIC_URL、CF_ZONE_ID、CF_PURGE_TOKEN。令牌只需国际域名 Cache Purge。单副本运行，保留 global_media_state 卷及撤回记录。每轮结束后等待一分钟再扫描，先处理撤回，清理失败下轮重试。索引缺失时回到本站 PB。只发布匿名可见、已发布、明确 original 且授权 print 或 remix 的效果图静态缩略图。模型预览仍须签名。CDN 清理不能撤回浏览器已保存的副本。停用前应先撤回对应内容，核对索引与边缘响应后再停任务。
+- backup.compose.yml 单独使用，不与运行站点叠加。仅给该任务提供 R2_BACKUP_ENDPOINT、R2_BUCKET、R2_BACKUP_AK、R2_BACKUP_SK。沿用香港的 HK01 生成器，只读挂载国际数据卷，只收集 global/data.db、global/auxiliary.db 和 global/storage。快照输出交给 docker compose --env-file <备份环境文件> -f services/backend-global/backup.compose.yml run --rm -T backup 的标准输入。上传到 lemo-intl-backup 的 international/pb/v1/，同日同密文重复运行仅校验，不覆盖。单包超过 23 MiB 时拒绝上传，必须先调整现有快照容量策略。恢复要另取私钥、校验密文和 SQLite 完整性并抽查附件。该快照不包含 R2 模型对象。定时和保留策略需独立启用，禁止复用国内备份计划。
+
+> 共享展柜与模型目录沿用国内 CDN 与 OSS，国际改件使用独立存储。正式切换前完成[双站媒体和网关核验](../international/README.md)。本页单机步骤只适用于原站。外运镜像和服务器构建均从 Compose 配置读取版本、入口、静态前缀和媒体参数。修改这些公开参数后重新构建对应网页。
 
 > 部署前体检 `npm run preflight`、迁移演练 `npm run drill:migrations`、备份恢复演练 `npm run drill:restore`；完整验收与回滚清单见 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md)。
 

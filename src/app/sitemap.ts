@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { listModPartsPage } from "@/lib/api";
-import { featureFlags } from "@/lib/config";
+import { featureFlags, publicOrigin as base } from "@/lib/config";
 
 /**
  * sitemap（M0 SEO 收口，PLAN §5「条目页能被搜索引擎抓到」的落点）——
@@ -10,7 +10,6 @@ import { featureFlags } from "@/lib/config";
  * B3：翻页取全量已发布改件（单页 200 上限不再截断后页；20 页 = 4000 件安全帽）。
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = "https://lemo67.com";
   const now = new Date();
   const statics: MetadataRoute.Sitemap = [
     { url: `${base}/`, lastModified: now },

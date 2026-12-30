@@ -86,12 +86,16 @@ it("拒绝站点互换、入口不匹配、临时解析或构建变量串用，�
 function paired() {
   const { cn, intl } = configs();
   const local = "http://pocketbase:8090";
+  const models = {
+    R2_ENDPOINT: "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com", R2_MODS_BUCKET: "lemo-intl-mods",
+    R2_MODS_AK: "b".repeat(32), R2_MODS_SK: "c".repeat(64),
+  };
   Object.assign(cn.web.build.args, { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_BACKEND: "pocketbase" });
   Object.assign(cn.pocketbase.environment, { LEMO_SHARED_ACCOUNT: "1" });
   const pocketbase = {
     build: { dockerfile: "Dockerfile" },
     environment: {
-      APP_URL: origin, LEMO_SHARED_ACCOUNT: "1", LEMO_EDITION: "legacy", LEMO_SECURITY_STRICT: "1",
+      APP_URL: origin, TURNSTILE_SECRET: secret+"turnstile", LEMO_SHARED_ACCOUNT: "1", LEMO_EDITION: "legacy", LEMO_SECURITY_STRICT: "1",
       LEMO_ALLOW_DEMO: "0", LEMO_RATE_LIMITS_ENABLED: "1",
       LEMO_COMMUNITY_ORIGIN: origin, LEMO_PB_ORIGIN: api, LEMO_BRIDGE_SECRET: secret,
     },
@@ -100,13 +104,13 @@ function paired() {
       { type: "volume", source: "worker_auth", target: "/run/lemo-worker" }],
   };
   const web = {
-    build: { dockerfile: "Dockerfile", args: { ...intl.web.build.args, NEXT_PUBLIC_LEMO_EDITION: "legacy",
+    build: { dockerfile: "Dockerfile", args: { ...intl.web.build.args, NEXT_PUBLIC_TURNSTILE_SITEKEY: "sitekey", NEXT_PUBLIC_LEMO_EDITION: "legacy",
       NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: "https://lemo67.com",
       NEXT_PUBLIC_POCKETBASE_URL: "https://api.lemo67.net", NEXT_PUBLIC_LEMO_TOOL_PB_URL: api } },
-    environment: { APP_URL: origin, LEMO_PB_SERVER_URL: local, LEMO_SECURITY_STRICT: "1" },
+    environment: { ...models, TURNSTILE_SECRET: secret+"turnstile", APP_URL: origin, LEMO_PB_SERVER_URL: local, LEMO_SECURITY_STRICT: "1" },
     ports: intl.web.ports,
   };
-  const worker = { build: { dockerfile: "worker/Dockerfile" }, environment: { LEMO_PB_SERVER_URL: local },
+  const worker = { build: { dockerfile: "worker/Dockerfile" }, environment: { ...models, LEMO_PB_SERVER_URL: local },
     read_only: true, volumes: [{ type: "volume", source: "worker_auth", target: "/run/lemo-worker", read_only: true }] };
   return {
     cn: { services: cn, volumes: { pb_data: { name: "cn_data" }, worker_auth: { name: "cn_worker" } } },
@@ -132,6 +136,15 @@ it("原站配对检查工具与社区身份、共享媒体、数据卷及后台�
     i => { i.global.services.pocketbase.volumes[0].type = "bind"; },
     i => { i.global.services.worker.environment.LEMO_PB_SERVER_URL = api; },
     i => { i.global.services.worker.volumes[0].read_only = false; },
+    i => { i.global.services.web.environment.TURNSTILE_SECRET = ""; },
+    i => { i.global.services.web.build.args.NEXT_PUBLIC_TURNSTILE_SITEKEY = ""; },
+    i => { i.global.services.web.environment.R2_ENDPOINT += ".example.invalid"; },
+    i => { i.global.services.worker.environment.R2_MODS_BUCKET = "lemo-intl-backup"; },
+    i => { i.global.services.web.environment.R2_MODS_SK = ""; },
+    i => { i.global.services.web.environment.R2_MODS_AK = i.global.services.worker.environment.R2_MODS_AK = "short"; },
+    i => { Object.assign(i.global.services.pocketbase.environment, { SMTP_HOST: "example.invalid" }); },
+    i => { Object.assign(i.global.services.worker.environment, { OSS_MODS_AK: secret }); },
+    i => { Object.assign(i.global.services.web.environment, { R2_BACKUP_SK: secret }); },
     i => { i.global.services.pocketbase.volumes[1].source = "cn_worker"; },
     i => { i.global.volumes.global_data.name = "cn_data"; },
     i => { i.global.volumes.worker_auth.name = "cn_worker"; },
@@ -149,4 +162,26 @@ it("原站配对检查工具与社区身份、共享媒体、数据卷及后台�
     expect(inspect).toThrow(/[一-龥]/);
     expect(inspect).not.toThrow(/synthetic-only|cn_worker|cn_data|lemo67|example.invalid/);
   }
+});
+
+it("公开缩略图仅使用独立媒体凭证，网页只读索引", () => {
+  const { cn, global } = paired();
+  const { web } = global.services;
+  const state = { type: "volume", source: "global_media_state", target: "/media-state", read_only: true };
+  Object.assign(web, { volumes: [state] });
+  Object.assign(web.build.args, { NEXT_PUBLIC_LEMO_MEDIA: "1" });
+  const config = {
+    R2_MEDIA_BUCKET: "lemo-intl-media", R2_MEDIA_PUBLIC_URL: "https://media.lemo67.net",
+    R2_MEDIA_AK: "d".repeat(32), R2_MEDIA_SK: "e".repeat(64), R2_ENDPOINT: web.environment.R2_ENDPOINT,
+    CF_ZONE_ID: "f".repeat(32), CF_PURGE_TOKEN: "g".repeat(40),
+  };
+  Object.assign(global.services, { thumbnails: { image: "lemo-global-web:latest", environment: config,
+    volumes: [{ ...state, read_only: false }, { type: "bind", target: "/app/media.mjs", read_only: true }] } });
+  const check = () => checkProductBuild(cn, global);
+  expect(check).not.toThrow();
+  state.read_only = false;
+  expect(check).toThrow();
+  state.read_only = true;
+  Object.assign(config, { R2_MODS_AK: "a".repeat(32) });
+  expect(check).toThrow();
 });

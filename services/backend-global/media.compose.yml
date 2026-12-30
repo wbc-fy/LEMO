@@ -1,0 +1,31 @@
+# 仅与完整站 compose.yml 叠加，媒体进程与网页共用构建产物，不持有私有桶或用户凭证。
+services:
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_LEMO_MEDIA: "1"
+    volumes:
+      - global_media_state:/media-state:ro
+  thumbnails:
+    image: lemo-global-web:latest
+    pull_policy: never
+    depends_on:
+      - web
+    command: ["node", "/app/media.mjs"]
+    environment:
+      CF_ZONE_ID: ${CF_ZONE_ID:?缺少国际区域编号}
+      CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:?缺少清缓存授权}
+      R2_ENDPOINT: ${R2_ENDPOINT:?缺少 R2 端点}
+      R2_MEDIA_BUCKET: ${R2_MEDIA_BUCKET:?缺少公开媒体桶}
+      R2_MEDIA_PUBLIC_URL: ${R2_MEDIA_PUBLIC_URL:?缺少公开媒体域名}
+      R2_MEDIA_AK: ${R2_MEDIA_AK:?缺少媒体凭证}
+      R2_MEDIA_SK: ${R2_MEDIA_SK:?缺少媒体凭证}
+    volumes:
+      - ./media.mjs:/app/media.mjs:ro
+      - global_media_state:/media-state
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      disable: true
+volumes:
+  global_media_state:

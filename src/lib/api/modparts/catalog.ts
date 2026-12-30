@@ -132,6 +132,13 @@ export function mapPartRow(
   const p = parseRow(modPartRowSchema, raw);
   if (!p) return null;
   const author = authorById.get(p.authorId);
+  const photos = derivePhotoList(raw, "effectPhotos");
+  if (process.env.NEXT_PUBLIC_LEMO_MEDIA === "1" && process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" &&
+      process.env.NEXT_PUBLIC_LEMO_EDITION === "legacy" && p.status === "published") {
+    for (const photo of photos) {
+      photo.url = "/api/mod-parts/thumbnail?" + new URLSearchParams({ id: String(raw.id), file: photo.filename });
+    }
+  }
   return {
     id: String(raw.id),
     authorId: p.authorId,
@@ -162,7 +169,7 @@ export function mapPartRow(
     commentCount: p.commentCount,
     // 效果图三档从原始行派生（getURL 要 collectionId/id，zod 后拿不到）；
     // 列表卡吃 url、详情大图 urlLg、灯箱 urlFull（三档口径同 posts）
-    effectPhotos: derivePhotoList(raw, "effectPhotos"),
+    effectPhotos: photos,
     // 展示名回落 handle：11-17 起昵称选填，留空账户 name="" 不能显示成「设计师」
     authorName: author ? String(author.name ?? "") || String(author.handle ?? "") : undefined,
     authorHandle: author ? String(author.handle ?? "") : undefined,

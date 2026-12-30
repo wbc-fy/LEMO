@@ -23,11 +23,25 @@ export function checkInternational(services, media) {
   const server = paired ? pocketbase : community;
   const internal = "http://pocketbase:8090";
   if (paired) {
-    requireSetting(Object.keys(services).every(key => ["web", "pocketbase", "worker"].includes(key)),
+    requireSetting(Object.keys(services).every(key => ["web", "pocketbase", "worker", "thumbnails"].includes(key)),
       "完整站不能混用独立社区或国内后台任务");
     requireSetting(web?.build?.dockerfile === "Dockerfile" && pocketbase.build?.dockerfile === "Dockerfile" &&
       !Object.keys(pocketbase.build.args ?? {}).length, "原站镜像入口");
     const env = pocketbase.environment;
+    const runtime = web.environment;
+    requireSetting(!!web.build.args?.NEXT_PUBLIC_TURNSTILE_SITEKEY?.trim() && !!runtime?.TURNSTILE_SECRET?.trim() &&
+      env?.TURNSTILE_SECRET === runtime.TURNSTILE_SECRET, "完整站校验密钥");
+    const r2 = /^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/;
+    requireSetting(r2.test(runtime.R2_ENDPOINT) && runtime.R2_MODS_BUCKET === "lemo-intl-mods" &&
+      /^[a-f0-9]{32}$/.test(runtime.R2_MODS_AK) && /^[a-f0-9]{64}$/.test(runtime.R2_MODS_SK),
+      "完整站改件 R2");
+    const fields = ["R2_ENDPOINT", "R2_MODS_BUCKET", "R2_MODS_AK", "R2_MODS_SK"];
+    requireSetting(!worker || fields.every(key => worker.environment?.[key] === runtime[key]), "加工服务存储归属");
+    for (const service of [web, pocketbase, worker].filter(Boolean)) {
+      requireSetting(!Object.entries(service.environment ?? {}).some(([key, value]) => value &&
+        /^(?:OSS_MODS_|SMTP_|CF_|R2_MEDIA_|R2_BACKUP_|RCLONE_|R2_BUCKET$)/.test(key)), "完整站凭证隔离");
+    }
+    requireSetting(!fields.some(key => env[key]), "改件凭证不可传入账号服务");
     requireSetting(env?.LEMO_EDITION === "legacy" && env.LEMO_SHARED_ACCOUNT === "1" &&
       env.LEMO_SECURITY_STRICT === "1" && env.LEMO_ALLOW_DEMO === "0" && env.LEMO_RATE_LIMITS_ENABLED === "1" &&
       !env.LEMO_INTERNAL_ALLOW_OPEN && env.APP_URL === hk && web.environment?.LEMO_SECURITY_STRICT === "1",
@@ -35,7 +49,20 @@ export function checkInternational(services, media) {
     const mounted = (service, source, target, readOnly = false) => service.volumes?.some(v =>
       v.type === "volume" && v.source === source && v.target === target && !!v.read_only === readOnly);
     requireSetting(pocketbase.volumes?.length === 2 && mounted(pocketbase, "global_data", "/pb/pb_data") &&
-      mounted(pocketbase, "worker_auth", "/run/lemo-worker") && !web.volumes?.length, "完整站独立数据卷");
+      mounted(pocketbase, "worker_auth", "/run/lemo-worker"), "完整站独立数据卷");
+    const thumb = services.thumbnails;
+    if (thumb) {
+      const config = thumb.environment;
+      requireSetting(web.build.args.NEXT_PUBLIC_LEMO_MEDIA === "1" && thumb.image === "lemo-global-web:latest" &&
+        !thumb.ports?.length && thumb.volumes?.length === 2 && mounted(thumb, "global_media_state", "/media-state") &&
+        web.volumes?.length === 1 && mounted(web, "global_media_state", "/media-state", true) &&
+        config?.R2_MEDIA_BUCKET === "lemo-intl-media" && config.R2_MEDIA_PUBLIC_URL === "https://media.lemo67.net" &&
+        config.R2_ENDPOINT === runtime.R2_ENDPOINT && config.R2_MEDIA_AK !== runtime.R2_MODS_AK &&
+        /^[a-f0-9]{32}$/.test(config.R2_MEDIA_AK) && /^[a-f0-9]{64}$/.test(config.R2_MEDIA_SK) &&
+        /^[a-f0-9]{32}$/.test(config.CF_ZONE_ID) && /^[\w-]{35,120}$/.test(config.CF_PURGE_TOKEN) &&
+        Object.keys(config).every(k => /^(R2_ENDPOINT|R2_MEDIA_(BUCKET|PUBLIC_URL|AK|SK)|CF_(ZONE_ID|PURGE_TOKEN))$/.test(k)),
+        "公开缩略图权限隔离");
+    } else requireSetting(!web.volumes?.length && !web.build.args.NEXT_PUBLIC_LEMO_MEDIA, "完整站独立数据卷");
     requireSetting(!worker || (worker.build?.dockerfile === "worker/Dockerfile" &&
       worker.environment?.LEMO_PB_SERVER_URL === internal && !worker.ports?.length &&
       worker.read_only === true && !Object.keys(worker.build.args ?? {}).length &&

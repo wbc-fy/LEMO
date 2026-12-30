@@ -17,7 +17,7 @@ const shared = [
 ];
 const browser = [...shared, "NEXT_PUBLIC_TURNSTILE_SITEKEY", "NEXT_PUBLIC_LEMO_SHARED_ACCOUNT"];
 const domestic = [...browser, "NEXT_PUBLIC_LEMO_DEMO_PASSWORD"];
-const pairedWeb = [...browser, "NEXT_PUBLIC_LEMO_TOOL_PB_URL", "NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN"];
+const pairedWeb = [...browser, "NEXT_PUBLIC_LEMO_MEDIA", "NEXT_PUBLIC_LEMO_TOOL_PB_URL", "NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN"];
 
 function publicArgs(web, allowed, keys) {
   const args = web?.build?.args;
@@ -42,8 +42,8 @@ export function checkProductBuild(cn, international) {
   const secret = backend?.environment?.LEMO_BRIDGE_SECRET;
   requireBuild(pb && typeof secret === "string" && /^[!-~]{32,256}$/.test(secret) && !/[<>]/.test(secret),
     "国内账号服务或国际桥接配置不完整");
-  const keys = [pb, web?.environment, backend.environment, site.web?.environment, site.worker?.environment]
-    .flatMap(env => Object.entries(env ?? {}).filter(([name]) => /SECRET|PASSWORD|TOKEN|_KEY$|_SK$|_SALT$/.test(name)))
+  const keys = [pb, web?.environment, backend.environment, site.web?.environment, site.worker?.environment, site.thumbnails?.environment]
+    .flatMap(env => Object.entries(env ?? {}).filter(([name]) => /SECRET|PASSWORD|TOKEN|_KEY$|_(?:AK|SK)$|ACCESS_KEY_ID$|_SALT$/.test(name)))
     .map(([,value]) => value).filter(value => typeof value === "string" && value.length >= 16);
   const args = publicArgs(web, domestic, keys);
   const globalArgs = publicArgs(site.web, paired ? pairedWeb : shared, keys);

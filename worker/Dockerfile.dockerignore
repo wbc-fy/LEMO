@@ -20,3 +20,4 @@
 !services/model-worker/task-runner.mjs
 !services/model-worker/transport-local.mjs
 !services/model-worker/transport-oss.mjs
+!services/model-worker/transport-private.mjs

@@ -1,3 +1,4 @@
+import { modStorage, signModel } from "@/lib/server/r2";
 /**
  * ============================================================
  * 乐模 LEMO —— 改件播放地址解析（M1-f）
@@ -139,7 +140,8 @@ export async function GET(req: Request) {
   const key = choice.key;
   const kind = choice.kind;
 
-  const link = resolveModGlbUrl(key,300);
+  const storage = modStorage();
+  const link = storage === "oss" ? resolveModGlbUrl(key, 300) : storage && await signModel(storage, key);
   if (!link) {
     return NextResponse.json(
       { ok: false, error: "播放通道未配置（桶凭据缺失），请联系管理员" },

@@ -95,6 +95,7 @@
     "@react-three/fiber": "^9.8.2",
     "@zxing/library": "^0.21.3",
     "ali-oss": "^6.23.0",
+    "aws4fetch": "1.0.20",
     "next": "^15.5.29",
     "pinyin-pro": "3.29.5",
     "pocketbase": "^0.28.1",
