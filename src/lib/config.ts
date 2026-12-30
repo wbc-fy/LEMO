@@ -74,7 +74,9 @@ export function isFullscreenRoute(pathname: string): boolean {
 }
 
 /** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
-export const forumEnabled = false;
+export const forumEnabled = process.env.NEXT_PUBLIC_LEMO_EDITION === "legacy" &&
+  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" &&
+  process.env.NEXT_PUBLIC_LEMO_BACKEND === "pocketbase";
 
 // 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
 const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;
@@ -93,7 +95,8 @@ export const communityEntry = edition === "cn" && (communityOrigin === "https://
     /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "")));
 export const homeTabs = [
   { key: "plaza", label: "发现" },
-  forumEnabled ? { key: "forum", label: "论坛" } : { key: "news", label: "资讯" },
+  ...(forumEnabled ? [{ key: "forum", label: "论坛" }] as const : []),
+  { key: "news", label: "资讯" },
   { key: "official", label: "官方" },
 ] as const;
 

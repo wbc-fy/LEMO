@@ -52,6 +52,10 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     return record;
   }
 
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await page.goto("/");
+  await expect(tab("资讯")).toBeVisible();
+  await expect(tab("论坛")).toHaveCount(0);
   const first = await enter(state.accounts.alice);
   const detail = await page.goto(full + "/kits/gallerykit00001");
   expect(detail?.ok()).toBe(true);
@@ -79,6 +83,25 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("button", { name: "编辑展柜信息" })).toHaveText("双站联验展柜");
   expect(successes.has(site + "/api/lemo/cabinet/journal")).toBe(false);
   expect(successes.has(tools + "/api/lemo/messages/conversations")).toBe(false);
+  await page.goto(full + "/?tab=news");
+  await expect(page.locator("#lm-panel-news")).toBeVisible();
+  await tab("论坛").click();
+  const forum = page.locator("#lm-panel-forum");
+  await forum.getByText("模型讨论", { exact: true }).first().click();
+  await forum.getByText("回环论坛模型讨论", { exact: true }).click();
+  await expect(page).toHaveURL(/\/posts\//);
+  await expect(page.getByText("回环论坛模型讨论", { exact: true }).first()).toBeVisible();
+  await page.goto(full + "/publish");
+  const form = page.locator("form").filter({ has: page.getByLabel("标题（必填）") });
+  await form.getByText("制作交流", { exact: true }).click();
+  await form.getByLabel("标题（必填）").fill("合成模型上色心得");
+  await form.locator("#publish-content").fill("这次制作试用了两种上色方式，分享一下我的经验。");
+  const submitted = page.waitForResponse(r => r.url().startsWith(site + "/api/collections/posts/records") &&
+    ["POST", "PATCH"].includes(r.request().method()) && r.request().postData()?.includes("published") === true);
+  await form.getByRole("button", { name: "发布笔记" }).click();
+  const post = await submitted;
+  expect(post.status()).toBe(200);
+  expect(await post.json()).toMatchObject({ authorId:first.id, board:"制作交流", title:"合成模型上色心得", status:"pending" });
   await page.goto("/community?manage=1");
   await page.getByRole("button", { name: "撤回社区授权" }).click();
   await page.locator(".lm-confirm-actions").getByRole("button", { name: "撤回社区授权" }).click();
