@@ -2,6 +2,8 @@
 
 ## 国际改件存储与缓存验收
 
+共享上传模块变更也可能改变搜索页分包。构建后用 node scripts/perf/page-budget.mjs .next 核对所有首载预算，空搜索页不应提前打包改件、笔记等结果卡片。
+
 R2 的上传签名须覆盖 Content-Length、Content-Type 和 If-None-Match，浏览器发送原始 Blob，不能沿用 OSS 表单。验收要检查重放、改长度和跨域预检。公开缩略图先用真实 Origin 请求到 HIT，再验证下架后的同一请求。只按裸 URL 清理时，携带 Origin 的缓存可能仍命中。香港小规格主机上的双库测试应串行执行，Linux 镜像要包含对应平台的 sharp 依赖和原有公开测试样本。
 
 ## 完整站与旧社区的历史内容范围不同
