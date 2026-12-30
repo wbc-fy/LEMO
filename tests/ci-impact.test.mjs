@@ -260,3 +260,28 @@ test("真实 Git 差异覆盖多次提交、暂存、未暂存、未跟踪、跨
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("共享账号双库和双站由全量检查执行并保留旧版联测", () => {
+  const yaml = readFileSync(".github/workflows/pr-checks.yml", "utf8").replaceAll("\r\n", "\n");
+  const steps = yaml.split("\n      - ");
+  // 双库测试已经由国际版权限入口加载，增量与全量共用同一入口。
+  const pb = steps.filter(step => step.includes("tests/pocketbase/international.integration.mjs"));
+  assert.equal(pb.length, 1);
+  assert.ok(pb[0].includes("if: env.PB_BINARY != ''"));
+  const imports = readFileSync("tests/pocketbase/international.integration.mjs", "utf8");
+  assert.match(imports, /^import ["']\.\/shared-account\.integration\.mjs["'];/m);
+  const suite = JSON.parse(readFileSync("package.json", "utf8")).scripts["test:pb"];
+  assert.doesNotMatch(yaml, /shared-account\.integration\.mjs/);
+  assert.doesNotMatch(suite, /(shared-account|international)\.integration\.mjs/);
+  const browser = steps.filter(step => step.includes("shared-account.spec.ts"));
+  assert.equal(browser.length, 1);
+  assert.ok(browser[0].includes("if: needs.impact.outputs.browser == 'full'"));
+  assert.ok(browser[0].includes('test -x "$PB_BINARY"'));
+  assert.ok(browser[0].includes('E2E_EDITIONS: "1"'));
+  assert.ok(browser[0].includes('E2E_SHARED_ACCOUNT: "1"'));
+  assert.ok(yaml.includes("npm run test:e2e -- editions.spec.ts"));
+  for (const path of ["packages/api-client/site-routing.ts", "src/lib/api/core/site-routing.ts",
+    "tests/pocketbase/shared-account.integration.mjs", "tests/e2e/specs/shared-account.spec.ts"]) {
+    assert.equal(plan([path]).full, true, path);
+  }
+});

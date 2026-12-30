@@ -50,7 +50,7 @@
 | 工作区 | 共享计算 | 留在原应用的职责 |
 | --- | --- | --- |
 | [auth](../packages/auth/) | 登录返回地址、错误提示、验证状态、身份切换时的清空规则 | 真实会话、账号存储与权限探针 |
-| [api-client](../packages/api-client/) | 行记录处理、请求选项、超时信号 | PocketBase 客户端、网络请求和错误处理 |
+| [api-client](../packages/api-client/) | 行记录处理、请求选项、超时信号、双站路径与集合归属 | PocketBase 客户端、网络请求和错误处理 |
 | [community](../packages/community/) | 评论编号、回复关系、私信游标与分页 | 会话校验、屏蔽关系、消息读取与界面更新 |
 
 三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。

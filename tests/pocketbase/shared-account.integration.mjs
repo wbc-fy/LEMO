@@ -76,6 +76,13 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     const a = await login("shared_a");
     const b = await login("shared_b");
     const writer = b.client;
+    const interaction = {ownerId:b.original,postId:"legacy_sample"};
+    const deniedLike = await writer.tryCreate("user_interactions",{...interaction,kind:"like"});
+    assert.equal(deniedLike.status,403);
+    assert.match(deniedLike.body.message,/工具站未开放帖子点赞/);
+    const fav = await writer.create("user_interactions",{...interaction,kind:"fav"});
+    assert.equal(cnDb.prepare("SELECT COUNT(*) AS n FROM user_interactions WHERE kind='like' AND ownerId=?").get(b.original).n,0);
+    await writer.remove("user_interactions",fav.id);
     const candidate = {legacyId:"domestic_test",authorId:b.original,title:"测试投稿",board:"广场",kind:"text"};
     for (const status of ["published","draft","pending"]) {
       assert.equal((await writer.tryCreate("posts", {...candidate,status})).status,403);
@@ -233,6 +240,9 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     const approved = await approve();
     assert.equal(approved.status,200,approved.body.message);
     assert.equal((await here(posts+"/"+pending.body.id,b.token)).body.status,"published");
+    const liked = await here("/api/collections/user_interactions/records",b.token,{ownerId:b.id,postId:"shared_post_a",kind:"like"});
+    assert.equal(liked.status,200,liked.body.message);
+    assert.equal(liked.body.ownerId,b.id);
     const byKit = await here(posts+"?filter="+encodeURIComponent('kitId="'+kit.id+'" && status="published"'),b.token);
     assert.deepEqual(byKit.body.items.map(p=>p.legacyId),["shared_post_a"]);
     assert.equal((await here(posts+"?expand=kitId",b.token)).status,403);

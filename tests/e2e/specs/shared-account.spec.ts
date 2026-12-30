@@ -26,6 +26,18 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
 
   async function enter(user: typeof state.accounts.alice) {
     await loginAs(page, user);
+    if (user === state.accounts.alice) {
+      const follows: string[] = [];
+      page.on("request", req => {
+        if (req.method() === "POST" && req.url().startsWith(tools + "/api/collections/follows/records")) follows.push(req.url());
+      });
+      await page.goto("/u/" + state.accounts.bob.handle);
+      const follow = page.getByRole("button", { name: "关注", exact: true });
+      await follow.click();
+      await expect(page.locator(".lm-mascot__bubbletext").filter({ hasText: "此功能目前还不被支持" })).toBeVisible();
+      await expect(follow).toBeVisible();
+      expect(follows).toEqual([]);
+    }
     await page.goto("/me/settings");
     await page.getByRole("link", { name: "国际版", exact: true }).click();
     await page.getByRole("button", { name: "我已了解风险，继续" }).click();

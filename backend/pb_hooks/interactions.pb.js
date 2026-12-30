@@ -45,6 +45,7 @@ onRecordCreateRequest((e) => {
   const rec = e.record;
   if (!rec) throw new BadRequestError("缺少互动记录", null);
   if (rec.getString("kind") === "like") {
+    if (require(__hooks + "/_edition.js").toolsOnly()) throw new ForbiddenError("工具站未开放帖子点赞");
     require(__hooks + "/_phoneGate.js").check(e.auth);
     require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   }

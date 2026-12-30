@@ -1,5 +1,8 @@
 "use client";
 
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { showUnsupported } from "@/features/mascot/unsupported";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
@@ -64,6 +67,7 @@ export function usePartReaction(
   }, [kind, ownerId, partId, scope]);
 
   async function toggle() {
+    if (toolsOnly && kind === "like" && !(state.status === "ready" && state.active)) return showUnsupported();
     if (!isLoggedIn) {
       router.push(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;

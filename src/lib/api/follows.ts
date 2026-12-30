@@ -1,3 +1,4 @@
+import { toolsOnly } from "./core/site-routing";
 /**
  * 关注域（数据访问层拆分模块，批次4 新增）—— follows 集合读写。
  * 服务端约束（迁移 1792441600/1792441601）：
@@ -52,7 +53,9 @@ async function writeFollowState(targetId: string, desired: boolean | undefined, 
     throw error;
   });
   if (sessionUserId() !== expectedOwner) throw new Error("登录状态已变化");
-  const active = desired ?? !existing;
+  // 旧关注可能已在另一标签撤销，禁止把取消操作翻转成重新关注。
+  const active = toolsOnly ? false : desired ?? !existing;
+  if (toolsOnly && desired) throw new Error("此功能目前还不被支持");
   if (active && !existing) {
     await collection.create({ ownerId: expectedOwner, targetId }, { ...options, requestKey: rk() }).catch((error: unknown) => {
       if (!isUniqueConflict(error)) throw error;
