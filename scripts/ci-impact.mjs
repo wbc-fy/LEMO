@@ -79,6 +79,7 @@ const scopes = {
   },
   workbench: { unit: ["assembly", "build/", "viewer", "geometry", "overview"], browser: ["trust"] },
   gesture: { unit: ["drawer", "workspace-ui"], browser: ["drawer-motion"] },
+  stickers: { unit: ["xiaole-stickers", "workspace-boundaries"], browser: ["xiaole-stickers", "post-discussion"] },
   mascot: { unit: ["mascot", "tapLines"], browser: ["mascot-collection", "mascot-dock"] },
   background: { match: /^tests\/background\.test\.ts$/, unit: ["background.test.ts"] },
 };

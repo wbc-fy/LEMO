@@ -98,7 +98,25 @@ test("帖子讨论：根评论、楼中楼、按目标暂存草稿和两端点�
   await child.getByLabel("表情回应").click();
   await child.getByRole("menuitem", { name: "👍" }).click();
   await expect(child.getByLabel("👍 1 人")).toBeVisible();
+  await child.getByLabel("表情回应").click();
+  await child.getByRole("menuitem", { name: "小乐表情" }).click();
+  await expect(page.getByRole("group", { name: "小乐表情" }).getByRole("button")).toHaveCount(16);
+  const saved = page.waitForResponse(r => r.request().method() === "POST" &&
+    r.url().includes("/collections/comment_reactions/records") && r.request().postData()?.includes("小乐·太帅了") === true);
+  await page.getByRole("button", { name: "小乐·太帅了" }).click();
+  expect((await saved).status()).toBe(200);
+  const sticker = child.getByRole("button", { name: "[小乐·太帅了] 1 人" });
+  await expect(sticker).toHaveAttribute("aria-pressed", "true");
+  await expect(sticker.locator("img")).toBeVisible();
   await page.reload();
+  await expect(sticker).toHaveAttribute("aria-pressed", "true");
+  const removed = page.waitForResponse(r => r.request().method() === "DELETE" &&
+    r.url().includes("/collections/comment_reactions/records/"));
+  await sticker.click();
+  expect((await removed).status()).toBe(204);
+  await expect(sticker).toHaveCount(0);
+  await page.reload();
+  await expect(sticker).toHaveCount(0);
   await expect(child.getByLabel("取消点赞")).toBeVisible();
   await expect(root.getByRole("button", { name: "展开 1 条回复" })).toBeVisible();
   await expect(child.getByLabel("👍 1 人")).toBeVisible();

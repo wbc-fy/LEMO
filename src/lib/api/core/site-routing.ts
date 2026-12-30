@@ -1,3 +1,7 @@
+// 完整原站与国内工具站共用一个部署开关，旧 cn 实例不自动改变行为。
+export const toolsOnly = process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" &&
+  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
+
 /** 完整原站实例沿用两端 PB 的原接口。仅分派已知路径，不从请求内容推断身份。 */
 export type Side = "site" | "tools";
 export type SiteRoutes = Readonly<{ site: string; tools: string }>;
@@ -88,7 +92,7 @@ export function nextSide(path: string): Side {
 }
 
 // 沿用原站 legacy 页面与开关。缺配置不得使用 apiConfig 的本机默认地址。
-export const sharedAccount = process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
+export const sharedAccount = !toolsOnly && process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
 
 export function configuredRoutes() {
   if (!sharedAccount) return null;

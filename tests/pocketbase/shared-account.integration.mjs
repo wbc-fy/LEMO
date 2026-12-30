@@ -71,10 +71,21 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       const row = localDb.prepare("SELECT smsReceipt,isAdmin FROM users WHERE id=?").get(record.id);
       assert.equal(row.smsReceipt,"");
       assert.equal(row.isAdmin,0);
-      return {id:record.id, original:user.id, token, account, tools:tools.body.token};
+      return {id:record.id, original:user.id, client, token, account, tools:tools.body.token};
     };
     const a = await login("shared_a");
     const b = await login("shared_b");
+    const writer = b.client;
+    const candidate = {legacyId:"domestic_test",authorId:b.original,title:"测试投稿",board:"广场",kind:"text"};
+    for (const status of ["published","draft","pending"]) {
+      assert.equal((await writer.tryCreate("posts", {...candidate,status})).status,403);
+    }
+    assert.equal(cnDb.prepare("SELECT COUNT(*) AS n FROM posts WHERE legacyId=?").get(candidate.legacyId).n,0);
+    assert.equal((await writer.tryCreate("follows", {ownerId:b.original,targetId:a.original})).status,403);
+    for (const collection of ["mod_parts","upload_reservations","comment_reactions","mod_part_likes"]) {
+      const rejected = await writer.tryCreate(collection, { ownerId:b.original, authorId:b.original });
+      assert.notEqual(rejected.status,200,collection);
+    }
     const youth = "/api/lemo/youth";
     assert.equal((await there(youth,a.tools,{action:"status",accountId:a.original})).status,200);
     assert.equal((await there(youth,a.tools,{action:"status",accountId:b.original})).status,403);

@@ -1,3 +1,4 @@
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import { addKitThumbnail } from "@/lib/knowledge/kit-thumbnails";
 import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
@@ -9,6 +10,7 @@ import { parseStoredCitations } from "@/lib/knowledge/citation-metadata";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 async function authed(req: Request) {
+  if (toolsOnly) return { err: NextResponse.json({ error: "此功能目前还不被支持" }, { status: 403 }) };
   const token = bearerFrom(req);
   if (!token) return { err: NextResponse.json({ ok: false, error: "请先登录" }, { status: 401 }) };
   const bearer = await verifyBearer(token);

@@ -19,4 +19,5 @@ register("assembly", "src/features/build", ["assemblyPlan"], ["workbench"], ["te
 register("cabinet", "src/features/cabinet", ["browse"], ["cabinet"], ["tests/lib/workspace-cabinet.test.ts"]);
 register("mod-parts", "src/features/modparts", ["placement"], ["modparts"], ["tests/lib/workspace-modparts.test.ts"]);
 register("ui", "src/components/ui", ["drawerGesture"], ["gesture"], ["tests/lib/workspace-ui.test.ts"]);
+register("mascot", "src/components/ui", ["stickers"], ["stickers"], []);
 register("mascot", "src/features/mascot", ["tapLines"], ["mascot"], ["tests/lib/workspace-mascot.test.ts"]);

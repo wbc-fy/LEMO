@@ -29,6 +29,11 @@ import { useAuth } from "@/features/auth/useAuth";
 import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/features/feed/CommentActions";
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar from "@/features/feed/QuickReplyBar";
+import Sheet from "@/components/ui/Sheet";
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { showUnsupported } from "@/features/mascot/unsupported";
+import { StickerGrid } from "@/components/ui/useStickerPicker";
+import { stickerByToken } from "@lemo/mascot/stickers";
 import { StickerText } from "@/components/ui/XiaoleSticker";
 import ReportSheet from "@/features/feed/ReportSheet";
 import {
@@ -126,6 +131,13 @@ function Thread({
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const toast = useToast();
   const engagementScope = JSON.stringify([target, postId, user?.id ?? null]);
+  const [stickers, setStickers] = useState<{ scope: string; id: string } | null>(null);
+  const stickerComment = stickers?.scope === engagementScope
+    ? comments.find((c: DiscussionComment) => c.id === stickers.id && c.rowId && !c.pendingReview) : undefined;
+  useEffect(() => {
+    setStickers(null);
+    setPickerFor(null);
+  }, [engagementScope]);
   const [engagementLoad, setEngagementLoad] = useState<{
     scope: string;
     status: "ready" | "error";
@@ -288,6 +300,7 @@ function Thread({
 
   /** 点赞和表情共用写入生命周期，乐观更新与回滚仅修改本次操作的字段。 */
   const onToggleReaction = async (c: PostComment, emoji?: string) => {
+    if (toolsOnly) return showUnsupported();
     /* mock 内嵌评论没有服务端行：图标保留（排版一致），点击诚实告知不写库 */
     if (!c.rowId) {
       toast.show("这条是演示评论，点赞与表情暂不可用", "info");
@@ -403,6 +416,7 @@ function Thread({
           aria-disabled={!serverBacked || engagementStatus === "loading" || undefined}
           title={serverBacked ? engagementHint : "演示评论暂不支持互动"}
           onClick={() => {
+            if (toolsOnly) return showUnsupported();
             if (!serverBacked) {
               toast.show("这条是演示评论，点赞与表情暂不可用", "info");
               return;
@@ -413,7 +427,7 @@ function Thread({
           <IconSmile size={19} />
         </button>
         {serverBacked && pickerFor === c.id ? (
-          <div className="lm-cmt__picker" role="menu" aria-label="选择表情">
+          <div className={domesticEdition || internationalEdition ? "lm-cmt__picker" : "lm-cmt__picker lm-cmt__picker--stickers"} role="menu" aria-label="选择表情">
             {COMMENT_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -426,6 +440,13 @@ function Thread({
                 {emoji}
               </button>
             ))}
+            {!domesticEdition && !internationalEdition && (
+              <button type="button" role="menuitem" aria-haspopup="dialog" className="lm-cmt__sticker-more"
+                onClick={() => {
+                  setPickerFor(null);
+                  setStickers({ scope: engagementScope, id: c.id });
+                }}>小乐表情</button>
+            )}
           </div>
         ) : null}
       </span>
@@ -449,7 +470,7 @@ function Thread({
             aria-label={`${emoji} ${n} 人`}
             onClick={() => void onToggleReaction(c, emoji)}
           >
-            {emoji} {formatCount(n)}
+            {stickerByToken(emoji) ? <StickerText text={emoji} /> : emoji} {formatCount(n)}
           </button>
         ))}
       </div>
@@ -758,6 +779,17 @@ function Thread({
       {!embedded && <div className="lm-thread__spacer" aria-hidden />}
 
       {/* 记住首屏的点击，等身份确认再打开，避免从临时访客切到本人时重建输入框丢草稿。 */}
+      {stickerComment && (
+        <Sheet open title="用小乐表情回应" onClose={() => setStickers(null)}>
+          <div className="lm-sticker-picker lm-cmt__stickers">
+            <StickerGrid mine={engageOf(stickerComment.id).mine} disabled={engagementStatus !== "ready"}
+              onPick={token => {
+                setStickers(null);
+                void onToggleReaction(stickerComment, token);
+              }} />
+          </div>
+        </Sheet>
+      )}
       <QuickReplyBar
         embedded={embedded}
         key={user?.id ?? "guest"}

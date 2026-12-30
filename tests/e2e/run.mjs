@@ -35,6 +35,7 @@ import { seed } from "./support/seed.mjs";
 
 const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
 const extraArgs = process.argv.slice(2);
+const webBuild = join(repoRoot, "apps", "build.mjs");
 const nextBin = join(repoRoot, "node_modules", "next", "dist", "bin", "next");
 const playwrightCli = join(repoRoot, "node_modules", "@playwright", "test", "cli.js");
 const statePath = join(artifactsDir, "state.json");
@@ -171,7 +172,10 @@ async function main() {
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
         LEMO_COMMUNITY_CONTACT: "test@example.invalid", LEMO_COMMUNITY_RIGHTS: "测试帮助中心" };
     }
-    if (shared) pbEnv.LEMO_SHARED_ACCOUNT = "1";
+    if (shared) {
+      pbEnv.LEMO_SHARED_ACCOUNT = "1";
+      env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT = "1";
+    }
     pocketbase = await startPocketBase({ env: pbEnv });
     if (shared) {
       const { startPocketBase: startSite } = await import("../pocketbase/instance.mjs");
@@ -191,9 +195,14 @@ async function main() {
         title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",
         excerpt: "合成样本讨论模型的分色方案", time: new Date().toISOString(),
       });
+      await site.superuser.create("comments", {
+        legacyId: "sample_comment", authorId: author.id, postId: "forum_sample", targetType: "post",
+        text: "期待看到更多配色", time: new Date().toISOString(),
+      });
     }
     const seeded = await seed(pocketbase.baseUrl, {
       superuser: pocketbase.superuser,
+      toolsOnly: Boolean(site),
       runId,
       statePath,
     });
@@ -217,7 +226,7 @@ async function main() {
     await rm(distDir, { recursive: true, force: true });
     const normalBefore = readBuildId(normalBuildId);
     console.log("[e2e] next build（隔离目录）…");
-    const built = await runLogged("next build", process.execPath, [nextBin, "build"], { logName: "build.log" });
+    const built = await runLogged("next build", process.execPath, editions ? [webBuild, "web-cn"] : [nextBin, "build"], { logName: "build.log" });
     assert.equal(built.status, 0, `next build 失败（见 e2e-artifacts/build.log）\n${tail(built.output)}`);
     assert.ok(existsSync(join(distDir, "BUILD_ID")), "隔离构建缺少 BUILD_ID");
     assert.equal(
@@ -240,7 +249,7 @@ async function main() {
       assertE2EIsolation(environment);
       await rm(join(repoRoot, name), { recursive: true, force: true });
       console.log("[e2e] 国际版完整 Next 构建…");
-      const built = await runLogged("international next build", process.execPath, [nextBin, "build"],
+      const built = await runLogged("international next build", process.execPath, [webBuild, "web-global"],
         { logName: "international-build.log", environment });
       assert.equal(built.status, 0, "国际站构建失败\n" + tail(built.output));
       assert.equal(readBuildId(normalBuildId), normalBefore, "国际站构建污染了主目录");

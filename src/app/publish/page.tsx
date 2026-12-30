@@ -6,6 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
+import ToolOnlyNotice from "@/features/mascot/ToolOnlyNotice";
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import { ensureSession, sessionUserId } from "@/lib/pocketbase";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -608,6 +610,10 @@ function PublishForm() {
 
 /* useSearchParams 须包 Suspense 边界（静态预渲染时 CSR bailout 约束） */
 export default function PublishPage() {
+  return toolsOnly ? <ToolOnlyNotice /> : <PublishEntry />;
+}
+
+function PublishEntry() {
   // 草稿归属在表单首次挂载时锁定。共享账号刷新进入时，等两端验票完成再挂载。
   const [owner, setOwner] = useState<string | null>();
   useEffect(() => {
