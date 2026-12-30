@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
-    "./browse": "./browse.ts"
+    "./browse": "./browse.ts",
+    "./filters": "./filters.ts"
   }
 }

@@ -1,3 +1,4 @@
+import { accountMode } from "@lemo/auth/edition";
 import { createHash, randomBytes } from "node:crypto";
 
 // 两个 Next 路由可能分属不同编译块。仅在当前实例短暂交接，不保存账号或 PB 令牌。
@@ -11,9 +12,11 @@ const formPath = "/sso";
 const claimPath = "/api/lemo/shared-entry";
 
 function sites() {
-  if (process.env.NEXT_PUBLIC_LEMO_EDITION !== "legacy" ||
-      process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT !== "1" ||
-      process.env.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase") return;
+  if (accountMode(
+    process.env.NEXT_PUBLIC_LEMO_EDITION,
+    process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT,
+    process.env.NEXT_PUBLIC_LEMO_BACKEND,
+  ) !== "paired") return;
   const from = process.env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN;
   const to = process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN;
   const site = process.env.NEXT_PUBLIC_POCKETBASE_URL;

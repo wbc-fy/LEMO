@@ -4,6 +4,9 @@
   "private": true,
   "exports": {
     "./discussion": "./discussion.ts",
-    "./mail": "./mail.ts"
+    "./mail": "./mail.ts",
+    "./postPage": "./postPage.ts",
+    "./commentGroups": "./commentGroups.ts",
+    "./chat-timeline": "./chat-timeline.ts"
   }
 }

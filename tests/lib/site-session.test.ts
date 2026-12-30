@@ -92,3 +92,20 @@ it("切换会话丢弃迟到的第一次兑换，不能继续访问工具端", a
   await expect(redeemSiteAccount(routes, code, controller.signal)).rejects.toThrow();
   expect(request).toHaveBeenCalledOnce();
 });
+
+it("两站身份回执都正确，但等待第二端时有一张票过期也不能恢复", async () => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    const short = reply(false, { exp: Math.floor(now / 1000) + 2 });
+    const request = vi.fn().mockResolvedValueOnce(json({ record: site.record })).mockImplementationOnce(async () => {
+      clock.mockReturnValue(now + 3000);
+      return json({ record: short.record });
+    });
+    vi.stubGlobal("fetch", request);
+    await expect(restorePair(routes, JSON.stringify({ site, tools: short }), signal)).rejects.toThrow("登录授权无效");
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
+});

@@ -842,4 +842,4 @@ export type CabinetLayout = "gallery" | "compact" | "single";
 export type CabinetSortKey = "addedAt" | "price" | "name";
 
 /** 排序方向（点选中的排序字段翻转升/降序） */
-export type CabinetSortDir = "asc" | "desc";
+export type CabinetSortDir = import("@lemo/cabinet/filters").CabinetSortDir;

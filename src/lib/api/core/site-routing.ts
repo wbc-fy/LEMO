@@ -1,17 +1,19 @@
+import { accountMode } from "@lemo/auth/edition";
 import { siteRoutes } from "@lemo/api-client/site-routing";
 export * from "@lemo/api-client/site-routing";
 
-// 完整原站与国内工具站共用一个部署开关，旧 cn 实例不自动改变行为。
-export const toolsOnly = process.env.NEXT_PUBLIC_LEMO_EDITION === "cn" &&
-  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
-
-// 沿用原站 legacy 页面与开关。缺配置不得使用 apiConfig 的本机默认地址。
-export const sharedAccount = !toolsOnly && process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
+const mode = accountMode(
+  process.env.NEXT_PUBLIC_LEMO_EDITION,
+  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT,
+  process.env.NEXT_PUBLIC_LEMO_BACKEND,
+);
+export const toolsOnly = mode === "tools";
+// 错配也进入下方校验，禁止使用单站回退地址。
+export const sharedAccount = mode === "paired" || mode === "invalid";
 
 export function configuredRoutes() {
   if (!sharedAccount) return null;
-  if (process.env.NEXT_PUBLIC_LEMO_EDITION !== "legacy" ||
-      process.env.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase") throw Error("原站实例配置无效");
+  if (mode !== "paired") throw Error("原站实例配置无效");
   const pb = siteRoutes(true, process.env.NEXT_PUBLIC_POCKETBASE_URL, process.env.NEXT_PUBLIC_LEMO_TOOL_PB_URL)!;
   const web = siteRoutes(true, process.env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN, process.env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN)!;
   if (pb.site === web.tools || pb.tools === web.site ||
