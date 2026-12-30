@@ -4,6 +4,10 @@ function domestic() {
   return !!value && value !== "legacy";
 }
 
+function toolsOnly() {
+  return $os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1";
+}
+
 function guardMessages() {
   if (domestic()) throw new ForbiddenError("国内版未开放用户私信");
 }
@@ -11,6 +15,7 @@ function guardMessages() {
 function guardPublish(kind, record) {
   if (!domestic()) return;
   if (kind === "comments") throw new ForbiddenError("国内版评论与留言只供浏览");
+  if (kind === "posts" && toolsOnly()) throw new ForbiddenError("工具站未开放笔记投稿");
   if (kind === "posts" && record.getString("board") !== "广场")
     throw new ForbiddenError("国内版仅支持广场作品投稿");
 }
@@ -22,6 +27,8 @@ function guardWrite(e, editing) {
   const record = e.record;
   if (kind === "posts") {
     const old = editing && record.original();
+    if (toolsOnly() && !e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin"))
+      throw new ForbiddenError("工具站未开放笔记投稿");
     const status = record.getString("status");
     // 私有草稿可继续保存，旧论坛草稿改投广场仍须走版权及审核检查。
     if (status === "draft" && (!old || old.getString("status") === "draft")) return;
@@ -35,4 +42,4 @@ function guardWrite(e, editing) {
   guardPublish(kind, record);
 }
 
-module.exports = { domestic, guardMessages, guardPublish, guardWrite };
+module.exports = { toolsOnly, domestic, guardMessages, guardPublish, guardWrite };

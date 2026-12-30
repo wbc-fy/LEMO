@@ -1,3 +1,4 @@
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import { readMemory } from "@/lib/agent/memory";
 import { readChatRequest, resolvePageContext } from "@/lib/agent/chat/request";
 import { prepareHistory, readChatHistory, type StoredMessage } from "@/lib/agent/chat/history";
@@ -56,7 +57,7 @@ function releaseSlot(uid: string, flightKey: string) {
 
 /** POST /api/agent/chat —— SSE 流式对话。Caddy 主域已对 /api/agent/* 绕过 encode。 */
 export async function POST(req: Request) {
-  if (process.env.LEMO_AGENT_ENABLED !== "true") {
+  if (toolsOnly || process.env.LEMO_AGENT_ENABLED !== "true") {
     return NextResponse.json({ ok: false, error: "小乐对话尚未开放，先去工具箱玩玩" }, { status: 503 });
   }
   const token = bearerFrom(req);

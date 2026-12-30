@@ -56,6 +56,16 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await page.goto("/");
   await expect(tab("资讯")).toBeVisible();
   await expect(tab("论坛")).toHaveCount(0);
+  await expect(tab("关注")).toHaveCount(0);
+  await expect(page.locator("#lm-panel-plaza a[href='/cabinet']")).toBeVisible();
+  await expect(page.locator("#lm-panel-plaza a[href='/kits']")).toBeVisible();
+  for (const path of ["/agent", "/publish", "/publish/mod-part"]) {
+    await page.goto(path);
+    await expect(page.locator("p[role=status]").filter({ hasText:"此功能目前还不被支持" })).toBeVisible();
+    await expect(page.getByLabel("标题（必填）")).toHaveCount(0);
+  }
+  expect((await page.request.post(process.env.E2E_BASE_URL + "/api/agent/chat")).status()).toBe(503);
+  expect((await page.request.get(process.env.E2E_BASE_URL + "/api/agent/history")).status()).toBe(403);
   const first = await enter(state.accounts.alice);
   const detail = await page.goto(full + "/kits/gallerykit00001");
   expect(detail?.ok()).toBe(true);
@@ -91,6 +101,19 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await forum.getByText("回环论坛模型讨论", { exact: true }).click();
   await expect(page).toHaveURL(/\/posts\//);
   await expect(page.getByText("回环论坛模型讨论", { exact: true }).first()).toBeVisible();
+  const comment = page.locator("#comment-sample_comment");
+  const more = comment.getByRole("menuitem", { name: "小乐表情" });
+  await expect(comment.getByLabel("表情回应")).not.toHaveAttribute("aria-disabled", "true");
+  await comment.getByLabel("表情回应").click();
+  await more.click();
+  const reactions = page.getByRole("dialog", { name: "用小乐表情回应" });
+  await expect(reactions.getByRole("group", {name:"小乐表情"}).getByRole("button")).toHaveCount(16);
+  const save = page.waitForResponse(r => r.url().startsWith(site + "/api/collections/comment_reactions/records") &&
+    r.request().method() === "POST");
+  await reactions.getByRole("button", { name: "小乐·好耶" }).click();
+  expect((await save).status()).toBe(200);
+  await page.reload();
+  await expect(comment.getByRole("button", { name: "[小乐·好耶] 1 人" })).toHaveAttribute("aria-pressed", "true");
   await page.locator("button.lm-cmt__prompttext:visible").click();
   await page.getByRole("button", { name: "表情", exact: true }).click();
   const grid = page.getByRole("group", { name: "小乐表情" });

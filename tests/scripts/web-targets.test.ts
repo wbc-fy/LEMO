@@ -37,7 +37,8 @@ it("共享完整站选择原站页面，旧目标和错误参数不能串用", (
   expect(webBuildEdition("web-global", shared)).toBe("legacy");
   expect(webBuildEdition("web-global", {})).toBe("international");
   expect(webBuildEdition("web-cn", {})).toBe("cn");
-  expect(() => webBuildEdition("web-cn", shared)).toThrow();
+  expect(webBuildEdition("web-cn", shared)).toBe("cn");
+  expect(() => webBuildEdition("web-cn", { ...shared, NEXT_PUBLIC_LEMO_EDITION: "legacy" })).toThrow();
   for (const value of [{ NEXT_PUBLIC_LEMO_EDITION: "international" }, { NEXT_PUBLIC_LEMO_BACKEND: "mock" },
     { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "true" }]) {
     expect(() => webBuildEdition("web-global", { ...shared, ...value })).toThrow();

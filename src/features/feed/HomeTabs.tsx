@@ -30,6 +30,8 @@ import Tabs, { usePullBar } from "@/components/ui/Tabs";
 import { IconSliders } from "@/components/ui/Icons";
 import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
+import { toolsOnly } from "@/lib/api/core/site-routing";
+
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
 import type { PlazaPage } from "@/lib/api/posts/queries";
@@ -42,6 +44,7 @@ import { cn } from "@/lib/utils";
    锁定「首次访问才挂载 + 之后一直保留」——切走不卸载，筛选、列表与滚动位置都不丢
    （滚动位置由 scrollPositions 保存，面板本身隐藏而非销毁）。
    ssr:false 无渲染差异：三者在 SSR 阶段本来就因「未访问」而不渲染。 */
+const ToolHighlights = dynamic(() => import("./ToolHighlights"));
 const WatchNotice = dynamic(() => import("@/features/kits/WatchActions").then(m => m.WatchNotice), { ssr: false });
 const CabinetDiscovery = dynamic(() => import("@/features/kits/CabinetDiscovery"), { ssr: false });
 const FollowingFeed = dynamic(() => import("@/features/feed/FollowingFeed"), { ssr: false });
@@ -61,7 +64,7 @@ const OfficialOrgsPanel = dynamic(() => import("@/features/feed/OfficialOrgsPane
 /* 一级频道：发现 / 关注 / 资讯 / 官方（指南 01）。关注流只读真实 follows 关系，
    未登录与无关注时给空态，不掺演示数据。
    分类筛选沿用原有交互（渠道条左端「分类」开关 → 可收起的 chip 行），本步不动。 */
-const channels = [
+const channels = toolsOnly ? homeTabs.filter(t => t.key === "plaza" || t.key === "news") : [
   homeTabs[0],
   { key: "following", label: "关注" },
   ...homeTabs.slice(1),
@@ -144,7 +147,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     if (!window.matchMedia?.("(max-width: 959px)").matches || location.hash) return;
     const params = new URLSearchParams(location.search);
     const saved = previousHome();
-    if (!saved || params.has("q") || (params.has("tab") && params.get("tab") !== saved.tab)) return;
+    if (!saved || !channels.some(channel => channel.key === saved.tab) || params.has("q") || (params.has("tab") && params.get("tab") !== saved.tab)) return;
     setTaste(saved.taste);
     setActiveTab(saved.tab);
     setFollowingVisited(saved.tab === "following");
@@ -184,7 +187,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      只有显式点「全部」chip 才清除筛选。 */
   /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
      而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = activeTab !== "official" && activeTab !== "news";
+  const showCatFilter = !toolsOnly && activeTab !== "official" && activeTab !== "news";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -289,7 +292,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   };
 
   useEffect(() => {
-    setLocalPosts(getVisibleLocalPosts());
+    if (!toolsOnly) setLocalPosts(getVisibleLocalPosts());
     /* 旧链接 /?q= 兼容：进入首页时同步为过滤关键词（新入口已统一跳 /search） */
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab") === "news") {
@@ -303,7 +306,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
        无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
        返回 null = 远程不可达/查询失败（拿不到服务器真相时绝不隐藏用户内容） */
     void reconcileLocalPosts().then((stale) => {
-      if (stale) setLocalPosts(getVisibleLocalPosts());
+      if (stale && !toolsOnly) setLocalPosts(getVisibleLocalPosts());
     });
   }, []);
 
@@ -317,7 +320,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
 
   return (
     <ChannelLayout control={bar} suppressDirUntil={suppressDirUntil}
-      pinned={searchOpen || catOpen || !!keyword.trim()} toolbar={
+      pinned={toolsOnly || searchOpen || catOpen || !!keyword.trim()} toolbar={
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
@@ -412,8 +415,8 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </section>
             ) : null}
 
-            {featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />
+            {!toolsOnly && featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
+            {toolsOnly ? <ToolHighlights /> : <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />}
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

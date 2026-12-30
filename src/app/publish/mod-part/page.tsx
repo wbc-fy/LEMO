@@ -2,6 +2,8 @@
 import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
 
 
+import ToolOnlyNotice from "@/features/mascot/ToolOnlyNotice";
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import { editorPictures } from "@/lib/api/privatePictures";
 import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
@@ -50,6 +52,20 @@ function nextDraftId(): string {
 }
 
 export default function ModPartUploadPage() {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!toolsOnly) return;
+    let active = true;
+    void import("@/lib/api/admin/overview").then(m => m.checkAdmin()).catch(() => false)
+      .then(ok => { if (active) setAllowed(ok); });
+    return () => { active = false; };
+  }, []);
+  if (toolsOnly && allowed === null) return <p role="status">正在确认权限…</p>;
+  if (toolsOnly && !allowed) return <ToolOnlyNotice />;
+  return <ModPartForm />;
+}
+
+function ModPartForm() {
   const router = useRouter();
   const { show: toast } = useToast();
 

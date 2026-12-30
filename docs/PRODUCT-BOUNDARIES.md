@@ -11,7 +11,7 @@
 | `npm run build:web-cn` | [国内](../apps/web-cn/index.mjs) | cn |
 | `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | 共享账号为 1 时为 legacy，关闭时保留 international |
 
-完整国际站使用 `NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1` 和 `NEXT_PUBLIC_LEMO_BACKEND=pocketbase`，并按原站配置两个 PB 地址和两站来源。国内网页不传共享账号开关，工具端 PB 的服务端开关独立。
+完整国际站使用 `NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1` 和 `NEXT_PUBLIC_LEMO_BACKEND=pocketbase`，并按原站配置两个 PB 地址和两站来源。配对的国内网页通过同一开关和 cn 标记进入工具模式，仅使用自己的 PocketBase，工具端 PB 显式设置 LEMO_SHARED_ACCOUNT=1 和 LEMO_EDITION=cn。
 
 本地验证设置 `NEXT_PUBLIC_LEMO_BACKEND=mock`，清除终端预设的版本值。若终端已有冲突值，指定目标的命令会在编译前退出。现有 `npm run build` 与 Docker 保留原环境参数。共享接口仍只在国内构建且来源符合原有条件时添加跨站响应头。构建命令不做生产环境配对或部署。
 

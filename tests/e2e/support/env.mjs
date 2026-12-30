@@ -118,7 +118,10 @@ export function assertE2EIsolation(env) {
   for (const key of ["NEXT_PUBLIC_POCKETBASE_URL", "LEMO_PB_SERVER_URL", "LEMO_VERIFY_URL"]) {
     if (!isLoopbackUrl(env[key])) problems.push(`${key} 必须是回环地址`);
   }
-  if (env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT || env.NEXT_PUBLIC_LEMO_TOOL_PB_URL) {
+  const cnTools = env.NEXT_PUBLIC_LEMO_EDITION === "cn" && env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" &&
+    env.E2E_SHARED_ACCOUNT === "1" && env.E2E_EDITIONS === "1" && !env.NEXT_PUBLIC_LEMO_TOOL_PB_URL &&
+    !!env.E2E_COMMUNITY_URL && env.NEXT_PUBLIC_POCKETBASE_URL === env.LEMO_PB_SERVER_URL;
+  if (!cnTools && (env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT || env.NEXT_PUBLIC_LEMO_TOOL_PB_URL)) {
     const tool = env.NEXT_PUBLIC_LEMO_TOOL_PB_URL;
     if (env.E2E_SHARED_ACCOUNT !== "1" || env.E2E_EDITIONS !== "1" ||
         env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT !== "1" || env.NEXT_PUBLIC_LEMO_EDITION !== "legacy" ||

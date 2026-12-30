@@ -30,6 +30,8 @@ import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/f
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar from "@/features/feed/QuickReplyBar";
 import Sheet from "@/components/ui/Sheet";
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { showUnsupported } from "@/features/mascot/unsupported";
 import { StickerGrid } from "@/components/ui/useStickerPicker";
 import { stickerByToken } from "@lemo/mascot/stickers";
 import { StickerText } from "@/components/ui/XiaoleSticker";
@@ -298,6 +300,7 @@ function Thread({
 
   /** 点赞和表情共用写入生命周期，乐观更新与回滚仅修改本次操作的字段。 */
   const onToggleReaction = async (c: PostComment, emoji?: string) => {
+    if (toolsOnly) return showUnsupported();
     /* mock 内嵌评论没有服务端行：图标保留（排版一致），点击诚实告知不写库 */
     if (!c.rowId) {
       toast.show("这条是演示评论，点赞与表情暂不可用", "info");
@@ -413,6 +416,7 @@ function Thread({
           aria-disabled={!serverBacked || engagementStatus === "loading" || undefined}
           title={serverBacked ? engagementHint : "演示评论暂不支持互动"}
           onClick={() => {
+            if (toolsOnly) return showUnsupported();
             if (!serverBacked) {
               toast.show("这条是演示评论，点赞与表情暂不可用", "info");
               return;

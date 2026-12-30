@@ -172,7 +172,10 @@ async function main() {
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
         LEMO_COMMUNITY_CONTACT: "test@example.invalid", LEMO_COMMUNITY_RIGHTS: "测试帮助中心" };
     }
-    if (shared) pbEnv.LEMO_SHARED_ACCOUNT = "1";
+    if (shared) {
+      pbEnv.LEMO_SHARED_ACCOUNT = "1";
+      env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT = "1";
+    }
     pocketbase = await startPocketBase({ env: pbEnv });
     if (shared) {
       const { startPocketBase: startSite } = await import("../pocketbase/instance.mjs");
@@ -192,9 +195,14 @@ async function main() {
         title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",
         excerpt: "合成样本讨论模型的分色方案", time: new Date().toISOString(),
       });
+      await site.superuser.create("comments", {
+        legacyId: "sample_comment", authorId: author.id, postId: "forum_sample", targetType: "post",
+        text: "期待看到更多配色", time: new Date().toISOString(),
+      });
     }
     const seeded = await seed(pocketbase.baseUrl, {
       superuser: pocketbase.superuser,
+      toolsOnly: Boolean(site),
       runId,
       statePath,
     });

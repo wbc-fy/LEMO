@@ -14,9 +14,9 @@ export function webBuildEdition(name, env) {
   if (!target) throw new Error("未知网页构建目标");
   const shared = env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT;
   if (shared && shared !== "0" && shared !== "1") throw new Error("共享账号开关无效");
-  if (shared === "1" && (target !== globalWeb || env.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase"))
-    throw new Error("共享账号网页必须使用完整原站和 PocketBase");
-  const selected = shared === "1" ? "legacy" : target.edition;
+  if (shared === "1" && env.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase")
+    throw new Error("共享账号网页必须使用 PocketBase");
+  const selected = shared === "1" && target === globalWeb ? "legacy" : target.edition;
   if (env.NEXT_PUBLIC_LEMO_EDITION && env.NEXT_PUBLIC_LEMO_EDITION !== selected)
     throw new Error("网页构建目标与已有的版本参数冲突");
   return selected;

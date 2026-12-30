@@ -54,7 +54,7 @@ function client(baseUrl, token) {
   };
 }
 
-export async function seed(baseUrl, { superuser, runId, statePath }) {
+export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = false }) {
   const token = await loginSuperuser(baseUrl, superuser.identity, superuser.password);
   const api = client(baseUrl, token);
   const password = `E2e-${randomBytes(9).toString("hex")}`;
@@ -137,6 +137,13 @@ export async function seed(baseUrl, { superuser, runId, statePath }) {
   const bob = await user("e2e_bob", "鲍勃");
   const raceOld = await user("e2e_race_old", "旧世代工作室");
   const raceNew = await user("e2e_race_new", "新星工作室");
+
+  // 双站联测只为工具端准备账号和型号，论坛样本由完整原站的 PB 创建。
+  if (toolsOnly) {
+    const state = { runId, accounts: { tagReviewer, alice, bob, raceOld, raceNew } };
+    await writeFile(statePath, JSON.stringify(state, null, 2), "utf8");
+    return { state, created };
+  }
 
   const alicePost = await post(alice, { title: "E2E 爱丽丝专属笔记", excerpt: "爱丽丝的正文" });
   const bobPost = await post(bob, { title: "E2E 鲍勃专属笔记", excerpt: "鲍勃的正文" });
