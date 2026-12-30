@@ -1,8 +1,10 @@
+import { linkedModels } from "./cabinet/modTags";
+import { siteLink, siteKit } from "@lemo/cabinet/links";
 import { type SiteTag, tagKey } from "../siteTags";
 import { kitLines } from "../kitLines";
 import { kitFitScopes } from "../modPartFits";
 import { sharedAccount, toolsOnly } from "./core/site-routing";
-import { pb, toolPb } from "../pocketbase";
+import { pb, toolPb, toolPublic, toolUserId } from "../pocketbase";
 import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk, type Row } from "./core";
 import { parsePostRows } from "./posts/photos";
 import { getPublishedModPartsByIds, listModPartsPage } from "./modparts/catalog";
@@ -29,7 +31,8 @@ export function taggedModelsFilter({ kind, value }: SiteTag) {
   switch (kind) {
     case "brand": return "(brand=" + id + " || kitId.brand=" + id + ")";
     case "line": return "productLine=" + id;
-    case "kit": return "kitId=" + id;
+    case "kit": return sharedAccount && siteKit(value) && siteLink(value)
+      ? "owned_model_parts_via_ownedModelId.siteRef?=" + id : "kitId=" + id;
     case "part": return sharedAccount ? "owned_model_parts_via_ownedModelId.siteRef?=" + q("part:" + value)
       : "owned_model_parts_via_ownedModelId.modPartId?=" + id;
     case "market": return element("marketPartIds", value);
@@ -47,8 +50,9 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
   const visible = posts ? 'status="published" && isAd=false' : 'legacyId!=""';
   const exact = posts ? element("tags", tagKey(tag)) : taggedModelsFilter(tag);
   const brand = tag.value.split(" · ")[0];
-  const byKit = "kitId.brand=" + q(brand);
-  const index = (legacy: boolean) => (sharedAccount && !posts ? toolPb() : pb()).collection(collection).getFullList<Row>({
+  // 国际库只保留共享型号的同号外键，品牌与产品线必须到共享库确认。
+  const byKit = sharedAccount && posts ? 'kitId!=""' : "kitId.brand=" + q(brand);
+  const index = (legacy: boolean) => (sharedAccount && !posts ? toolPublic() : pb()).collection(collection).getFullList<Row>({
     filter: visible + " && (" + (legacy ? byKit : exact + " || " + byKit) + ")",
     fields: "id,kitId," + (posts ? "tags" : "productLine"), sort: "-created,id", requestKey: rk(),
   });
@@ -70,7 +74,7 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
   const matches = rows.filter(row => direct(row) || related.has(String(row.kitId)));
   const selected = matches.slice((page - 1) * size, page * size);
   if (!selected.length) return { items: [] as Row[], totalItems: matches.length };
-  const result = await (sharedAccount && !posts ? toolPb() : pb()).collection(collection).getList<Row>(1, size, {
+  const result = await (sharedAccount && !posts ? toolPublic() : pb()).collection(collection).getList<Row>(1, size, {
     filter: visible + " && (" + selected.map(row => "id=" + q(String(row.id))).join(" || ") + ")",
     fields, sort: "-created,id", requestKey: rk(), skipTotal: true,
   });
@@ -88,7 +92,7 @@ export async function taggedPosts(tag: SiteTag, page: number): Promise<Results> 
       .map(p => ({ title: p.title, href: link(p.id), by: p.authorName, cover: p.covers[0] })), page);
   }
   const fields = "id,legacyId,collectionId,collectionName,board,kind,title,authorId,authorName,authorAvatar,time,lastReplyTime,photo,covers,status,isAd";
-  const result = tag.kind === "line" ? await linePage("posts", tag, page, fields)
+  const result = tag.kind === "line" || (sharedAccount && tag.kind === "brand") ? await linePage("posts", tag, page, fields)
     : await pb().collection("posts").getList<Row>(page, size, {
       filter: taggedPostsFilter(tag), sort: "-created,id", requestKey: rk(), fields,
     });
@@ -99,23 +103,26 @@ export async function taggedPosts(tag: SiteTag, page: number): Promise<Results> 
 }
 
 export async function taggedModels(tag: SiteTag, page: number): Promise<Results> {
-  // 只按带来源的关系查找，禁止将同号国内改件当成本站改件。
-  if (sharedAccount && tag.kind === "part" && !/^[a-z0-9]{15}$/.test(tag.value)) return { total: 0, items: [] };
+  const scoped = tag.kind === "kit" && siteKit(tag.value) ? tag.value
+    : sharedAccount && tag.kind === "part" ? "part:" + tag.value : "";
+  if (scoped && (!sharedAccount || !siteLink(scoped) || !toolUserId())) return { total:0, items:[] };
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("藏品暂时无法加载");
     return { total: 0, items: [] };
   }
   // 仅取公开展品页所需字段，私人备注、入手价和制作日志均不进入聚合页。
   const fields = "id,legacyId,collectionId,collectionName,ownerId,modelName,photo";
-  const result = tag.kind === "line" ? await linePage("owned_models", tag, page, fields)
-    : await (sharedAccount ? toolPb() : pb()).collection("owned_models").getList<Row>(page, size, {
+  const client = scoped ? toolPb() : sharedAccount ? toolPublic() : pb();
+  const result = scoped ? await linkedModels(scoped, page, size, fields)
+    : tag.kind === "line" ? await linePage("owned_models", tag, page, fields)
+    : await client.collection("owned_models").getList<Row>(page, size, {
       filter: 'legacyId!="" && ' + taggedModelsFilter(tag), sort: "-created,id", requestKey: rk(), fields,
     }).catch(error => {
       if (tag.kind !== "market" || error.status !== 400) throw error;
       return { items: [] as Row[], totalItems: 0 };
     });
   const owners = [...new Set(result.items.map(r => String(r.ownerId)))];
-  const users = owners.length ? await (sharedAccount ? toolPb() : pb()).collection("users").getList<Row>(1, size, {
+  const users = owners.length ? await client.collection("users").getList<Row>(1, size, {
     fields: "id,handle,name", filter: owners.map(id => "id=" + q(id)).join(" || "), requestKey: rk(),
   }) : null;
   const byId = new Map(users?.items.map(u => [u.id, u]));

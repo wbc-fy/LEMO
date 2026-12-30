@@ -2,7 +2,7 @@
 const keys = [
   "NEXT_PUBLIC_POCKETBASE_URL", "NEXT_PUBLIC_LEMO_BACKEND", "NEXT_PUBLIC_LEMO_OPERATOR",
   "NEXT_PUBLIC_TURNSTILE_SITEKEY", "NEXT_PUBLIC_ASSETS_BASE", "NEXT_PUBLIC_ASSET_PREFIX",
-  "NEXT_PUBLIC_PHOTO_CDN", "NEXT_PUBLIC_PHOTO_UPLOAD", "LEMO_EDITION", "LEMO_COMMUNITY_ORIGIN",
+  "NEXT_PUBLIC_PHOTO_CDN", "NEXT_PUBLIC_PHOTO_UPLOAD", "LEMO_EDITION", "LEMO_COMMUNITY_ORIGIN", "LEMO_SHARED_ACCOUNT",
 ];
 
 // 先由服务器的 Compose 处理引号、注释和变量插值。旧版部署也能在更新源码前读取新开关。
@@ -26,6 +26,11 @@ export function webBuildSettings(output) {
     throw Error("国内网页的 LEMO_EDITION 只能是 legacy 或 cn");
   if (pub.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN && pub.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN !== "https://lemo67.net")
     throw Error("LEMO_COMMUNITY_ORIGIN 须留空或使用国际站正式源");
+  if (!["0", "1"].includes(pub.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT ?? "0"))
+    throw Error("共享账号开关无效");
+  if (pub.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" &&
+      (pub.NEXT_PUBLIC_LEMO_EDITION !== "cn" || pub.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase"))
+    throw Error("国内配对构建须选用工具站和 PocketBase");
   if (pub.NEXT_PUBLIC_PHOTO_UPLOAD === "1" && !pub.NEXT_PUBLIC_PHOTO_CDN)
     throw Error("启用照片直传须同时配置 NEXT_PUBLIC_PHOTO_CDN");
   return pub;

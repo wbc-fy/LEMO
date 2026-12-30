@@ -18,24 +18,53 @@ export function mediaSettings(args) {
 }
 
 export function checkInternational(services, media) {
-  const { web, community } = services;
+  const { web, community, pocketbase, worker } = services;
+  const paired = !!pocketbase;
+  const server = paired ? pocketbase : community;
+  const internal = "http://pocketbase:8090";
+  if (paired) {
+    requireSetting(Object.keys(services).every(key => ["web", "pocketbase", "worker"].includes(key)),
+      "完整站不能混用独立社区或国内后台任务");
+    requireSetting(web?.build?.dockerfile === "Dockerfile" && pocketbase.build?.dockerfile === "Dockerfile" &&
+      !Object.keys(pocketbase.build.args ?? {}).length, "原站镜像入口");
+    const env = pocketbase.environment;
+    requireSetting(env?.LEMO_EDITION === "legacy" && env.LEMO_SHARED_ACCOUNT === "1" &&
+      env.LEMO_SECURITY_STRICT === "1" && env.LEMO_ALLOW_DEMO === "0" && env.LEMO_RATE_LIMITS_ENABLED === "1" &&
+      !env.LEMO_INTERNAL_ALLOW_OPEN && env.APP_URL === hk && web.environment?.LEMO_SECURITY_STRICT === "1",
+      "完整站服务权限");
+    const mounted = (service, source, target, readOnly = false) => service.volumes?.some(v =>
+      v.type === "volume" && v.source === source && v.target === target && !!v.read_only === readOnly);
+    requireSetting(pocketbase.volumes?.length === 2 && mounted(pocketbase, "global_data", "/pb/pb_data") &&
+      mounted(pocketbase, "worker_auth", "/run/lemo-worker") && !web.volumes?.length, "完整站独立数据卷");
+    requireSetting(!worker || (worker.build?.dockerfile === "worker/Dockerfile" &&
+      worker.environment?.LEMO_PB_SERVER_URL === internal && !worker.ports?.length &&
+      worker.read_only === true && !Object.keys(worker.build.args ?? {}).length &&
+      worker.volumes?.length === 1 && mounted(worker, "worker_auth", "/run/lemo-worker", true)), "加工服务归属");
+  }
   const expected = {
     ...mediaSettings(media),
-    NEXT_PUBLIC_LEMO_EDITION: "international", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: hk,
-    NEXT_PUBLIC_LEMO_BACKEND: "pocketbase", NEXT_PUBLIC_POCKETBASE_URL: api,
+    NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: hk, NEXT_PUBLIC_LEMO_BACKEND: "pocketbase",
+    ...(paired ? {
+      NEXT_PUBLIC_LEMO_EDITION: "legacy", NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1",
+      NEXT_PUBLIC_POCKETBASE_URL: "https://api.lemo67.net", NEXT_PUBLIC_LEMO_TOOL_PB_URL: api,
+      NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: "https://lemo67.com",
+    } : { NEXT_PUBLIC_LEMO_EDITION: "international", NEXT_PUBLIC_POCKETBASE_URL: api }),
   };
   const args = web?.build?.args;
   for (const [name, value] of Object.entries(expected)) requireSetting(args?.[name] === value, name);
   requireSetting(!args.NEXT_PUBLIC_ASSET_PREFIX, "国际站静态资源前缀");
   requireSetting(!Object.keys(args).some(k => !k.startsWith("NEXT_PUBLIC_") || /SECRET|PASSWORD|TOKEN/.test(k)),
     "国际站网页构建参数中存在非公开项");
-  requireSetting(web.environment?.LEMO_PB_SERVER_URL === api && web.environment?.APP_URL === hk, "国际站网页地址");
-  const env = community?.environment;
-  requireSetting(env?.WEB_ORIGIN === "https://lemo67.com" && env.LEMO_COMMUNITY_ORIGIN === hk &&
+  requireSetting(web.environment?.LEMO_PB_SERVER_URL === (paired ? internal : api) && web.environment?.APP_URL === hk,
+    "国际站网页地址");
+  const env = server?.environment;
+  if (!paired) requireSetting((env?.LEMO_SHARED_ACCOUNT ?? "0") === "0" &&
+    (args.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT ?? "0") === "0", "旧社区入口不能启用配对");
+  requireSetting((paired || env?.WEB_ORIGIN === "https://lemo67.com") && env.LEMO_COMMUNITY_ORIGIN === hk &&
     env.LEMO_PB_ORIGIN === api, "社区签发地址");
   requireSetting(env.LEMO_BRIDGE_SECRET?.length >= 32 && env.LEMO_BRIDGE_SECRET.length <= 256, "社区桥接密钥长度");
-  for (const [service, port, target] of [[web, "8788", 3000], [community, "8787", 8787]]) {
-    requireSetting(!Object.entries(service.extra_hosts ?? {}).some(([key, value]) =>
+  for (const [service, port, target] of [[web, "8788", 3000], [server, "8787", paired ? 8090 : 8787]]) {
+    requireSetting(!service.network_mode && !Object.entries(service.extra_hosts ?? {}).some(([key, value]) =>
       /^(api\.)?lemo67\.(com|net)(?:[:=]|$)/i.test(key) || /^(api\.)?lemo67\.(com|net)[:=]/i.test(value)),
     "extra_hosts 临时解析");
     const binding = service.ports?.[0];

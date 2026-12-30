@@ -7,7 +7,7 @@
 | 功能 | 国内工具站 | 完整原站 |
 | --- | --- | --- |
 | 首页 | 展柜、模型库、精选改件、工具与资讯 | 原站发现、关注、论坛、资讯和官方 |
-| 笔记、回复、私信 | 不开放新增，保留原有历史和账号管理 | 使用本站 PB、原审核与互动权限 |
+| 笔记、回复、私信 | 普通用户不读写社区内容，保留原有数据和管理权限 | 使用本站 PB、原审核与互动权限 |
 | 关注与点赞 | 不新增，不自动补发旧点赞，保留私人收藏和原有取关、取消帖子点赞能力 | 沿用原站互动规则 |
 | 改件 | 保留浏览，管理员可提交审核 | 沿用原站发布流程 |
 | 小乐 | 本地提示，关闭对话 | 按原服务配置启用 |
@@ -16,7 +16,11 @@
 ### 配对联验与待完成项
 
 - 使用仓库锁定的 PocketBase，运行 `node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs`。在独立工作树设置 `E2E_EDITIONS=1`、`E2E_SHARED_ACCOUNT=1` 和空闲的 `E2E_WEB_PORT`，运行 `npm run test:e2e -- shared-account.spec.ts`。浏览器走两套原站与两个临时库，全部使用合成账号。仅运行旧版 editions.spec.ts 不能证明配对流程有效。
-- 根目录 Dockerfile 接受共享账号构建参数。根目录 docker-compose.yml 还没有完整传递这组参数，international/compose.yml 使用旧社区架构。现有 product-impact --build 校验依赖独立 community 服务。三者均不能直接作为配对原站交付依据。后续要为两站核对构建参数、PB 运行参数、反代和备份边界，避免把国内后台任务一起带到国际站。
+- 国内使用根目录 docker-compose.yml，完整站使用 [配对编排](../services/backend-global/compose.yml)，在不同部署目录分别提供配置。两站复用根 Dockerfile 和 backend/Dockerfile。旧 international/compose.yml 只为兼容，不能用于配对。
+- 国内显式设置 LEMO_EDITION=cn、LEMO_SHARED_ACCOUNT=1、NEXT_PUBLIC_LEMO_BACKEND=pocketbase、LEMO_COMMUNITY_ORIGIN=https://lemo67.net，保留原有工具服务与告知配置。两端 PB 共用 LEMO_BRIDGE_SECRET，不能传给网页构建。完整站独立设置 GLOBAL_ 开头的超管、内部凭证、事件盐、验证和版权配置。需要投稿加工时另配本站文件桶和 worker profile。不要复制国内配置文件。
+- 国际反代只转发 Web 到本机 8788，PB 到本机 8787。保留国际站独立的数据卷和加工凭证卷。管理员按两端的本地用户 ID 分别授权，禁止自动继承。配对编排不启动国内采集、自动化或备份任务。启用前仍需确认独立备份与恢复。
+- 离线验收用合成配置分别解析两份 Compose，按[构建预检](PRODUCT-BOUNDARIES.md#双版构建预检)校验。勿将真实环境内容写进测试和日志。回退时先停新入口，保留国际卷，恢复上一组匹配的网页和服务端参数及镜像，不把旧社区接到新库。
+- 展柜沿用原关系表。完整站明确列入 siteCatalog 的型号可检索并查看同站推荐。国内只显示受限类别，双方均可明确解除。管理权限与公开展示不同，反查只展示已审公开藏品和已审关系。
 - 共享账号短码在同一 Next 进程内暂存。多实例需要验证两次请求能到达同一进程，未命中应拒绝换票。两台 PB 的历史帖子、身份关联、附件与独立恢复仍需单独对账。本地合成联测不覆盖正式域名、第三方服务或安卓安装包。
 
 ## 旧版本兼容说明（未启用共享账号时）

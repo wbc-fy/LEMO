@@ -59,10 +59,10 @@ it("徽标和提醒共享同一轮请求，首轮不提示，删除和已读不�
   expect(state.listeners.size).toBe(0);
 });
 
-it("连续失败有限次，恢复在线才继续，退到后台停止，退出时移除监听", async () => {
+it("连续失败先退避，恢复在线立即继续，退到后台停止，退出时移除监听", async () => {
   const refresh = vi.fn().mockRejectedValue(Error("offline"));
   const stop = watchSite(refresh);
-  await vi.advanceTimersByTimeAsync(45000 * 8);
+  await vi.advanceTimersByTimeAsync(45000 * 5);
   expect(refresh).toHaveBeenCalledTimes(3);
   window.dispatchEvent(new Event("online"));
   expect(refresh).toHaveBeenCalledTimes(4);
@@ -72,5 +72,16 @@ it("连续失败有限次，恢复在线才继续，退到后台停止，退出�
   state.owner = "b";
   state.listeners.forEach(fn => fn());
   expect(state.listeners.size).toBe(0);
+  stop();
+});
+
+it("没有网络事件也会自动恢复，成功后回到正常间隔", async () => {
+  const refresh = vi.fn().mockRejectedValue(Error("busy"));
+  const stop = watchSite(refresh);
+  await vi.advanceTimersByTimeAsync(45000 * 5);
+  expect(refresh).toHaveBeenCalledTimes(3);
+  refresh.mockResolvedValue(undefined);
+  await vi.advanceTimersByTimeAsync(45000 * 2);
+  expect(refresh).toHaveBeenCalledTimes(5);
   stop();
 });

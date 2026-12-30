@@ -48,3 +48,23 @@ it("服务端入口与原接口保持一致的联验范围", () => {
     expect(productScope([path]).targets).toEqual(productScope([previous]).targets);
   }
 });
+
+it("显式配对时旧社区启动器必须在打开数据库和监听之前拒绝", () => {
+  for (const name of ["LEMO_SHARED_ACCOUNT", "NEXT_PUBLIC_LEMO_SHARED_ACCOUNT"]) {
+    const result = spawnSync(process.execPath, [resolve("services/backend-global/index.mjs")], {
+      cwd: tmpdir(), env: { NODE_ENV: "test", [name]: "1", PORT: "0", SystemRoot: process.env.SystemRoot },
+      windowsHide: true, encoding: "utf8", timeout: 15000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("禁止启动旧社区");
+  }
+  const path = "services/backend-global/compose.yml";
+  const compose = readFileSync(path, "utf8");
+  expect(compose).toContain("context: ../../backend");
+  expect(compose).toContain("service: worker");
+  expect(compose).toContain('NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1"');
+  expect(compose).not.toMatch(/international\/Dockerfile|\/run\/lemo-automation|OSS_BACKUP|pb_data:\/pb\/pb_data/);
+  expect(productScope([path]).targets).toEqual(productScope(["docker-compose.yml"]).targets);
+  expect(productScope([path]).unknown).toEqual([]);
+  expect(readFileSync("international/compose.yml","utf8")).toContain("LEMO_SHARED_ACCOUNT: ${LEMO_SHARED_ACCOUNT:-0}");
+}, 20000);

@@ -119,19 +119,7 @@ public class MainActivity extends BridgeActivity {
                 + BuildConfig.VERSION_CODE + "/" + BuildConfig.VERSION_NAME);
         // target=_blank 仍需多窗口回调，但只能由 LemoWebChromeClient 的用户手势路径打开。
         settings.setSupportMultipleWindows(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
-        settings.setAllowFileAccessFromFileURLs(false);
-        settings.setAllowUniversalAccessFromFileURLs(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setSaveFormData(false);
-        settings.setSavePassword(false);
-        settings.setGeolocationEnabled(false);
-        settings.setMediaPlaybackRequiresUserGesture(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            settings.setSafeBrowsingEnabled(true);
-        }
+        hardenWebView(settings);
 
         // 站点使用 PocketBase localStorage 会话；Turnstile 在 iframe 中需要第三方 cookie。
         // 不把外部页面装进 WebView，桥仍只注入 app origin。
@@ -147,6 +135,44 @@ public class MainActivity extends BridgeActivity {
             // 唯一入队入口是 LemoDownloader.start（与导航拦截共用）。
             LemoDownloader.start(this, webView, Uri.parse(url), contentDisposition, mimeType);
         });
+    }
+
+    static void hardenWebView(WebSettings settings) {
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSaveFormData(false);
+        settings.setSavePassword(false);
+        settings.setGeolocationEnabled(false);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.setSafeBrowsingEnabled(true);
+        }
+    }
+
+    private LemoAccountWindow accountWindow;
+
+    void openAccountWindow(WebView owner) {
+        if (accountWindow == null && !isFinishing() && !isDestroyed()) {
+            accountWindow = new LemoAccountWindow(this, owner);
+            accountWindow.open();
+        }
+    }
+
+    boolean closeAccountWindow() {
+        if (accountWindow == null) return false;
+        LemoAccountWindow window = accountWindow;
+        accountWindow = null;
+        window.close();
+        return true;
+    }
+
+    @Override public void onDestroy() {
+        closeAccountWindow();
+        super.onDestroy();
     }
 
     private void addSplashOverlay() {
@@ -289,6 +315,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void destroyBrokenWebView() {
+        closeAccountWindow();
         Bridge currentBridge = bridge;
         if (currentBridge == null) return;
         WebView webView = currentBridge.getWebView();
@@ -340,6 +367,7 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (closeAccountWindow()) return;
                 WebView webView = bridge == null ? null : bridge.getWebView();
                 if (webView == null) {
                     finish();

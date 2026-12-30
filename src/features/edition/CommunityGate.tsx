@@ -17,7 +17,10 @@ export default function CommunityGate({ manage }: { manage: boolean }) {
       <div className="lm-community-gate lm-col lm-col--loose">
         {!ready ? <p role="status">正在确认账号…</p> : !user || !isLoggedIn ?
           <LoginPrompt title="使用现有乐模账号登录" /> :
-          <AccountCommunity key={user.id} owner={user.id} manage={manage} />}
+          <>
+            <p className="lm-meta">当前乐模号 @{user.handle}</p>
+            <AccountCommunity key={user.id} owner={user.id} manage={manage} />
+          </>}
       </div>
     </div>
   </>;

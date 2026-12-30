@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { originalPartName, siteKits } from "@/lib/api/cabinet/modTags";
 import { retainedLink, siteKit, siteLink, unavailable } from "@lemo/cabinet/links";
@@ -34,13 +35,14 @@ export function useKitLabels(kit?: Kit) {
     ...(appearance?.id === kit.id ? appearance.labels : [])].filter((v): v is string => !!v))];
 }
 
-function useTagData(kitId: string, partIds: string[], marketIds: string[]) {
+function useTagData(kitId: string, partIds: string[], marketIds: string[], cabinet: boolean) {
   const [kit, setKit] = useState<Kit>();
   const [names, setNames] = useState<Record<string, string>>({});
   const parts = JSON.stringify(partIds);
   const market = JSON.stringify(marketIds);
   useEffect(() => {
     let active = true;
+    setNames({});
     function add(rows: [string, string][]) {
       if (active) setNames(prev => ({ ...prev, ...Object.fromEntries(rows) }));
     }
@@ -49,25 +51,33 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[]) {
       add(rows.map(k => [k.id, k.name]));
     }).catch(() => {});
     const selected: string[] = JSON.parse(parts);
-    const scoped = selected.filter(id => !retainedLink(id) && !siteKit(id) && sharedAccount === siteLink(id));
+    // 只有展柜跨库使用带来源的改件编号，帖子仍然保存本站原始 ID。
+    const paired = sharedAccount && cabinet;
+    const scoped = selected.filter(id => !retainedLink(id) && !siteKit(id) && paired === siteLink(id));
     if (scoped.length) getPublishedModPartsByIds(scoped.map(id => id.replace(/^part:/, "")))
-      .then(rows => add(rows.map(p => [(sharedAccount ? "part:" : "") + p.id, p.title]))).catch(() => {});
+      .then(rows => add(rows.map(p => [(paired ? "part:" : "") + p.id, p.title]))).catch(() => {});
     if (sharedAccount) for (const id of selected.filter(id => retainedLink(id) && id.startsWith("local:"))) {
       // 仅匿名读取国内已公开的标题，不能把国际凭据带到国内目录。
       void originalPartName(id).then(title => { if (title) add([[id,title]]); }).catch(() => {});
     }
-    if (sharedAccount) for (const id of selected.filter(siteKit)) {
-      void siteKits({id:id.slice(4)}).then(rows => add(rows.items.map(p => [p.id,p.title]))).catch(() => {});
-    }
     if (market !== "[]") import("@/features/modparts/MarketParts").then(m =>
       add(m.marketByIds(JSON.parse(market)).map(p => [m.marketKey(p), p.title]))).catch(() => {});
     return () => { active = false; };
-  }, [kitId, parts, market]);
-  return { names, kit: kit?.id === kitId ? kit : undefined };
+  }, [kitId, parts, market, cabinet]);
+  const loadNames = useCallback(async () => {
+    const ids = (JSON.parse(parts) as string[]).filter(id => siteKit(id) && siteLink(id));
+    const rows = await Promise.all(ids.map(async id => {
+      const data = await siteKits({id:id.slice(4)});
+      return data.items.filter(row => row.id === id).map(row => [id,row.title]);
+    }));
+    return Object.fromEntries(rows.flat()) as Record<string,string>;
+  }, [parts]);
+  const siteNames = useSiteCatalog(sharedAccount && cabinet && partIds.some(siteKit) ? loadNames : null);
+  return { names: siteNames ? { ...names, ...siteNames } : names, kit: kit?.id === kitId ? kit : undefined };
 }
 
-export function useTagNames(kitId: string, partIds: string[], marketIds: string[]) {
-  return useTagData(kitId, partIds, marketIds).names;
+export function useTagNames(kitId: string, partIds: string[], marketIds: string[], cabinet = false) {
+  return useTagData(kitId, partIds, marketIds, cabinet).names;
 }
 
 type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[]; ownerId?: string };
@@ -76,7 +86,7 @@ export default function CollectionTagLinks({ model, loadParts = false }: { model
   const [ids, setIds] = useState<string[]>([]);
   const parts = model.modPartIds ?? ids;
   const market = model.marketPartIds ?? [];
-  const { names, kit } = useTagData(model.kitId ?? "", parts, market);
+  const { names, kit } = useTagData(model.kitId ?? "", parts, market, loadParts || "modelName" in model);
   const labels = useKitLabels("modelName" in model ? kit : undefined);
   useEffect(() => {
     let active = true;
@@ -96,7 +106,9 @@ export default function CollectionTagLinks({ model, loadParts = false }: { model
       ? <a key={id} href={domesticOrigin + "/mod-parts/" + id.slice(6)} referrerPolicy="no-referrer">#{names[id]}</a>
       : retainedLink(id)
       ? <span key={id} className="lm-meta">{id.startsWith("hidden") ? unavailable : "原站改件关联"}</span>
-      : siteKit(id) ? <span key={id} className="lm-meta">{names[id] ?? "型号暂不可查看"}</span>
+      : siteKit(id) ? sharedAccount && names[id]
+        ? <Link key={id} prefetch={false} href={tagHref("kit", id)}>#{names[id]}</Link>
+        : <span key={id} className="lm-meta">型号暂不可查看</span>
       : names[id] && <Link key={id} href={tagHref("part", id.replace(/^part:/, ""))}>#{names[id]}</Link>)}
     {market.map(id => names[id] && <Link key={id} href={tagHref("market", id)}>#{names[id]}</Link>)}
   </div>;

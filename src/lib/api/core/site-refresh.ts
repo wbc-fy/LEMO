@@ -9,19 +9,22 @@ export function watchSite(refresh: (current: () => boolean) => Promise<void>, de
   let active = true;
   let busy = false;
   let failures = 0;
+  let retryAt = 0;
   const current = () => active && token === store.token && sessionUserId() === owner;
   async function tick() {
     if (!current()) return stop();
-    if (busy || document.hidden || !navigator.onLine || failures >= 3) return;
+    if (busy || document.hidden || !navigator.onLine || Date.now() < retryAt) return;
     busy = true;
     try {
       await refresh(current);
       failures = 0;
     } catch {
       failures++;
+      // 短故障继续补拉。连续失败后逐步退避，网络没有触发 online 也能恢复。
+      if (failures >= 3) retryAt = Date.now() + Math.min(300000, delay * 2 ** Math.min(failures - 1, 5));
     } finally { busy = false; }
   }
-  const resume = () => { failures = 0; void tick(); };
+  const resume = () => { failures = 0; retryAt = 0; void tick(); };
   const timer = window.setInterval(tick, delay);
   const off = store.onChange(() => { if (!current()) stop(); });
   function stop() {

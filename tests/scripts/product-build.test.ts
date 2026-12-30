@@ -82,3 +82,71 @@ it("拒绝站点互换、入口不匹配、临时解析或构建变量串用，�
   expect(() => checkProductBuild({ services: intl }, { services: cn })).toThrow();
   expect(() => checkProductBuild({}, null)).toThrow();
 });
+
+function paired() {
+  const { cn, intl } = configs();
+  const local = "http://pocketbase:8090";
+  Object.assign(cn.web.build.args, { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_BACKEND: "pocketbase" });
+  Object.assign(cn.pocketbase.environment, { LEMO_SHARED_ACCOUNT: "1" });
+  const pocketbase = {
+    build: { dockerfile: "Dockerfile" },
+    environment: {
+      APP_URL: origin, LEMO_SHARED_ACCOUNT: "1", LEMO_EDITION: "legacy", LEMO_SECURITY_STRICT: "1",
+      LEMO_ALLOW_DEMO: "0", LEMO_RATE_LIMITS_ENABLED: "1",
+      LEMO_COMMUNITY_ORIGIN: origin, LEMO_PB_ORIGIN: api, LEMO_BRIDGE_SECRET: secret,
+    },
+    ports: [{ ...intl.community.ports[0], target: 8090 }],
+    volumes: [{ type: "volume", source: "global_data", target: "/pb/pb_data" },
+      { type: "volume", source: "worker_auth", target: "/run/lemo-worker" }],
+  };
+  const web = {
+    build: { dockerfile: "Dockerfile", args: { ...intl.web.build.args, NEXT_PUBLIC_LEMO_EDITION: "legacy",
+      NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: "https://lemo67.com",
+      NEXT_PUBLIC_POCKETBASE_URL: "https://api.lemo67.net", NEXT_PUBLIC_LEMO_TOOL_PB_URL: api } },
+    environment: { APP_URL: origin, LEMO_PB_SERVER_URL: local, LEMO_SECURITY_STRICT: "1" },
+    ports: intl.web.ports,
+  };
+  const worker = { build: { dockerfile: "worker/Dockerfile" }, environment: { LEMO_PB_SERVER_URL: local },
+    read_only: true, volumes: [{ type: "volume", source: "worker_auth", target: "/run/lemo-worker", read_only: true }] };
+  return {
+    cn: { services: cn, volumes: { pb_data: { name: "cn_data" }, worker_auth: { name: "cn_worker" } } },
+    global: { services: { web, pocketbase, worker },
+      volumes: { global_data: { name: "hk_data" }, worker_auth: { name: "hk_worker" } } },
+  };
+}
+
+it("原站配对检查工具与社区身份、共享媒体、数据卷及后台任务", () => {
+  const { cn, global } = paired();
+  expect(checkProductBuild(cn, global)).toEqual({ ok: true, entryEnabled: true });
+  const { web, pocketbase } = global.services;
+  expect(checkProductBuild(cn, { ...global, services: { web, pocketbase } })).toEqual({ ok: true, entryEnabled: true });
+  const cases: ((input: ReturnType<typeof paired>) => void)[] = [
+    i => { i.global.services.web.build.args.NEXT_PUBLIC_LEMO_EDITION = "international"; },
+    i => { i.global.services.web.build.args.NEXT_PUBLIC_LEMO_TOOL_PB_URL = "https://api.lemo67.net"; },
+    i => { i.global.services.web.build.args.NEXT_PUBLIC_POCKETBASE_URL = api; },
+    i => { i.global.services.web.environment.LEMO_PB_SERVER_URL = api; },
+    i => { i.global.services.pocketbase.ports[0].host_ip = "0.0.0.0"; },
+    i => { i.global.services.pocketbase.environment.LEMO_ALLOW_DEMO = "1"; },
+    i => { i.global.services.pocketbase.environment.LEMO_BRIDGE_SECRET = "x".repeat(35); },
+    i => { i.global.services.pocketbase.environment.LEMO_SHARED_ACCOUNT = "0"; },
+    i => { i.global.services.pocketbase.volumes[0].type = "bind"; },
+    i => { i.global.services.worker.environment.LEMO_PB_SERVER_URL = api; },
+    i => { i.global.services.worker.volumes[0].read_only = false; },
+    i => { i.global.services.pocketbase.volumes[1].source = "cn_worker"; },
+    i => { i.global.volumes.global_data.name = "cn_data"; },
+    i => { i.global.volumes.worker_auth.name = "cn_worker"; },
+    i => { Object.assign(i.global.services, { backup: {} }); },
+    i => { Object.assign(i.global.services, { community: configs().intl.community }); },
+    i => { Object.assign(i.cn.services.pocketbase.environment, { LEMO_SHARED_ACCOUNT: "0" }); },
+    i => { Object.assign(i.cn.services.web.build.args, { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "0" }); },
+    i => { i.global.services.web.build.args.NEXT_PUBLIC_LEMO_OPERATOR = secret; },
+    i => { Object.assign(i.global.services.web.environment, { LEMO_BRIDGE_SECRET: secret }); },
+  ];
+  for (const mutate of cases) {
+    const input = paired();
+    mutate(input);
+    const inspect = () => checkProductBuild(input.cn, input.global);
+    expect(inspect).toThrow(/[一-龥]/);
+    expect(inspect).not.toThrow(/synthetic-only|cn_worker|cn_data|lemo67|example.invalid/);
+  }
+});

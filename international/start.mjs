@@ -2,6 +2,12 @@ import { createCommunityServer } from "./server.mjs";
 import { configuredStorage } from "./object-storage.mjs";
 import { publicationRuntime } from "./publication-runtime.mjs";
 
+// 这个命令仅保留旧独立社区。配对站用现有 PB 镜像，禁止隐式切回旧库。
+if ([process.env.LEMO_SHARED_ACCOUNT, process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT]
+  .some(value => value && value !== "0")) {
+  throw Error("配对完整站请使用 services/backend-global/compose.yml，禁止启动旧社区");
+}
+
 const { PORT = "8787", DB_PATH, WEB_ORIGIN, LEMO_COMMUNITY_ORIGIN, LEMO_PB_ORIGIN, LEMO_BRIDGE_SECRET } = process.env;
 const port = Number(PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("请配置有效端口");

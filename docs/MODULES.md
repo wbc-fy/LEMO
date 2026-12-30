@@ -41,7 +41,8 @@
 | 范围 | 入口 | 保留的职责 |
 | --- | --- | --- |
 | 国内后端 | [backend-cn](../services/backend-cn/index.mjs) | 复用 backend 下的 PocketBase 可执行文件、迁移和钩子。版本取自 backend/Dockerfile，容器仍用原 entrypoint.sh |
-| 国际社区 | [backend-global](../services/backend-global/index.mjs) | 命令行复用 international/start.mjs。浏览器联验使用同一创建函数和临时库。容器仍从原目录启动 |
+| 配对国际站 | [backend-global/compose.yml](../services/backend-global/compose.yml) | 复用原站网页、PocketBase 与可选加工器，独立卷和管理权限。见[双站说明](WEB-EDITIONS.md) |
+| 旧国际社区 | [backend-global](../services/backend-global/index.mjs) | 命令行复用 international/start.mjs。浏览器联验使用同一创建函数和临时库。容器仍从原目录启动 |
 | 小乐结算 | [ai](../services/ai/index.ts) | 按同一请求号汇总用量，真实鉴权和用量回报由原接口注入 |
 | 通知 | [notification](../services/notification/index.ts) | 按设备端点选择原生或网页投递，密钥、签名及网络请求保留在原接口 |
 

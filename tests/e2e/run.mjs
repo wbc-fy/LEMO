@@ -191,7 +191,9 @@ async function main() {
         handle: "forumseed", name: "论坛样本", password, passwordConfirm: password, verified: true,
       });
       await seedPart(site.superuser, "site_part_sample", author, {title:"仅本站联验改件"});
-      await site.superuser.create("kits", {name:"仅本站联验型号", siteCatalog:true});
+      await site.superuser.create("kits", {id:"sitefixture0001",name:"仅本站联验型号", brand:"联验厂",siteCatalog:true});
+      await site.superuser.create("kits", {name:"联验配套机体", brand:"联验厂",siteCatalog:true});
+      await site.superuser.create("kits", {name:"联验隐藏机体", brand:"联验厂"});
       await site.superuser.create("posts", {
         legacyId: "forum_sample", authorId: author.id, authorName: author.name, authorHandle: author.handle,
         title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",

@@ -42,4 +42,10 @@ function guardWrite(e, editing) {
   guardPublish(kind, record);
 }
 
-module.exports = { toolsOnly, domestic, guardMessages, guardPublish, guardWrite };
+// 工具站不读取旧社区正文，保留管理员治理和用户主动撤销。
+function guardCommunityRead(e) {
+  if (!e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin")) throw new ForbiddenError("工具站未开放社区浏览");
+  e.next();
+}
+
+module.exports = { guardCommunityRead, toolsOnly, domestic, guardMessages, guardPublish, guardWrite };

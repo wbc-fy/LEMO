@@ -27,13 +27,13 @@
 
 ### 服务启动
 
-仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。国际命令 `npm run community:serve` 复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
+仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。完整站配对使用 [原站编排](../services/backend-global/compose.yml)，复用同一份网页与 PB，显式配对时拒绝启动旧社区。旧国际命令 `npm run community:serve` 复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
 
 ## 改件模型直传
 
 - `src/lib/api/modparts/model-upload.ts` 负责现有签发与直传，`authoring.ts` 继续负责作品绑定。国际站只接受本页签发且对应当前账号、原文件和原作品的票据，换票后需重新选文件。保留 GLB、STL 和同票失败重试。尚未接入独立境外文件桶或加工队列。
 
-## 国际图文与审核
+## 旧国际图文与审核（仅兼容未配对路径）
 
 - 公开图文的独立讨论复用现有评论入口。仅当会话同时明确返回 `publicationRead`、`publicationDiscussion` 且换票完成时，使用 `publication-discussion.ts` 对接同源分页及待审回复。每页最多 50 条，评论在网页端标记为 `pubc_`，不查询国内作者信息，不使用旧楼层。生产开关保持关闭。
 - `publication-interactions.ts` 复用讨论会话，只有明确收到 `publicationInteractions: true` 才允许评论互动。点赞、表情、删除和举报都携带图文公开号与评论号，不提交原站账号、用户资料或旧楼层。聚合只接受每条评论的计数和本人选择，不缓存跨会话结果。帖子的点赞、收藏和举报不在本批范围内。

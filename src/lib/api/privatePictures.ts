@@ -20,7 +20,8 @@ export async function privatePicture(path: string, signal: AbortSignal) {
   const reference = new URL(path, window.location.href);
   const client = sharedAccount && pbSide(reference.pathname, "site") === "tools" ? toolPb() : pb();
   const base = new URL(client.buildURL("/api/files/"), window.location.href);
-  const url = new URL(path, base);
+  // 审核队列只传 PB 相对路径，已生成的完整文件地址仍须严格校验来源。
+  const url = path.startsWith("/api/") ? new URL(client.buildURL(path)) : new URL(path, base);
   const albums = new URL(client.buildURL("/api/lemo/patrol/album/"), window.location.href);
   if (
     url.origin !== base.origin || (sharedAccount && url.searchParams.has("token")) ||

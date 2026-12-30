@@ -7,6 +7,7 @@ const browser = ["web-cn", "web-global", "pwa-cn"];
 const community = ["web-global", "community"];
 
 const rules = [
+  [/^(?:services\/backend-global\/compose\.yml|scripts\/(?:deploy|lib\/edition-build|check-edition-compat)\.mjs)$/, targets, "双站构建参数与运行时分区共同核对"],
   [/^(?:packages\/(?:auth|cabinet|community|mod-parts)\/package\.json|src\/lib\/(?:formSchemas|server\/shared-entry)\.ts)$/, targets, "核心包导出与跨站接收端影响各端授权或构建"],
   [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload|links)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
   [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload|links)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],

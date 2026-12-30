@@ -48,21 +48,35 @@ export async function subscribeComments(
   postId: string,
   onNew: (c: PostComment) => void,
   onDelete?: (rowId: string) => void,
-  target: CommentTarget = "post"
+  target: CommentTarget = "post",
+  loadedRows?: () => readonly string[],
 ): Promise<() => void> {
   const noop = () => {};
   if (!postId || (internationalEdition && isPublicationId(postId, target)) || !(await remoteBoot())) return noop;
   if (sharedAccount) {
     let previous: Set<string> | undefined;
     return watchSite(async current => {
+      const loaded = loadedRows?.() ?? [];
       const page = await listPage("comments", 1, 200, {
         filter: targetFilter(postId, target), sort: "-created,-id", cache: "no-store",
       });
       if (!current()) return;
       const ids = new Set(page.items.map(row => String(row.id)));
+      // 长帖只增量核对移出最新一页的行号，不重复下载历史正文。
       if (previous) {
-        // 超出窗口的旧行不能误报成删除。
-        if (page.totalPages <= 1) for (const id of previous) if (!ids.has(id)) onDelete?.(id);
+        const missing = [...new Set([...previous, ...loaded])].filter(id => !ids.has(id));
+        if (page.totalPages > 1) {
+          for (let start = 0; start < missing.length; start += 40) {
+            const batch = missing.slice(start, start + 40);
+            const stillVisible = await listPage("comments", 1, batch.length, {
+              filter: "(" + targetFilter(postId, target) + ") && (" + batch.map(id => "id=" + q(id)).join(" || ") + ")",
+              fields: "id", cache: "no-store",
+            });
+            if (!current()) return;
+            for (const row of stillVisible.items) ids.add(String(row.id));
+          }
+        }
+        for (const id of missing) if (!ids.has(id)) onDelete?.(id);
         for (const row of page.items.slice().reverse()) {
           const rowId = String(row.id);
           if (previous.has(rowId)) continue;
@@ -70,7 +84,7 @@ export async function subscribeComments(
           if (item && item.postId === postId && (row.targetType || "post") === target) onNew({ ...item, rowId });
         }
       }
-      previous = ids;
+      previous = loadedRows ? new Set(page.items.map(row => String(row.id))) : ids;
     });
   }
   try {

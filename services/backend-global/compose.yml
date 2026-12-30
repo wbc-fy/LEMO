@@ -1,0 +1,101 @@
+# 配对完整站专用。须使用独立的 --env-file，不能复用国内主机的部署目录。
+# 此处只声明本站依赖，国内备份、采集、自动化和旧社区服务均不引入。
+name: lemo-global
+x-core: &core
+  LEMO_SECURITY_STRICT: "1"
+  APP_URL: https://lemo67.net
+  TURNSTILE_SECRET: ${GLOBAL_TURNSTILE_SECRET:?请配置本站校验密钥}
+  LEMO_INTERNAL_SECRET: ${GLOBAL_INTERNAL_SECRET:?请配置本站内部凭证}
+  LEMO_PUSH_SECRET: ${GLOBAL_PUSH_SECRET:-}
+x-models: &models
+  LEMO_PB_SERVER_URL: http://pocketbase:8090
+  OSS_MODS_AK: ${GLOBAL_OSS_MODS_AK:-}
+  OSS_MODS_SK: ${GLOBAL_OSS_MODS_SK:-}
+  OSS_MODS_BUCKET: ${GLOBAL_OSS_MODS_BUCKET:-}
+  OSS_MODS_ENDPOINT: ${GLOBAL_OSS_MODS_ENDPOINT:-}
+  OSS_MODS_INTERNAL_ENDPOINT: ${GLOBAL_OSS_MODS_INTERNAL_ENDPOINT:-}
+services:
+  pocketbase:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *core
+      LEMO_EDITION: legacy
+      LEMO_SHARED_ACCOUNT: "1"
+      LEMO_COMMUNITY_ORIGIN: https://lemo67.net
+      LEMO_PB_ORIGIN: https://api.lemo67.com
+      LEMO_BRIDGE_SECRET: ${LEMO_BRIDGE_SECRET:?请配置服务端桥接密钥}
+      SUPERUSER_EMAIL: ${GLOBAL_SUPERUSER_EMAIL:?请配置本站独立超管}
+      SUPERUSER_PASSWORD: ${GLOBAL_SUPERUSER_PASSWORD:?请配置本站超管凭证}
+      ADMIN_USER_ID: ${GLOBAL_ADMIN_USER_ID:-}
+      LEMO_ALLOW_DEMO: "0"
+      LEMO_RATE_LIMITS_ENABLED: "1"
+      LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
+      LEMO_EVENT_SALT: ${GLOBAL_EVENT_SALT:?请配置本站事件盐}
+      LEMO_COPYRIGHT_REQUIRED: "1"
+      LEMO_COPYRIGHT_EMAIL: ${GLOBAL_COPYRIGHT_EMAIL:?请配置本站版权邮箱}
+      LEMO_AI_REVIEW: ${GLOBAL_AI_REVIEW:-off}
+      LEMO_GREEN_WORKER_TOKEN: ${GLOBAL_GREEN_WORKER_TOKEN:-}
+      WORKER_PASSWORD_FILE: /run/lemo-worker/password
+      # 异地备份另行配置，不能继承国内计划。
+      BACKUP_CRON: ""
+    ports:
+      - "127.0.0.1:8787:8090"
+    volumes:
+      - global_data:/pb/pb_data
+      - worker_auth:/run/lemo-worker
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_LEMO_EDITION: legacy
+        NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1"
+        NEXT_PUBLIC_LEMO_BACKEND: pocketbase
+        NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: https://lemo67.com
+        NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: https://lemo67.net
+        NEXT_PUBLIC_LEMO_TOOL_PB_URL: https://api.lemo67.com
+        NEXT_PUBLIC_POCKETBASE_URL: https://api.lemo67.net
+        NEXT_PUBLIC_ASSETS_BASE: ${NEXT_PUBLIC_ASSETS_BASE:-https://assets.lemo67.com}
+        NEXT_PUBLIC_PHOTO_CDN: ${NEXT_PUBLIC_PHOTO_CDN:-}
+        NEXT_PUBLIC_PHOTO_UPLOAD: ${NEXT_PUBLIC_PHOTO_UPLOAD:-0}
+        NEXT_PUBLIC_LEMO_OPERATOR: ${NEXT_PUBLIC_LEMO_OPERATOR:-}
+        NEXT_PUBLIC_TURNSTILE_SITEKEY: ${GLOBAL_TURNSTILE_SITEKEY:-}
+    environment:
+      <<: [*core, *models]
+      LEMO_MOD_DELIVERY: ${GLOBAL_MOD_DELIVERY:-}
+      CDN_MODS_BASE: ${GLOBAL_CDN_MODS_BASE:-}
+      CDN_MODS_AUTH_KEY: ${GLOBAL_CDN_MODS_AUTH_KEY:-}
+      LEMO_VAPID_PUBLIC_KEY: ${GLOBAL_VAPID_PUBLIC_KEY:-}
+      LEMO_VAPID_PRIVATE_KEY: ${GLOBAL_VAPID_PRIVATE_KEY:-}
+      LEMO_VAPID_SUBJECT: ${GLOBAL_VAPID_SUBJECT:-}
+      LEMO_FCM_ACCOUNT_BASE64: ${GLOBAL_FCM_ACCOUNT_BASE64:-}
+      LEMO_AGENT_ENABLED: ${GLOBAL_AGENT_ENABLED:-false}
+      LEMO_AI_PROVIDER: ${GLOBAL_AI_PROVIDER:-zhipu}
+      LEMO_AI_MODEL: ${GLOBAL_AI_MODEL:-glm-4.7-flash}
+      LEMO_AI_BASE_URL: ${GLOBAL_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
+      LEMO_AI_API_KEY: ${GLOBAL_AI_API_KEY:-}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8788:3000"
+
+  # 复用既有受限加工器和 worker profile。只接本站 PB、本站文件桶和独立凭证卷。
+  worker:
+    extends:
+      file: ../../docker-compose.yml
+      service: worker
+    container_name: lemo-global-worker
+    environment:
+      <<: *models
+
+volumes:
+  global_data:
+  worker_auth:

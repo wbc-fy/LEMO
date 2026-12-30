@@ -4,7 +4,9 @@ export const siteLink = (id: string) => /^(part|kit):[a-z0-9]{15}$/.test(id);
 export const retainedLink = (id: string) => /^(hidden|hidden-kit|local):[a-zA-Z0-9_-]{1,64}$/.test(id);
 export const siteKit = (id: string) => id.startsWith("kit:");
 export const kitReference = (id: string) => siteKit(id) || id.startsWith("hidden-kit:");
-export const partCountOf = (ids: string[]) => ids.filter(id => !kitReference(id)).length;
+// 共享目录与本站专属型号互斥，换型号不清理其他改件或市场选品。
+export const withoutKit = (ids: string[]) => ids.filter(id => !kitReference(id));
+export const partCountOf = (ids: string[]) => withoutKit(ids).length;
 
 export function relationKey(row: { id: string; siteRef?: string; modPartId?: string }, paired: boolean) {
   if (row.siteRef) return paired && siteLink(row.siteRef) ? row.siteRef : (siteKit(row.siteRef) ? "hidden-kit:" : "hidden:") + row.id;

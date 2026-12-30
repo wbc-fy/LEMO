@@ -1,11 +1,10 @@
-import { pb, toolPublic } from "../../pocketbase";
+import { pb, toolPb, toolUserId, toolPublic, sessionUserId } from "../../pocketbase";
 import { changes, relationKey, retainedLink, siteLink } from "@lemo/cabinet/links";
-import { cabinetPublic, reader, readOwner } from "./identity";
+import { checkedRead, reader, readOwner } from "./identity";
 import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
-import { sessionUserId } from "../../pocketbase";
 import type { CoverStyle } from "../../types";
-import { q, remoteBoot } from "../core";
+import { q, remoteBoot, rk, type Row } from "../core";
 import { addTag, removeTag } from "./repository";
 import { ownerFilter, ownerRecord } from "../core/owner-record";
 import { listAllRows, listPreview, listRowsByIds } from "../core/records";
@@ -84,20 +83,47 @@ export interface ModPartInstance {
   ownerName: string;
 }
 
+// 先按同一关系行校验来源和审核状态，再取公开展品，避免用其他已审标签匹配待审关系。
+export async function linkedModels(ref: string, page: number, perPage: number, fields: string) {
+  if (!sharedAccount || !siteLink(ref) || !toolUserId()) return { items:[] as Row[], totalItems:0 };
+  return checkedRead(async () => {
+    const client = toolPb();
+    const token = client.authStore.token;
+    const links = await client.collection("owned_model_parts").getList<Row>(page, perPage, {
+      fields:"ownedModelId", sort:"-created,id", requestKey:rk(), cache:"no-store",
+      filter:'reviewKey="" && ownedModelId.isPublic=true && ownedModelId.reviewKey="" && ownedModelId.legacyId!="" && siteRef=' + q(ref),
+    });
+    const ids = links.items.map(row => String(row.ownedModelId));
+    if (!token || client.authStore.token !== token) throw Error("账号已变化");
+    const items = ids.length ? await listPreview("owned_models", perPage, {
+      filter:'isPublic=true && reviewKey="" && (' + ids.map(id => "id=" + q(id)).join(" || ") + ")",
+      fields, sort:"-created,id", cache:"no-store",
+    }, client) : [];
+    if (client.authStore.token !== token) throw Error("账号已变化");
+    items.sort((a,b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id)));
+    return { items, totalItems:links.totalItems };
+  });
+}
+
+async function instanceRows(partId: string) {
+  if (sharedAccount) return (await linkedModels("part:" + partId, 1, 50, "id,ownerId,modelName,cover")).items;
+  const tags = await listPreview("owned_model_parts", 50, { filter:"modPartId=" + q(partId), sort:"-created" });
+  const ids = tags.map(t => String(t.ownedModelId ?? "")).filter(Boolean);
+  return ids.length ? listPreview("owned_models", 50, { filter:ids.map(id => "id=" + q(id)).join(" || "), sort:"-created" }) : [];
+}
+
 export async function getModPartInstances(partId: string): Promise<ModPartInstance[]> {
   if (sharedAccount && !siteLink("part:" + partId)) return [];
   const remote = await remoteBoot();
   // 无 mock 形态：标签是玩家真实行为数据，离线/演示期就是空，不垫假数据
   if (!remote) return [];
   try {
-    const tags = await listPreview("owned_model_parts", 50, { filter: sharedAccount ? "siteRef=" + q("part:" + partId) : "modPartId=" + q(partId), sort: "-created" });
-    const rowIds = tags.map((t) => String(t.ownedModelId ?? "")).filter(Boolean);
-    if (rowIds.length === 0) return [];
-    const models = await listPreview("owned_models", 50, { filter: rowIds.map(id => "id=" + q(id)).join(" || "), sort: "-created" });
+    const models = await instanceRows(partId);
+    if (!models.length) return [];
     const ownerIds = [...new Set(models.map((m) => String(m.ownerId ?? "")))].filter(Boolean);
     const users = sharedAccount
       ? ownerIds.length ? await listPreview("users", 50, { filter: ownerIds.map(id => "id=" + q(id)).join(" || "),
-          fields:"id,handle,name" }, cabinetPublic()) : []
+          fields:"id,handle,name" }, toolPb()) : []
       : await listRowsByIds("users", ownerIds, "id,handle,name");
     const userById = new Map(users.map((u) => [String(u.id), u]));
     return models.map((m) => {
@@ -117,14 +143,36 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
   }
 }
 
-export async function siteKits(query: {q:string; page:number} | {id:string}) {
-  if (!sharedAccount) throw Error("该关联在国内版无法查看");
-  const result = await pb().send<{items:{id:string;title:string}[];more:boolean}>("/api/lemo/site-kits", {
+export type SiteKitSummary = { id: string; title: string };
+type SiteKitInfo = SiteKitSummary & {
+  brand: string; productNo: string; grade: string; productType: string; scale: string;
+};
+
+async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1}) {
+  if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
+  const client = pb(), token = client.authStore.token;
+  const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[]}>("/api/lemo/site-kits", {
     method:"GET", query, requestKey:null, cache:"no-store",
   });
-  return { ...result, items:result.items.map(row => ({ ...row, id:"kit:" + row.id })) };
+  if (!token || client.authStore.token !== token) throw Error("账号已变化，请重新打开");
+  const scoped = <K extends SiteKitSummary>(row: K) => {
+    const id = "kit:" + row.id;
+    if (!siteLink(id) || !row.title) throw Error("无效的本站型号");
+    return { ...row, id };
+  };
+  return { items:result.items.map(scoped), more:result.more, related:(result.related ?? []).map(scoped) };
 }
 
+export function siteKits(query: {q:string; page:number} | {id:string}) {
+  return requestKits<SiteKitSummary>(query);
+}
+
+export async function siteKitDetail(key: string) {
+  if (!siteLink(key) || !key.startsWith("kit:")) throw Error("无效的本站型号");
+  const { items, related } = await requestKits<SiteKitInfo>({ id:key.slice(4), detail:1 });
+  if (items.length !== 1 || items[0].id !== key) return null;
+  return { kit:items[0], related };
+}
 
 export async function originalPartName(key: string) {
   if (!sharedAccount || !retainedLink(key) || !key.startsWith("local:")) return;
