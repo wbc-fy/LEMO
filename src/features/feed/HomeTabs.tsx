@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 首页四频道：发现 / 关注 / 资讯 / 官方。
+ * 首页频道：发现 / 关注 / 可选论坛 / 资讯 / 官方。
  * - 标签位置固定，各频道保留自己的筛选、列表和阅读位置。
  * - **非首屏频道按需挂载**（2026-12-07 首屏性能批）：关注/资讯/官方在第一次点开
  *   该标签后才动态 import 并挂载；之后一直保留（display:none），状态与滚动位置不丢。
@@ -292,7 +292,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
     setLocalPosts(getVisibleLocalPosts());
     /* 旧链接 /?q= 兼容：进入首页时同步为过滤关键词（新入口已统一跳 /search） */
     const params = new URLSearchParams(window.location.search);
-    if (!forumEnabled && params.get("tab") === "news") {
+    if (params.get("tab") === "news") {
       setNewsVisited(true);
       setActiveTab("news");
       setBarShown(true);
@@ -433,7 +433,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
             ) : null}
           </div>
 
-          {/* 面板三：论坛封存时只挂载模型资讯。 */}
+          {/* 完整原站可额外启用论坛，模型资讯始终独立。 */}
           {forumEnabled ? (
             <div
               id="lm-panel-forum"
@@ -478,17 +478,16 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
                 />
               ) : null}
             </div>
-          ) : (
-            <div
-              id="lm-panel-news"
-              role="tabpanel"
-              aria-labelledby="lm-tab-news"
-              className="lm-home-constrain"
-              style={{ display: activeTab === "news" ? "block" : "none" }}
-            >
-              {newsVisited ? <ModelNews /> : null}
-            </div>
-          )}
+          ) : null}
+          <div
+            id="lm-panel-news"
+            role="tabpanel"
+            aria-labelledby="lm-tab-news"
+            className="lm-home-constrain"
+            style={{ display: activeTab === "news" ? "block" : "none" }}
+          >
+            {newsVisited ? <ModelNews /> : null}
+          </div>
           {/* ============ 面板四：官方（认证组织与新品信息） ============ */}
           <div
             id="lm-panel-official"

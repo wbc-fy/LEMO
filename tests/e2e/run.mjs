@@ -181,6 +181,17 @@ async function main() {
         LEMO_SECURITY_STRICT: "1", LEMO_AI_REVIEW: "relaxed", LEMO_GREEN_WORKER_TOKEN: randomBytes(32).toString("hex"),
       }, { baseEnv: env });
     }
+    if (site) {
+      const password = randomBytes(24).toString("hex");
+      const author = await site.superuser.create("users", {
+        handle: "forumseed", name: "论坛样本", password, passwordConfirm: password, verified: true,
+      });
+      await site.superuser.create("posts", {
+        legacyId: "forum_sample", authorId: author.id, authorName: author.name, authorHandle: author.handle,
+        title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",
+        excerpt: "合成样本讨论模型的分色方案", time: new Date().toISOString(),
+      });
+    }
     const seeded = await seed(pocketbase.baseUrl, {
       superuser: pocketbase.superuser,
       runId,
