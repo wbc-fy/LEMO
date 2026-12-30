@@ -33,11 +33,11 @@ onRealtimeSubscribeRequest((e) => {
 if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1") {
   onRecordCreateRequest(e => {
     require(__hooks + "/_sitePermissions.js").guardModPart(e);
-  }, "mod_parts", "upload_reservations");
+  }, "mod_parts", "upload_reservations", "mod_part_kits");
   onRecordCreateRequest(() => {
     throw new ForbiddenError("工具站未开放该操作");
   }, "comment_reactions", "follows", "mod_part_likes");
   onRecordUpdateRequest(e => {
     require(__hooks + "/_sitePermissions.js").guardModPart(e);
-  }, "mod_parts");
+  }, "mod_parts", "mod_part_kits");
 }

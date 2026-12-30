@@ -46,4 +46,19 @@ function guardModPart(e) {
   e.next();
 }
 
-module.exports = { partition, guardModPart };
+function guardLink(e, editing) {
+  const ref = e.record.getString("siteRef");
+  const part = e.record.getString("modPartId");
+  const tools = require(__hooks + "/_edition.js").toolsOnly();
+  if (editing && e.record.original().getString("siteRef")) throw new ForbiddenError("请解除原关联后重选");
+  const delegated = e.requestEvent.get("lemoDelegated") === true;
+  if (ref) {
+    if (!tools || !delegated || editing || part || e.record.getString("note") ||
+        !/^(kit|part):[a-z0-9]{15}$/.test(ref)) throw new ForbiddenError("无效的目录关联");
+  } else if (tools && part) {
+    if (delegated || e.app.findRecordById("mod_parts", part).getString("status") !== "published")
+      throw new ForbiddenError("该改件暂不可关联");
+  }
+}
+
+module.exports = { partition, guardModPart, guardLink };

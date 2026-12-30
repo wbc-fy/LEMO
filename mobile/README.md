@@ -1,5 +1,7 @@
 # LEMO Mobile
 
+在 mobile 目录运行 npm run android:global 即以 LEMO_APP_TARGET=global 复用正式壳，目标为 https://lemo67.net。默认 cn 沿用 https://lemo67.com。同步与 Gradle 构建必须选同一目标。每包只信任一个主域，保留共享展柜 API 和下载白名单。两者包名相同，不能并装。下文调试预览仍单独适用。
+
 **安卓原生项目仅提供国际版。** 0.5.3 预览包沿用 `com.lemo67.app.debug`，保持升级时的本机数据。没有国内版安装包、地区推断或切换开关。正式发布的旧版容器本轮不切换。
 
 0.5.4 起，进入「我 → 后台同步设置」，或在展柜有待同步内容时点「已存本机 · 后台同步设置」。页面提供本机对应的设置路径、当前账号的待同步数量和可读取的系统状态。点按钮后由本人调整，返回时重新读取系统状态。厂商的启动开关需在手机上核对。草稿需要主动提交，冲突记录需要本人处理。
@@ -62,7 +64,7 @@ cd android
 | 配置 | 触发 | 加载地址 | 调试 | applicationId |
 | --- | --- | --- | --- | --- |
 | development | 默认 | `https://lemo67.com`，可用 `LEMO_APP_URL` 指向本机 | WebView 调试开 | `com.lemo67.app.debug` |
-| production | `LEMO_APP_PROFILE=production` | 固定 `https://lemo67.com` | 关闭 | `com.lemo67.app` |
+| production | `LEMO_APP_PROFILE=production` | 固定为目标站 HTTPS 根地址 | 关闭 | `com.lemo67.app` |
 
 正式构建：
 
@@ -71,7 +73,7 @@ LEMO_APP_PROFILE=production npx cap sync android
 cd android && ./gradlew assembleRelease
 ```
 
-`assembleRelease` 会校验 `capacitor.config.json`：地址必须是 `https://lemo67.com/`、禁止
+`assembleRelease` 会校验 `capacitor.config.json`：地址必须是目标站 HTTPS 根地址、禁止
 cleartext、禁止 WebView 调试、白名单严格为两个 LEMO host、关闭 WebView 调试/混合内容/
 CapacitorHttp/CapacitorCookies，并校验 minWebViewVersion 与版本名；不满足直接失败。
 
@@ -93,7 +95,7 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 
 ## 域名与桥接边界
 
-- `server.allowNavigation` 只放行 `lemo67.com` / `www.lemo67.com`（开发配置额外放行
+- `server.allowNavigation` 只放行目标站主域名（开发配置额外放行
   `10.0.2.2` / `localhost` / `127.0.0.1`）。
 - 主框架外链交给系统浏览器（仅 HTTPS），`javascript/file/content/data` 不进入 WebView；自动弹窗关闭。
 - 设计师小店、备案查询等站外页面拿不到 Capacitor 桥。
@@ -114,10 +116,10 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 
 ## 版本检测与反馈
 
-App 启动首屏完成后后台读取 `https://lemo67.com/app-version.json`（5s 超时、64KB 上限、仅 HTTPS）。
+App 启动首屏完成后后台读取 `/app-version.json`（5s 超时、64KB 上限、仅 HTTPS）。
 `latestVersionCode` 大于当前 `BuildConfig.VERSION_CODE` 时弹原生对话框：
 
-- 去下载：只打开 `https://lemo67.com/...` 的 `updateUrl`；
+- 去下载：只打开 `当前目标站 HTTPS 地址` 的 `updateUrl`；
 - 问题反馈：打开 `feedbackUrl`（默认 `/help`）；
 - 稍后：关闭，不阻塞使用。
 

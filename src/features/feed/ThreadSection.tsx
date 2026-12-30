@@ -70,6 +70,7 @@ function PublicationThread(props: Parameters<typeof Thread>[0]) {
 }
 
 export default function ThreadSection(props: Parameters<typeof Thread>[0]) {
+  if (toolsOnly) return <button type="button" className="lm-btn lm-btn--soft" onClick={() => showUnsupported()}>评论</button>;
   if (internationalEdition && isPublicationId(props.postId, props.target)) return <PublicationThread {...props} />;
   return <Thread {...props} />;
 }

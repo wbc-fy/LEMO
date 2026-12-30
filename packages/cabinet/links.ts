@@ -1,0 +1,31 @@
+// 无前缀的是本地目录。异站关系只允许由已经读取过的关系行保留或解除。
+export const unavailable = "该关联在国内版无法查看";
+export const siteLink = (id: string) => /^(part|kit):[a-z0-9]{15}$/.test(id);
+export const retainedLink = (id: string) => /^(hidden|hidden-kit|local):[a-zA-Z0-9_-]{1,64}$/.test(id);
+export const siteKit = (id: string) => id.startsWith("kit:");
+export const kitReference = (id: string) => siteKit(id) || id.startsWith("hidden-kit:");
+export const partCountOf = (ids: string[]) => ids.filter(id => !kitReference(id)).length;
+
+export function relationKey(row: { id: string; siteRef?: string; modPartId?: string }, paired: boolean) {
+  if (row.siteRef) return paired && siteLink(row.siteRef) ? row.siteRef : (siteKit(row.siteRef) ? "hidden-kit:" : "hidden:") + row.id;
+  if (row.modPartId) return paired ? "local:" + row.modPartId : row.modPartId;
+  return "";
+}
+
+export function changes(rows: {id:string; modPartId:string; note:string}[], selected: string[], note: string,
+  baseline?: readonly string[]) {
+  const want = new Set(selected);
+  const remove: string[] = [];
+  let addNote = note.trim();
+  for (const row of rows) {
+    if (!row.modPartId) {
+      if (addNote && row.note === addNote) addNote = "";
+      else remove.push(row.id);
+    } else if (!want.delete(row.modPartId)) {
+      // 不能把另一个标签页刚增加的关联或旧客户端不认识的关联当作主动解除。
+      if (baseline ? baseline.includes(row.modPartId) : !retainedLink(row.modPartId) && !siteLink(row.modPartId)) remove.push(row.id);
+    }
+  }
+  if ([...want].some(retainedLink)) throw Error("关联已变化，请刷新");
+  return { add: [...want], remove, addNote };
+}

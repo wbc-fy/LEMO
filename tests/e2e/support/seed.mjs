@@ -109,26 +109,10 @@ export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = f
     created.posts += 1;
     return { id: String(row.id), title };
   }
-  async function part(author, { title, intro = "", category = "高达/机甲", photoCount = 1, glbKey = "", pieceCount = 0, processedKey = "" }) {
-    /* 已发布图文作品必须有图（迁移 1797700000 的 BEFORE INSERT 触发器），
-       否则 PB 回 400 空 data。用 1x1 PNG 走真实 multipart 文件字段。 */
-    const form = new FormData();
-    form.set("legacyId", `e2e_${runId}_part_${created.parts + 1}`);
-    form.set("authorId", author.id);
-    form.set("title", title);
-    form.set("intro", intro);
-    form.set("category", category);
-    form.set("license", "online");
-    form.set("status", "published");
-    if (glbKey) form.set("glbKey", glbKey);
-    if (pieceCount) form.set("pieceCount", String(pieceCount));
-    if (processedKey) form.set("processedKey", processedKey);
-    for (let i = 0; i < Math.max(1, photoCount); i += 1) {
-      form.append("effectPhotos", new Blob([PNG_1X1], { type: "image/png" }), `e2e-${i + 1}.png`);
-    }
-    const row = await api.create("mod_parts", form);
+  async function part(author, options) {
+    const result = await seedPart(api, `e2e_${runId}_part_${created.parts + 1}`, author, options);
     created.parts += 1;
-    return { id: String(row.id), title };
+    return result;
   }
 
   const tagReviewer = await user("e2e_tags", "标签审核");
@@ -347,4 +331,25 @@ export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = f
   assert.ok(listed.totalItems >= designersTotal, `设计师范畴计数异常：${listed.totalItems}`);
   await writeFile(statePath, JSON.stringify(state, null, 2), "utf8");
   return { state, created };
+}
+
+export async function seedPart(api, legacyId, author, { title, intro = "", category = "高达/机甲", photoCount = 1, glbKey = "", pieceCount = 0, processedKey = "" }) {
+  /* 已发布图文作品必须有图（迁移 1797700000 的 BEFORE INSERT 触发器），
+     否则 PB 回 400 空 data。用 1x1 PNG 走真实 multipart 文件字段。 */
+  const form = new FormData();
+  form.set("legacyId", legacyId);
+  form.set("authorId", author.id);
+  form.set("title", title);
+  form.set("intro", intro);
+  form.set("category", category);
+  form.set("license", "online");
+  form.set("status", "published");
+  if (glbKey) form.set("glbKey", glbKey);
+  if (pieceCount) form.set("pieceCount", String(pieceCount));
+  if (processedKey) form.set("processedKey", processedKey);
+  for (let i = 0; i < Math.max(1, photoCount); i += 1) {
+    form.append("effectPhotos", new Blob([PNG_1X1], { type: "image/png" }), `e2e-${i + 1}.png`);
+  }
+  const row = await api.create("mod_parts", form);
+  return { id: String(row.id), title };
 }

@@ -12,8 +12,8 @@ public class LemoVersionCheckTest {
 
     private static final String MANIFEST = "{"
             + "\"latestVersionCode\": 12,"
-            + "\"updateUrl\": \"https://lemo67.com/help\","
-            + "\"feedbackUrl\": \"https://lemo67.com/help\""
+            + "\"updateUrl\": \"https://" + BuildConfig.LEMO_HOST + "/help\","
+            + "\"feedbackUrl\": \"https://" + BuildConfig.LEMO_HOST + "/help\""
             + "}";
 
     @Test
@@ -21,8 +21,8 @@ public class LemoVersionCheckTest {
         LemoVersionCheck.Manifest manifest = LemoVersionCheck.parse(MANIFEST);
         assertNotNull(manifest);
         assertEquals(12, manifest.latestVersionCode);
-        assertEquals("https://lemo67.com/help", manifest.updateUrl);
-        assertEquals("https://lemo67.com/help", manifest.feedbackUrl);
+        assertEquals("https://" + BuildConfig.LEMO_HOST + "/help", manifest.updateUrl);
+        assertEquals("https://" + BuildConfig.LEMO_HOST + "/help", manifest.feedbackUrl);
     }
 
     @Test
@@ -44,8 +44,8 @@ public class LemoVersionCheckTest {
     @Test
     public void rejectsExternalAndNonHttpsUrls() {
         assertEquals("", LemoVersionCheck.safeUrl("https://evil.example/update"));
-        assertEquals("", LemoVersionCheck.safeUrl("http://lemo67.com/help"));
+        assertEquals("", LemoVersionCheck.safeUrl("http://" + BuildConfig.LEMO_HOST + "/help"));
         assertEquals("", LemoVersionCheck.safeUrl("javascript:alert(1)"));
-        assertEquals("https://lemo67.com/help", LemoVersionCheck.safeUrl("https://lemo67.com/help"));
+        assertEquals("https://" + BuildConfig.LEMO_HOST + "/help", LemoVersionCheck.safeUrl("https://" + BuildConfig.LEMO_HOST + "/help"));
     }
 }

@@ -7,6 +7,7 @@
     "./filters": "./filters.ts",
     "./journal": "./journal.ts",
     "./offline": "./offline.ts",
-    "./photo-upload": "./photo-upload.ts"
+    "./photo-upload": "./photo-upload.ts",
+    "./links": "./links.ts"
   }
 }

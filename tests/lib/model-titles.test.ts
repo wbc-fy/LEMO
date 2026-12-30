@@ -16,7 +16,7 @@ it("两站的列表、搜索和索引经旧入口消费同一份标题逻辑", (
   const path = "packages/model-library/kitTitles.ts";
   const body = readFileSync(resolve(SRC, "..", path), "utf8");
   expect(ts.preProcessFile(body, true, true).importedFiles).toEqual([]);
-  expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
+  expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]);
 });
 
 it("编号、原名、品牌、来源都一致才补译，保留档案其他字段和原对象", () => {

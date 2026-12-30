@@ -1,4 +1,5 @@
 "use client";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 
 import { AppEntry } from "@/features/pwa/WebApp";
 
@@ -102,10 +103,11 @@ export default function SettingsPage() {
             <Link prefetch={false} href="/community" className="lm-list-item">
               <span className="lm-list-item__main">论坛</span><IconChevronRight size={16} />
             </Link>
+          </>}
+          {(sharedAccount || internationalEdition) &&
             <a href={domesticOrigin + "/me/settings"} className="lm-list-item">
               <span className="lm-list-item__main">返回原站</span><IconChevronRight size={16} />
-            </a>
-          </>}
+            </a>}
           {[
             ["/me/privacy", "隐私与账号"],
             ["/help", "帮助与反馈"],

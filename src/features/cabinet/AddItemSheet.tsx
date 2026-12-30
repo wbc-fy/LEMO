@@ -37,6 +37,7 @@ import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags } from "@/lib/collectionTags";
+import { partCountOf, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
@@ -161,6 +162,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const creationId = useRef("");
   const createdAt = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
+  const originalLinks = useRef<string[]>([]);
   const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
   const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
@@ -183,9 +185,9 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const preview = useKitCover(catalogKit);
   const libraryImage = catalogKit?.photos?.[0]?.urlLg || catalogKit?.imageUrl || catalogKit?.photos?.[0]?.url || preview?.image;
   const owned = useMemo(() => new Set((journal?.data.models ?? []).flatMap(m => m.kitId ? [m.kitId] : [])), [journal?.data.models]);
-  const partCount = marketPartIds.length + modPartIds.length;
+  const partCount = marketPartIds.length + partCountOf(modPartIds);
   const specs = useKitLabels(open ? catalogKit : undefined);
-  const libraryLabels = [brand, productLine.split(" · ")[1], ...specs, partCount ? partCount + " 件改件" : ""]
+  const libraryLabels = [brand, productLine.split(" · ")[1], ...specs, modPartIds.some(siteKit) ? "本站型号" : "", partCount ? partCount + " 件改件" : ""]
     .filter(Boolean);
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
      编辑态 autoSave=false：改已有藏品不写"新建草稿"，避免污染下次新建的恢复内容 */
@@ -227,6 +229,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     setChosenKit(undefined);
 
     if (editModel) {
+      originalLinks.current = [];
       reset(modelToForm(editModel));
       photos.init(editModel.photos, editModel.kitId && !editModel.cover?.photo && !editModel.photos?.length ? undefined : editModel.cover?.url, editModel.cover?.photo);
       // M2-b 标签预填：关系表读回（modPartIds + 自由文本行）
@@ -235,7 +238,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
         setTagStatus("loading");
         listModTagsByLegacy(editModel.id, true, ownerId).then((tags) => {
           if (!active) return;
-          setValue("modPartIds", tags.filter((t) => t.modPartId).map((t) => t.modPartId));
+          originalLinks.current = tags.map(t => t.modPartId).filter(Boolean);
+          setValue("modPartIds", originalLinks.current);
           setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
           setTagStatus("ready");
         }).catch(() => { if (active) setTagStatus("error"); });
@@ -288,7 +292,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
   const syncTags = async (legacyId: string, data: AddItemFormValues) => {
     if (!modPartsOn || tagStatus !== "ready") return;
-    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "", ownerId);
+    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "", ownerId, editModel ? originalLinks.current : []);
     if (!ok) toast.show("已保存，但改件标签没写上，可稍后编辑补", "error");
   };
 
@@ -524,6 +528,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
                 {[...new Set(libraryLabels)].map(text => <span key={text}>#{text}</span>)}
               </div>
             )}
+            {modPartIds.some(id => id.startsWith("hidden")) && <p role="status" className="lm-meta">{unavailable}，可在模型库选择中移除或更换。</p>}
             {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
             {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
               <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}

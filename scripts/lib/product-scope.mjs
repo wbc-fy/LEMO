@@ -2,29 +2,29 @@ import { workspaceFiles } from "./workspace-scope.mjs";
 
 // 产品联验范围按当前消费者判断。不能据此缩减 ci-impact 的验证计划或授权发布。
 export const targets = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global", "community", "worker"];
-const pages = ["web-cn", "web-global", "android-cn", "pwa-cn"];
+const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"];
 const browser = ["web-cn", "web-global", "pwa-cn"];
 const community = ["web-global", "community"];
 
 const rules = [
-  [/^(?:packages\/(?:auth|cabinet|community|mod-parts)\/package\.json|src\/lib\/server\/shared-entry\.ts)$/, targets, "核心包导出与跨站接收端影响各端授权或构建"],
-  [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
-  [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
+  [/^(?:packages\/(?:auth|cabinet|community|mod-parts)\/package\.json|src\/lib\/(?:formSchemas|server\/shared-entry)\.ts)$/, targets, "核心包导出与跨站接收端影响各端授权或构建"],
+  [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload|links)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
+  [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload|links)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
   [/^services\/backend-global\/index\.mjs$/, community, "国际入口与原社区启动器共同验证"],
   [/^(?:services\/(?:backend-cn|notification|ai)\/index\.(?:mjs|ts)|src\/lib\/agent\/chat\/usage\.ts)$/, targets, "后端启动、额度结算和通知投递保留完整验证"],
   [/^apps\/android-cn\//, ["android-cn", "android-global"], "安卓配置由正式壳与调试预览构建共用"],
   [/^apps\/pwa-cn\/manifest\.ts$/, browser, "两站安装清单沿用原网页路由"],
   [/^apps\/pwa-cn\/install\.ts$/, pages, "网页与安卓壳共享安装提示"],
   [/^(?:apps\/admin\/|packages\/(?:auth|api-client)\/|src\/lib\/timeoutSignal\.ts$)/, targets, "管理、账号或共享请求需完整核对"],
-  [/^packages\/community\//, [...pages, "android-global", "community"], "社区评论和私信跨端契约"],
+  [/^packages\/community\//, [...pages, "community"], "社区评论和私信跨端契约"],
   [/^(?:apps\/(?:(?:web|build)\.mjs|web-(?:cn|global)\/index\.mjs)$|packages\/model-library\/kit(?:Prices|MarketBars|Titles)\.ts$|src\/lib\/kit(?:Prices|MarketBars|Titles)\.ts$)/, pages, "共用构建及模型库价格、标题逻辑需两站联验"],
   [/^mobile\/android\/app\/src\/debug\/(?:assets\/legacy-cabinet\.js|java\/com\/lemo67\/app\/(?:LegacyProbe|CabinetArchive|NativeActivity|ShelfModel|NativeAccount|ShelfNetwork|ShelfRepository|ShelfSync)\.kt)$/, ["web-cn", "android-global"], "国际安卓预览使用国内账号及展柜，联验登录状态、按账号隔离的草稿与待同步队列"],
   [/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/InternationalCommunity\.kt$/, ["web-cn", "web-global", "android-global", "community"], "国际安卓预览经原站授权后交给外部浏览器"],
   [/^mobile\/android\/app\/src\/debug\//, ["android-global"], "国际安卓原生预览"],
-  [/^mobile\/android\/app\/src\/release\//, ["android-cn"], "正式安卓壳专用代码"],
+  [/^mobile\/android\/app\/src\/release\//, ["android-cn", "android-global"], "正式安卓壳专用代码"],
   [/^scripts\/(?:product-impact|edition-inventory|verify-publication-recovery|lib\/(?:product-scope|product-build|media-plan|publication-recovery))\.mjs$/, [], "本地检查工具不随产品发布，仍按 CI 规则验证"],
-  [/^(?:mobile\/android\/app\/src\/main\/java\/.*\/(?:CabinetQueue|CabinetUpload|MainActivity|LemoPush|PushPolicy)\.java|src\/lib\/native(?:Cabinet|Push)\.ts)$/, ["web-cn", "android-cn"], "安卓桥接、离线队列或推送与国内网页共同验证"],
-  [/^(?:src\/features\/cabinet\/(?:albumQueue|offlineAssets)\.ts|src\/features\/cabinet\/OfflineEditor\.tsx|src\/lib\/(?:cabinetPhotos|photoOssV4|photoCdn)\.ts)$/, [...pages, "android-global"], "展柜上传、离线重放与媒体读取需要跨端核对"],
+  [/^(?:mobile\/android\/app\/src\/main\/java\/.*\/(?:CabinetQueue|CabinetUpload|MainActivity|LemoPush|PushPolicy)\.java|src\/lib\/native(?:Cabinet|Push)\.ts)$/, ["web-cn", "web-global", "android-cn", "android-global"], "安卓桥接、离线队列或推送与双站网页共同验证"],
+  [/^(?:src\/features\/cabinet\/(?:albumQueue|offlineAssets)\.ts|src\/features\/cabinet\/OfflineEditor\.tsx|src\/lib\/(?:cabinetPhotos|photoOssV4|photoCdn)\.ts)$/, pages, "展柜上传、离线重放与媒体读取需要跨端核对"],
   [/^(?:docs\/(?!help\/).+\.md|(?!(?:docs\/help|services\/knowledge\/fixtures)\/)(?:.*\/)?README\.md|(?:AGENTS|CLAUDE|CHANGELOG)\.md|\.github\/(?:pull_request_template|ISSUE_TEMPLATE\/[^/]+)\.md)$/, [], "说明文档不产生发布目标"],
   [/^tests\//, [], "测试文件按 CI 规则验证，无独立发布目标"],
   [/^(?:mobile\/|\.github\/workflows\/android-app\.yml$)/, ["android-cn", "android-global"], "安卓共享工程与打包工作流"],
@@ -33,13 +33,13 @@ const rules = [
   [/^src\/features\/edition\/(?:Forum|CommunityBoard|BoardEntries|BoardComposer)\.tsx$/, ["web-global"], "国际版论坛界面"],
   [/^international\/(?:Dockerfile(?:\.dockerignore)?|compose\.yml|Caddyfile|(?:start|store|publications|publication-(?:files|preview|review|review-evidence|visibility|authority)|mail|comments|http)\.mjs)$/, community, "国际社区及其网页调用方"],
   [/^src\/features\/publish\/PublicationPreview\.tsx$/, [...pages, "community"], "共用页面加载国际预览，联验原站兼容和社区权限"],
-  [/^(?:src\/features\/edition\/|src\/app\/community\/|src\/lib\/(?:api\/international\.ts$|edition\/)|international\/(?:protocol\.mjs|server\.mjs|publication-(?:read|discussion)\.mjs|schema\.sql)$)/, [...pages, "android-global", "community"], "跨站授权、账号或社区接口需核对两站及其客户端"],
+  [/^(?:src\/features\/edition\/|src\/app\/community\/|src\/lib\/(?:api\/international\.ts$|edition\/)|international\/(?:protocol\.mjs|server\.mjs|publication-(?:read|discussion)\.mjs|schema\.sql)$)/, [...pages, "community"], "跨站授权、账号或社区接口需核对两站及其客户端"],
   [/^(?:scripts\/(?:lib\/green-protocol|green-review)|services\/moderation\/green-(?:protocol|review))\.mjs$/,
-    [...pages, "android-global", "community"], "原站审核与各端投稿共用审核结果，保留审核协议联验"],
+    [...pages, "community"], "原站审核与各端投稿共用审核结果，保留审核协议联验"],
   [/^(?:worker|services\/model-worker)\//, ["worker"], "模型加工服务独立运行，交付前验证产物可被网页读取"],
   [/^(?:src\/app\/api\/mod-parts\/|src\/lib\/(?:api\/modparts\/|oss\.ts$))/, [...pages, "worker"], "改件上传、加工、分发链路共用文件标识与权限"],
   [/^(?:backend\/|docker-compose\.yml$|next\.config\.mjs$|Dockerfile$|package(?:-lock)?\.json$|src\/lib\/(?:api\/|config\.ts$|types\.ts$|pocketbase\.ts$)|src\/features\/(?:auth|admin)\/|src\/app\/(?:api|login|verify|admin|me\/privacy)\/)/, targets, "后端、公共配置或共享接口可能改变权限及数据契约"],
-  [/^(?:src\/(?:app|components|features|styles)\/|public\/|docs\/help\/|services\/knowledge\/)/, pages, "两站共用网页与工具，国内安卓壳和 PWA 同时消费国内网页"],
+  [/^(?:src\/(?:app|components|features|styles)\/|public\/|docs\/help\/|services\/knowledge\/)/, pages, "两站共用网页与工具，双端安卓壳和国内 PWA 复用网页"],
 ];
 
 // 输入应为仓库根相对路径。先拦截异常路径，避免 docs/../ 或 tests/../ 隐藏真实改动。

@@ -172,13 +172,15 @@ export function saveStage(previous: string[], ids: string[]) {
   });
 }
 
-export function removeTag(owner: string, id: string) {
+export function removeTag(owner: string, id: string, explicit = false) {
   checkOwner(owner);
-  return cabinetClient().collection("owned_model_parts").delete(id);
+  const tags = cabinetClient().collection("owned_model_parts");
+  return explicit ? tags.delete(id, {query:{unlink:id}}) : tags.delete(id);
 }
 
-export function addTag(owner: string, ownedModelId: string, tag: { modPartId: string } | { note: string }) {
+export function addTag(owner: string, ownedModelId: string, tag: { modPartId: string } | { note: string } | { siteRef:string }) {
   checkOwner(owner);
+  if ("siteRef" in tag && !sharedAccount) throw Error("该关联在国内版无法查看");
   if (sharedAccount && "modPartId" in tag) throw Error("此改件尚未关联国内目录");
   return cabinetClient().collection("owned_model_parts").create({ ownedModelId, ...tag });
 }

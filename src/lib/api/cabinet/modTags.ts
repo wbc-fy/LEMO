@@ -1,4 +1,6 @@
-import { reader, readOwner } from "./identity";
+import { pb, toolPublic } from "../../pocketbase";
+import { changes, relationKey, retainedLink, siteLink } from "@lemo/cabinet/links";
+import { cabinetPublic, reader, readOwner } from "./identity";
 import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
 import { sessionUserId } from "../../pocketbase";
@@ -22,11 +24,9 @@ export async function listModTagsByRow(rowId: string, strict = false): Promise<O
   try {
     // 对账需要全部标签，不能把预览上限当作已有关系总数。
     const rows = await listAllRows("owned_model_parts", "ownedModelId=" + q(rowId));
-    // 国内关联 ID 不能拿到站点解释为同号改件。对账同样只看本端可修改的自由文本行。
-    const visible = sharedAccount ? rows.filter(row => !row.modPartId) : rows;
-    return visible.map((r) => ({
+    return rows.map((r) => ({
       id: String(r.id ?? ""),
-      modPartId: String(r.modPartId ?? ""),
+      modPartId: relationKey({id:String(r.id), modPartId:String(r.modPartId ?? ""), siteRef:String(r.siteRef ?? "")}, sharedAccount),
       note: String(r.note ?? ""),
     }));
   } catch (error) {
@@ -51,34 +51,23 @@ export async function listModTagsByLegacy(legacyId: string, strict = false, owne
 
 /** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
  *  失败不抛（主记录已保存成功，标签缺了编辑态可补——与效果图补传同纪律），返回布尔供 toast。 */
-export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string, owner = sessionUserId()): Promise<boolean> {
-  // 没有跨站改件映射，整批拒绝，不能先删除原关联再尝试写入站点 ID。
-  if (sharedAccount && modPartIds.length) return false;
+export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string, owner = sessionUserId(), baseline?: readonly string[]): Promise<boolean> {
+  if (modPartIds.some(id => !retainedLink(id) && !!sharedAccount !== siteLink(id))) return false;
   const remote = await remoteBoot();
   if (!remote) return false;
   try {
     if (!owner) return false;
     const row = await ownerRecord("owned_models", owner, legacyId);
     if (!row) return false;
-    const wantNote = note.trim();
-    const want = new Set(modPartIds);
     const existing = await listModTagsByRow(row.id, true);
-    let noteRowKept = false;
-    for (const t of existing) {
-      const isNote = !t.modPartId;
-      const keep = isNote ? wantNote !== "" && t.note === wantNote : want.has(t.modPartId);
-      if (!keep) {
-        await removeTag(owner, t.id);
-        continue;
-      }
-      if (isNote) noteRowKept = true;
-      else want.delete(t.modPartId);
+    const plan = changes(existing, modPartIds, note, baseline);
+    for (const id of plan.add) {
+      await addTag(owner, row.id, siteLink(id) ? { siteRef:id } : { modPartId:id });
     }
-    if (wantNote && !noteRowKept) {
-      await addTag(owner, row.id, { note: wantNote });
-    }
-    for (const mp of want) {
-      await addTag(owner, row.id, { modPartId: mp });
+    if (plan.addNote) await addTag(owner, row.id, { note:plan.addNote });
+    for (const id of plan.remove) {
+      const key = existing.find(row => row.id === id)?.modPartId;
+      await removeTag(owner, id, !!key && !!baseline?.includes(key));
     }
     return true;
   } catch {
@@ -96,17 +85,20 @@ export interface ModPartInstance {
 }
 
 export async function getModPartInstances(partId: string): Promise<ModPartInstance[]> {
-  if (sharedAccount) return [];
+  if (sharedAccount && !siteLink("part:" + partId)) return [];
   const remote = await remoteBoot();
   // 无 mock 形态：标签是玩家真实行为数据，离线/演示期就是空，不垫假数据
   if (!remote) return [];
   try {
-    const tags = await listPreview("owned_model_parts", 50, { filter: "modPartId=" + q(partId), sort: "-created" });
+    const tags = await listPreview("owned_model_parts", 50, { filter: sharedAccount ? "siteRef=" + q("part:" + partId) : "modPartId=" + q(partId), sort: "-created" });
     const rowIds = tags.map((t) => String(t.ownedModelId ?? "")).filter(Boolean);
     if (rowIds.length === 0) return [];
     const models = await listPreview("owned_models", 50, { filter: rowIds.map(id => "id=" + q(id)).join(" || "), sort: "-created" });
     const ownerIds = [...new Set(models.map((m) => String(m.ownerId ?? "")))].filter(Boolean);
-    const users = await listRowsByIds("users", ownerIds, "id,handle,name");
+    const users = sharedAccount
+      ? ownerIds.length ? await listPreview("users", 50, { filter: ownerIds.map(id => "id=" + q(id)).join(" || "),
+          fields:"id,handle,name" }, cabinetPublic()) : []
+      : await listRowsByIds("users", ownerIds, "id,handle,name");
     const userById = new Map(users.map((u) => [String(u.id), u]));
     return models.map((m) => {
       const owner = userById.get(String(m.ownerId ?? ""));
@@ -123,4 +115,21 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
   } catch {
     return [];
   }
+}
+
+export async function siteKits(query: {q:string; page:number} | {id:string}) {
+  if (!sharedAccount) throw Error("该关联在国内版无法查看");
+  const result = await pb().send<{items:{id:string;title:string}[];more:boolean}>("/api/lemo/site-kits", {
+    method:"GET", query, requestKey:null, cache:"no-store",
+  });
+  return { ...result, items:result.items.map(row => ({ ...row, id:"kit:" + row.id })) };
+}
+
+
+export async function originalPartName(key: string) {
+  if (!sharedAccount || !retainedLink(key) || !key.startsWith("local:")) return;
+  const row = await toolPublic().collection("mod_parts").getOne(key.slice(6), {
+    fields:"id,title,status", requestKey:null, cache:"no-store",
+  });
+  return row.status === "published" && row.id === key.slice(6) ? String(row.title) : undefined;
 }

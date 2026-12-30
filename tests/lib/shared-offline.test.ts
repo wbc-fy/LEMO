@@ -5,11 +5,11 @@ import type { Pending } from "@/features/cabinet/offline/store";
 
 const f = vi.hoisted(() => ({
   owner: "a", rows: [] as Pending[], transfer: vi.fn(async () => true), ack: vi.fn(async () => {}),
-  add: vi.fn(async item => item), confirm: vi.fn(async () => true),
+  tags: vi.fn(async () => true), add: vi.fn(async item => item), confirm: vi.fn(async () => true),
 }));
 vi.mock("@/lib/api/core/site-routing", () => ({ sharedAccount: true }));
 vi.mock("@/lib/api/core", () => ({ remoteBoot: async () => true }));
-vi.mock("@/lib/api/cabinet", () => ({ addOwnedModel: f.add }));
+vi.mock("@/lib/api/cabinet", () => ({ addOwnedModel: f.add, syncOwnedModTags:f.tags }));
 vi.mock("@/lib/nativeCabinet", () => ({ cabinetBridge: () => ({}) }));
 vi.mock("@/features/cabinet/offline/native", () => ({ nativeTransfer: f.transfer, acknowledgeNative: f.ack }));
 vi.mock("@/features/cabinet/offline/store", () => ({
@@ -40,5 +40,15 @@ it("未映射的改件在直传和原生桥前保留，换号重试无成功回�
     f.rows = [{ ...job, parts:[], modNote:"" }];
     await flushCabinet(true);
     for (const spy of [f.transfer,f.ack,f.add,f.confirm]) expect(spy).toHaveBeenCalledTimes(1);
+    const ref = "part:abcdefghijklmno";
+    f.rows = [{...job,parts:[ref]}];
+    f.tags.mockResolvedValueOnce(false);
+    await flushCabinet(true);
+    expect(f.ack).toHaveBeenCalledTimes(1);
+    expect(f.confirm).toHaveBeenCalledTimes(1);
+    await flushCabinet(true);
+    expect(f.tags).toHaveBeenLastCalledWith("one",[ref],"原文","a");
+    expect(f.ack).toHaveBeenCalledTimes(2);
+    expect(f.confirm).toHaveBeenCalledTimes(2);
   } finally { vi.unstubAllGlobals(); }
 });

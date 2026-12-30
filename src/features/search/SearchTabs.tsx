@@ -1,4 +1,6 @@
 "use client";
+import { toolSearch } from "@lemo/auth/navigation";
+import { toolsOnly } from "@/lib/api/core/site-routing";
 
 /**
  * 指南 02 搜索分区 tab：综合 / 改件 / 用户 / 笔记 / 模型。
@@ -16,7 +18,7 @@ export default function SearchTabs({
 }) {
   return (
     <div className="lm-search-page__tabs" role="tablist" aria-label="搜索范围">
-      {SEARCH_TABS.map((item) => (
+      {SEARCH_TABS.filter(item => !toolsOnly || toolSearch(item.key)).map((item) => (
         <button
           key={item.key}
           type="button"

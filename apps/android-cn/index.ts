@@ -1,19 +1,20 @@
-const APP_ORIGIN = "https://lemo67.com";
-/* APK 原生桥只允许唯一 apex origin；www 由壳层规范化，不进入桥。 */
-const PRODUCTION_HOSTS = ["lemo67.com"];
 const DEVELOPMENT_EXTRA_HOSTS = ["10.0.2.2", "localhost", "127.0.0.1"];
 
 /**
  * LEMO App 壳配置
  *
  * 设计原则：
- * 1. 只做受控 WebView 容器，线上页面仍是 https://lemo67.com，绝不复制一套前端。
+ * 1. 只做受控 WebView 容器，线上页面仍是 所选站点，绝不复制一套前端。
  * 2. 域名白名单只放行站点自身；外链（设计师小店、备案查询等）交给系统浏览器。
  * 3. 远程页面只在应用自身 origin 获得 Capacitor 桥；不启用任何文件/相机/通讯录插件。
  * 4. 开发配置与正式配置分离：正式包强制 HTTPS、关闭 WebView 调试；调试包才允许
  *    通过 LEMO_APP_URL 指向本机联调地址。
  */
-export function androidConfig(profile?: string, url?: string) {
+export function androidConfig(profile?: string, url?: string, target = "cn") {
+  if (target !== "cn" && target !== "global") throw new Error("未知 LEMO_APP_TARGET");
+  const host = target === "global" ? "lemo67.net" : "lemo67.com";
+  const APP_ORIGIN = "https://" + host;
+  const PRODUCTION_HOSTS = [host];
   const isProduction = profile === "production";
   const configuredUrl = url?.trim() || APP_ORIGIN;
 

@@ -39,7 +39,12 @@ function preview(id: string): Book {
   return book;
 }
 
-export default function Guestbook({ ownerId, modelId }: { ownerId: string; modelId: string }) {
+export default function Guestbook(props: {ownerId:string;modelId:string}) {
+  if (toolsOnly) return <button type="button" className="lm-btn lm-btn--soft" onClick={() => showUnsupported()}>留言</button>;
+  return <BookPanel {...props} />;
+}
+
+function BookPanel({ ownerId, modelId }: { ownerId: string; modelId: string }) {
   const { user, isLoggedIn: signedIn } = useAuth();
   const isLoggedIn = !!user && (demo || signedIn);
   const owner = user?.id === ownerId;

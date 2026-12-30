@@ -17,7 +17,7 @@ async function request(base, path, token, body, from = origin, method = body ? "
   if (token) headers.Authorization = token;
   const result = await fetch(base + path, { method, headers, body:JSON.stringify(body), redirect:"error",
     signal:AbortSignal.timeout(10000) });
-  return { status:result.status, body:await result.json() };
+  return { status:result.status, body:result.status === 204 ? null : await result.json() };
 }
 
 test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按站隔离", { timeout:360000 }, async t => {
@@ -159,6 +159,35 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       isPublic:true,ownerId:a.original,legacyId:"local_exhibit",modelName:"仅保留在工具端",status:"display",
       addedAt:new Date().toISOString(),cover:{gradient:["#123456","#234567"]},
     });
+    const special = await full.superuser.create("kits",{name:"站点专属",siteCatalog:true});
+    const kitPath = "/api/lemo/site-kits?id=" + special.id;
+    assert.equal((await here(kitPath,null)).status,401);
+    assert.deepEqual((await here(kitPath,a.token)).body.items,[{ id:special.id,title:"站点专属" }]);
+    const linkPath = "/api/collections/owned_model_parts/records";
+    const link = {ownedModelId:exhibit.id,siteRef:"kit:" + special.id};
+    const rejected = await a.client.tryCreate("owned_model_parts",link);
+    assert.equal(rejected.status,403,JSON.stringify(rejected.body));
+    const created = await there(linkPath,a.tools,link);
+    assert.equal(created.status,200,JSON.stringify(created.body));
+    assert.notEqual((await there(linkPath,b.tools,link)).status,200);
+    assert.equal((await there(linkPath,a.tools,{...link,note:"夹带内容"})).status,403);
+    const rowPath = linkPath+"/"+created.body.id;
+    assert.equal((await there(rowPath,a.tools)).body.siteRef,link.siteRef);
+    assert.equal((await a.client.request("GET",rowPath)).body.siteRef,"kit:hidden");
+    assert.equal((await there(rowPath,a.tools)).body.siteRef,link.siteRef);
+    const unlink = rowPath + "?unlink=" + created.body.id;
+    assert.equal((await a.client.request("DELETE",rowPath)).status,403);
+    assert.equal((await there(rowPath,a.tools,undefined,origin,"DELETE")).status,403);
+    assert.equal((await there(rowPath+"?unlink=wrong",a.tools,undefined,origin,"DELETE")).status,403);
+    assert.notEqual((await there(unlink,b.tools,undefined,origin,"DELETE")).status,204);
+    assert.equal((await a.client.request("DELETE",unlink)).status,204);
+    const again = await there(linkPath,a.tools,link);
+    assert.equal(again.status,200);
+    const second = linkPath + "/" + again.body.id + "?unlink=" + again.body.id;
+    assert.equal((await a.client.request("GET",linkPath+"/"+again.body.id)).body.siteRef,"kit:hidden");
+    assert.equal((await fetch(cn.baseUrl + second, {method:"DELETE",headers:{Origin:origin,Authorization:a.tools}})).status,204);
+    assert.equal((await a.client.request("GET","/api/collections/owned_models/records/"+exhibit.id)).status,200);
+    assert.equal((await there(linkPath+"/"+created.body.id,a.tools)).status,404);
     const comments = "/api/collections/comments/records";
     const leaveMessage = () => here(comments,b.token,{authorId:b.id,legacyId:randomBytes(10).toString("hex"),
       postId:exhibit.id,targetType:"owned",text:"做得真好",time:new Date().toISOString()});

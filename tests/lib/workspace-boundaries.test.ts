@@ -45,7 +45,7 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
         continue;
       }
       if (["packages/cabinet/filters.ts", "packages/cabinet/journal.ts", "packages/cabinet/offline.ts",
-        "packages/cabinet/photo-upload.ts", "packages/mod-parts/job-client.ts", "packages/mod-parts/model-upload.ts", "packages/mod-parts/jobs.ts",
+        "packages/cabinet/links.ts", "packages/mod-parts/links.ts", "packages/cabinet/photo-upload.ts", "packages/mod-parts/job-client.ts", "packages/mod-parts/model-upload.ts", "packages/mod-parts/jobs.ts",
         "packages/mod-parts/sort.ts", "packages/mod-parts/availability.ts"].includes(path)) {
         // 服务端查询、预览与加工状态影响多个业务模块，不能套用摆位或本地浏览的增量范围。
         expect(plan([path]).full, path).toBe(true);
@@ -57,7 +57,7 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
         continue;
       }
       expect(workspaceFiles.has(path), path).toBe(true);
-      expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
+      expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]);
     }
   }
 });
@@ -111,6 +111,7 @@ it("应用经原入口调用工作区实现，含国际版按需加载的评论�
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);
   for (const path of ["src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",
+    "src/lib/api/account.ts", "src/lib/api/cabinet/modTags.ts", "src/lib/api/modparts/authoring.ts",
     "src/lib/api/international.ts", "src/lib/api/cabinet/journal.ts", "src/features/cabinet/offline/sync.ts",
     "src/lib/cabinetPhotos.ts", "src/lib/api/modparts/model-upload.ts", "src/lib/api/modparts/jobs.ts",
     "src/lib/api/posts/publishing.ts", "src/lib/api/posts/local.ts", "src/lib/api/core/interaction-sync.ts",

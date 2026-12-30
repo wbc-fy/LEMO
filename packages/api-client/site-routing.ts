@@ -46,7 +46,7 @@ const toolPaths = new Set([
   "sms/request-reset", "sms/reset", "sms/send", "sms/status", "youth", "privacy", "privacy/review",
 ]);
 const sitePaths = new Set([
-  "admin/community", "admin/honors", "admin/message-context", "agent/pet-tap", "author-posts",
+  "site-kits", "admin/community", "admin/honors", "admin/message-context", "agent/pet-tap", "author-posts",
   "comment-engagement", "copyright", "designer-honors", "designers/query", "growth", "job-retry",
   "messages/conversations", "messages/hide", "messages/read", "messages/send", "mod-events",
   "mod-magnitude", "mod-stats", "my-follows", "notifications/read", "patrol", "posts/view",

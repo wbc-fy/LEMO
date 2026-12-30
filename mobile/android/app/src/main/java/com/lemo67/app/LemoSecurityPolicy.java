@@ -12,7 +12,7 @@ import java.util.Set;
  * 壳层导航安全策略（纯 Java，可在 JVM 单测中验证）。
  *
  * 边界：
- * - 主框架：只允许 https://lemo67.com（apex）；www 先规范化到 apex，
+ * - 主框架：只允许 当前包的 HTTPS 站点（apex）；www 先规范化到 apex，
  *   保证 Capacitor 原生桥只注入唯一桥 origin；开发构建额外允许模拟器本机地址。
  * - 子资源：只禁止危险协议/明文；HTTPS 的 CDN、OSS、Turnstile 保持可达，
  *   避免把未来新增的合法子资源域名误杀。
@@ -21,8 +21,8 @@ import java.util.Set;
  */
 final class LemoSecurityPolicy {
 
-    static final String APP_HOST = "lemo67.com";
-    static final String WWW_HOST = "www.lemo67.com";
+    static final String APP_HOST = BuildConfig.LEMO_HOST;
+    static final String WWW_HOST = "www." + APP_HOST;
     /* minSdk 23：Set.of 是 Java 9 API，旧系统会 NoSuchMethodError。 */
     private static final Set<String> APP_HOSTS = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(APP_HOST))
@@ -41,7 +41,7 @@ final class LemoSecurityPolicy {
         return host != null && LOCAL_HOSTS.contains(host.toLowerCase(Locale.ROOT));
     }
 
-    /** 主框架是否允许留在 WebView。只允许 https://lemo67.com，不接受 www/其他子域。 */
+    /** 主框架是否允许留在 WebView。只允许 当前包的 HTTPS 站点，不接受 www/其他子域。 */
     static boolean isAllowedMainFrame(String rawUrl) {
         URI uri = parse(rawUrl);
         if (uri == null || uri.getHost() == null || uri.getUserInfo() != null) return false;
