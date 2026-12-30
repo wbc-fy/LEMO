@@ -1,3 +1,4 @@
+import { createPhotoUpload, type Ticket } from "@lemo/cabinet/photo-upload";
 import { businessApi } from "@/lib/edition/business";
 import { pb, sessionUserId, toolUserId, toolToken } from "./pocketbase";
 import { sharedAccount } from "./api/core/site-routing";
@@ -6,7 +7,6 @@ const photoToken = () => sharedAccount ? toolToken() : pb().authStore.token;
 import type { Row } from "./api/core/records";
 import type { PhotoEdit } from "./api/core/media";
 
-type Ticket = { uploadUrl: string; fields: Record<string, string>; expiresAt: number };
 type Grant = { id: string; tickets: Ticket[] };
 type Job = {
   owner: string;
@@ -109,49 +109,9 @@ const connection = (typeof navigator !== "undefined" ? navigator : null) as
   | (Navigator & { connection?: { effectiveType: string; saveData: boolean } })
   | null;
 const slow = connection?.connection?.saveData || /2g|3g/.test(connection?.connection?.effectiveType || "");
-let active = 0,
-  limit = slow ? 2 : 5;
-const queue: (() => void)[] = [];
-function pump() {
-  while (active < limit && queue.length) {
-    active++;
-    queue.shift()!();
-  }
-}
-async function put(ticket: Ticket, blob: Blob, signal: AbortSignal, owner: string, background = false) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    signal.throwIfAborted();
-    await new Promise<void>((resolve) => {
-      if (background) queue.push(resolve);
-      else queue.unshift(resolve);
-      pump();
-    });
-    try {
-      signal.throwIfAborted();
-      requireOwner(owner);
-      const form = new FormData();
-      for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
-      form.append("file", blob, "photo.jpg");
-      const res = await fetch(ticket.uploadUrl, {
-        method: "POST",
-        body: form,
-        priority: background ? "low" : "high",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
-      });
-      // 上一次成功但响应丢失时 OSS 拒绝覆盖，仍需业务端核验。
-      if (!res.ok && res.status !== 409) throw Error("上传失败");
-      if (!slow) limit = Math.min(6, limit + 1);
-      return;
-    } catch (err) {
-      if (signal.aborted || activeOwner() !== owner || attempt === 2) throw err;
-      limit = Math.max(2, limit - 1);
-    } finally {
-      active--;
-      pump();
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
-  }
-}
+const put = createPhotoUpload({
+  slow, activeOwner, requireOwner, fetch: (url, options) => fetch(url, options),
+});
 
 export function cancelPhoto(file?: File) {
   const job = file && jobs.get(file);

@@ -7,6 +7,9 @@
     "./mail": "./mail.ts",
     "./postPage": "./postPage.ts",
     "./commentGroups": "./commentGroups.ts",
-    "./chat-timeline": "./chat-timeline.ts"
+    "./chat-timeline": "./chat-timeline.ts",
+    "./interaction-sync": "./interaction-sync.ts",
+    "./post-media": "./post-media.ts",
+    "./local-posts": "./local-posts.ts"
   }
 }

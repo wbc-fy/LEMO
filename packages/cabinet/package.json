@@ -4,6 +4,9 @@
   "private": true,
   "exports": {
     "./browse": "./browse.ts",
-    "./filters": "./filters.ts"
+    "./filters": "./filters.ts",
+    "./journal": "./journal.ts",
+    "./offline": "./offline.ts",
+    "./photo-upload": "./photo-upload.ts"
   }
 }

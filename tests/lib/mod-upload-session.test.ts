@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { signUploadForm } from "@/lib/oss";
 import { attachModPartModel, putGlbToOss, requestGlbTicket } from "@/lib/api/modparts/authoring";
 
-const mock = vi.hoisted(() => ({ owner: "alice", token: "t1", send: vi.fn(), update: vi.fn() }));
-vi.mock("@/lib/config", async original => ({ ...await original<typeof import("@/lib/config")>(), internationalEdition: true }));
+const mock = vi.hoisted(() => ({ paired: false, owner: "alice", token: "t1", send: vi.fn(), update: vi.fn() }));
+vi.mock("@/lib/config", async original => ({ ...await original<typeof import("@/lib/config")>(), get internationalEdition() { return !mock.paired; } }));
+vi.mock("@/lib/api/core/site-routing", async original => ({
+  ...await original<typeof import("@/lib/api/core/site-routing")>(), get sharedAccount() { return mock.paired; },
+}));
 vi.mock("@/lib/api/core", () => ({ remoteBoot: async () => true, rk: () => null }));
 vi.mock("@/lib/pocketbase", () => ({
   sessionUserId: () => mock.owner,
@@ -18,6 +22,7 @@ function ticket() {
     fields: { key, "Content-Type": contentType, "x-oss-forbid-overwrite": "true", policy: "p", Signature: "s", OSSAccessKeyId: "a" } };
 }
 beforeEach(() => {
+  mock.paired = false;
   vi.stubGlobal("fetch", mock.send);
   mock.owner = "alice";
   mock.token = "t1";
@@ -64,4 +69,22 @@ it("过期、异主、错误类型和外站地址不能用于上传", async () =
     mock.send.mockResolvedValueOnce(Response.json({ ...ticket(), ...changed }));
     expect((await requestGlbTicket(file, "work")).ok).toBe(false);
   }
+});
+
+it("共享账号完整站仅接收当前会话签发的原站表单", async () => {
+  mock.paired = true;
+  const form = signUploadForm({ bucket: "fixture", endpoint: "oss-cn-beijing.aliyuncs.com", ak: "a", sk: "b" },
+    key, contentType, file.size);
+  const issue = async () => {
+    mock.send.mockResolvedValueOnce(Response.json({ ok: true, ...form }));
+    return (await requestGlbTicket(file, "work")).data!;
+  };
+  const first = await issue();
+  expect(first.key).toBe(key);
+  mock.token = "t2";
+  expect((await putGlbToOss(first, file)).ok).toBe(false);
+  expect(mock.send).toHaveBeenCalledTimes(1);
+  const next = await issue();
+  mock.send.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  expect((await putGlbToOss(next, file)).ok).toBe(true);
 });

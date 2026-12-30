@@ -8,8 +8,8 @@ const community = ["web-global", "community"];
 
 const rules = [
   [/^(?:packages\/(?:auth|cabinet|community|mod-parts)\/package\.json|src\/lib\/server\/shared-entry\.ts)$/, targets, "核心包导出与跨站接收端影响各端授权或构建"],
-  [/^packages\/cabinet\/filters\.ts$/, targets, "公开展柜分页查询涉及可见性与账号归属"],
-  [/^(?:packages\/mod-parts\/(?:jobs|sort|availability)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
+  [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
+  [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
   [/^services\/backend-global\/index\.mjs$/, community, "国际入口与原社区启动器共同验证"],
   [/^(?:services\/(?:backend-cn|notification|ai)\/index\.(?:mjs|ts)|src\/lib\/agent\/chat\/usage\.ts)$/, targets, "后端启动、额度结算和通知投递保留完整验证"],
   [/^apps\/android-cn\//, ["android-cn", "android-global"], "安卓配置由正式壳与调试预览构建共用"],

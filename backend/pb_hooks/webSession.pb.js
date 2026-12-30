@@ -6,7 +6,7 @@ routerUse((e) => {
   else if (token.startsWith("lweb_")) {
     require(__hooks + "/_webSession.js").authenticate(e, token);
     if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "cn")
-      require(__hooks + "/_sharedAccount.js").partition(e, true);
+      require(__hooks + "/_sitePermissions.js").partition(e, true);
   }
   e.next();
 });

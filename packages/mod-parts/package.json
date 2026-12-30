@@ -6,6 +6,8 @@
     "./placement": "./placement.ts",
     "./availability": "./availability.ts",
     "./sort": "./sort.ts",
-    "./jobs": "./jobs.ts"
+    "./jobs": "./jobs.ts",
+    "./model-upload": "./model-upload.ts",
+    "./job-client": "./job-client.ts"
   }
 }

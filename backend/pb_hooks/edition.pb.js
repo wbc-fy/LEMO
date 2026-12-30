@@ -32,14 +32,12 @@ onRealtimeSubscribeRequest((e) => {
 // 保留旧记录的撤销和删除。管理员沿用原改件工作流，上传票据也必须先通过 PB 预留。
 if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1") {
   onRecordCreateRequest(e => {
-    if (!e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin")) throw new ForbiddenError("工具站未开放该操作");
-    e.next();
+    require(__hooks + "/_sitePermissions.js").guardModPart(e);
   }, "mod_parts", "upload_reservations");
   onRecordCreateRequest(() => {
     throw new ForbiddenError("工具站未开放该操作");
   }, "comment_reactions", "follows", "mod_part_likes");
   onRecordUpdateRequest(e => {
-    if (!e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin")) throw new ForbiddenError("工具站未开放该操作");
-    e.next();
+    require(__hooks + "/_sitePermissions.js").guardModPart(e);
   }, "mod_parts");
 }
