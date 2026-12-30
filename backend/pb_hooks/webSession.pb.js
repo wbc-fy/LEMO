@@ -5,6 +5,7 @@ routerUse((e) => {
     require(__hooks + "/_sharedAccount.js").authorize(e, token);
   else if (token.startsWith("lweb_")) {
     require(__hooks + "/_webSession.js").authenticate(e, token);
+    e.set("lemoDelegated", true);
     if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "cn")
       require(__hooks + "/_sitePermissions.js").partition(e, true);
   }
@@ -52,3 +53,21 @@ routerAdd("GET", "/api/lemo/international/history", (e) => {
     .bind({ me: e.auth.id, time, before }).all(rows);
   return e.json(200, { items: rows.slice(0,30), hasMore: rows.length > 30 });
 }, $apis.requireAuth("users"));
+
+// 共享库的同号外键占位行不参加选择，只有本站明确列入目录的型号可读。
+if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+  routerAdd("GET", "/api/lemo/site-kits", e => {
+    if (!e.auth) throw new UnauthorizedError();
+    const query = e.request.url.query();
+    const term = query.get("q") || "";
+    const id = query.get("id") || "";
+    const page = Number(query.get("page") || "1");
+    if (term.length > 60 || !Number.isInteger(page) || page < 1 || page > 10000 ||
+        (id && !/^[a-z0-9]{15}$/.test(id))) throw new BadRequestError();
+    const rows = e.app.findRecordsByFilter("kits", "siteCatalog=true" +
+      (id ? " && id={:id}" : term ? " && name~{:term}" : ""), "name,id", 21, (page-1)*20,
+      id ? {id} : term ? {term} : {});
+    e.response.header().set("Cache-Control","no-store");
+    return e.json(200, { items:rows.slice(0,20).map(r => ({id:r.id,title:r.getString("name")})), more:rows.length>20 });
+  });
+}

@@ -31,7 +31,7 @@ import {
 } from "./support/config.mjs";
 import { assertE2EIsolation, sanitizeE2EEnv } from "./support/env.mjs";
 import { assertPortFree, getFreePort, resolvePocketBaseBinary, startPocketBase } from "./support/pocketbase.mjs";
-import { seed } from "./support/seed.mjs";
+import { seed, seedPart } from "./support/seed.mjs";
 
 const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
 const extraArgs = process.argv.slice(2);
@@ -190,6 +190,8 @@ async function main() {
       const author = await site.superuser.create("users", {
         handle: "forumseed", name: "论坛样本", password, passwordConfirm: password, verified: true,
       });
+      await seedPart(site.superuser, "site_part_sample", author, {title:"仅本站联验改件"});
+      await site.superuser.create("kits", {name:"仅本站联验型号", siteCatalog:true});
       await site.superuser.create("posts", {
         legacyId: "forum_sample", authorId: author.id, authorName: author.name, authorHandle: author.handle,
         title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",

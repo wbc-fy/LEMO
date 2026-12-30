@@ -27,7 +27,7 @@ it("两个价格实现和兼容入口都要核对两站、国内安卓壳和 PWA
   for (const root of ["packages/model-library", "src/lib"]) {
     for (const name of ["kitPrices", "kitMarketBars"]) {
       expect(productScope([root + "/" + name + ".ts"]).targets)
-        .toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
+        .toEqual(["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]);
     }
   }
 });

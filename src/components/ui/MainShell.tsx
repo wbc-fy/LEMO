@@ -1,4 +1,7 @@
 "use client";
+import { accountDestination, communityPage } from "@lemo/auth/navigation";
+import { domesticOrigin } from "@/lib/config";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 
 /**
  * 主内容容器：根据路由自动切换普通/全屏模式
@@ -22,6 +25,7 @@ import { pb, persistedToken, persistedUserId, sessionUserId, isDemoSession, yout
 // 安装、更新和离线兜底独立于账号保护边界加载。
 export const WebApp = dynamic(() => import("@/features/pwa/WebApp"));
 // 页脚保留服务端渲染，全屏页和离线编辑入口无需加载备案链接组件。
+const ToolOnlyNotice = dynamic(() => import("@/features/mascot/ToolOnlyNotice"));
 const SiteFooter = dynamic(() => import("./SiteFooter"));
 const FirstAge = dynamic(() => loadYouth().then(m => m.FirstAge));
 const AgeReminder = dynamic(() => loadYouth().then(m => m.AgeReminder));
@@ -60,6 +64,7 @@ export default function MainShell({ children }: { children: ReactNode }) {
   }, []);
 
   useKeyboardInset();
+  const destination = sharedAccount && accountDestination(pathname);
   const fullscreen = isFullscreenRoute(pathname);
   // 登录等路由的脚本晚到时，只重试路由本身，避免从 main 内部重新水合外层骨架。
   const isolateRoute = pathname === "/login" || pathname === "/agent" ||
@@ -68,7 +73,13 @@ export default function MainShell({ children }: { children: ReactNode }) {
     <>
       <MobileExperience pathname={pathname} />
       <main className={cn("lm-main", fullscreen && "lm-main--fullscreen")}>
-        {isolateRoute ? <Suspense fallback={null}>{children}</Suspense> : children}
+        {destination ? <div className="lm-page lm-settings">
+          <p>{destination === "/community" ? "请使用原来的乐模账号登录并确认访问。" : "账号与隐私设置由原站统一管理。"}</p>
+          <a className="lm-btn lm-btn--primary" href={domesticOrigin + destination} referrerPolicy="no-referrer">
+            {destination === "/community" ? "使用乐模账号进入" : "前往原站管理"}
+          </a>
+        </div> : toolsOnly && communityPage(pathname) ? <ToolOnlyNotice /> :
+          isolateRoute ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>
     </>

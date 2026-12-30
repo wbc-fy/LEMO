@@ -9,7 +9,7 @@ const fields = {
   shops: ["label", "platform", "url"],
   cabinet_stages: ["items"],
   cabinet_journals: ["showcase"],
-  owned_model_parts: ["ownedModelId", "modPartId", "note"],
+  owned_model_parts: ["ownedModelId", "modPartId", "note", "siteRef"],
   mod_part_kits: ["partId", "kitId"],
 };
 function describe(kind, r) {

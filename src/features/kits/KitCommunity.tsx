@@ -1,4 +1,5 @@
 "use client";
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
@@ -13,8 +14,9 @@ import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { formatCount } from "@/lib/utils";
 import type { CoverStyle, Kit } from "@/lib/types";
 
-const sections = ["玩家作品", "制作教程", "适配改件"] as const;
-type Section = typeof sections[number];
+const allSections = ["玩家作品", "制作教程", "适配改件"] as const;
+type Section = typeof allSections[number];
+const sections = toolsOnly ? allSections.filter(key => key === "适配改件") : allSections;
 type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
 const pageSize = 4;
 
@@ -125,7 +127,7 @@ export default function KitCommunity({ kit }: { kit: Kit }) {
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
     <><KitTags key={id} id={id} />
-    <section className="lm-product-panel lm-product-community" aria-label="同款交流">
+    <section className="lm-product-panel lm-product-community" aria-label={toolsOnly ? "适配改件" : "同款交流"}>
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (
           <button type="button" key={label} aria-pressed={section === label}

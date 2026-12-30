@@ -12,14 +12,14 @@ import java.util.regex.Pattern;
  * App 版本检测（纯 Java 可单测）。
  *
  * Alpha 期不做应用内更新，只读站点静态 `app-version.json`：
- * - 仅 HTTPS + lemo67.com；不携带任何用户数据；
+ * - 仅 HTTPS + 当前站点；不携带任何用户数据；
  * - 只解析 latestVersionCode / updateUrl / feedbackUrl 三个字段；
  * - 网络失败静默忽略，不阻塞启动、不弹错误。
  */
 final class LemoVersionCheck {
 
-    static final String MANIFEST_URL = "https://lemo67.com/app-version.json";
-    static final String DEFAULT_FEEDBACK_URL = "https://lemo67.com/help";
+    static final String MANIFEST_URL = "https://" + LemoSecurityPolicy.APP_HOST + "/app-version.json";
+    static final String DEFAULT_FEEDBACK_URL = "https://" + LemoSecurityPolicy.APP_HOST + "/help";
     private static final int TIMEOUT_MS = 5_000;
     private static final int MAX_BYTES = 64 * 1024;
 
@@ -65,7 +65,7 @@ final class LemoVersionCheck {
         return manifest != null && manifest.latestVersionCode > currentVersionCode;
     }
 
-    /** 只允许 https://lemo67.com 下的更新/反馈地址，拒绝 javascript/外域。 */
+    /** 只允许 当前包的 HTTPS 站点 下的更新/反馈地址，拒绝 javascript/外域。 */
     static String safeUrl(String raw) {
         if (raw == null) return "";
         String value = raw.trim();

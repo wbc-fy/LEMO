@@ -1,3 +1,4 @@
+import { kitIndex, linkChanges } from "@lemo/mod-parts/links";
 import { modPartSortExpr, resolveModPartSort, sortModPartRows, type ModPartSort } from "@lemo/mod-parts/sort";
 export * from "@lemo/mod-parts/sort";
 import { contentGroups } from "../../kitQuery";
@@ -168,20 +169,6 @@ export function mapPartRow(
     authorOfficial: author ? Boolean(author.official) : undefined,
     authorAvatar: author ? deriveAvatarCover(author) : undefined,
   };
-}
-
-/** 链接行 → partId→kitIds 索引（按页富化与详情单行共用） */
-function kitIndex(linkRows: Row[]): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const r of linkRows) {
-    const partId = typeof r.partId === "string" ? r.partId : "";
-    const kitId = typeof r.kitId === "string" ? r.kitId : "";
-    if (!partId || !kitId) continue;
-    const arr = map.get(partId);
-    if (arr) arr.push(kitId);
-    else map.set(partId, [kitId]);
-  }
-  return map;
 }
 
 /**
@@ -694,14 +681,10 @@ export async function syncModPartKits(partId: string, kitIds: string[]): Promise
   if (!remote) return false;
   try {
     const existing = await listRows("mod_part_kits", `partId=${q(partId)}`);
-    const have = new Map(existing.map((l) => [String(l.kitId ?? ""), String(l.id)]));
-    const want = new Set(kitIds);
-    for (const [kitId, linkId] of have) {
-      if (!want.has(kitId)) await pb().collection("mod_part_kits").delete(linkId);
-    }
-    for (const kitId of want) {
-      if (!have.has(kitId)) await pb().collection("mod_part_kits").create({ partId, kitId });
-    }
+    const changes = linkChanges(existing, kitIds);
+    // 新关系成功后才删除旧关系，重试从最新集合继续。
+    for (const kitId of changes.create) await pb().collection("mod_part_kits").create({ partId, kitId });
+    for (const id of changes.remove) await pb().collection("mod_part_kits").delete(id);
     return true;
   } catch {
     return false;

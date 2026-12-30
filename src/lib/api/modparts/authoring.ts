@@ -1,4 +1,5 @@
-import { canAttachModel, type GlbTicket, type StepResult } from "./model-upload";
+import { createModelBinding } from "@lemo/mod-parts/model-upload";
+import { canAttachModel, type StepResult } from "./model-upload";
 export type { GlbTicket, StepResult } from "./model-upload";
 export { requestGlbTicket, putGlbToOss } from "./model-upload";
 import { applyPhotoEdit, derivePhotoList, listRows, q, remoteBoot, rk, uploadPhotoMulti } from "../core";
@@ -237,26 +238,11 @@ export async function saveModPartPlacement(
   }
 }
 
-/** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
-export async function attachModPartModel(
-  partId: string, key: string, rev: number, rightsPayload?: string, sourceSha?: string, ticket?: GlbTicket | null,
-): Promise<StepResult<{ rev: number }>> {
-  const invalid = "上传授权已变化，请重新选择文件";
-  if (!canAttachModel(ticket, key, partId)) return fail(invalid);
-  if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
-  if (!canAttachModel(ticket, key, partId)) return fail(invalid);
-  try {
-    const row = await pb().collection("mod_parts").update<Row>(partId, { glbKey: key, rev, ...(sourceSha ? { sourceSha } : {}),...(rightsPayload?{rightsPayload}:{}) }, { requestKey: rk() });
-    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
-    return { ok: true, data: { rev: Number(row.rev ?? 0) } };
-  } catch (error) {
-    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
-    const saved = await getMyModPart(partId).catch(() => null);
-    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
-    if (saved?.data?.glbKey === key) return { ok: true, data: { rev: saved.data.rev ?? 0 } };
-    return fail(pbErrorText(error, "文件已上传，绑定作品失败，可在原作品重试"));
-  }
-}
+export const attachModPartModel = createModelBinding({
+  canAttachModel: (...args) => canAttachModel(...args), remoteBoot: () => remoteBoot(),
+  update: (id, patch) => pb().collection("mod_parts").update<Row>(id, patch, { requestKey: rk() }),
+  getMyModPart, pbErrorText,
+});
 
 /** 按字段更新（不碰 glbKey/效果图/状态）。expectedRev = 进入编辑时读到的 rev。 */
 export async function updateModPartFields(

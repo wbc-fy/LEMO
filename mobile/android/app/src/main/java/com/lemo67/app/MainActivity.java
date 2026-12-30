@@ -204,7 +204,7 @@ public class MainActivity extends BridgeActivity {
         WebView view = bridge.getWebView();
         if (view == null || !LemoSecurityPolicy.isBridgeOrigin(view.getUrl())) return;
         getIntent().setAction(null);
-        view.loadUrl("https://lemo67.com/messages");
+        view.loadUrl("https://" + LemoSecurityPolicy.APP_HOST + "/messages");
     }
 
     public void onWebPageFinished() {

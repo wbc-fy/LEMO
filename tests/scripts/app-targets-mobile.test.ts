@@ -50,3 +50,15 @@ it("网页安装入口共用清单和引导，不绑定国内域名或改动桌�
   expect(guide("iPhone MicroMessenger", 1).steps[1]).toContain("Safari");
   expect(guide("Android QQ/1", 1).steps[1]).toContain("系统浏览器");
 });
+
+it("国际包沿用原壳且仅信任国际站", () => {
+  const original = androidConfig("production");
+  expect(androidConfig("production", undefined, "global")).toEqual({
+    ...original,
+    server: { ...original.server, url: "https://lemo67.net/", allowNavigation: ["lemo67.net"] },
+  });
+  for (const url of ["https://lemo67.com", "https://www.lemo67.net", "https://lemo67.net.evil", "http://lemo67.net"]) {
+    expect(() => androidConfig("production", url, "global")).toThrow();
+  }
+  expect(() => androidConfig("production", undefined, "other")).toThrow();
+});

@@ -8,6 +8,7 @@
     "./sort": "./sort.ts",
     "./jobs": "./jobs.ts",
     "./model-upload": "./model-upload.ts",
-    "./job-client": "./job-client.ts"
+    "./job-client": "./job-client.ts",
+    "./links": "./links.ts"
   }
 }

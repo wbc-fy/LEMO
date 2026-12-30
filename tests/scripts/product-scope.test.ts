@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import { productScope } from "../../scripts/lib/product-scope.mjs";
 
-const pages = ["web-cn", "web-global", "android-cn", "pwa-cn"];
-const all = [...pages, "android-global", "community", "worker"];
+const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"];
+const all = [...pages, "community", "worker"];
 
 it("安卓桥接和离线同步要联验，检查脚本自身不改变交付目标", () => {
   expect(productScope(["mobile/android/app/src/main/java/com/lemo67/app/CabinetUpload.java"]).targets)
-    .toEqual(["web-cn", "android-cn"]);
-  expect(productScope(["src/lib/nativeCabinet.ts"]).targets).toEqual(["web-cn", "android-cn"]);
-  expect(productScope(["src/lib/cabinetPhotos.ts"]).targets).toEqual([...pages, "android-global"]);
+    .toEqual(["web-cn", "web-global", "android-cn", "android-global"]);
+  expect(productScope(["src/lib/nativeCabinet.ts"]).targets).toEqual(["web-cn", "web-global", "android-cn", "android-global"]);
+  expect(productScope(["src/lib/cabinetPhotos.ts"]).targets).toEqual(pages);
   expect(productScope(["scripts/product-impact.mjs", "scripts/lib/media-plan.mjs"]).targets).toEqual([]);
 });
 
@@ -42,7 +42,7 @@ it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
   for (const file of ["src/lib/edition/publication-query.ts", "src/lib/edition/publication-client.ts",
     "src/lib/edition/publication-content.ts", "international/publication-read.mjs", "international/publication-discussion.mjs", "src/lib/edition/publication-discussion.ts",
     "src/lib/edition/publication-interactions.ts"]) {
-    expect(productScope([file])).toMatchObject({ targets: [...pages, "android-global", "community"], unknown: [] });
+    expect(productScope([file])).toMatchObject({ targets: [...pages, "community"], unknown: [] });
   }
   expect(productScope(["scripts/edition-inventory.mjs", "scripts/verify-publication-recovery.mjs",
     "scripts/lib/publication-recovery.mjs"])).toMatchObject({ targets: [], unknown: [] });
@@ -53,7 +53,7 @@ it("国际论坛界面与国内授权入口、社区服务分开核对", () => {
   expect(productScope(["src/features/edition/Forum.tsx"]).targets).toEqual(["web-global"]);
   expect(productScope(["international/mail.mjs"]).targets).toEqual(["web-global", "community"]);
   for (const file of ["src/features/edition/CommunityGate.tsx", "src/app/community/page.tsx", "international/protocol.mjs"]) {
-    expect(productScope([file]).targets).toEqual([...pages, "android-global", "community"]);
+    expect(productScope([file]).targets).toEqual([...pages, "community"]);
   }
 });
 

@@ -127,3 +127,34 @@ export function createModelUpload({ strict, sessionUserId, tokenNow, remoteBoot,
 
   return { requestGlbTicket, putGlbToOss, canAttachModel };
 }
+
+export function createModelBinding({ canAttachModel, remoteBoot, update, getMyModPart, pbErrorText }: {
+  canAttachModel(ticket: GlbTicket | null | undefined, key:string, partId:string):boolean;
+  remoteBoot(): Promise<boolean>;
+  update(id:string, patch: Record<string, unknown>): Promise<{ rev?:unknown }>;
+  getMyModPart(id:string):Promise<StepResult<{glbKey?:string;rev?:number}>>;
+  pbErrorText(error:unknown, fallback:string):string;
+}) {
+  const fail = (error:string) => ({ok:false,error});
+  /** 补传模型只绑定已有作品，扣票、绑定文件和加工入队由服务端同事务完成。 */
+  async function attachModPartModel(
+    partId: string, key: string, rev: number, rightsPayload?: string, sourceSha?: string, ticket?: GlbTicket | null,
+  ): Promise<StepResult<{ rev: number }>> {
+    const invalid = "上传授权已变化，请重新选择文件";
+    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
+    if (!(await remoteBoot())) return fail("未连接后端服务，文件未绑定");
+    if (!canAttachModel(ticket, key, partId)) return fail(invalid);
+    try {
+      const row = await update(partId, { glbKey: key, rev, ...(sourceSha ? { sourceSha } : {}),...(rightsPayload?{rightsPayload}:{}) });
+      if (!canAttachModel(ticket, key, partId)) return fail(invalid);
+      return { ok: true, data: { rev: Number(row.rev ?? 0) } };
+    } catch (error) {
+      if (!canAttachModel(ticket, key, partId)) return fail(invalid);
+      const saved = await getMyModPart(partId).catch(() => null);
+      if (!canAttachModel(ticket, key, partId)) return fail(invalid);
+      if (saved?.data?.glbKey === key) return { ok: true, data: { rev: saved.data.rev ?? 0 } };
+      return fail(pbErrorText(error, "文件已上传，绑定作品失败，可在原作品重试"));
+    }
+  }
+  return attachModPartModel;
+}

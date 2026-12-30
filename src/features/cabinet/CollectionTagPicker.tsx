@@ -14,6 +14,9 @@ import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
 import { Picker as KitPicker } from "@/features/modparts/KitSelector";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { kitReference, partCountOf, unavailable } from "@lemo/cabinet/links";
+import { siteKits } from "@/lib/api/cabinet/modTags";
 import { useTagNames } from "./CollectionTagLinks";
 import s from "./tags.module.css";
 
@@ -43,9 +46,11 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const cache = useRef<{ brand: string; data: Awaited<ReturnType<typeof brandCatalog>> } | null>(null);
   const { brand, productLine, kitId, modPartIds, marketPartIds } = tags;
   const names = useTagNames(kitId, modPartIds, marketPartIds);
-  const count = modPartIds.length + marketPartIds.length;
+  const count = partCountOf(modPartIds) + marketPartIds.length;
   const term = query.trim();
-  const browseKits = !!library && tab === "具体型号";
+  const [extra, setExtra] = useState(false);
+  const extraKits = sharedAccount && allowParts && tab === "具体型号" && extra;
+  const browseKits = !!library && tab === "具体型号" && !extraKits;
   const browseBrands = !!library && tab === "品牌" && !term;
   const group = browseBrands ? brandCategories[category] : undefined;
   const line = productLine.split(" · ")[1];
@@ -58,6 +63,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
     setState("loading");
     if (page === 1) setRows([]);
     async function load(): Promise<{ items: Row[]; more: boolean }> {
+      if (extraKits) return siteKits({ q:term, page });
       if (tab === "品牌") {
         const items: Row[] = brands.filter(b => matchesScope(b, term)).map(id => ({ id, title: id }));
         if (term && term.length <= 30 && !brands.includes(term)) items.push({ id: term, title: term, hint: "使用自填品牌" });
@@ -89,7 +95,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
         })), more: hits.length > page * batch };
       }
       const result = await listModPartsPage({ page, perPage: batch, keyword: term, strict: true });
-      return { items: result.parts.map(p => ({ id: p.id, title: p.title, hint: p.authorName })), more: page < result.totalPages };
+      return { items: result.parts.map(p => ({ id: sharedAccount ? "part:" + p.id : p.id, title: p.title, hint: p.authorName })), more: page < result.totalPages };
     }
     const timer = setTimeout(() => {
       load().then(result => {
@@ -100,10 +106,10 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       }).catch(() => { if (active) setState("error"); });
     }, term ? 200 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [tab, term, brand, line, page, market, retry, browseKits]);
+  }, [tab, term, brand, line, page, market, retry, browseKits, extraKits]);
 
   const selected = (id: string) => tab === "品牌" ? id === brand : tab === "产品线" ? id === productLine
-    : tab === "具体型号" ? id === kitId : (market ? marketPartIds : modPartIds).includes(id);
+    : extraKits ? modPartIds.includes(id) : tab === "具体型号" ? id === kitId : (market ? marketPartIds : modPartIds).includes(id);
   function toggle(row: Row) {
     const id = row.id;
     const on = selected(id);
@@ -113,6 +119,9 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
     } else if (tab === "产品线") {
       setTags(changeLine(tags, on ? "" : id));
       if (!on) switchTo("具体型号");
+    } else if (extraKits) {
+      const rest = modPartIds.filter(value => !kitReference(value));
+      setTags({ ...tags, kitId:"", modPartIds:on ? rest : [...rest,id] });
     } else if (row.kit) {
       setTags({ ...tags, ...(on ? { kitId: "" } : productTags(row.kit, tags.name, lastName || names[kitId], productLine)) });
       setLastName(row.kit.name);
@@ -139,7 +148,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       </div>
       {!!picked.length && <div className={s.picked}>
         {picked.map(id => {
-          const label = id === brand ? brand : id === productLine ? line : names[id] || (id === kitId ? "已选型号" : "已选改件");
+          const label = id.startsWith("hidden-kit:") ? "型号 · " + unavailable : id.startsWith("hidden:") ? "改件 · " + unavailable : id.startsWith("local:") ? names[id] || "原站改件关联" : id === brand ? brand : id === productLine ? line : names[id] || (id === kitId ? "已选型号" : "已选改件");
           return <button type="button" key={id} onClick={() => remove(id)} aria-label={"移除" + label}>
             <span className="lm-ellipsis-1">{label}</span><IconClose size={13} />
           </button>;
@@ -150,10 +159,14 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
           onClick={() => { setMarket(!!i); setPage(1); }}>{source}</button>)}
         <small>{count}/{collectionPartLimit}</small>
       </div>}
+      {sharedAccount && allowParts && tab === "具体型号" && <div className={s.sources}>
+        {["共享型号", "本站型号"].map((title,i) => <button key={title} type="button" aria-pressed={extra === !!i}
+          onClick={() => { start(); setExtra(!!i); }}>{title}</button>)}
+      </div>}
       {browseKits ? (
         <KitPicker library owned={library.owned} category={{ brand, line: line ?? "" }}
           value={kitId ? [kitId] : []}
-          onPickKit={kit => onSave({ ...tags, ...productTags(kit, tags.name, lastName || names[initial.kitId], productLine) }, kit)}
+          onPickKit={kit => onSave({ ...tags, modPartIds:modPartIds.filter(id => !kitReference(id)), ...productTags(kit, tags.name, lastName || names[initial.kitId], productLine) }, kit)}
         />
       ) : <>
       <SearchInput ariaLabel={"搜索" + tab} placeholder={tab === "具体型号" ? "搜索产品名称、型号或别名" : library && tab === "品牌" ? "搜索全部品牌" : "搜索" + tab}

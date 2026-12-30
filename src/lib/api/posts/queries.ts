@@ -1,3 +1,4 @@
+import { createPostSearch } from "@lemo/community/post-search";
 import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
 import { searchPage } from "../searchPage";
@@ -186,33 +187,10 @@ export function filterByKeyword(posts: Post[], keyword: string): Post[] {
 
 /* ---------- 指南 02 全局搜索（/search） ---------- */
 
-/** 同一概念的别名取并集，多个概念跨字段取交集。 */
-export function buildSearchPostFilter(keyword: string): string {
-  const groups = contentGroups(keyword);
-  const tag = (term: string) => "tags~" + q(JSON.stringify(term));
-  const filter = pbGroups(groups).map(group => {
-    const likes = group.flatMap(term =>
-      ["title", "excerpt", "authorName"].map(field => field + "~" + q(term)));
-    // 特征词也允许出现在复合话题（如「白毛猫耳」）中。
-    const tags = hasTraits([group]) ? group.map(word => "tags~" + q(word)) : group.map(tag);
-    return "(" + [...likes, ...tags].join(" || ") + ")";
-  }).join(" && ");
-  return groups.length > 1 ? "((" + filter + ") || " + tag(keyword.trim()) + ")" : filter;
-}
-
-export function matchSearchPost(post: Post, keyword: string, groups = contentGroups(keyword)): boolean {
-  const phrase = keyword.trim().toLowerCase();
-  if (!phrase || post.isAd) return false;
-  const fields = [post.title, post.excerpt, post.authorName].map(value => (value ?? "").toLowerCase());
-  const tags = (post.tags ?? []).map(tag => tag.toLowerCase());
-  return tags.includes(phrase) || groups.every(group => {
-    const partial = hasTraits([group]);
-    return group.some(word => {
-      const term = word.toLowerCase();
-      return fields.some(value => value.includes(term)) || tags.some(tag => partial ? tag.includes(term) : tag === term);
-    });
-  });
-}
+export const { buildSearchPostFilter, matchSearchPost } = createPostSearch<Post>({
+  contentGroups: word => contentGroups(word), pbGroups: groups => pbGroups(groups),
+  q: value => q(value), hasTraits: groups => hasTraits(groups),
+});
 
 export interface SearchPostsPage {
   posts: Post[];

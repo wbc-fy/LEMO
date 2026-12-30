@@ -1,3 +1,4 @@
+import { siteLink } from "@lemo/cabinet/links";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { addOwnedModel, syncOwnedModTags } from "@/lib/api/cabinet";
 import { remoteBoot } from "@/lib/api/core";
@@ -5,7 +6,7 @@ import { cabinetBridge } from "@/lib/nativeCabinet";
 import { canSync, localItem, mock, type Pending } from "./store";
 
 export function unmappedParts(job: Pending) {
-  return sharedAccount && job.parts.length > 0;
+  return job.parts.some(id => !!sharedAccount !== siteLink(id));
 }
 
 // 普通联网新增先直传，原生多图和临时网络故障交给队列。明确拒绝与版本冲突直接上报。

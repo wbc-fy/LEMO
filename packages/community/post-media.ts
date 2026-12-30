@@ -48,3 +48,28 @@ export function createPostPhotoTask<ModelPhoto extends { filename: string }, C e
   }
   return postPhotoTask;
 }
+
+/** 只对同一作者复用已写入的行，断网交回原站草稿逻辑。 */
+export async function publishRow<T extends {id:string;authorId?:unknown;status?:unknown}>(
+  authorId: string | undefined, lookup: () => Promise<T | null>, create: () => Promise<T>, current: () => boolean,
+): Promise<T | null> {
+  function check() {
+    if (!current()) throw Error("账号已切换，请重新打开发布页。");
+  }
+  check();
+  try {
+    const previous = await lookup();
+    check();
+    if (previous) {
+      if (previous.authorId !== authorId) throw new Error("这篇笔记不属于当前账号");
+      return previous;
+    }
+    const row = await create();
+    check();
+    return row;
+  } catch (error) {
+    check();
+    if ((error as {status?:number})?.status === 0) return null;
+    throw error;
+  }
+}

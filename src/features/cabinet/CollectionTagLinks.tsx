@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { originalPartName, siteKits } from "@/lib/api/cabinet/modTags";
+import { retainedLink, siteKit, siteLink, unavailable } from "@lemo/cabinet/links";
 import { listModTagsByLegacy } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/kits/search";
 import { getPublishedModPartsByIds } from "@/lib/api/modparts";
 import { tagHref } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
-import { apiConfig } from "@/lib/config";
+import { apiConfig, domesticOrigin } from "@/lib/config";
 import type { Kit, OwnedModel } from "@/lib/types";
 import s from "./tags.module.css";
 
@@ -45,7 +48,17 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[]) {
       if (active) setKit(rows[0]);
       add(rows.map(k => [k.id, k.name]));
     }).catch(() => {});
-    if (parts !== "[]") getPublishedModPartsByIds(JSON.parse(parts)).then(rows => add(rows.map(p => [p.id, p.title]))).catch(() => {});
+    const selected: string[] = JSON.parse(parts);
+    const scoped = selected.filter(id => !retainedLink(id) && !siteKit(id) && sharedAccount === siteLink(id));
+    if (scoped.length) getPublishedModPartsByIds(scoped.map(id => id.replace(/^part:/, "")))
+      .then(rows => add(rows.map(p => [(sharedAccount ? "part:" : "") + p.id, p.title]))).catch(() => {});
+    if (sharedAccount) for (const id of selected.filter(id => retainedLink(id) && id.startsWith("local:"))) {
+      // 仅匿名读取国内已公开的标题，不能把国际凭据带到国内目录。
+      void originalPartName(id).then(title => { if (title) add([[id,title]]); }).catch(() => {});
+    }
+    if (sharedAccount) for (const id of selected.filter(siteKit)) {
+      void siteKits({id:id.slice(4)}).then(rows => add(rows.items.map(p => [p.id,p.title]))).catch(() => {});
+    }
     if (market !== "[]") import("@/features/modparts/MarketParts").then(m =>
       add(m.marketByIds(JSON.parse(market)).map(p => [m.marketKey(p), p.title]))).catch(() => {});
     return () => { active = false; };
@@ -79,7 +92,12 @@ export default function CollectionTagLinks({ model, loadParts = false }: { model
     {line && <Link href={tagHref("line", line)}>#{line.split(" · ")[1]}</Link>}
     {model.kitId && <Link href={tagHref("kit", model.kitId)}>#{names[model.kitId] || "型号资料"}</Link>}
     {labels.map(text => <span className="lm-meta" key={text}>#{text}</span>)}
-    {parts.map(id => names[id] && <Link key={id} href={tagHref("part", id)}>#{names[id]}</Link>)}
+    {parts.map(id => id.startsWith("local:") && retainedLink(id) && names[id]
+      ? <a key={id} href={domesticOrigin + "/mod-parts/" + id.slice(6)} referrerPolicy="no-referrer">#{names[id]}</a>
+      : retainedLink(id)
+      ? <span key={id} className="lm-meta">{id.startsWith("hidden") ? unavailable : "原站改件关联"}</span>
+      : siteKit(id) ? <span key={id} className="lm-meta">{names[id] ?? "型号暂不可查看"}</span>
+      : names[id] && <Link key={id} href={tagHref("part", id.replace(/^part:/, ""))}>#{names[id]}</Link>)}
     {market.map(id => names[id] && <Link key={id} href={tagHref("market", id)}>#{names[id]}</Link>)}
   </div>;
 }

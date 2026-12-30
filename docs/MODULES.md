@@ -63,6 +63,13 @@
 - 改件共用排序和加工状态判据。[模型上传](../packages/mod-parts/model-upload.ts)校验票据、文件和作品归属，[加工查询与重试](../packages/mod-parts/job-client.ts)复用原服务。签名密钥和任务队列留在服务端。
 - [PB 站点权限](../backend/pb_hooks/_sitePermissions.js)统一按集合名或内部编号判定双库归属并检查工具站改件写入资格。会话验证、记录权限和审核仍由原 PB 请求链执行。
 
+### 展柜关联与双版管理
+
+- [账号导航](../packages/auth/navigation.ts)把配对完整站的登录、原站资料与隐私管理接回国内。原站校验密码和授权，完整站不代办注销。
+- [展柜关联](../packages/cabinet/links.ts)用同一个 owned_model_parts 关系表。国内型号仍用 kitId，国内改件仍用 modPartId。站点独有型号和改件只在 siteRef 保存带类型的编号，绝不把国际编号写入国内外键。仅完整站 PB 里主动标记 siteCatalog 的型号参与本站型号选择。国内返回类别占位，不查询国际详情。明确解除、更换、删除由本人在原有权限下操作。旧的未标来源任务继续本地保留。
+- [帖子查询](../packages/community/post-search.ts)沿用原搜索词及排序适配。[改件型号](../packages/mod-parts/links.ts)先新增再解除，重试重新核对关联。
+- [迁移](../backend/pb_migrations/1800015000_site_links.js)扩展原表和唯一索引。回退前先归档新关系和本站型号标记，不能将站外编号直接转为本地编号。
+
 上述新增入口继续执行全量检查。用[调用关系测试](../tests/lib/workspace-boundaries.test.ts)和[兼容测试](../tests/lib/workspace-core-domains.test.ts)验证真实消费者及旧入口，避免保留两份实现。
 
 ## 两端共享的计算模块

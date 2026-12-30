@@ -92,6 +92,19 @@ describe("改件目录隔离", () => {
     expect(f.replay).toHaveBeenCalledWith("m", [], "note", "hk");
   });
 
+  it("本人明确解除国际关联并换成国内改件，创建失败不能丢失旧关联", async () => {
+    f.shared = false;
+    const id = "abcdefghijklmn1";
+    const old = "hidden:" + id;
+    f.tags.mockResolvedValue([{id,siteRef:"part:hidden"}]);
+    f.create.mockRejectedValueOnce(Error());
+    expect(await syncOwnedModTags("m", ["new"], "", "hk", [old])).toBe(false);
+    expect(f.remove).not.toHaveBeenCalled();
+    expect(await syncOwnedModTags("m", ["new"], "", "hk", [old])).toBe(true);
+    expect(f.create).toHaveBeenCalledWith({ownedModelId:"model",modPartId:"new"});
+    expect(f.remove).toHaveBeenCalledWith(id,{query:{unlink:id}});
+  });
+
   it("非共享站点仍可替换结构化标签", async () => {
     f.shared = false;
     expect(await syncOwnedModTags("m", ["new"], "")).toBe(true);

@@ -39,10 +39,12 @@ onRecordAfterUpdateSuccess((e) => {
   }
 }, "comments");
 onRecordCreateRequest((e) => {
+  require(__hooks + "/_sitePermissions.js").guardLink(e, false);
   require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_model_parts", false);
   e.next();
 }, "owned_model_parts");
 onRecordUpdateRequest((e) => {
+  require(__hooks + "/_sitePermissions.js").guardLink(e, true);
   require(__hooks + "/_patrol.js").review(e.app, e.record, "owned_model_parts", true);
   e.next();
 }, "owned_model_parts");
@@ -113,3 +115,22 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// 国内端拿到的是关系行和类别，可以明确解除关联，无需请求另一端的详情。
+onRecordEnrich(e => {
+  const ref = e.record.getString("siteRef");
+  const info = e.requestInfo;
+  if (ref && !info?.auth?.isSuperuser() &&
+      !(info?.auth && String(info.headers?.authorization || "").replace(/^Bearer /i, "").startsWith("lweb_"))) {
+    e.record.set("siteRef", ref.startsWith("kit:") ? "kit:hidden" : "part:hidden");
+  }
+  e.next();
+}, "owned_model_parts");
+
+// 旧客户端会把不认识的关系当成空备注清理。只接受对该关系行的显式解除。
+onRecordDeleteRequest(e => {
+  if (e.record.getString("siteRef") && !e.auth?.isSuperuser() &&
+      e.requestEvent.request.url.query().get("unlink") !== e.record.id)
+    throw new ForbiddenError("请刷新展柜后明确解除关联");
+  e.next();
+}, "owned_model_parts");

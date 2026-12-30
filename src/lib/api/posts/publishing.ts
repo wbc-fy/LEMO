@@ -1,4 +1,4 @@
-import { createPostPhotoTask } from "@lemo/community/post-media";
+import { createPostPhotoTask, publishRow } from "@lemo/community/post-media";
 import { sharedAccount } from "../core/site-routing";
 import { requirePhone } from "@/lib/phoneGate";
 import type { ModelPhoto, Post } from "../../types";
@@ -72,6 +72,7 @@ export async function publishPost(
     const { submitPublication } = await import("../../edition/publications");
     return submitPublication(post, files, coverIndex, progress, rightsPayload);
   }
+  const initial = sharedAccount ? pb().authStore.token : "";
   function saveLocally() {
     if (files.length) throw new Error("暂时无法连接服务器，图片仍在表单中，请联网后重试");
     markLocalPostPending(post.id);
@@ -81,21 +82,12 @@ export async function publishPost(
   if (!(await remoteBoot())) return saveLocally();
   await requirePhone();
 
-  let row: Row & { id: string };
-  try {
-    const previous = await rowByLegacyId("posts", post.id);
-    if (previous) {
-      if (previous.authorId !== post.authorId) throw new Error("这篇笔记不属于当前账号");
-      row = previous;
-    } else {
-      row = await pb().collection("posts").create<Row & { id: string }>({ ...serializeNewPost(post),
-      ...(rightsPayload ? { rightsPayload } : {}), ...(files.length ? { hasImages: true } : {}) });
-    }
-  } catch (error) {
-    const status = (error as { status?: number })?.status;
-    if (status === 0) return saveLocally();
-    throw error;
-  }
+  const row = await publishRow<Row & {id:string}>(post.authorId,
+    () => rowByLegacyId("posts", post.id),
+    () => pb().collection("posts").create<Row & { id: string }>({ ...serializeNewPost(post),
+      ...(rightsPayload ? { rightsPayload } : {}), ...(files.length ? { hasImages: true } : {}) }),
+    () => !sharedAccount || (!!initial && pb().authStore.token === initial && sessionUserId() === post.authorId));
+  if (!row) return saveLocally();
 
   unmarkLocalPostPending([post.id]);
   const pending = row.status === "pending";

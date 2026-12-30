@@ -10,6 +10,7 @@
     "./chat-timeline": "./chat-timeline.ts",
     "./interaction-sync": "./interaction-sync.ts",
     "./post-media": "./post-media.ts",
-    "./local-posts": "./local-posts.ts"
+    "./local-posts": "./local-posts.ts",
+    "./post-search": "./post-search.ts"
   }
 }

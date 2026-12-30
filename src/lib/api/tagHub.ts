@@ -1,7 +1,7 @@
 import { type SiteTag, tagKey } from "../siteTags";
 import { kitLines } from "../kitLines";
 import { kitFitScopes } from "../modPartFits";
-import { sharedAccount } from "./core/site-routing";
+import { sharedAccount, toolsOnly } from "./core/site-routing";
 import { pb, toolPb } from "../pocketbase";
 import { derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk, type Row } from "./core";
 import { parsePostRows } from "./posts/photos";
@@ -30,7 +30,8 @@ export function taggedModelsFilter({ kind, value }: SiteTag) {
     case "brand": return "(brand=" + id + " || kitId.brand=" + id + ")";
     case "line": return "productLine=" + id;
     case "kit": return "kitId=" + id;
-    case "part": return "owned_model_parts_via_ownedModelId.modPartId?=" + id;
+    case "part": return sharedAccount ? "owned_model_parts_via_ownedModelId.siteRef?=" + q("part:" + value)
+      : "owned_model_parts_via_ownedModelId.modPartId?=" + id;
     case "market": return element("marketPartIds", value);
   }
 }
@@ -77,6 +78,7 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
 }
 
 export async function taggedPosts(tag: SiteTag, page: number): Promise<Results> {
+  if (toolsOnly) return { total:0, items:[] };
   const link = (id: string) => "/posts/" + encodeURIComponent(id);
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("帖子暂时无法加载");
@@ -97,8 +99,8 @@ export async function taggedPosts(tag: SiteTag, page: number): Promise<Results> 
 }
 
 export async function taggedModels(tag: SiteTag, page: number): Promise<Results> {
-  // 改件编号仅在当前站点有意义，不能用它反查工具端展柜。
-  if (sharedAccount && tag.kind === "part") return { total: 0, items: [] };
+  // 只按带来源的关系查找，禁止将同号国内改件当成本站改件。
+  if (sharedAccount && tag.kind === "part" && !/^[a-z0-9]{15}$/.test(tag.value)) return { total: 0, items: [] };
   if (!(await remoteBoot())) {
     if (!isIntentionalMock()) throw new Error("藏品暂时无法加载");
     return { total: 0, items: [] };

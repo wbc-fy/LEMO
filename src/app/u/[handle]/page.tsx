@@ -13,7 +13,7 @@
  *   游客 = 关注按钮引导登录。私有内容只在本人视角出现（喜欢面板按公开设置）。
  */
 import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Cover from "@/components/ui/Cover";
@@ -40,9 +40,9 @@ export default async function UserProfilePage({ params }: Props) {
 
   const cabinetId = sharedAccount ? (await publicCabinetOwner(handle).catch(() => undefined))?.id : user.id;
   const [notes, likes, summary, partsPage, shops, cabinet, ipRegion] = await Promise.all([
-    getAuthorPage(user.id, "notes").catch(() => null),
-    getAuthorPage(user.id, "likes").catch(() => null),
-    getAuthorSummary(user.id).catch(() => null),
+    toolsOnly ? null : getAuthorPage(user.id, "notes").catch(() => null),
+    toolsOnly ? null : getAuthorPage(user.id, "likes").catch(() => null),
+    toolsOnly ? null : getAuthorSummary(user.id).catch(() => null),
     featureFlags.modPartsIndex ? listModPartsPage({ authorId: user.id, perPage: 50 }) : Promise.resolve(null),
     featureFlags.modPartsIndex ? listShopsByOwner(user.id) : Promise.resolve([]),
     cabinetId ? getOwnedModelsPage(cabinetId, 1, 8, {}, true).catch(() => null) : null,
@@ -65,7 +65,7 @@ export default async function UserProfilePage({ params }: Props) {
           user={user}
           ipRegion={ipRegion}
           subtitle={user.bio}
-          stats={[
+          stats={toolsOnly ? [] : [
             { label: "笔记", value: summary?.total ?? notes?.total ?? null },
             { label: "粉丝", value: user.stats.followers },
             { label: "关注", value: user.stats.following ?? 0 },
@@ -103,12 +103,12 @@ export default async function UserProfilePage({ params }: Props) {
           </Link>
         )}
 
-        <div id="profile-parts">
+        {!toolsOnly && <div id="profile-parts">
           <ProfileTabs key={user.id} author={user.id}
             notes={notes?.items ?? []} noteTotal={notes?.total ?? null}
             likes={likes?.items ?? []} likeTotal={likes?.total ?? null}
             parts={parts} shops={shops} official={user.official} />
-        </div>
+        </div>}
         <div className="lm-profile-page__more">
           <BlockButton profileUserId={user.id} displayName={user.name} />
         </div>
