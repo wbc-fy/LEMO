@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
-import { webTargets } from "../../apps/web.mjs";
+import { webBuildEdition, webTargets } from "../../apps/web.mjs";
 import nextConfig from "../../next.config.mjs";
 import { productScope } from "../../scripts/lib/product-scope.mjs";
 
@@ -29,5 +29,17 @@ it("两个价格实现和兼容入口都要核对两站、国内安卓壳和 PWA
       expect(productScope([root + "/" + name + ".ts"]).targets)
         .toEqual(["web-cn", "web-global", "android-cn", "pwa-cn"]);
     }
+  }
+});
+
+it("共享完整站选择原站页面，旧目标和错误参数不能串用", () => {
+  const shared = { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_BACKEND: "pocketbase" };
+  expect(webBuildEdition("web-global", shared)).toBe("legacy");
+  expect(webBuildEdition("web-global", {})).toBe("international");
+  expect(webBuildEdition("web-cn", {})).toBe("cn");
+  expect(() => webBuildEdition("web-cn", shared)).toThrow();
+  for (const value of [{ NEXT_PUBLIC_LEMO_EDITION: "international" }, { NEXT_PUBLIC_LEMO_BACKEND: "mock" },
+    { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "true" }]) {
+    expect(() => webBuildEdition("web-global", { ...shared, ...value })).toThrow();
   }
 });

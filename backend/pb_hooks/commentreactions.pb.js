@@ -28,6 +28,13 @@ onRecordCreateRequest((e) => {
   require(__hooks + "/_patrol.js").guard(e.app, "reaction");
   /* 白名单必须写在 handler 内联：pb_hooks 的顶层变量在 handler 里不可见（铁律：自包含） */
   const allowedEmojis = ["", "❤️", "😂", "👍", "😮", "😢"];
+  // JSVM 不加载网页包。契约测试逐项核对共享清单，旧站与完整站共用原互动表。
+  if (!require(__hooks + "/_edition.js").domestic()) allowedEmojis.push(
+    "[小乐·太帅了]", "[小乐·好耶]", "[小乐·收到]", "[小乐·谢谢啦]",
+    "[小乐·来啦]", "[小乐·学会了]", "[小乐·拿捏了]", "[小乐·求教程]",
+    "[小乐·蹲更新]", "[小乐·再买一盒]", "[小乐·让我想想]", "[小乐·零件呢]",
+    "[小乐·断桩了]", "[小乐·气鼓鼓]", "[小乐·不想打磨]", "[小乐·明天拼]",
+  );
   const rec = e.record;
   const emoji = rec.getString("emoji");
   if (allowedEmojis.indexOf(emoji) === -1) {

@@ -7,3 +7,17 @@ export const webTargets = new Map([["web-cn", cn], ["web-global", globalWeb]]);
 export function webForEdition(edition) {
   return [...webTargets.values()].find(target => target.edition === edition);
 }
+
+// 共享账号的完整站复用 legacy 业务页面。旧国际路径仅在未启用共享账号时可用。
+export function webBuildEdition(name, env) {
+  const target = webTargets.get(name);
+  if (!target) throw new Error("未知网页构建目标");
+  const shared = env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT;
+  if (shared && shared !== "0" && shared !== "1") throw new Error("共享账号开关无效");
+  if (shared === "1" && (target !== globalWeb || env.NEXT_PUBLIC_LEMO_BACKEND !== "pocketbase"))
+    throw new Error("共享账号网页必须使用完整原站和 PocketBase");
+  const selected = shared === "1" ? "legacy" : target.edition;
+  if (env.NEXT_PUBLIC_LEMO_EDITION && env.NEXT_PUBLIC_LEMO_EDITION !== selected)
+    throw new Error("网页构建目标与已有的版本参数冲突");
+  return selected;
+}

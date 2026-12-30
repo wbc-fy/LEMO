@@ -107,14 +107,7 @@ export function useStickerPicker(
     ),
     panel: open && (
       <div className="lm-sticker-picker" ref={panel} id={id} role="group" aria-label="表情面板">
-        <div className="lm-sticker-picker__grid" role="group" aria-label="小乐表情">
-          {xiaoleStickers.map(item => (
-            <TapButton key={item[0]} aria-label={"小乐·" + item[0]} disabled={disabled}
-              onClick={() => insert(stickerToken(item))}>
-              <XiaoleSticker item={item} />
-            </TapButton>
-          ))}
-        </div>
+        <StickerGrid disabled={disabled} onPick={insert} />
         <div className="lm-sticker-picker__quick" role="group" aria-label="快捷表情">
           {quickEmojis.map(emoji => (
             <TapButton key={emoji} disabled={disabled} onClick={() => insert(emoji)}>{emoji}</TapButton>
@@ -123,4 +116,24 @@ export function useStickerPicker(
       </div>
     ),
   };
+}
+
+export function StickerGrid({ disabled, onPick, mine }: {
+  disabled?: boolean;
+  onPick: (token: string) => void;
+  mine?: Record<string, boolean>;
+}) {
+  return (
+    <div className="lm-sticker-picker__grid" role="group" aria-label="小乐表情">
+      {xiaoleStickers.map(item => {
+        const token = stickerToken(item);
+        return (
+          <TapButton key={token} aria-label={"小乐·" + item[0]} disabled={disabled}
+            aria-pressed={mine ? Boolean(mine[token]) : undefined} onClick={() => onPick(token)}>
+            <XiaoleSticker item={item} />
+          </TapButton>
+        );
+      })}
+    </div>
+  );
 }

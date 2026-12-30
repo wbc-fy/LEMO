@@ -91,6 +91,14 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await forum.getByText("回环论坛模型讨论", { exact: true }).click();
   await expect(page).toHaveURL(/\/posts\//);
   await expect(page.getByText("回环论坛模型讨论", { exact: true }).first()).toBeVisible();
+  await page.locator("button.lm-cmt__prompttext:visible").click();
+  await page.getByRole("button", { name: "表情", exact: true }).click();
+  const grid = page.getByRole("group", { name: "小乐表情" });
+  await expect(grid.getByRole("button")).toHaveCount(16);
+  await expect(grid.locator("img")).toHaveCount(16);
+  await grid.locator("img").evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
+  await grid.getByRole("button", { name: "小乐·好耶" }).click();
+  await expect(page.getByLabel("评论输入框")).toHaveValue("[小乐·好耶]");
   await page.goto(full + "/publish");
   const form = page.locator("form").filter({ has: page.getByLabel("标题（必填）") });
   await form.getByText("制作交流", { exact: true }).click();

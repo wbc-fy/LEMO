@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { StickerText, stickerToken, xiaoleStickers } from "@/components/ui/XiaoleSticker";
 import MessageInput from "@/features/messages/MessageInput";
@@ -54,4 +54,9 @@ it("私信禁发状态不能选表情，超限不截断，替换选区后发送�
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   await screen.findByText("请重试");
   expect(field.value).toBe("哈哈[小乐·好耶]哈");
+});
+
+it("PB 评论回应只接受与小乐清单完全相同的贴图标记", () => {
+  const hook = readFileSync("backend/pb_hooks/commentreactions.pb.js", "utf8");
+  expect(hook.match(/\[小乐·[^\]]+\]/g)).toEqual(xiaoleStickers.map(stickerToken));
 });

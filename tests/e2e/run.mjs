@@ -35,6 +35,7 @@ import { seed } from "./support/seed.mjs";
 
 const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
 const extraArgs = process.argv.slice(2);
+const webBuild = join(repoRoot, "apps", "build.mjs");
 const nextBin = join(repoRoot, "node_modules", "next", "dist", "bin", "next");
 const playwrightCli = join(repoRoot, "node_modules", "@playwright", "test", "cli.js");
 const statePath = join(artifactsDir, "state.json");
@@ -217,7 +218,7 @@ async function main() {
     await rm(distDir, { recursive: true, force: true });
     const normalBefore = readBuildId(normalBuildId);
     console.log("[e2e] next build（隔离目录）…");
-    const built = await runLogged("next build", process.execPath, [nextBin, "build"], { logName: "build.log" });
+    const built = await runLogged("next build", process.execPath, editions ? [webBuild, "web-cn"] : [nextBin, "build"], { logName: "build.log" });
     assert.equal(built.status, 0, `next build 失败（见 e2e-artifacts/build.log）\n${tail(built.output)}`);
     assert.ok(existsSync(join(distDir, "BUILD_ID")), "隔离构建缺少 BUILD_ID");
     assert.equal(
@@ -240,7 +241,7 @@ async function main() {
       assertE2EIsolation(environment);
       await rm(join(repoRoot, name), { recursive: true, force: true });
       console.log("[e2e] 国际版完整 Next 构建…");
-      const built = await runLogged("international next build", process.execPath, [nextBin, "build"],
+      const built = await runLogged("international next build", process.execPath, [webBuild, "web-global"],
         { logName: "international-build.log", environment });
       assert.equal(built.status, 0, "国际站构建失败\n" + tail(built.output));
       assert.equal(readBuildId(normalBuildId), normalBefore, "国际站构建污染了主目录");

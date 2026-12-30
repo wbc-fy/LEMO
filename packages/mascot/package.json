@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./stickers": "./stickers.ts",
     "./tapLines": "./tapLines.ts"
   }
 }

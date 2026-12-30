@@ -31,6 +31,16 @@ test("藏品留言按实际行隔离，支持回复通知、点赞、柜主管�
   const engagement = await a.request("GET", "/api/lemo/comment-engagement?postId=" + first.id);
   assert.equal(engagement.body.counts[root.legacyId].likes, 1);
   assert.equal(engagement.body.mine[root.legacyId].liked, true);
+  const reaction = emoji => ({ ownerId:a.user.id, commentId:root.legacyId, postId:first.id, emoji });
+  const token = "[小乐·太帅了]";
+  const sticker = await a.create("comment_reactions", reaction(token));
+  const readReactions = async () => (await a.request("GET", "/api/lemo/comment-engagement?postId=" + first.id)).body;
+  const selected = await readReactions();
+  assert.equal(selected.counts[root.legacyId].reactions[token], 1);
+  assert.ok(selected.mine[root.legacyId].reactions.includes(token));
+  assert.equal((await a.request("POST", "/api/collections/comment_reactions/records", reaction("[小乐·不存在]"))).status, 400);
+  await a.remove("comment_reactions", sticker.id);
+  assert.equal((await readReactions()).counts[root.legacyId].reactions?.[token], undefined);
   await a.update("owned_models", first.id, { isPublic: false });
   assert.equal((await b.tryGet("comments", root.id)).status, 404);
   assert.equal((await api.tryGet("comment_reactions", like.id)).status, 404);

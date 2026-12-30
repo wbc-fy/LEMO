@@ -66,7 +66,7 @@
 | [cabinet](../packages/cabinet/) | 浏览筛选与公开标签提取 | 身份、状态文案和数据写入 |
 | [mod-parts](../packages/mod-parts/) | 摆位限制、角度与单位换算 | 编辑、保存、加工与播放 |
 | [ui](../packages/ui/) | 抽屉手势判定 | 触摸事件、动效与无障碍 |
-| [mascot](../packages/mascot/) | 台词轮换和防重复 | 等级配置、原文案与交互 |
+| [mascot](../packages/mascot/) | 台词轮换、防重复、小乐表情清单与标记 | 等级配置、原文案与交互 |
 
 ## 资料库与搜索
 
