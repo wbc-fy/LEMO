@@ -41,7 +41,10 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     await page.goto("/me/settings");
     await page.getByRole("link", { name: "国际版", exact: true }).click();
     await expect(page.getByText("当前乐模号 @" + user.handle, { exact:true })).toBeVisible();
+    await expect(page.getByText(/两站均由 临时社区 运营/)).toBeVisible();
     await page.getByRole("button", { name: "我已了解风险，继续" }).click();
+    await expect(page.getByText(/保留在国内，不迁入国际站/)).toBeVisible();
+    await expect(page.getByText(/test@example\.invalid/)).toBeVisible();
     const exchange = (base: string) => page.waitForResponse(r =>
       r.url() === base + "/api/lemo/international/web" && r.request().method() === "POST");
     const local = exchange(site);

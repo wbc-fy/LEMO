@@ -111,6 +111,7 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
   }, [leaving, invalidate]);
 
   const notice = access?.notice;
+  const paired = process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
   return <>
     {(manage || busy || error || revoked || !notice || access?.reason || confirmed) && <div className="lm-row--between">
       <Link className="lm-btn lm-btn--secondary" href="/me/settings" replace>返回设置</Link>
@@ -124,14 +125,20 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
           !manage && !confirmed && !access.reason ? <>
             <h2>即将离开本站</h2>
             <p>你将前往 <strong>lemo67.net</strong>。访问该网站存在风险，请确认是否继续。</p>
-            <p>该网站用户的个人言论、分享的外部链接和私下交易与本站无关。请勿泄露密码或验证码，谨防陌生人诱导转账。</p>
+            {paired ?
+              <p>两站均由 {notice.recipient} 运营。请谨慎辨别用户言论、外部链接和私下交易，勿泄露密码或验证码，谨防转账诈骗。</p> :
+              <p>该网站用户的个人言论、分享的外部链接和私下交易与本站无关。请勿泄露密码或验证码，谨防陌生人诱导转账。</p>}
             <p>两站共用乐模账号和展柜服务。取消后将留在本站。</p>
             <Button block onClick={() => access.accepted ? void load("issue") : setConfirmed(true)}>我已了解风险，继续</Button>
             <Link href="/me/settings" replace className="lm-btn lm-btn--secondary">取消，留在本站</Link>
           </> : <>
           <h2>使用同一个账号，加入社区</h2>
           <p>将在 lemo67.net 打开完整的乐模网站，继续用原账号浏览作品、管理展柜和投稿，也可以参与论坛、评论和私信。展柜、私人备注、手机号和密码继续由国内服务保存。</p>
-          <p>为识别你的社区身份、展示讨论和管理安全，{notice.recipient} 将在{notice.region}接收、存储并处理社区专用编号、必要权限、互动对象编号、访问 IP 和日志，以及你在社区提交的帖子、评论、私信和举报。社区帖子和新评论审核后对社区成员可见。lemo67.net 会向国内服务读取账号、展柜等原站数据，向已授权用户展示互动所需的原站公开资料。仅在你主动查看历史私信时，浏览器才向国内服务读取本人可见的旧对话。</p>
+          {paired ? <>
+            <p>为识别账号、展示作品、提供互动和维护安全，{notice.recipient} 将在{notice.region}接收、存储和处理你的社区编号、必要权限、公开资料（乐模号、昵称、头像信息和简介）、互动对象编号、访问 IP 和日志。</p>
+            <p>你在国际站提交的帖子、评论、私信、举报、改件和附件将由国际站处理。公开发布的作品和评论可被其他人查看。国内原有的帖子、评论和私信保留在国内，不迁入国际站。</p>
+          </> :
+            <p>为识别你的社区身份、展示讨论和管理安全，{notice.recipient} 将在{notice.region}接收、存储并处理社区专用编号、必要权限、互动对象编号、访问 IP 和日志，以及你在社区提交的帖子、评论、私信和举报。社区帖子和新评论审核后对社区成员可见。lemo67.net 会向国内服务读取账号、展柜等原站数据，向已授权用户展示互动所需的原站公开资料。仅在你主动查看历史私信时，浏览器才向国内服务读取本人可见的旧对话。</p>}
           <p className="lm-meta">接收方联系方式为 {notice.contact}。查阅、更正、删除等权利可通过以下方式申请。{notice.rights}</p>
           <p className="lm-meta">服务地址为 {notice.origin}，说明版本为 {notice.version}。可在设置的「隐私与账号」中撤回授权，拒绝或撤回不影响原站使用。</p>
           {access?.reason ? <Link href="/me/privacy" className="lm-btn lm-btn--soft">{access.reason}</Link> :
@@ -140,7 +147,7 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
           {!manage && <Link href="/me/settings" replace className="lm-btn lm-btn--secondary">暂不同意，返回设置</Link>}
         </>}
       {!leaving && !busy && access?.active && (manage || access.reason || confirmed) && <Button variant="danger" onClick={async () => {
-        if (await confirmAction("撤回社区授权", "将结束全部社区会话。国内账号、展柜和投稿仍可使用。"))
+        if (await confirmAction("撤回社区授权", "将结束全部社区会话。国内账号和展柜仍可使用。"))
           await load("revoke");
       }}>撤回社区授权</Button>}
     </section>
