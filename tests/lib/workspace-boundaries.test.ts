@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import config from "../../next.config.mjs";
+import { plan } from "../../scripts/ci-impact.mjs";
 import { productScope } from "../../scripts/lib/product-scope.mjs";
 import { workspaceFiles } from "../../scripts/lib/workspace-scope.mjs";
 import { modelDependents } from "../../scripts/lib/model-dependents.mjs";
@@ -41,6 +42,17 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
       if (["packages/auth", "packages/api-client", "packages/community"].includes(pkg)) {
         expect(workspaceFiles.has(path), path).toBe(false);
         expect(productScope([path]).targets).toContain("community");
+        continue;
+      }
+      if (["packages/cabinet/filters.ts", "packages/mod-parts/jobs.ts",
+        "packages/mod-parts/sort.ts", "packages/mod-parts/availability.ts"].includes(path)) {
+        // 服务端查询、预览与加工状态影响多个业务模块，不能套用摆位或本地浏览的增量范围。
+        expect(plan([path]).full, path).toBe(true);
+        const scope = productScope([path]);
+        expect(scope.unknown).toEqual([]);
+        expect(scope.targets).toContain("worker");
+        expect(scope.targets).toContain("web-cn");
+        expect(scope.targets).toContain("web-global");
         continue;
       }
       expect(workspaceFiles.has(path), path).toBe(true);
@@ -81,11 +93,26 @@ it("安卓、安装清单和后台的产品范围仍覆盖原有消费者", () =
   }
 });
 
+it("核心包的构建清单与原站接收端仍需全端核对", () => {
+  const paths = ["src/lib/server/shared-entry.ts", ...["auth", "cabinet", "community", "mod-parts"]
+    .map(pkg => "packages/" + pkg + "/package.json")];
+  for (const path of paths) {
+    expect(plan([path]).full, path).toBe(true);
+    expect(productScope([path]).unknown, path).toEqual([]);
+    expect(productScope([path]).targets, path).toEqual(productScope(["package.json"]).targets);
+  }
+  expect(productScope(["src/lib/modPartAvailability.ts"]).targets)
+    .toEqual(productScope(["packages/mod-parts/availability.ts"]).targets);
+});
+
 it("应用经原入口调用工作区实现，含国际版按需加载的评论与私信", () => {
   const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);
-  for (const path of ["src/features/auth/useAuth.ts", "src/app/login/page.tsx", "src/lib/api/core/records.ts",
+  for (const path of ["src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",
+    "src/lib/api/cabinet/repository.ts", "src/lib/api/posts/queries.ts", "src/features/feed/ThreadSection.tsx",
+    "src/features/messages/ChatPane.tsx", "src/features/modparts/ModPartCard.tsx",
+    "src/features/auth/useAuth.ts", "src/app/login/page.tsx", "src/lib/api/core/records.ts",
     "src/lib/timeoutSignal.ts", "src/lib/api/messages.ts", "src/lib/api/posts/comments.ts", "apps/admin/AdminLoader.tsx"]) {
     expect(callers).toContain(path);
   }

@@ -10,6 +10,7 @@
  *   "@/lib/config" 路径不变；storageKeys 与 CabinetStatus meta 必须留在同一子文件。
  * ============================================================
  */
+import { accountMode } from "@lemo/auth/edition";
 import type { BanDuration, CabinetSortKey, CabinetStatus, ModPartLicense, OrgKind, PostStatus, ReportReason, ReportStatus, ShopPlatform, SensitiveWordCategory, UserGender } from "./types";
 
 /* ---------- 站点信息 ---------- */
@@ -74,9 +75,11 @@ export function isFullscreenRoute(pathname: string): boolean {
 }
 
 /** 恢复论坛时同时切回首页频道与投稿板块，历史帖子和审核数据始终保留。 */
-export const forumEnabled = process.env.NEXT_PUBLIC_LEMO_EDITION === "legacy" &&
-  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" &&
-  process.env.NEXT_PUBLIC_LEMO_BACKEND === "pocketbase";
+export const forumEnabled = accountMode(
+  process.env.NEXT_PUBLIC_LEMO_EDITION,
+  process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT,
+  process.env.NEXT_PUBLIC_LEMO_BACKEND,
+) === "paired";
 
 // 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
 const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;

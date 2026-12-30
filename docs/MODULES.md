@@ -49,11 +49,20 @@
 
 | 工作区 | 共享计算 | 留在原应用的职责 |
 | --- | --- | --- |
-| [auth](../packages/auth/) | 登录返回地址、错误提示、验证状态、身份切换时的清空规则 | 真实会话、账号存储与权限探针 |
+| [auth](../packages/auth/) | 登录返回地址、错误提示、验证状态、切号清理规则、双站模式、票据归属及配对有效期 | 真实会话、账号存储与权限探针 |
 | [api-client](../packages/api-client/) | 行记录处理、请求选项、超时信号、双站路径与集合归属 | PocketBase 客户端、网络请求和错误处理 |
-| [community](../packages/community/) | 评论编号、回复关系、私信游标与分页 | 会话校验、屏蔽关系、消息读取与界面更新 |
+| [community](../packages/community/) | 帖子分页、评论编号与楼层分组、私信游标、分页和时间线合并 | 会话校验、屏蔽关系、消息读取与界面更新 |
 
 三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。
+
+### 四个核心业务的调用边界
+
+- [账号](../packages/auth/edition.ts)统一解释网页模式。论坛、会话路由和换票端点使用同一判断。配对票据检查在[共享包](../packages/auth/site-session.ts)，[原站适配器](../src/lib/api/core/site-session.ts)负责网络复核及交接。客户端检查不代替服务端鉴权。
+- [展柜查询](../packages/cabinet/filters.ts)由[原站入口](../src/lib/api/cabinet/filters.ts)注入已有的 PB 字符串转义函数，接口仍通过工具端加载。公开筛选不引用私人备注及制作记录。
+- [社区分页](../packages/community/postPage.ts)保留原数据源回调。楼层与私信时间线只处理调用方传入的记录，屏蔽、撤回、作者资料及存储继续由原有服务处理。
+- [改件](../packages/mod-parts/)共用排序和加工状态判据，发现页、详情页和原站加工适配器仍负责取数。共享包不持有原始模型、上传凭据或任务队列。
+
+上述新增入口继续执行全量检查。用[调用关系测试](../tests/lib/workspace-boundaries.test.ts)和[兼容测试](../tests/lib/workspace-core-domains.test.ts)验证真实消费者及旧入口，避免保留两份实现。
 
 ## 两端共享的计算模块
 
@@ -63,8 +72,8 @@
 | --- | --- | --- |
 | [viewer-3d](../packages/viewer-3d/) | 零件尺寸、平铺布局和可见性 | 网格、相机、渲染和资源 |
 | [assembly](../packages/assembly/) | 拼装步骤分组、顺序及校验 | 进度、存档与恢复 |
-| [cabinet](../packages/cabinet/) | 浏览筛选与公开标签提取 | 身份、状态文案和数据写入 |
-| [mod-parts](../packages/mod-parts/) | 摆位限制、角度与单位换算 | 编辑、保存、加工与播放 |
+| [cabinet](../packages/cabinet/) | 浏览筛选、公开标签、实物与虚拟藏品及收藏集的查询条件和稳定排序 | 身份、状态文案和数据写入 |
+| [mod-parts](../packages/mod-parts/) | 摆位限制、角度与单位换算、发现排序、加工摘要与预览资格 | 编辑、保存、加工与播放 |
 | [ui](../packages/ui/) | 抽屉手势判定 | 触摸事件、动效与无障碍 |
 | [mascot](../packages/mascot/) | 台词轮换、防重复、小乐表情清单与标记 | 等级配置、原文案与交互 |
 

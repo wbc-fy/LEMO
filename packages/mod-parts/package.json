@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
-    "./placement": "./placement.ts"
+    "./placement": "./placement.ts",
+    "./availability": "./availability.ts",
+    "./sort": "./sort.ts",
+    "./jobs": "./jobs.ts"
   }
 }
