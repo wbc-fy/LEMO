@@ -1,28 +1,12 @@
 import { pb, persistedToken, persistedUserId, sessionUserId } from "@/lib/pocketbase";
+import { createAccountAccess, SessionEnded, type Access } from "@lemo/auth/access";
+export { SessionEnded, type Access };
 
-export type Access = {
-  notice: null | { origin: string; recipient: string; region: string; contact: string; rights: string; version: string };
-  revision: string;
-  accepted: boolean;
-  active: boolean;
-  reason: string;
-};
-export class SessionEnded extends Error {}
-
-export function checkOwner(owner: string) {
-  if (!owner || sessionUserId() !== owner || persistedUserId() !== owner || pb().authStore.token !== persistedToken())
-    throw new SessionEnded("登录状态已变化，请重新进入");
-}
-
-export async function accountAction<T>(owner: string, action: "status" | "issue" | "accept" | "revoke", revision?: string) {
-  checkOwner(owner);
-  const result = await pb().send<T>("/api/lemo/international/account", {
-    method: "POST", requestKey: null, cache: "no-store", redirect: "error",
-    body: { action, revision }, signal: AbortSignal.timeout(12000),
-  });
-  checkOwner(owner);
-  return result;
-}
+export const { checkOwner, accountAction } = createAccountAccess({
+  sessionUserId: () => sessionUserId(), persistedUserId: () => persistedUserId(),
+  persistedToken: () => persistedToken(), token: () => pb().authStore.token,
+  send: (path, options) => pb().send(path, options),
+});
 
 // 两端配置必须与固定站点一致。回环地址只允许本机双站验证。
 function destination() {

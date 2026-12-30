@@ -28,3 +28,60 @@ export function checkPair<T extends Account>({ site, tools }: SitePair<T>) {
   if (site.expires <= now || tools.expires <= now) throw invalid();
   if (site.subject !== tools.subject || site.sid !== tools.sid || site.record.id === tools.record.id) throw invalid();
 }
+
+type SiteRoutes = Readonly<{ site: string; tools: string }>;
+
+/** 每站只接收自己的短码与凭证。原站负责同源交接及保存复核成功的结果。 */
+export function createSiteSession<T extends Account>(fetch: typeof globalThis.fetch) {
+  // 两次兑换均只发送该端的一次性码。配对完成前不写入任一 authStore，不自动重试。
+  async function redeemSiteAccount(routes: SiteRoutes, code: string, signal: AbortSignal) {
+    async function redeem(origin: string, body: { code: string } | { webCode: string }): Promise<SiteReply<T>> {
+      signal.throwIfAborted();
+      const result = await fetch(origin + "/api/lemo/international/web", {
+        method: "POST", cache: "no-store", credentials: "omit", redirect: "error",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      });
+      if (!result.ok) throw invalid();
+      const data = await result.json();
+      signal.throwIfAborted();
+      return data;
+    }
+    if (typeof code !== "string" || !codePattern.test(code)) throw invalid();
+    const response = await redeem(routes.site, { code });
+    const site = checked(response, false);
+    const { webCode } = response;
+    if (typeof webCode !== "string" || !codePattern.test(webCode) || webCode === code) throw invalid();
+    const tools = checked(await redeem(routes.tools, { webCode }), true);
+    return verifyPair(routes, { site, tools }, signal);
+  }
+
+  async function restorePair(routes: SiteRoutes, saved: string, signal: AbortSignal): Promise<SitePair<T>> {
+    const pair = JSON.parse(saved) as SitePair<T>;
+    const site = checked(pair.site, false);
+    const tools = checked(pair.tools, true);
+    return verifyPair(routes, { site, tools }, signal);
+  }
+
+  async function verifyPair(routes: SiteRoutes, pair: SitePair<T>, signal: AbortSignal) {
+    const { site, tools } = pair;
+    checkPair(pair);
+    for (const side of ["site", "tools"] as const) {
+      const { token, record, subject } = pair[side];
+      signal.throwIfAborted();
+      const result = await fetch(routes[side] + "/api/lemo/international/identity", {
+        method: "POST", cache: "no-store", credentials: "omit", redirect: "error",
+        headers: { Authorization: token }, signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      });
+      if (!result.ok) throw invalid();
+      const reply = await result.json();
+      signal.throwIfAborted();
+      if (reply?.record?.id !== record.id || (reply.subject !== undefined && reply.subject !== subject)) throw invalid();
+    }
+    // 两次远端核验期间，较早过期的一张票可能已失效。
+    checkPair(pair);
+    return { site, tools };
+  }
+
+  return { redeemSiteAccount, restorePair };
+}

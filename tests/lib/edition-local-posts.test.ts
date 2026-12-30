@@ -4,6 +4,7 @@ import { storageKeys } from "@/lib/config";
 import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
 
 const state = vi.hoisted(() => ({ edition: "legacy", owner: "a", list: vi.fn() }));
+vi.mock("@/lib/api/core/site-routing", () => ({ get sharedAccount() { return state.edition === "paired"; } }));
 vi.mock("@/lib/config", async original => ({
   ...await original<typeof import("@/lib/config")>(),
   get domesticEdition() { return state.edition === "cn"; },
@@ -25,7 +26,7 @@ function seed(edition: string) {
 }
 afterEach(() => { localStorage.clear(); vi.clearAllMocks(); });
 
-it.each(["cn", "international"])("%s 切号、退出及刷新都不展示或对账本机待发帖", async edition => {
+it.each(["cn", "international", "paired"])("%s 切号、退出及刷新都不展示或对账本机待发帖", async edition => {
   seed(edition);
   for (state.owner of ["a", "b", ""]) {
     expect(getVisibleLocalPosts()).toEqual([posts[1]]);

@@ -57,10 +57,11 @@
 
 ### 四个核心业务的调用边界
 
-- [账号](../packages/auth/edition.ts)统一解释网页模式。论坛、会话路由和换票端点使用同一判断。配对票据检查在[共享包](../packages/auth/site-session.ts)，[原站适配器](../src/lib/api/core/site-session.ts)负责网络复核及交接。客户端检查不代替服务端鉴权。
-- [展柜查询](../packages/cabinet/filters.ts)由[原站入口](../src/lib/api/cabinet/filters.ts)注入已有的 PB 字符串转义函数，接口仍通过工具端加载。公开筛选不引用私人备注及制作记录。
-- [社区分页](../packages/community/postPage.ts)保留原数据源回调。楼层与私信时间线只处理调用方传入的记录，屏蔽、撤回、作者资料及存储继续由原有服务处理。
-- [改件](../packages/mod-parts/)共用排序和加工状态判据，发现页、详情页和原站加工适配器仍负责取数。共享包不持有原始模型、上传凭据或任务队列。
+- [账号](../packages/auth/edition.ts)统一解释网页模式。[换票与双会话复核](../packages/auth/site-session.ts)和[授权请求](../packages/auth/access.ts)复用原端点，页面负责跳转、浏览器存储和 SDK 实例。
+- 展柜沿用[公开筛选](../packages/cabinet/filters.ts)。[日志](../packages/cabinet/journal.ts)、[离线补传](../packages/cabinet/offline.ts)、[照片直传](../packages/cabinet/photo-upload.ts)通过原接口取得身份、IndexedDB 队列、原生传输和照片票据。
+- 社区沿用[分页](../packages/community/postPage.ts)、楼层和私信时间线。[本地帖子](../packages/community/local-posts.ts)、[互动写穿](../packages/community/interaction-sync.ts)和[图片重试](../packages/community/post-media.ts)由原站注入存储及网络操作。
+- 改件共用排序和加工状态判据。[模型上传](../packages/mod-parts/model-upload.ts)校验票据、文件和作品归属，[加工查询与重试](../packages/mod-parts/job-client.ts)复用原服务。签名密钥和任务队列留在服务端。
+- [PB 站点权限](../backend/pb_hooks/_sitePermissions.js)统一按集合名或内部编号判定双库归属并检查工具站改件写入资格。会话验证、记录权限和审核仍由原 PB 请求链执行。
 
 上述新增入口继续执行全量检查。用[调用关系测试](../tests/lib/workspace-boundaries.test.ts)和[兼容测试](../tests/lib/workspace-core-domains.test.ts)验证真实消费者及旧入口，避免保留两份实现。
 

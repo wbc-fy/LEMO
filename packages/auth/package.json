@@ -6,6 +6,7 @@
     "./authFlow": "./authFlow.ts",
     "./authTransition": "./authTransition.ts",
     "./site-session": "./site-session.ts",
-    "./edition": "./edition.ts"
+    "./edition": "./edition.ts",
+    "./access": "./access.ts"
   }
 }
