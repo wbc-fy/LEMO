@@ -212,6 +212,7 @@ export async function getUnreadCount(): Promise<number> {
       .collection("private_messages")
       .getList(1, 1, {
         filter: `recipientId=${q(me)} && read=false && deletedForRecipient=false`,
+        ...(sharedAccount ? { fields: "id" } : {}),
         requestKey: rk(),
       });
     return res.totalItems;

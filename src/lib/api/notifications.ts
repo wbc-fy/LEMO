@@ -1,5 +1,5 @@
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { watchSiteTopic } from "@/lib/api/core/site-refresh";
+import { invalidateSiteCursor, readSiteCursor, watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { pb, sessionUserId } from "../pocketbase";
 import { notificationSchema, parseRow } from "../schemas";
 import type { AppNotification } from "../types";
@@ -181,7 +181,7 @@ export async function markPublicationSeen(scope: string, through: number) {
 /** 列表和徽标读取同一个私有游标。旧版存下的秒级游标仍可读。 */
 export async function getNotificationReadAt(ownerId: string): Promise<string> {
   if (sessionUserId() !== ownerId) throw new Error("登录已失效");
-  const res = await pb().collection("user_prefs").getList<Row>(1, 1, {
+  const res = sharedAccount ? await readSiteCursor(ownerId) : await pb().collection("user_prefs").getList<Row>(1, 1, {
     filter: `ownerId=${q(ownerId)}`, fields: "notifReadAt", skipTotal: true, requestKey: rk(),
   });
   const value = res.items[0]?.notifReadAt;
@@ -194,6 +194,7 @@ export async function markNotifsSeen(ownerId: string, through: string): Promise<
     method: "POST", body: { through }, requestKey: rk(),
   });
   if (sessionUserId() !== ownerId) throw new Error("登录已失效");
+  if (sharedAccount) invalidateSiteCursor(ownerId);
   return result.readAt;
 }
 
@@ -212,7 +213,7 @@ async function legacyCount(): Promise<number> {
     const bound = await getNotificationReadAt(me);
     if (sessionUserId() !== me) return 0;
     const filter = `ownerId=${q(me)}` + (bound ? ` && created>${q(bound)}` : "");
-    const res = await pb().collection("notifications").getList(1, 1, { filter, requestKey: rk() });
+    const res = await pb().collection("notifications").getList(1, 1, { filter, requestKey: rk(), ...(sharedAccount ? { fields: "id" } : {}) });
     return sessionUserId() === me ? res.totalItems : 0;
   } catch {
     return 0;

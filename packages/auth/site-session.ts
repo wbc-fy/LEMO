@@ -66,7 +66,7 @@ export function createSiteSession<T extends Account>(fetch: typeof globalThis.fe
   async function verifyPair(routes: SiteRoutes, pair: SitePair<T>, signal: AbortSignal) {
     const { site, tools } = pair;
     checkPair(pair);
-    for (const side of ["site", "tools"] as const) {
+    await Promise.all((["site", "tools"] as const).map(async side => {
       const { token, record, subject } = pair[side];
       signal.throwIfAborted();
       const result = await fetch(routes[side] + "/api/lemo/international/identity", {
@@ -77,7 +77,8 @@ export function createSiteSession<T extends Account>(fetch: typeof globalThis.fe
       const reply = await result.json();
       signal.throwIfAborted();
       if (reply?.record?.id !== record.id || (reply.subject !== undefined && reply.subject !== subject)) throw invalid();
-    }
+    }));
+    signal.throwIfAborted();
     // 两次远端核验期间，较早过期的一张票可能已失效。
     checkPair(pair);
     return { site, tools };

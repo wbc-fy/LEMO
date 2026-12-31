@@ -23,6 +23,15 @@ let bootPromise: Promise<boolean> | null = null;
  * 返回是否进入远程模式；失败不缓存（下次调用重新探测，后端晚启动也能自动接入）。
  */
 export function remoteBoot(force = false): Promise<boolean> {
+  // 配对票据验证完成会同步触发 SDK 监听。先确定归属再建立启动任务，
+  // 避免匿名和登录两条启动链同时拉取同一份预拼装存档。
+  if (sharedAccount && !isServer() && !sessionUserId()) {
+    return ensureSession().then(() => startBoot(force), () => false);
+  }
+  return startBoot(force);
+}
+
+function startBoot(force: boolean): Promise<boolean> {
   const account = isServer() ? null : sessionUserId();
   if (!bootPromise || force || account !== bootOwner) {
     bootOwner = account;

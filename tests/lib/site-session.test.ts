@@ -15,6 +15,11 @@ function reply(site: boolean, options = {}) {
 const site = reply(true), tools = reply(false);
 const signal = new AbortController().signal;
 const saved = JSON.stringify({ site, tools });
+const proof = "9".repeat(64);
+function enter() {
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("sessionStorage", { getItem: () => proof, removeItem: vi.fn() });
+}
 const json = (value: unknown) => Response.json(value);
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -22,11 +27,12 @@ it("只向同源领取一次，两个 PB 分别兑换独立码和复核真实用
   const request = vi.fn().mockResolvedValueOnce(json({ code })).mockResolvedValueOnce(json({ ...site, webCode }))
     .mockResolvedValueOnce(json(tools)).mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(json({ record: tools.record }));
   vi.stubGlobal("fetch", request);
+  enter();
   const pair = await loadPair(routes, null, signal);
   expect(pair?.site.record.id).toBe(site.record.id);
   expect(pair?.tools.record.id).toBe(tools.record.id);
   expect(request.mock.calls.map(([url, init]) => [url, init.headers?.Authorization, init.body])).toEqual([
-    ["/api/lemo/shared-entry", undefined, undefined],
+    ["/api/lemo/shared-entry", undefined, proof],
     [routes.site + "/api/lemo/international/web", undefined, JSON.stringify({ code })],
     [routes.tools + "/api/lemo/international/web", undefined, JSON.stringify({ webCode })],
     [routes.site + "/api/lemo/international/identity", site.token, undefined],
@@ -37,8 +43,7 @@ it("只向同源领取一次，两个 PB 分别兑换独立码和复核真实用
 });
 
 it("刷新凭证只复核不重新消费兑换码，撤权后拒绝恢复", async () => {
-  const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(json({ record: tools.record }))
+  const request = vi.fn().mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(json({ record: tools.record }))
     .mockResolvedValueOnce(json({ record: site.record })).mockResolvedValueOnce(new Response(null, { status: 403 }));
   vi.stubGlobal("fetch", request);
   expect(await loadPair(routes, saved, signal)).toMatchObject({ site, tools });
@@ -62,7 +67,7 @@ it("切入标签页从请求体提交证明，交接丢失时禁止借旧账号�
   expect(request).toHaveBeenCalledExactlyOnceWith("/api/lemo/shared-entry",
     expect.objectContaining({ body: proof, credentials: "same-origin", redirect: "error", cache: "no-store" }));
   expect(await loadPair(routes, null, signal)).toBeNull();
-  expect(request.mock.calls[1][1]).toMatchObject({ credentials:"omit", body:undefined });
+  expect(request).toHaveBeenCalledOnce();
 });
 
 it("拒绝混配、过期和受众错误，拒绝前不发送任一令牌", async () => {
@@ -78,11 +83,12 @@ it("拒绝混配、过期和受众错误，拒绝前不发送任一令牌", asyn
 
 it("换票失败不能借旧会话登录，回执编号错误不能恢复", async () => {
   const request = vi.fn().mockResolvedValueOnce(json({ code })).mockResolvedValueOnce(json({ ...site, webCode: code }))
-    .mockResolvedValueOnce(json({ record: tools.record }));
+    .mockResolvedValueOnce(json({ record: tools.record })).mockResolvedValueOnce(json({record:tools.record}));
   vi.stubGlobal("fetch", request);
+  enter();
   await expect(loadPair(routes, saved, signal)).rejects.toThrow();
   await expect(restorePair(routes, saved, signal)).rejects.toThrow();
-  expect(request).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenCalledTimes(4);
 });
 
 it("切换会话丢弃迟到的第一次兑换，不能继续访问工具端", async () => {
@@ -108,4 +114,20 @@ it("两站身份回执都正确，但等待第二端时有一张票过期也不�
   } finally {
     clock.mockRestore();
   }
+});
+
+it("普通刷新并发核验，慢端完成前不交付，访客不空领", async () => {
+  let finish!: (r: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const request = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(json({ record: tools.record }));
+  vi.stubGlobal("fetch", request);
+  expect(await loadPair(routes, null, signal)).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  let ready = false;
+  const restored = loadPair(routes, saved, signal).then(pair => { ready = true; return pair; });
+  expect(request.mock.calls.map(([url]) => url)).toEqual([routes.site, routes.tools].map(s => s + "/api/lemo/international/identity"));
+  await Promise.resolve();
+  expect(ready).toBe(false);
+  finish(json({ record: site.record }));
+  expect(await restored).toMatchObject({site, tools});
 });
