@@ -27,11 +27,15 @@ function checkDirectoryOwner(owner: string): void {
 }
 
 /** 机体列表（名称升序，录入/编辑共用） */
-export async function listKitsAdmin(): Promise<Kit[]> {
+export async function listKitsAdmin(site = false): Promise<(Kit & { siteRetired?:boolean })[]> {
   const owner = await requireRemote();
-  const rows = await listAllRows("kits", "", "name");
+  if (site && !sharedAccount) throw Error("本站目录不可用");
+  const rows = site ? await listAllRows("kits", "siteCatalog=true", "name", true) : await listAllRows("kits", "", "name");
   checkDirectoryOwner(owner);
-  return parseRows(kitSchema, rows.map(row => ({ ...row, photos:derivePhotoList(row) })));
+  const parsed = parseRows(kitSchema, rows.map(row => ({ ...row, photos:site ? [] : derivePhotoList(row) })));
+  if (!site) return parsed;
+  const retired = new Set(rows.filter(row => row.siteRetired).map(row => row.id));
+  return parsed.map(kit => ({...kit,siteRetired:retired.has(kit.id)}));
 }
 
 export interface KitInput extends Omit<Kit, "id" | "grade" | "imageUrl" | "photos"> {
@@ -45,8 +49,10 @@ export interface KitInput extends Omit<Kit, "id" | "grade" | "imageUrl" | "photo
 }
 
 /** 机体新增/编辑（id=null 新增）；同名 UNIQUE 撞车转可读错误 */
-export async function saveKit(id: string | null, input: KitInput): Promise<Kit> {
-  await requireRemote();
+export async function saveKit(id: string | null, input: KitInput, site = false): Promise<Kit> {
+  const owner = await requireRemote();
+  if (site && (!sharedAccount || input.photoFiles)) throw Error("本站目录仅编辑型号资料");
+  const client = sharedAccount && !site ? toolPb() : pb();
   const name = input.name.trim();
   if (!name) throw new Error("机体名称不能为空");
   const body: Row = {
@@ -94,14 +100,25 @@ export async function saveKit(id: string | null, input: KitInput): Promise<Kit> 
     body.photo = files.length ? files : "";
   }
   try {
+    checkDirectoryOwner(owner);
+    if (site) body.siteCatalog = true;
+    const options = {requestKey:rk(), ...(site ? {query:{siteCatalog:"1"}} : {})};
     const rec = id
-      ? await (sharedAccount ? toolPb() : pb()).collection("kits").update(id, body, { requestKey: rk() })
-      : await (sharedAccount ? toolPb() : pb()).collection("kits").create(body, { requestKey: rk() });
-    return parseRow(kitSchema, { ...rec, photos:derivePhotoList(rec) }) ?? { id: String(rec.id), name };
+      ? await client.collection("kits").update(id, body, options)
+      : await client.collection("kits").create(body, options);
+    checkDirectoryOwner(owner);
+    return parseRow(kitSchema, { ...rec, photos:site ? [] : derivePhotoList(rec) }) ?? { id: String(rec.id), name };
   } catch (err) {
     if (isUniqueConflict(err)) throw new Error("名称、同厂商品番或 JAN 条码已存在，请核对资料");
     throw err;
   }
+}
+
+export async function setSiteRetired(id:string, siteRetired:boolean) {
+  if (!sharedAccount) throw Error("本站目录不可用");
+  const owner = await requireRemote();
+  await pb().collection("kits").update(id,{siteRetired},{requestKey:rk(),query:{siteCatalog:"1"}});
+  checkDirectoryOwner(owner);
 }
 
 /** 改件管理列表行（全状态可见——listRule isAdmin 豁免；效果图三档原始行派生） */

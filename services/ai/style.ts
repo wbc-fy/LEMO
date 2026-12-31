@@ -1,6 +1,6 @@
 import "server-only";
 
-import { KAOMOJI_FACES, variedFace } from "@/lib/agent/kaomoji";
+import { KAOMOJI_FACES, variedFace } from "@lemo/mascot/kaomoji";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // 默认以表情呈现、显式选择表情样式或键帽的字素才移除。保留箭头、勾选等文本符号。

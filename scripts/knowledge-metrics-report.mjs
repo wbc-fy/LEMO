@@ -13,6 +13,9 @@
  * 边界：不保存/输出原始问题、token、完整对话、页面内容或知识摘录正文。
  */
 import { pathToFileURL } from "node:url";
+import { percentile } from "./lib/percentile.mjs";
+
+export { percentile };
 
 /** 最近 n 天的北京时间日期（YYYY-MM-DD）；与账本 date 同口径。 */
 export function dateWindow(days, now = Date.now()) {
@@ -22,18 +25,6 @@ export function dateWindow(days, now = Date.now()) {
     out.push(new Date(now + 8 * 3600_000 - i * day).toISOString().slice(0, 10));
   }
   return out;
-}
-
-/** 线性插值百分位（输入不必有序；空数组返回 null）。 */
-export function percentile(values, p) {
-  const nums = values.filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-  if (nums.length === 0) return null;
-  if (nums.length === 1) return nums[0];
-  const pos = (nums.length - 1) * Math.min(1, Math.max(0, p));
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  if (lo === hi) return nums[lo];
-  return Math.round((nums[lo] + (nums[hi] - nums[lo]) * (pos - lo)) * 10) / 10;
 }
 
 function parseMetrics(value) {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { originalPartName, siteKits } from "@/lib/api/cabinet/modTags";
+import { originalPartName, siteKitBatch } from "@/lib/api/cabinet/modTags";
 import { retainedLink, siteKit, siteLink, unavailable } from "@lemo/cabinet/links";
 import { listModTagsByLegacy } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/kits/search";
@@ -66,13 +66,10 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[], cabin
   }, [kitId, parts, market, cabinet]);
   const loadNames = useCallback(async () => {
     const ids = (JSON.parse(parts) as string[]).filter(id => siteKit(id) && siteLink(id));
-    const rows = await Promise.all(ids.map(async id => {
-      const data = await siteKits({id:id.slice(4)});
-      return data.items.filter(row => row.id === id).map(row => [id,row.title]);
-    }));
-    return Object.fromEntries(rows.flat()) as Record<string,string>;
+    const rows = await siteKitBatch(ids);
+    return Object.fromEntries(rows.map(row => [row.id,row.title]));
   }, [parts]);
-  const siteNames = useSiteCatalog(sharedAccount && cabinet && partIds.some(siteKit) ? loadNames : null);
+  const siteNames = useSiteCatalog(sharedAccount && partIds.some(siteKit) ? loadNames : null);
   return { names: siteNames ? { ...names, ...siteNames } : names, kit: kit?.id === kitId ? kit : undefined };
 }
 

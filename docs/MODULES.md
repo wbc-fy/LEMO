@@ -4,6 +4,8 @@
 
 | 用户遇到的问题 | 从哪里开始 | 先核对什么 |
 | --- | --- | --- |
+| 两站同号型号、帖子与改件关联 | [原后台](../apps/admin/ContentPanel.tsx) → [目录归属](../packages/api-client/site-routing.ts) → [本站权限](../backend/pb_hooks/_siteCatalog.js) | [来源分组](../packages/model-library/search.ts)、[两库回归](../tests/pocketbase/site-catalog.integration.mjs)和[原 SDK 验票](../tests/lib/site-client.test.ts) |
+| 原生更新清单 | [工作流](../.github/workflows/android-app.yml) → [清单生成](../mobile/scripts/release-manifest.mjs) → [网页检测](../src/lib/appVersion.ts) | 校对目标站、构建号、签名与下载地址。尚未发布时保留未发布状态 |
 | 断网后藏品去哪了，为什么另一台设备看不到 | [展柜与预拼装](#展柜与预拼装) | 区分本机草稿、待上传和云端确认 |
 | 能搜到型号，为什么价格、版本或标签不同 | [资料库与搜索](#资料库与搜索) | 比对型号 ID、资料来源、索引版本与审核状态 |
 | 作品已提交，为什么还不能预览或下载 | [改件与加工](#改件与加工) | 分别查提交、审核、加工任务和访问授权 |

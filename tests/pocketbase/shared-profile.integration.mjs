@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 // 沿用 shared-account.integration 的两台回环 PB，不启动额外服务。
-export async function verifySharedProfile({ a,b,cn,cnDb,full,here,green,origin }) {
+export async function verifySharedProfile({ a,b,cn,cnDb,full,here,there,green,origin }) {
   const profile = "/api/collections/users/records/" + a.id;
   const read = async () => {
     const res = await here(profile,a.token);
@@ -17,10 +17,22 @@ export async function verifySharedProfile({ a,b,cn,cnDb,full,here,green,origin }
   for (const token of [a.token,b.token])
     assert.equal((await here(profile,token,{name:"另设昵称"},origin,"PATCH")).status,403);
 
+  const own = "/api/collections/users/records/" + a.original;
+  for (const body of [{isAdmin:true},{handle:"impersonate"},{name:"禁止混写",verified:true},{email:"other@example.invalid"}])
+    assert.ok([401,403].includes((await there(own,a.tools,body,origin,"PATCH")).status));
+  assert.equal((await there(own,b.tools,{name:"冒名"},origin,"PATCH")).status,403);
+  const saved = await there(own,a.tools,{name:"同步昵称",bio:"共享简介"},origin,"PATCH");
+  assert.equal(saved.status,200,saved.body.message);
+  assert.equal((await read()).name,"同步昵称");
+  assert.equal((await read()).bio,"共享简介");
+
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   const avatar = new FormData();
   avatar.set("avatar",new Blob([bytes],{type:"image/png"}),"avatar.png");
-  const uploaded = await cn.superuser.update("users",a.original,avatar);
+  const response = await fetch(cn.baseUrl+own, { method:"PATCH", headers:{Authorization:a.tools,Origin:origin},
+    body:avatar, redirect:"error",signal:AbortSignal.timeout(10000) });
+  const uploaded = await response.json();
+  assert.equal(response.status,200,uploaded.message);
   assert.ok(uploaded.avatar);
   const style = {gradient:["#112233","#778899"],emoji:"📷"};
   cnDb.prepare("UPDATE users SET name=?, bio=?, avatarStyle=? WHERE id=?").run(

@@ -39,3 +39,12 @@ export function restoreListScroll(top: number) {
   });
   return cancel;
 }
+
+/** 跳转中框架会重置滚动位置，冻结离开瞬间的值。每个列表保留自己的快照。 */
+export function trackListScroll(scroll: { current: number }, navigating: { current: boolean }) {
+  const onScroll = () => {
+    if (!navigating.current) scroll.current = window.scrollY;
+  };
+  window.addEventListener("scroll", onScroll, { passive:true });
+  return () => window.removeEventListener("scroll", onScroll);
+}

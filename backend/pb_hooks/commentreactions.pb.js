@@ -73,6 +73,10 @@ routerAdd("GET", "/api/lemo/comment-engagement", (e) => {
     const onlyCommentId = String(query.commentId || "");
     if (!postId) return e.json(400, { ok: false, error: "缺少 postId" });
     if (typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+      if (postId.startsWith("kit:")) {
+        if (!e.auth) throw new ForbiddenError();
+        require(__hooks + "/_siteCatalog.js").check(e.app,postId);
+      }
       const rows = e.app.findRecordsByFilter("comments","targetType='owned' && postId={:id}","",1,0,{id:postId});
       if (rows.length) require(__hooks + "/_sharedOwned.js").check(e.app,rows[0]);
     }

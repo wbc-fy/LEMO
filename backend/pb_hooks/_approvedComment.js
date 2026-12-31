@@ -57,7 +57,7 @@ function publish(e){
     const col = e.app.findCollectionByNameOrId("notifications");
     const now = new Date().toISOString();
     const label = owned ? "藏品" : kit ? "模型" : modPart ? "改件" : "帖子";
-    const title = post.getString(owned ? "modelName" : kit ? "name" : "title") || label;
+    const title = kit && post.getBool("siteCatalog") ? label : post.getString(owned ? "modelName" : kit ? "name" : "title") || label;
     const notified = {}; // 同条评论内去重：主通知与提及同一个人只建一行
 
     // 主通知分流：楼中楼 → 被回复者（replyToHandle → users 行；查无回落父楼层作者）；

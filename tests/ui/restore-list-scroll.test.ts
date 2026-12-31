@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { restoreListScroll } from "../../src/lib/restoreListScroll";
+import { restoreListScroll, trackListScroll } from "../../src/lib/restoreListScroll";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,4 +34,23 @@ it.each(["touchstart", "pointerdown", "keydown", "wheel"])("%s 后不抢回滚�
   window.dispatchEvent(new Event(event));
   vi.runAllTimers();
   expect(scroll).not.toHaveBeenCalled();
+});
+
+it("两个列表分别记录位置，跳转冻结，卸载后停止监听", () => {
+  const a = {current:0}, b = {current:0}, moving = {current:false};
+  const stopA = trackListScroll(a,moving);
+  const stopB = trackListScroll(b,{current:false});
+  try {
+    window.scrollTo(0,380);
+    window.dispatchEvent(new Event("scroll"));
+    expect(a.current).toBe(380);
+    moving.current = true;
+    window.scrollTo(0,120);
+    window.dispatchEvent(new Event("scroll"));
+    expect([a.current,b.current]).toEqual([380,120]);
+    stopB();
+    window.scrollTo(0,0);
+    window.dispatchEvent(new Event("scroll"));
+    expect([a.current,b.current]).toEqual([380,120]);
+  } finally { stopA(); stopB(); }
 });

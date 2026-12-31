@@ -20,7 +20,7 @@
  * 用法：
  *   PB_BINARY=./backend/pocketbase.exe node scripts/restore-drill.mjs [--keep]
  */
-import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
+import { spawnTestPocketBase, waitHealth } from "./lib/test-pocketbase.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -49,19 +49,6 @@ function spawnSyncPb(args) {
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
-async function waitHealth(base, tries = 100) {
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      const r = await fetch(base + "/api/health", { signal: AbortSignal.timeout(1000) });
-      if (r.ok) return true;
-    } catch {
-      /* 启动中 */
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error("临时 PocketBase 未就绪: " + base);
-}
-
 async function authToken(base) {
   const res = await fetch(base + "/api/collections/_superusers/auth-with-password", {
     method: "POST",
@@ -79,7 +66,7 @@ async function withServer(dataDir, port, fn) {
   });
   try {
     const base = `http://127.0.0.1:${port}`;
-    await waitHealth(base);
+    await waitHealth(base, 100);
     const token = await authToken(base);
     return await fn(base, token);
   } finally {

@@ -16,6 +16,12 @@ on:
       - ".github/workflows/android-app.yml"
   workflow_dispatch:
     inputs:
+      release_target:
+        description: "正式壳目标站（共用包名和签名，不能并装）"
+        type: choice
+        required: true
+        options: [global, cn]
+        default: global
       build_release:
         description: "Build production release too (signed when keystore secrets exist)"
         required: false
@@ -26,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-app-${{ github.event.pull_request.number || github.sha }}
+  group: android-app-${{ github.event.pull_request.number || github.sha }}-${{ inputs.release_target || github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -101,6 +107,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: 验证国际站原生桥与正式配置
+        env:
+          LEMO_APP_TARGET: global
+          LEMO_APP_PROFILE: production
+        run: |
+          npm run sync
+          cd android
+          ./gradlew :app:verifyReleaseConfig :app:testDebugUnitTest --no-daemon --stacktrace
+
   instrumentation:
     name: Instrumentation smoke (manual, needs KVM)
     # 标准 GitHub Linux runner 没有 /dev/kvm；TCG 下 WebView/测试进程会崩。
@@ -163,7 +178,7 @@ jobs:
         working-directory: mobile
     env:
       LEMO_APP_PROFILE: production
-      LEMO_APP_URL: https://lemo67.com
+      LEMO_APP_TARGET: ${{ inputs.release_target }}
       LEMO_APP_VERSION_CODE: ${{ github.run_number }}
       LEMO_APP_VERSION_NAME: 0.1.${{ github.run_number }}
       LEMO_ANDROID_KEYSTORE_BASE64: ${{ secrets.LEMO_ANDROID_KEYSTORE_BASE64 }}
@@ -229,14 +244,28 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | \
+            grep -F "package: name='com.lemo67.app' versionCode='$LEMO_APP_VERSION_CODE' versionName='$LEMO_APP_VERSION_NAME'"
+
+      - name: 仅为验签通过的安装包生成对应站点的升级清单
+        if: env.LEMO_ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          node --experimental-strip-types --input-type=module <<'JS'
+          import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+          import { androidArtifact } from "./scripts/release-manifest.mjs";
+          const { LEMO_APP_TARGET: target, LEMO_APP_VERSION_CODE: code, LEMO_APP_VERSION_NAME: name } = process.env;
+          const { apk, file, manifest } = androidArtifact(target, Number(code), name,
+            path => JSON.parse(readFileSync("../public/" + path, "utf8")));
+          mkdirSync("release/downloads", { recursive: true });
+          copyFileSync("android/app/build/outputs/apk/release/app-release.apk", "release/" + apk);
+          writeFileSync("release/" + file, JSON.stringify(manifest, null, 2) + "\n");
+          JS
 
       - name: Upload release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: lemo-android-release
-          path: |
-            mobile/android/app/build/outputs/apk/release/app-release.apk
-            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          name: lemo-android-release-${{ inputs.release_target }}
+          path: ${{ env.LEMO_ANDROID_KEYSTORE_BASE64 != '' && 'mobile/release/' || 'mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk' }}
           retention-days: 14
           if-no-files-found: error
 

@@ -21,7 +21,7 @@ function element(field: string, value: string) {
 }
 
 export function taggedPostsFilter(tag: SiteTag) {
-  const condition = tag.kind === "kit" ? "kitId=" + q(tag.value) : element("tags", tagKey(tag));
+  const condition = tag.kind === "kit" && !siteKit(tag.value) ? "kitId=" + q(tag.value) : element("tags", tagKey(tag));
   const brand = tag.kind === "brand" ? " || kitId.brand=" + q(tag.value) : "";
   return 'status="published" && isAd=false && (' + condition + brand + ")";
 }
@@ -202,6 +202,11 @@ export async function taggedParts<T extends Offer>(
   if (tag.kind === "part") {
     const parts = await getPublishedModPartsByIds([tag.value]);
     return slice(parts.map(partEntry), page);
+  }
+  if (tag.kind === "kit" && siteKit(tag.value)) {
+    if (!sharedAccount || !siteLink(tag.value)) return {items:[],total:0};
+    const pageResult = await listModPartsPage({kitId:tag.value,page,perPage:size,strict:true});
+    return {items:pageResult.parts.map(partEntry),total:pageResult.totalItems};
   }
   const market = await loadMarket();
   const offers = tag.kind === "market" ? market.marketByIds([tag.value])

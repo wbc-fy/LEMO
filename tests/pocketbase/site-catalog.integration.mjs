@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+
+export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
+  const kits = "/api/collections/kits/records";
+  const fields = {name:"国际站录入",brand:"测试",siteCatalog:true};
+  const edit = (id,body) => here(kits+"/"+id+"?siteCatalog=1",b.token,body,origin,"PATCH");
+  assert.equal((await here(kits+"?siteCatalog=1",a.token,fields)).status,403); // 国内管理员不能代行本站权限
+  assert.equal((await here(kits,b.token,fields)).status,403);
+  const created = await here(kits+"?siteCatalog=1",b.token,fields);
+  assert.equal(created.status,200,JSON.stringify(created.body));
+  const id = created.body.id, ref = "kit:"+id;
+  assert.equal((await edit(id,{name:"国际站已修改"})).status,200);
+  assert.equal((await edit(id,{siteCatalog:false})).status,403);
+  const placeholder = await full.superuser.create("kits",{name:"共享占位"});
+  assert.equal((await edit(placeholder.id,{siteCatalog:true})).status,403);
+  const list = await here(kits+"?siteCatalog=1&filter=siteCatalog%3Dtrue",b.token);
+  assert.ok(list.body.items.some(row=>row.id===id));
+  assert.equal((await here(kits+"/"+id,a.token)).status,403);
+  await cn.superuser.create("kits",{id,name:"同号共享机体"});
+  const posts = "/api/collections/posts/records";
+  const tags = ["乐模 型号/"+ref];
+  const create = (legacyId,extra={}) => here(posts,a.token,{legacyId,authorId:a.id,title:"关联测试",kind:"text",status:"draft",tags,...extra});
+  const post = await create("paired_ref");
+  assert.equal(post.status,200,JSON.stringify(post.body));
+  assert.equal(post.body.kitId,"");
+  assert.deepEqual(post.body.tags,tags);
+  assert.equal((await create("paired_repeat",{kitId:id})).status,400);
+  const part = await full.superuser.create("mod_parts",{authorId:a.id,title:"站点适配",license:"display",status:"draft"});
+  const links = "/api/collections/mod_part_kits/records";
+  const link = await here(links,a.token,{partId:part.id,kitId:ref});
+  assert.equal(link.status,200,JSON.stringify(link.body));
+  const comments = "/api/collections/comments/records";
+  const submit = legacyId => here(comments,a.token,{authorId:a.id,legacyId,postId:ref,targetType:"kit",text:"本站型号留言",time:new Date().toISOString()});
+  const message = await submit("scoped_reply");
+  assert.equal(message.status,200,JSON.stringify(message.body));
+  assert.equal(message.body.postId,ref);
+  const batch = "/api/lemo/site-kits?ids="+id+","+placeholder.id;
+  assert.deepEqual((await here(batch,a.token)).body.items.map(item=>item.id),[id]);
+  assert.equal((await edit(id,{siteRetired:true})).status,200);
+  assert.notEqual((await submit("scoped_rejected")).status,200);
+  assert.notEqual((await here(comments+"/"+message.body.id,a.token)).status,200);
+  assert.deepEqual((await here(batch,a.token)).body.items,[]);
+  assert.deepEqual((await here("/api/lemo/site-kits?id="+id,a.token)).body.items,[]);
+  assert.equal((await create("paired_retired")).status,400);
+  assert.equal((await here(links,a.token,{partId:part.id,kitId:"kit:"+placeholder.id})).status,400);
+  assert.equal((await here(posts+"/"+post.body.id,a.token,{title:"仅改文字"},origin,"PATCH")).status,200);
+  assert.equal((await here(links+"/"+link.body.id,a.token,undefined,origin,"DELETE")).status,204);
+  assert.equal((await edit(id,{siteRetired:false})).status,200);
+  assert.equal((await here("/api/lemo/site-kits?id="+id,a.token)).body.items[0].title,"国际站已修改");
+  assert.equal((await cn.superuser.get("kits",id)).name,"同号共享机体");
+  assert.equal(localDb.prepare("SELECT count(*) AS n FROM posts WHERE legacyId='paired_retired'").get().n,0);
+}

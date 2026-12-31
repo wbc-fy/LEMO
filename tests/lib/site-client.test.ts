@@ -60,7 +60,18 @@ it("实际 SDK 并行启动只领一次，站点和工具端分别按各自编�
   await clients.tools.collection("kits").getList(1, 1);
   await clients.tools.collection("owned_models").getList(1, 1, { filter: "ownerId='" + b.record.id + "'" });
   expect(request.mock.calls.slice(5).map(([url]) => new URL(String(url)).origin)).toEqual([site, site, tools, tools]);
+  const catalog = {query:{siteCatalog:"1"}};
+  await clients.site.collection("kits").getList(1,20,{...catalog,filter:"siteCatalog=true"});
+  await clients.site.collection("kits").create({name:"本站型号",siteCatalog:true},catalog);
+  const urls = request.mock.calls.slice(-2).map(([url])=>new URL(String(url)));
+  for (const url of urls) {
+    expect(url.origin).toBe(site);
+    expect(url.searchParams.get("siteCatalog")).toBe("1");
+  }
+  expect(urls[0].searchParams.get("filter")).toBe("siteCatalog=true");
   const count = request.mock.calls.length;
+  await expect(clients.tools.collection("kits").getList(1,20,catalog)).rejects.toThrow();
+  await expect(clients.site.collection("kits").getList()).rejects.toThrow();
   await expect(clients.site.collection("owned_models").getList()).rejects.toThrow();
   await expect(clients.tools.collection("private_messages").getList()).rejects.toThrow();
   await expect(clients.tools.collection("kits").getList(1, 1, { headers: { authorization: a.token } })).rejects.toThrow();

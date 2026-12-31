@@ -60,8 +60,12 @@ function pathname(path: string) {
   return raw;
 }
 
-export function pbSide(path: string, side?: Side): Side {
+export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
   const key = pathname(path);
+  if (siteCatalog) {
+    if (!/^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(key)) throw Error("本站目录路径无效");
+    return "site";
+  }
   const row = /^\/api\/collections\/([a-z_]+)\/records(?:\/[A-Za-z0-9_-]+)?$/.exec(key);
   if (row) return collectionSide(row[1], side);
   const file = /^\/api\/files\/([a-z_]+)\/[A-Za-z0-9_-]+\/[\w.-]+$/.exec(key);

@@ -88,15 +88,16 @@ export function listRows(collection: string, filter = "", sort = "", fields?: st
 }
 
 /** 完整目录按真实行 id 决胜并去重。任何一页失败都向上传递，避免把残缺目录当作全量。 */
-export async function listAllRows(collection: string, filter = "", sort = "id"): Promise<Row[]> {
-  const source = dataClient(collection).collection(collection);
+export async function listAllRows(collection: string, filter = "", sort = "id", siteCatalog = false): Promise<Row[]> {
+  if (siteCatalog && (!sharedAccount || collection !== "kits")) throw Error("本站型号目录不可用");
+  const source = (siteCatalog ? pb() : dataClient(collection)).collection(collection);
   const stableSort = sort.split(",").some((key) => /^[+-]?id$/.test(key.trim()))
     ? sort : [sort, "id"].filter(Boolean).join(",");
   const rows = new Map<string, Row>();
   const pageSize = 200;
   for (let page = 1; ; page++) {
     const result = await source.getList<Row>(page, pageSize, {
-      filter, sort: stableSort, skipTotal: true, requestKey: rk(),
+      filter, sort: stableSort, skipTotal: true, requestKey: rk(), ...(siteCatalog ? {query:{siteCatalog:"1"}} : {}),
     });
     const before = rows.size;
     for (const row of result.items) {

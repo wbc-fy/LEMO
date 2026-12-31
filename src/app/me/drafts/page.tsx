@@ -16,7 +16,8 @@ import {
   clearPostDraft, deletePost, loadMyPosts, postDraftOwnerId, readPostDraft, republishDraft, type ManagedPost,
 } from "@/lib/api/posts";
 import { featureFlags, internationalEdition, storageKeys } from "@/lib/config";
-import { sessionUserId } from "@/lib/pocketbase";
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { persistedUserId, sessionUserId } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 import { parsePBDate, storageGet, storageRemove, timeAgo } from "@/lib/utils";
 
@@ -76,7 +77,9 @@ export default function DraftsPage() {
   return (
     <>
       <TopBar title="草稿箱" showBack backHref="/me" className="lm-draft-box__topbar" />
-      {ready ? <DraftBox key={authorId ?? "local"} authorId={authorId} /> : (
+      {ready && toolsOnly && !authorId ? (
+        <div className="lm-page lm-draft-box"><Link href={signIn}>登录后管理本机草稿</Link></div>
+      ) : ready ? <DraftBox key={authorId ?? "local"} authorId={authorId} /> : (
         <div className="lm-page lm-draft-box"><SkeletonRows count={2} /></div>
       )}
     </>
@@ -105,7 +108,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
   }, [localId]);
 
   useEffect(() => {
-    if (!authorId) return;
+    if (toolsOnly || !authorId) return;
     let active = true;
     setPosts({});
     void loadMyPosts(authorId, { draftsOnly: true }).then((rows) => {
@@ -117,7 +120,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
   }, [authorId, postsAttempt]);
 
   useEffect(() => {
-    if (!authorId || tab !== "parts") return;
+    if (toolsOnly || !authorId || tab !== "parts") return;
     let active = true;
     setParts({});
     void loadMyModParts({ all: true, draftsOnly: true }).then((result) => {
@@ -146,7 +149,11 @@ function DraftBox({ authorId }: { authorId: string | null }) {
 
   function startRemoval(button: HTMLButtonElement, title: string, remove: Removal["remove"]) {
     removeTrigger.current = button;
-    setRemoval({ title, remove });
+    setRemoval({ title, remove: () => {
+      if (toolsOnly && (!authorId || sessionUserId() !== authorId || persistedUserId() !== authorId))
+        throw new Error("账号已切换，请重新打开草稿箱。");
+      return remove();
+    } });
   }
 
   function checkAuthor() {
@@ -158,19 +165,20 @@ function DraftBox({ authorId }: { authorId: string | null }) {
 
   return (
     <div className="lm-page lm-draft-box">
-      <div className="lm-draft-box__tabs" role="group" aria-label="草稿类型">
+      {toolsOnly ? <Link className="lm-list-item" href="/me/privacy/rights">查阅账号笔记与申请删除 ›</Link> : <div className="lm-draft-box__tabs" role="group" aria-label="草稿类型">
         <button type="button" aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>笔记草稿</button>
         <button type="button" aria-pressed={tab === "parts"} onClick={() => setTab("parts")}>改件草稿</button>
-      </div>
+      </div>}
       {tab === "notes" ? (
         <>
           <section className="lm-draft-box__section" aria-labelledby="local-note-drafts">
             <h2 id="local-note-drafts">本机笔记</h2>
-            {(!internationalEdition || (localNote && !localPending)) ? <p className="lm-meta">本机只恢复文字，未上传的图片需要重新选择。</p> : null}
+            {toolsOnly ? <p className="lm-meta">仅显示本机保存的文字。请先复制需要保留的内容。</p> : (!internationalEdition || (localNote && !localPending)) ? <p className="lm-meta">本机只恢复文字，未上传的图片需要重新选择。</p> : null}
             {localNote ? (
               <ul className="lm-draft-box__list">
-                <DraftRow title={localNote.title || localNote.content} source={"本机草稿 · " + savedLabel(localNote.savedAt)}>
-                  {localPending ? <span className="lm-meta">待审核</span> :
+                <DraftRow title={localNote.title || localNote.content} source={"本机草稿 · " + savedLabel(localNote.savedAt)}
+                  detail={toolsOnly && localNote.title ? localNote.content : undefined}>
+                  {toolsOnly ? null : localPending ? <span className="lm-meta">待审核</span> :
                     <Link className="lm-btn lm-btn--primary" href={matchingPost ? "/publish?edit=" + encodeURIComponent(matchingPost.id) : "/publish"}>继续编辑</Link>}
                   <Button variant="soft" disabled={busy} onClick={(event) => {
                     startRemoval(event.currentTarget, localNote.title || "本机笔记", () => {
@@ -189,7 +197,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
               </ul>
             ) : <EmptyState text="本机没有单独保存的笔记草稿。" />}
           </section>
-          <section className="lm-draft-box__section" aria-labelledby="account-note-drafts">
+          {!toolsOnly && <section className="lm-draft-box__section" aria-labelledby="account-note-drafts">
             <h2 id="account-note-drafts">账号笔记</h2>
             {authorId ? (
               <>
@@ -239,7 +247,7 @@ function DraftBox({ authorId }: { authorId: string | null }) {
                 ) : null}
               </>
             ) : <EmptyState text="登录后可查看账号中的笔记草稿。" action={<Link className="lm-btn lm-btn--soft" href={signIn}>去登录</Link>} />}
-          </section>
+          </section>}
         </>
       ) : (
         <section className="lm-draft-box__section" aria-labelledby="account-part-drafts">

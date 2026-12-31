@@ -9,25 +9,10 @@
  * 前置：dev:3000 就绪 + Edge CDP 9222 已按 README 参数启动。
  * 用法：node scripts/clear-verify-storage.mjs
  */
+import { connect } from "./lib/cdp.mjs";
+
 const BASE = "http://127.0.0.1:9222";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function connect(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const pending = new Map(); let id = 0; const listeners = [];
-    ws.onopen = () => resolve({ send, on: (fn) => listeners.push(fn) });
-    ws.onerror = () => reject(new Error("ws error"));
-    function send(method, params = {}) {
-      return new Promise((res, rej) => { const mid = ++id; pending.set(mid, { res, rej }); ws.send(JSON.stringify({ id: mid, method, params })); });
-    }
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
-      else listeners.forEach((fn) => fn(m));
-    };
-  });
-}
 
 /* 等 CDP 就绪（Edge 启动可能慢） */
 let list = null;

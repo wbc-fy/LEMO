@@ -71,8 +71,8 @@ const QUICK_LINKS: { icon: (p: IconProps) => React.ReactElement; label: string; 
   { icon: IconHeart, label: "喜欢", href: "/me/likes" },
   {
     icon: IconMail,
-    label: "消息",
-    href: "/messages",
+    label: toolsOnly ? "通知" : "消息",
+    href: toolsOnly ? "/notifications" : "/messages",
   },
 ];
 
@@ -300,7 +300,7 @@ export default function MePage() {
 
               {/* ③ 四个快捷入口（指南 13：展柜 / 收藏 / 喜欢 / 消息） */}
               <nav className="lm-me__quick" aria-label="常用入口">
-                {QUICK_LINKS.filter(item => !toolsOnly || ["/cabinet", "/me/favorites"].includes(item.href)).map(({ icon: Icon, label, href }) => (
+                {QUICK_LINKS.filter(item => !toolsOnly || ["/cabinet", "/me/favorites", "/notifications"].includes(item.href)).map(({ icon: Icon, label, href }) => (
                   <Link key={href} href={href} className="lm-me__quick-item">
                     <Icon size={24} strokeWidth={1.7} aria-hidden />
                     <span>{label}</span>

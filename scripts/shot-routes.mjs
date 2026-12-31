@@ -12,6 +12,8 @@
  *
  * 输出命名：{路由slug}-{宽度}.png，13 路由 × 4 宽度（390/768/1200/1600）= 52 张。
  */
+import { connect } from "./lib/cdp.mjs";
+
 const BASE = "http://127.0.0.1:9222";
 /** 被测站点基址：默认本地栈；SHOT_BASE=https://lemo67.com 打生产（CORS/发版复核用） */
 const SITE = process.env.SHOT_BASE ?? "http://localhost:3000";
@@ -28,23 +30,6 @@ const ROUTES = [
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (r) => (r === "/" ? "home" : r.slice(1).replaceAll("/", "-"));
-
-function connect(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const pending = new Map(); let id = 0; const listeners = [];
-    ws.onopen = () => resolve({ send, on: (fn) => listeners.push(fn) });
-    ws.onerror = () => reject(new Error("ws error"));
-    function send(method, params = {}) {
-      return new Promise((res, rej) => { const mid = ++id; pending.set(mid, { res, rej }); ws.send(JSON.stringify({ id: mid, method, params })); });
-    }
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
-      else listeners.forEach((fn) => fn(m));
-    };
-  });
-}
 
 /* 等站点就绪（首轮编译可能较慢）。⚠ 连接被拒也要计入失败并在最后硬退出——
    旧版只在"返回了非 200"时退出，连接拒绝被 catch 吞掉后照常跑完，

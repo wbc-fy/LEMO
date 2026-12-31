@@ -26,6 +26,18 @@ public class LemoVersionCheckTest {
     }
 
     @Test
+    public void onlyUsesOwnManifestAndRejectsForeignVersions() {
+        boolean global = "lemo67.net".equals(BuildConfig.LEMO_HOST);
+        String other = global ? "lemo67.com" : "lemo67.net";
+        assertEquals(global ? "https://lemo67.net/app-version-global.json" : "https://lemo67.com/app-version.json",
+                LemoVersionCheck.MANIFEST_URL);
+        assertNull(LemoVersionCheck.parse(MANIFEST.replace(BuildConfig.LEMO_HOST, other)));
+        String tagged = "{\"target\":\"" + (global ? "cn" : "global") + "\"," + MANIFEST.substring(1);
+        assertNull(LemoVersionCheck.parse(tagged));
+        assertNull(LemoVersionCheck.parse("{\"available\":false}"));
+    }
+
+    @Test
     public void rejectsMissingOrInvalidVersion() {
         assertNull(LemoVersionCheck.parse("{}"));
         assertNull(LemoVersionCheck.parse("{\"latestVersionCode\": 0}"));

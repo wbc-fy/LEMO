@@ -28,8 +28,14 @@ function partition(e, tools) {
     catch { throw new ForbiddenError(); }
     if (!tools && collection[1] === "collections" && e.request.url.query().get("expand"))
       throw new ForbiddenError();
+    if (tools && name === "kits" && e.request.url.query().get("siteCatalog")) throw new ForbiddenError();
     if (name === "users") {
-      if (tools && !read) throw new ForbiddenError();
+      if (tools && !read) {
+        // 只允许编辑委托票本人公开资料。继续经过原 users 规则、敏感词、文件审核与配额。
+        const allowed = ["name","bio","gender","region","avatarStyle","avatar","cover"];
+        if (!e.auth || method !== "PATCH" || path !== "/api/collections/users/records/" + e.auth.id ||
+            Object.keys(e.requestInfo().body).some(key => !allowed.includes(key))) throw new ForbiddenError();
+      }
       return name;
     }
     if (name === "cabinet_journals" || name === "cabinet_objects" || toolCollections.has(name) !== tools) throw new ForbiddenError();

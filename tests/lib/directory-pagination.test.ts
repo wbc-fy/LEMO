@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listBuildModelsAdmin, listKitsAdmin, listModPartsAdmin } from "../../src/lib/api/admin/content";
 import { listAllRows, listRows, listRowsByIds } from "../../src/lib/api/core/records";
 import { overlayAuthors } from "../../src/lib/api/core/authors";
+import { getKits } from "../../src/lib/api/modparts/catalog";
 import { getFollowUsers } from "../../src/lib/api/follows";
 
 const db = vi.hoisted(() => ({ read: vi.fn(), owner: "admin" }));
@@ -17,6 +18,7 @@ vi.mock("../../src/lib/pocketbase", async (original) => ({
 vi.mock("../../src/lib/api/core", async (original) => ({
   ...await original<typeof import("../../src/lib/api/core")>(),
   remoteBoot: async () => true,
+  demoLocal: () => false,
 }));
 
 const directory = Array.from({ length: 201 }, (_, i) => ({
@@ -40,6 +42,8 @@ describe("目录与限量查询分开", () => {
   it("原 listRows 仍只查首批，目录在排序相同时能读到第 201 条", async () => {
     expect(await listRows("kits")).toHaveLength(200);
     expect(db.read).toHaveBeenCalledTimes(1);
+    expect((await getKits()).at(-1)?.id).toBe("r200");
+    expect(db.read).toHaveBeenCalledWith("kits", 2, 200, expect.objectContaining({ sort: "created,id" }));
     expect((await listKitsAdmin()).at(-1)?.id).toBe("r200");
     expect(db.read).toHaveBeenCalledWith("kits", 2, 200, expect.objectContaining({ sort: "name,id", skipTotal: true }));
     expect((await listBuildModelsAdmin()).at(-1)?.id).toBe("r200");
@@ -54,6 +58,9 @@ describe("目录与限量查询分开", () => {
   });
 
   it("后续页读取失败或切号时，后台不展示部分目录", async () => {
+    db.read.mockResolvedValueOnce({ items: directory.slice(0, 200) }).mockRejectedValueOnce(new Error("断网"));
+    await expect(getKits()).rejects.toThrow("断网");
+    expect(await getKits()).toHaveLength(201);
     db.read.mockResolvedValueOnce({ items: directory.slice(0, 200) }).mockRejectedValueOnce(new Error("断网"));
     await expect(listKitsAdmin()).rejects.toThrow("断网");
     db.read.mockImplementationOnce(() => {

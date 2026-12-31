@@ -1,6 +1,6 @@
 import type PocketBase from "pocketbase";
 import { stripEmoji } from "../style";
-import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
+import { PHOTO_MARK, CABINET_MARK } from "@lemo/mascot/memory";
 
 export type StoredMessage = { id: string; role: string; content: string; citations?: unknown };
 

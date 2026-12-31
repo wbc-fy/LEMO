@@ -13,16 +13,19 @@ import java.util.regex.Pattern;
  *
  * Alpha 期不做应用内更新，只读站点静态 `app-version.json`：
  * - 仅 HTTPS + 当前站点；不携带任何用户数据；
- * - 只解析 latestVersionCode / updateUrl / feedbackUrl 三个字段；
+ * - 只读取站点、构建号、更新和反馈地址，兼容未标站点的旧清单；
  * - 网络失败静默忽略，不阻塞启动、不弹错误。
  */
 final class LemoVersionCheck {
 
-    static final String MANIFEST_URL = "https://" + LemoSecurityPolicy.APP_HOST + "/app-version.json";
+    private static final boolean GLOBAL = "lemo67.net".equals(LemoSecurityPolicy.APP_HOST);
+    static final String MANIFEST_URL = LemoSecurityPolicy.APP_ORIGIN
+            + (GLOBAL ? "/app-version-global.json" : "/app-version.json");
     static final String DEFAULT_FEEDBACK_URL = "https://" + LemoSecurityPolicy.APP_HOST + "/help";
     private static final int TIMEOUT_MS = 5_000;
     private static final int MAX_BYTES = 64 * 1024;
 
+    private static final Pattern TARGET = Pattern.compile("\"target\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern LATEST = Pattern.compile("\"latestVersionCode\"\\s*:\\s*(\\d+)");
     private static final Pattern UPDATE = Pattern.compile("\"updateUrl\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern FEEDBACK = Pattern.compile("\"feedbackUrl\"\\s*:\\s*\"([^\"]*)\"");
@@ -43,6 +46,8 @@ final class LemoVersionCheck {
 
     static Manifest parse(String json) {
         if (json == null || json.isEmpty()) return null;
+        Matcher target = TARGET.matcher(json);
+        if (target.find() && !(GLOBAL ? "global" : "cn").equals(target.group(1))) return null;
         Matcher latest = LATEST.matcher(json);
         if (!latest.find()) return null;
         int code;
@@ -54,9 +59,12 @@ final class LemoVersionCheck {
         if (code <= 0) return null;
         Matcher update = UPDATE.matcher(json);
         Matcher feedback = FEEDBACK.matcher(json);
+        // 配错站点时拒绝整个版本号，避免弹出无法完成的更新。
+        String url = update.find() ? safeUrl(update.group(1)) : "";
+        if (url.isEmpty()) return null;
         return new Manifest(
                 code,
-                update.find() ? safeUrl(update.group(1)) : "",
+                url,
                 feedback.find() ? safeUrl(feedback.group(1)) : DEFAULT_FEEDBACK_URL
         );
     }
@@ -78,6 +86,7 @@ final class LemoVersionCheck {
         try {
             URL url = new URL(MANIFEST_URL);
             connection = (HttpURLConnection) url.openConnection();
+            connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(TIMEOUT_MS);
             connection.setReadTimeout(TIMEOUT_MS);
             connection.setRequestMethod("GET");

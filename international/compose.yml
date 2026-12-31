@@ -33,6 +33,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      LEMO_EDITION: international
       LEMO_SHARED_ACCOUNT: ${LEMO_SHARED_ACCOUNT:-0}
       WEB_ORIGIN: https://lemo67.com
       LEMO_COMMUNITY_ORIGIN: https://lemo67.net

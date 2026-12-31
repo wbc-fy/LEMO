@@ -1,7 +1,7 @@
 import "server-only";
 import type { readCabinet } from "@/lib/agent/cabinet";
 import type { AgentProvider, ChatMessage } from "./providers/types";
-import { imageLimit } from "@/lib/agent/memory";
+import { imageLimit } from "@lemo/mascot/memory";
 
 export async function normalizeAgentPhoto(data: string) {
   const prefix = "data:image/jpeg;base64,";

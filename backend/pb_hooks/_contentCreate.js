@@ -214,7 +214,7 @@ function review(e) {
     if (submittedKind || !superuser) rec.set("targetType", kind);
     rec.set("postRecord", kind === "post" ? target.id : "");
     rec.set("ownedRecord", kind === "owned" ? target.id : "");
-    rec.set("kitRecord", kind === "kit" ? target.id : "");
+    rec.set("kitRecord", kind === "kit" ? (shared ? target.id.replace(/^kit:/,"") : target.id) : "");
     rec.set("partRecord", kind === "mod_part" ? target.id : "");
     rec.set("authorId", actor.id);
     rec.set("authorName", actor.getString("name") || actor.getString("handle") || "乐模用户");
@@ -252,6 +252,7 @@ function review(e) {
   if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, false, false);
   if (!superuser) require(__hooks + "/_patrol.js").content(e, false);
   const owned = shared && e.collection.name === "comments" && e.record.getString("targetType") === "owned";
+  if (shared && e.collection.name === "posts") require(__hooks + "/_siteCatalog.js").post(e,false);
   const kit = shared && (e.collection.name === "posts" ? e.record.getString("kitId") :
     e.collection.name === "comments" && e.record.getString("targetType") === "kit" && e.record.getString("postId"));
   const write = owned ? () => require(__hooks + "/_sharedOwned.js").withOwned(e,e.record.getString("postId")) :

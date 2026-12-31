@@ -6,6 +6,8 @@ export function accountDestination(path: string): string | undefined {
 }
 
 export function communityPage(path: string) {
+  // 草稿箱在工具站仅允许管理当前账号的本机记录，云端历史仍走个人信息申请。
+  if (path === "/me/drafts") return false;
   return /^\/(posts|designers|messages)(\/|$)/.test(path) ||
     /^\/me\/(posts|follows|likes|drafts|shops)(\/|$)/.test(path);
 }

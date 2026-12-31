@@ -1,5 +1,7 @@
 import { pairedSite, publicOrigin } from "./config";
 
+export const releasePath = pairedSite ? "/app-version-global.json" : "/app-version.json";
+
 export function installedApp(ua: string) {
   const match = /\bLemoAndroid\/([1-9]\d*)\/([\w.+-]+)/.exec(ua);
   return match ? { code: Number(match[1]), name: match[2] } : null;
@@ -21,7 +23,10 @@ export function parseRelease(data: unknown) {
     const target = new URL(updateUrl);
     if (target.origin === publicOrigin && target.pathname !== "/help") url = target.href;
   }
-  // 共用静态目录时可能仍是国内版清单，不能把它的版本号和下载链接当作本站更新。
+  // 误投其他站点的清单时，不能将外站版本号和链接当作本站更新。
+  const { target } = data as Record<string, unknown>;
+  if (target !== undefined && target !== (pairedSite ? "global" : "cn"))
+    throw new Error("本站暂未提供更新包");
   if (pairedSite && !url) throw new Error("本站暂未提供更新包");
   return { code, name, url, minimum, changes };
 }

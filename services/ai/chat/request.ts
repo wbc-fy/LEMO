@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { imageLimit, PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
+import { imageLimit, PHOTO_MARK, CABINET_MARK } from "@lemo/mascot/memory";
 import PocketBase from "pocketbase";
 import { configuredRoutes, sharedAccount } from "@/lib/api/core/site-routing";
 import type { PageContext } from "../context";

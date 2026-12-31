@@ -148,7 +148,7 @@ type SiteKitInfo = SiteKitSummary & {
   brand: string; productNo: string; grade: string; productType: string; scale: string;
 };
 
-async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1}) {
+async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string}) {
   if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
   const client = pb(), token = client.authStore.token;
   const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[]}>("/api/lemo/site-kits", {
@@ -165,6 +165,19 @@ async function requestKits<T extends SiteKitSummary>(query: {q:string; page:numb
 
 export function siteKits(query: {q:string; page:number} | {id:string}) {
   return requestKits<SiteKitSummary>(query);
+}
+
+export async function siteKitBatch(keys:string[]) {
+  const items:SiteKitSummary[] = [];
+  const token = pb().authStore.token;
+  for (let i=0;i<keys.length;i+=20) {
+    const ids = keys.slice(i,i+20);
+    if (!ids.every(key => siteLink(key) && key.startsWith("kit:"))) throw Error("本站型号编号无效");
+    const result = await requestKits<SiteKitSummary>({ ids:ids.map(id=>id.slice(4)).join(",") });
+    if (pb().authStore.token !== token || result.items.some(row => !ids.includes(row.id))) throw Error("型号关联已变化");
+    items.push(...result.items);
+  }
+  return items;
 }
 
 export async function siteKitDetail(key: string) {

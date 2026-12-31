@@ -145,9 +145,15 @@ export function createModAuthoring({
    *  （transport-oss），且"设计师撤稿后原始件留多久"是运营口径（M1-h 一并定），
    *  不在这里凭猜测先删——留着的后果只是桶里多一个没人引用的对象。 */
   async function deleteModPart(partId: string): Promise<StepResult> {
-    if (!(await remoteBoot())) return fail("未连接后端服务，删除没生效");
     try {
-      await pb().collection("mod_parts").delete(partId);
+      // 等待连接时可能已切换到另一位用户（甚至管理员），不可沿用新会话执行此前的确认。
+      const { token, record } = pb().authStore;
+      const owner = record?.id;
+      if (!(await remoteBoot())) return fail("未连接后端服务，删除没生效");
+      const client = pb();
+      if (!owner || !token || client.authStore.record?.id !== owner || client.authStore.token !== token)
+        return fail("登录状态已变化，请重新确认删除");
+      await client.collection("mod_parts").delete(partId);
       return { ok: true };
     } catch (e) {
       return fail(pbErrorText(e, "删除没生效，请稍后再试"));

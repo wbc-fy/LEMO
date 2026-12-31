@@ -1,23 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback } from "react";
+import ThreadSection from "@/features/feed/ThreadSection";
 import TopBar from "@/components/ui/TopBar";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { SiteKitLinks } from "@/features/kits/SiteKitLinks";
 import { siteKitDetail } from "@/lib/api/cabinet/modTags";
-import { taggedModels } from "@/lib/api/tagHub";
+import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
 import { tagHref } from "@/lib/siteTags";
 import TagResults from "./TagResults";
 import s from "./page.module.css";
 
 // 服务端没有浏览器的双站凭据。只有授权目录确认后才查询展柜关系，不能拿裸 ID 读共享资料。
-export default function SiteKit({ reference, index }: { reference:string; index:number }) {
+export default function SiteKit({ reference, index, current, tabs }: { reference:string; index:number; current:readonly [string,string]; tabs:readonly (readonly [string,string])[] }) {
   const load = useCallback(async () => {
     const detail = await siteKitDetail(reference);
     if (!detail) return null;
-    const result = await taggedModels({ kind:"kit", value:reference }, index).catch(() => null);
+    const tag = {kind:"kit",value:reference} as const;
+    const result = await (current[0] === "posts" ? taggedPosts(tag,index)
+      : current[0] === "parts" ? taggedParts(tag,index,() => import("@/features/modparts/MarketParts"))
+      : taggedModels(tag,index)).catch(() => null);
     return { ...detail, result };
-  }, [reference, index]);
+  }, [reference, index, current]);
   const detail = useSiteCatalog(load);
   const kit = detail?.kit;
   return <>
@@ -29,9 +34,15 @@ export default function SiteKit({ reference, index }: { reference:string; index:
           <h1>{kit.title}</h1>
           <p className="lm-meta">{[kit.brand, kit.productNo, kit.productType, kit.grade, kit.scale].filter(Boolean).join(" · ")}</p>
         </header>
-        <h2 className="lm-section-title">关联藏品</h2>
-        <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind="models" label="藏品" />
+        <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
+        <nav aria-label="标签内容" className={s.tabs}>
+          {tabs.map(([name,label]) => <Link key={name} prefetch={false} replace href={tagHref("kit",reference)+"&tab="+name}
+            aria-current={name===current[0] ? "page" : undefined}>{label}</Link>)}
+        </nav>
+        <h2 className="lm-section-title">关联{current[1]}</h2>
+        <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind={current[0]} label={current[1]} />
         <SiteKitLinks title="相关型号" items={detail.related} />
+        <ThreadSection key={reference} target="kit" postId={reference} />
       </> : <p role="status" className={s.empty}>{detail === undefined ? "正在加载型号…" : "该型号暂不可查看"}</p>}
     </div>
   </>;

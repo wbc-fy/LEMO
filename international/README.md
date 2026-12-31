@@ -1,6 +1,6 @@
 # 历史独立社区兼容与恢复
 
-当前完整国际站使用[双站原站部署](../docs/WEB-EDITIONS.md)及[配对编排](../services/backend-global/compose.yml)，复用原站 Next、PocketBase 和业务钩子。下文只适用于独立社区的旧库恢复、兼容测试和隔离演练。不得将旧目录或数据库挂到正式配对站。
+当前完整国际站使用[双站原站部署](../docs/WEB-EDITIONS.md)及[配对编排](../services/backend-global/compose.yml)，复用原站 Next、PocketBase 和业务钩子。下文只适用于独立社区的旧库恢复、兼容测试和隔离演练。不得将旧目录或数据库挂到正式配对站。直接调用旧命令时须明确设置 LEMO_EDITION=international，且两端共享账号开关均关闭。
 
 ## 构建与运行
 

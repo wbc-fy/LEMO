@@ -1,6 +1,6 @@
 "use client";
 
-import { restoreListScroll } from "@/lib/restoreListScroll";
+import { restoreListScroll, trackListScroll } from "@/lib/restoreListScroll";
 
 import { externalOnly, sourceLabels, type PartSource } from "./partSource";
 import { savesSearches } from "@/lib/searchPrivacy";
@@ -671,14 +671,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
   }
 
   /* 滚动位连续记录：路由切换会先把页面滚回顶部再卸载，卸载时读 scrollY 拿到 0 */
-  useEffect(() => {
-    const onScroll = () => {
-      if (navPending.current) return;
-      scrollRef.current = window.scrollY;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  useEffect(() => trackListScroll(scrollRef, navPending), []);
 
   /** UI 主动切换排序 = 记住这台设备的选择（只写合法枚举）；快照/偏好恢复路径不经过这里 */
   function chooseSort(next: ModPartSort) {

@@ -22,3 +22,17 @@ export function spawnTestPocketBase(binary, identity, args, options) {
   } finally { db.close(); }
   return spawn(binary, ["serve", ...args], { ...options, shell: false, windowsHide: true });
 }
+
+// 迁移与恢复的启动耗时不同，重试次数由各演练决定。
+export async function waitHealth(base, tries) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const r = await fetch(base + "/api/health", { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return true;
+    } catch {
+      /* 启动中 */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error("临时 PocketBase 未就绪: " + base);
+}
