@@ -45,7 +45,21 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
         (detail && !id) || (id && (!/^[a-z0-9]{15}$/.test(id) || page !== 1 || term))) throw new BadRequestError();
     const search = "name~{:term} || aliases~{:term} || brand~{:term} || productNo~{:term} || englishName~{:term}";
     const visible = require(__hooks + "/_siteCatalog.js").visible;
+    const summary = row => {
+      const item = {id:row.id,title:row.getString("name")};
+      for (const field of ["brand","productNo","grade","productType","aliases","sourceUrl","scale","releaseDate","englishName","machineCode","version","jan"]) {
+        const value = row.getString(field);
+        if (value) item[field] = value;
+      }
+      return item;
+    };
     const batch = query.get("ids");
+    if (query.get("catalog") === "1") {
+      if (id || detail || term || batch) throw new BadRequestError();
+      const rows = e.app.findRecordsByFilter("kits", visible, "name,id", 201, (page-1)*200);
+      e.response.header().set("Cache-Control","no-store");
+      return e.json(200, {items:rows.slice(0,200).map(summary), more:rows.length>200});
+    }
     if (batch) {
       const ids = batch.split(",");
       if (id || term || detail || page !== 1 || ids.length > 20 || !ids.every(key => /^[a-z0-9]{15}$/.test(key)))
@@ -53,7 +67,7 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
       const params = {};
       const filter = ids.map((key,i) => { params["k"+i] = key; return "id={:k"+i+"}"; }).join(" || ");
       const items = e.app.findRecordsByFilter("kits",visible+" && ("+filter+")","id",20,0,params)
-        .map(row => ({id:row.id,title:row.getString("name")}));
+        .map(summary);
       e.response.header().set("Cache-Control","no-store");
       return e.json(200,{items,more:false});
     }
@@ -61,20 +75,21 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
       (id ? " && id={:id}" : term ? " && (" + search + ")" : ""), "name,id", 21, (page-1)*20,
       id ? {id} : term ? {term} : {});
     e.response.header().set("Cache-Control","no-store");
-    const summary = r => ({id:r.id,title:r.getString("name")});
-    const items = rows.slice(0,20).map(summary);
+    const link = r => ({id:r.id,title:r.getString("name")});
+    const items = rows.slice(0,20).map(link);
     if (!detail) return e.json(200, {items, more:rows.length>20});
     if (!rows.length) return e.json(200, {items, related:[], more:false});
     // 只有本次明确可见的资料才能用于推荐，不借同号共享型号补图或补字段。
-    const current = items[0];
-    for (const field of ["brand","productNo","grade","productType","scale"]) {
+    const current = items[0] = summary(rows[0]);
+    for (const field of ["intro","photoCredit","photoSourceUrl","releaseDate","manualUrl","englishName","version"])
       current[field] = rows[0].getString(field);
-    }
+    if (!require(__hooks + "/_copyright.js").kitHeld(e.app, current.id))
+      current.photo = rows[0].getStringSlice("photo");
     const brand = current.brand;
     const type = current.productType;
     const related = brand || type ? e.app.findRecordsByFilter("kits",
       visible + " && id!={:id} && " + (brand ? "brand={:brand}" : "productType={:type}"),
-      "name,id", 6, 0, brand ? {id,brand} : {id,type}).map(summary) : [];
+      "name,id", 6, 0, brand ? {id,brand} : {id,type}).map(link) : [];
     return e.json(200, {items, related, more:false});
   });
 }

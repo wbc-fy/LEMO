@@ -16,20 +16,29 @@
  * ⚠️ 已知边角：「删除内容并处置」两步（删内容 → 改状态）之间失败会留下
  * 「内容已删但举报仍 pending」——刷新核实后可单独标记处置，不自动重放删除。
  */
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
-import { confirmAction } from "@/components/ui/ActionDialog";
+import {
+  ChoiceMenu,
+  confirmAction,
+  Sheet,
+  Button,
+  ChipRow,
+  IconFlag,
+  EmptyState,
+  ErrorBox,
+  SkeletonRows,
+  useToast,
+} from "./host/controls";
+import {
+  deleteReportTarget,
+  reportQueue,
+  listReportAudit,
+  setReportStatus,
+  type ReportAuditRow,
+} from "./api/index";
+import { reportReasons, reportReasonLabel, reportStatusMeta, timeAgo } from "./host/forms";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Sheet from "@/components/ui/Sheet";
-import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
-import { IconFlag } from "@/components/ui/Icons";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { deleteReportTarget, reportQueue, listReportAudit, setReportStatus, type ReportAuditRow } from "@/lib/api";
-import { reportReasons, reportReasonLabel, reportStatusMeta } from "@/lib/config";
-import type { ReportRecord, ReportStatus } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
+import type { ReportRecord, ReportStatus } from "@lemo/api-client/domain";
 import MessageContextSheet from "./MessageContextSheet";
 import { errText } from "./shared";
 

@@ -1,4 +1,4 @@
-import { pb } from "@/lib/pocketbase";
+import { pb } from "../host/session";
 
 export type Part = {
   id: string;

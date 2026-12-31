@@ -3,8 +3,8 @@ import { changes, relationKey, retainedLink, siteLink } from "@lemo/cabinet/link
 import { checkedRead, reader, readOwner } from "./identity";
 import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
-import type { CoverStyle } from "../../types";
-import { q, remoteBoot, rk, type Row } from "../core";
+import type { CoverStyle, Kit } from "../../types";
+import { derivePhotoList, q, remoteBoot, rk, type Row } from "../core";
 import { addTag, removeTag } from "./repository";
 import { ownerFilter, ownerRecord } from "../core/owner-record";
 import { listAllRows, listPreview, listRowsByIds } from "../core/records";
@@ -83,6 +83,17 @@ export interface ModPartInstance {
   ownerName: string;
 }
 
+const publicLinks = 'reviewKey="" && ownedModelId.isPublic=true && ownedModelId.reviewKey="" && ownedModelId.legacyId!=""';
+
+// 同一展品可关联多个型号。只取工具端已公开、审核通过的链接，在本站按来源解析。
+export async function publicKitLinks() {
+  if (!sharedAccount || !toolUserId()) return [];
+  return checkedRead(() => toolPb().collection("owned_model_parts").getFullList<{ownedModelId:string;siteRef:string}>({
+    fields:"ownedModelId,siteRef", filter:publicLinks + ' && siteRef~"kit:"',
+    requestKey:rk(), cache:"no-store",
+  }));
+}
+
 // 先按同一关系行校验来源和审核状态，再取公开展品，避免用其他已审标签匹配待审关系。
 export async function linkedModels(ref: string, page: number, perPage: number, fields: string) {
   if (!sharedAccount || !siteLink(ref) || !toolUserId()) return { items:[] as Row[], totalItems:0 };
@@ -91,7 +102,7 @@ export async function linkedModels(ref: string, page: number, perPage: number, f
     const token = client.authStore.token;
     const links = await client.collection("owned_model_parts").getList<Row>(page, perPage, {
       fields:"ownedModelId", sort:"-created,id", requestKey:rk(), cache:"no-store",
-      filter:'reviewKey="" && ownedModelId.isPublic=true && ownedModelId.reviewKey="" && ownedModelId.legacyId!="" && siteRef=' + q(ref),
+      filter:publicLinks + ' && siteRef=' + q(ref),
     });
     const ids = links.items.map(row => String(row.ownedModelId));
     if (!token || client.authStore.token !== token) throw Error("账号已变化");
@@ -144,11 +155,9 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
 }
 
 export type SiteKitSummary = { id: string; title: string };
-type SiteKitInfo = SiteKitSummary & {
-  brand: string; productNo: string; grade: string; productType: string; scale: string;
-};
+type SiteKitInfo = SiteKitSummary & Omit<Kit,"name"> & {photo?:string[]};
 
-async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string}) {
+async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string} | {catalog:1;page:number}) {
   if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
   const client = pb(), token = client.authStore.token;
   const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[]}>("/api/lemo/site-kits", {
@@ -167,13 +176,26 @@ export function siteKits(query: {q:string; page:number} | {id:string}) {
   return requestKits<SiteKitSummary>(query);
 }
 
+// 本站目录不写入共享索引或持久缓存，换号中断整次分页。
+export async function siteCatalog():Promise<Kit[]> {
+  const token = pb().authStore.token;
+  const rows = new Map<string,Kit>();
+  for (let page=1; ;page++) {
+    const {items,more} = await requestKits<SiteKitInfo>({catalog:1,page});
+    if (!token || pb().authStore.token !== token) throw Error("账号已变化");
+    for (const row of items) rows.set(row.id,{...row,name:row.title});
+    if (!more) return [...rows.values()];
+    if (!items.length || page >= 10000) throw Error("读取目录失败");
+  }
+}
+
 export async function siteKitBatch(keys:string[]) {
-  const items:SiteKitSummary[] = [];
+  const items:SiteKitInfo[] = [];
   const token = pb().authStore.token;
   for (let i=0;i<keys.length;i+=20) {
     const ids = keys.slice(i,i+20);
     if (!ids.every(key => siteLink(key) && key.startsWith("kit:"))) throw Error("本站型号编号无效");
-    const result = await requestKits<SiteKitSummary>({ ids:ids.map(id=>id.slice(4)).join(",") });
+    const result = await requestKits<SiteKitInfo>({ ids:ids.map(id=>id.slice(4)).join(",") });
     if (pb().authStore.token !== token || result.items.some(row => !ids.includes(row.id))) throw Error("型号关联已变化");
     items.push(...result.items);
   }
@@ -184,7 +206,11 @@ export async function siteKitDetail(key: string) {
   if (!siteLink(key) || !key.startsWith("kit:")) throw Error("无效的本站型号");
   const { items, related } = await requestKits<SiteKitInfo>({ id:key.slice(4), detail:1 });
   if (items.length !== 1 || items[0].id !== key) return null;
-  return { kit:items[0], related };
+  const row = items[0];
+  const photos = row.photo?.length ? derivePhotoList({
+    collectionName:"kits", siteCatalog:true, id:key.slice(4), photo:row.photo,
+  }) : [];
+  return { kit:{ ...row, name:row.title, photos }, related };
 }
 
 export async function originalPartName(key: string) {

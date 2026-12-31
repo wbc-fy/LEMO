@@ -28,12 +28,7 @@ const PER_SUB_BATCH = 20;
 const PROVIDER_CALL_CAP = 24;
 const UNIT_COST_CNY = 0.106144;
 
-function readJsonl(file) {
-  return readFileSync(file, "utf8")
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line));
-}
+import { readJsonl } from "./lib/p2g-frozen.mjs";
 
 function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");

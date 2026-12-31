@@ -6,20 +6,23 @@
  * 几何（234 分件/步骤）不在此处——仍走 Blender 管线代码（展示层 CMS 决策）。
  * 表单取舍同 AnnouncementsPanel：轻量受控表单，不上 react-hook-form。
  */
-import { confirmAction } from "@/components/ui/ActionDialog";
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
-import { useState } from "react";
-import Button from "@/components/ui/Button";
-import Cover from "@/components/ui/Cover";
-import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
-import { IconCamera, IconTrash } from "@/components/ui/Icons";
-import { useToast } from "@/components/ui/Toast";
+import {
+  confirmAction,
+  ChoiceMenu,
+  Button,
+  Cover,
+  CoverFocusPicker,
+  IconCamera,
+  IconTrash,
+  useToast,
+} from "./host/controls";
 import {
   adminClearBuildModelCover,
   adminUpdateBuildModel,
   adminUploadBuildModelCover,
-} from "@/lib/api";
-import type { AdminBuildModelRow } from "@/lib/api/admin";
+  type AdminBuildModelRow,
+} from "./api/index";
+import { useState } from "react";
 import { errText } from "./shared";
 
 interface Props {

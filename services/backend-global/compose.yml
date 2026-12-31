@@ -35,6 +35,9 @@ services:
       LEMO_VERIFY_URL: http://web:3000/api/turnstile/verify
       LEMO_EVENT_SALT: ${GLOBAL_EVENT_SALT:?请配置本站事件盐}
       LEMO_COPYRIGHT_REQUIRED: "1"
+      LEMO_COPYRIGHT_MAIL_ENABLED: ${GLOBAL_COPYRIGHT_MAIL_ENABLED:-0}
+      TRUSTED_PROXY_HEADERS: ${GLOBAL_TRUSTED_PROXY_HEADERS:-}
+      LEMO_IP_REGION_DIR: ${GLOBAL_IP_REGION_PATH:+/run/lemo-ip-regions}
       LEMO_COPYRIGHT_EMAIL: ${GLOBAL_COPYRIGHT_EMAIL:?请配置本站版权邮箱}
       LEMO_AI_REVIEW: ${GLOBAL_AI_REVIEW:-off}
       LEMO_GREEN_WORKER_TOKEN: ${GLOBAL_GREEN_WORKER_TOKEN:-}
@@ -45,6 +48,7 @@ services:
       - "127.0.0.1:8787:8090"
     volumes:
       - global_data:/pb/pb_data
+      - ${GLOBAL_IP_REGION_PATH:-./ip-regions}:/run/lemo-ip-regions:ro
       - worker_auth:/run/lemo-worker
 
   web:

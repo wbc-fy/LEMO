@@ -36,6 +36,10 @@ it("国际站只允许原站双库编排，不再提供第二套启动命令", (
   const compose = readFileSync(path, "utf8");
   expect(compose).toContain("context: ../../backend");
   expect(compose).toContain("service: worker");
+  expect(compose).toContain("LEMO_COPYRIGHT_MAIL_ENABLED: ${GLOBAL_COPYRIGHT_MAIL_ENABLED:-0}");
+  expect(compose).toContain("TRUSTED_PROXY_HEADERS: ${GLOBAL_TRUSTED_PROXY_HEADERS:-}");
+  expect(compose).toContain("LEMO_IP_REGION_DIR: ${GLOBAL_IP_REGION_PATH:+/run/lemo-ip-regions}");
+  expect(compose).toContain("${GLOBAL_IP_REGION_PATH:-./ip-regions}:/run/lemo-ip-regions:ro");
   expect(compose).toContain("GLOBAL_TURNSTILE_SITEKEY:-${NEXT_PUBLIC_TURNSTILE_SITEKEY:?");
   expect(compose).toContain("GLOBAL_TURNSTILE_SECRET:-${TURNSTILE_SECRET:?");
   expect(compose).not.toMatch(/SMTP_|GLOBAL_OSS_MODS_|CDN_MODS_AUTH_KEY/);

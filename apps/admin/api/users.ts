@@ -1,12 +1,19 @@
-import { listPage } from "@/lib/api/core/records";
-import type { BanDuration, SensitiveWord, SensitiveWordCategory, User } from "@/lib/types";
+import {
+  listPage,
+  isUniqueConflict,
+  listRows,
+  mapUserRow,
+  q,
+  rk,
+  parseRows,
+  sensitiveWordSchema,
+} from "../host/records";
+import { pb } from "../host/session";
+import { fetchUserFlags } from "../host/operations";
+import { apiConfig, banDurations } from "../host/forms";
+import type { BanDuration, SensitiveWord, SensitiveWordCategory, User } from "@lemo/api-client/domain";
 import { fmtPB, FOREVER, requireRemote } from "./shared";
-import { isUniqueConflict, listRows, mapUserRow, q, rk } from "@/lib/api/core";
-import { parseRows, sensitiveWordSchema } from "@/lib/schemas";
-import { pb } from "@/lib/pocketbase";
 import type { Paged, UserFlag } from "./types";
-import { fetchUserFlags } from "@/lib/api/users";
-import { apiConfig, banDurations } from "@/lib/config";
 
 /* ---------- 敏感词面板 ---------- */
 

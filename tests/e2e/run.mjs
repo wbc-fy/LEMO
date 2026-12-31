@@ -172,12 +172,16 @@ async function main() {
         handle: "forumseed", name: "论坛样本", password, passwordConfirm: password, verified: true,
       });
       await seedPart(site.superuser, "site_part_sample", author, {title:"仅本站联验改件"});
-      await site.superuser.create("kits", {id:"sitefixture0001",name:"仅本站联验型号", brand:"联验厂",siteCatalog:true});
+      const sample = new FormData();
+      for (const [key,value] of Object.entries({id:"sitefixture0001",name:"仅本站联验型号",brand:"联验厂",siteCatalog:"true",photoCredit:"测试图"}))
+        sample.set(key,value);
+      sample.set("photo",new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")],{type:"image/png"}),"gallery.png");
+      await site.superuser.create("kits",sample);
       await site.superuser.create("kits", {name:"联验配套机体", brand:"联验厂",siteCatalog:true});
       await site.superuser.create("kits", {name:"联验隐藏机体", brand:"联验厂"});
       await site.superuser.create("posts", {
         legacyId: "forum_sample", authorId: author.id, authorName: author.name, authorHandle: author.handle,
-        title: "回环论坛模型讨论", board: "模型讨论", kind: "text", status: "published",
+        title: "回环论坛模型讨论", tags:["乐模 型号/kit:sitefixture0001"], board: "模型讨论", kind: "text", status: "published",
         excerpt: "合成样本讨论模型的分色方案", time: new Date().toISOString(),
       });
       await site.superuser.create("comments", {

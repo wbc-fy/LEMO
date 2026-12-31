@@ -1,7 +1,7 @@
 import { createReplyStyler } from "../style";
-import { citationMarkerNumber } from "@/lib/knowledge/citation-types";
-import { createCitationFilter, citationDiagnostics } from "@/lib/knowledge/citations";
-import type { AuditCitation } from "@/lib/knowledge/citation-metadata";
+import { citationMarkerNumber } from "../knowledge/citation-types";
+import { createCitationFilter, citationDiagnostics } from "../knowledge/citations";
+import type { AuditCitation } from "../knowledge/citation-metadata";
 
 function markers(sources: AuditCitation[]) {
   return sources.map(source => citationMarkerNumber(source.marker))

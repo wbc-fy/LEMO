@@ -21,21 +21,24 @@
  * 隐私：email 受 emailVisibility 保护本面板拿不到——仅展示验证状态。
  */
 import DesignerManager, { usePrimaryAdmin } from "./DesignerManager";
-import { confirmAction } from "@/components/ui/ActionDialog";
+import {
+  confirmAction,
+  Button,
+  ChipRow,
+  Cover,
+  SearchInput,
+  Sheet,
+  EmptyState,
+  ErrorBox,
+  SkeletonRows,
+  useToast,
+} from "./host/controls";
+import { listUsersPaged, setUserBan, setUserFlag, type Paged, type UserFlag } from "./api/index";
+import { banDurationLabel, banDurations, formatDate } from "./host/forms";
+import { sessionUserId } from "./host/session";
 import { useEffect, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
-import Cover from "@/components/ui/Cover";
-import SearchInput from "@/components/ui/SearchInput";
-import Sheet from "@/components/ui/Sheet";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { listUsersPaged, setUserBan, setUserFlag, type Paged, type UserFlag } from "@/lib/api";
 import { deleteAgentQuota, listAgentQuotas, setAgentQuota } from "./api/users";
-import { banDurationLabel, banDurations } from "@/lib/config";
-import { sessionUserId } from "@/lib/pocketbase";
-import type { BanDuration, User } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import type { BanDuration, User } from "@lemo/api-client/domain";
 import { errText } from "./shared";
 
 const PER_PAGE = 20;

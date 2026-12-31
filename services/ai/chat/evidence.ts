@@ -1,8 +1,20 @@
 import { buildAnswerContext, CHAR_BUDGET, type EvidenceSlice, type PageContext } from "../context";
-import { buildCitations } from "@/lib/knowledge/citation-metadata";
-import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "@/lib/knowledge/evidence";
-import type { KnowledgeMetrics } from "@/lib/knowledge/metrics";
-import type { KnowledgeTurnResult } from "@/lib/knowledge/turn";
+import { buildCitations } from "../knowledge/citation-metadata";
+import { buildEvidence, estimateTokens, renderEvidenceBlock, type EvidenceItemOut } from "../knowledge/evidence";
+import type { KnowledgeMetrics } from "../knowledge/metrics";
+import type { KnowledgeOutcome } from "../knowledge/types";
+
+// 服务只消费本次召回的证据与计时，不能再发起查询。
+type EvidenceTurn = {
+  outcome: KnowledgeOutcome;
+  health: string;
+  healthCached: boolean;
+  healthNetworkCalls: number;
+  healthMs: number;
+  retrievalMs: number;
+  elapsedMs: number;
+  guard: { hasRetrieved():boolean };
+};
 
 /** 无证据（空命中 / 健康失败 / 超时 / 全部被过滤）时的统一提示。 */
 const NO_EVIDENCE_PROMPT = [
@@ -19,7 +31,7 @@ export type AnswerEvidence = {
 
 /** 只处理本轮已返回的检索结果。影子模式记录指标，不向生成上下文注入内容。 */
 export function collectEvidence(
-  turn: KnowledgeTurnResult,
+  turn: EvidenceTurn,
   mode: KnowledgeMetrics["mode"],
   concurrency: KnowledgeMetrics["concurrency"],
 ) {

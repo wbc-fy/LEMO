@@ -32,12 +32,8 @@ const EDGE = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
 if (!EDGE) { console.error("找不到 msedge.exe"); process.exit(2); }
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), "lemo_gate_cdp_"));
 
-let pass = 0, fail = 0, skip = 0;
-const t = (name, ok, extra = "") => {
-  if (ok === "SKIP") { skip++; console.log(`SKIP | ${name} | ${extra}`); return; }
-  ok ? pass++ : fail++;
-  console.log(`${ok ? "PASS" : "FAIL"} | ${name}${extra ? " | " + extra : ""}`);
-};
+import { createResults } from "./results.mjs";
+const { t, summary, exitCode } = createResults();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ①全封闭参数：--disable-extensions 必带（getAllPromptList 扩展噪音坑） */
@@ -141,8 +137,8 @@ async function main() {
 
   /* ---- 批次抽查区：未登录直访新路由不崩 / 权限面 / 关键交互（每批填充）---- */
 
-  console.log(`\n=== 生产 CDP 抽查汇总: PASS=${pass} FAIL=${fail} SKIP=${skip} ===`);
-  process.exitCode = fail ? 1 : 0;
+  console.log(`\n=== 生产 CDP 抽查汇总: ${summary()} ===`);
+  process.exitCode = exitCode();
 }
 
 main().catch((e) => { console.error("CDP 抽查异常:", e); process.exitCode = 1; })

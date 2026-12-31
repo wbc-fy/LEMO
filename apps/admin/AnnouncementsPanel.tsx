@@ -8,20 +8,25 @@
  * 表单取舍：标题+正文+置顶勾选的轻量表单，不上 react-hook-form（同 WordsPanel 理由）。
  * maxLength 为 UI 层约定（DB text 字段未设限）：标题 60 / 正文 500。
  */
-import { confirmAction } from "@/components/ui/ActionDialog";
-import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import { IconMegaphone, IconTrash } from "@/components/ui/Icons";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
+import {
+  confirmAction,
+  Button,
+  IconMegaphone,
+  IconTrash,
+  EmptyState,
+  ErrorBox,
+  SkeletonRows,
+  useToast,
+} from "./host/controls";
 import {
   deleteAnnouncement,
   listAnnouncementsAdmin,
   publishAnnouncement,
   toggleAnnouncementPin,
-} from "@/lib/api";
-import type { Announcement } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
+} from "./api/index";
+import { timeAgo } from "./host/forms";
+import { useCallback, useEffect, useState } from "react";
+import type { Announcement } from "@lemo/api-client/domain";
 import { errText, isNotFound } from "./shared";
 
 const TITLE_MAX = 60;

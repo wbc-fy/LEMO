@@ -1,15 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { confirmAction } from "@/components/ui/ActionDialog";
-import SearchInput from "@/components/ui/SearchInput";
-import Sheet from "@/components/ui/Sheet";
-import { ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { type Honor, honors, Insignia, titles } from "@/features/modparts/DesignerBadges";
-import styles from "@/features/modparts/Honors.module.css";
-import { getPrimaryAdmin, getDesignerReview, setDesignerHonor, type Review, type Work } from "@/lib/api/designerHonors";
-import type { User } from "@/lib/types";
+import { confirmAction, SearchInput, Sheet, ErrorBox, SkeletonRows, useToast } from "./host/controls";
+import { type Honor, honors, Insignia, titles, honorsStyles as styles } from "./host/panels";
+import { getPrimaryAdmin, getDesignerReview, setDesignerHonor, type Review, type Work } from "./host/operations";
+import type { User } from "@lemo/api-client/domain";
 
 export function usePrimaryAdmin() {
   const [primary, setPrimary] = useState(false);

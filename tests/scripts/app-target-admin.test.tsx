@@ -11,7 +11,7 @@ const session = vi.hoisted(() => ({
 }));
 vi.mock("@/features/auth/useAuth", () => ({ useAuth: () => session }));
 vi.mock("@/lib/pocketbase", () => ({ sessionUserId: () => session.id }));
-vi.mock("@/lib/api", () => ({ checkAdmin: session.check }));
+vi.mock("../../apps/admin/api/overview", () => ({ checkAdmin: session.check }));
 vi.mock("@/lib/api/admin/overview", () => ({ checkAdmin: session.check }));
 vi.mock("@/features/auth/LoginPrompt", () => ({ default: ({ title }: { title: string }) => title }));
 vi.mock("@/components/ui/useBackLayer", () => ({ useBackLayer: () => {} }));

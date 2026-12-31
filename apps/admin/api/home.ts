@@ -8,7 +8,7 @@
  * - 待核实：待审组织认领数（count-only）
  * - 今日完成：今天（UTC 日界，与趋势图同口径）已处置的举报数（count-only）
  */
-import { pb } from "@/lib/pocketbase";
+import { pb } from "../host/session";
 import { requireRemote, utcMidnight } from "./shared";
 
 export interface AdminHomeMetrics {

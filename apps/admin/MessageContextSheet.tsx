@@ -11,13 +11,10 @@
  * 会话流按 senderId 判定「发送方/接收方」角色标注（不猜真实身份，最小知识）。
  */
 import { useEffect, useState } from "react";
-import Sheet from "@/components/ui/Sheet";
-import { EmptyState, SkeletonRows } from "@/components/ui/States";
-import { IconMail } from "@/components/ui/Icons";
-import { getMessageContext } from "@/lib/api";
-import { reportReasonLabel, reportStatusMeta } from "@/lib/config";
-import type { MessageContext, ReportStatus } from "@/lib/types";
-import { timeAgo } from "@/lib/utils";
+import { Sheet, EmptyState, SkeletonRows, IconMail } from "./host/controls";
+import { getMessageContext } from "./api/index";
+import { reportReasonLabel, reportStatusMeta, timeAgo } from "./host/forms";
+import type { MessageContext, ReportStatus } from "@lemo/api-client/domain";
 
 interface MessageContextSheetProps {
   open: boolean;

@@ -2,17 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { IconShield } from "@/components/ui/Icons";
-import { ErrorBox, SkeletonRows } from "@/components/ui/States";
-import TopBar from "@/components/ui/TopBar";
-import { useBackLayer } from "@/components/ui/useBackLayer";
-import LoginPrompt from "@/features/auth/LoginPrompt";
-import { useAuth } from "@/features/auth/useAuth";
-import PrivacyRequests from "@/features/reports/PrivacyRequests";
-import { SafetyReview } from "@/features/reports/SafetyTickets";
-import { GuardianReview } from "@/features/youth/Youth";
-import { checkAdmin } from "@/lib/api";
-import { sessionUserId } from "@/lib/pocketbase";
+import { IconShield, ErrorBox, SkeletonRows, TopBar, useBackLayer } from "./host/controls";
+import { LoginPrompt, useAuth, PrivacyRequests, SafetyReview, GuardianReview } from "./host/panels";
+import { checkAdmin } from "./api/overview";
+import { sessionUserId } from "./host/session";
 import AdminHome from "./AdminHome";
 import { panelTitle, type AdminTab, type AdminTarget } from "./adminHomeModel";
 import AnnouncementsPanel from "./AnnouncementsPanel";

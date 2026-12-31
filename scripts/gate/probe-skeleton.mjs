@@ -29,12 +29,8 @@ const SU_PASS = process.env.LEMO_SU_PASS || "";
 const PW = "Probe12345678x"; // 探针账号统一密码（临时账号，非机密）
 const R = Math.random().toString(36).slice(2, 8); // 随机后缀防 handle/email 撞唯一约束
 
-let pass = 0, fail = 0, skip = 0;
-const t = (name, ok, extra = "") => {
-  if (ok === "SKIP") { skip++; console.log(`SKIP | ${name} | ${extra}`); return; }
-  ok ? pass++ : fail++;
-  console.log(`${ok ? "PASS" : "FAIL"} | ${name}${extra ? " | " + extra : ""}`);
-};
+import { createResults } from "./results.mjs";
+const { t, summary, exitCode } = createResults();
 
 /** 统一请求助手：返回 {status, json}，永不 throw（断言按 status 写） */
 async function api(path, { method = "GET", token, body, form } = {}) {
@@ -128,8 +124,8 @@ async function main() {
   const n = residue.json?.totalItems ?? -1;
   t("清零 ZERO_RESIDUE", n === 0, `residue=${n}`);
 
-  console.log(`\n=== 生产 REST 探针汇总: PASS=${pass} FAIL=${fail} SKIP=${skip} ===`);
-  process.exitCode = fail ? 1 : 0;
+  console.log(`\n=== 生产 REST 探针汇总: ${summary()} ===`);
+  process.exitCode = exitCode();
 }
 
 main().catch((e) => { console.error("探针异常:", e); process.exit(1); });

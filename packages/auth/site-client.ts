@@ -80,7 +80,7 @@ export function bindSiteClients({ site, tools, origins, routes, browser, loadPai
       if (pair && (pair[side].token !== token || pair[side].record.id !== user?.id)) clear();
     });
     target.beforeSend = (url, options) => {
-      if (!url.startsWith(origins[side] + "/") || pbSide(url.slice(origins[side].length), side, options.query?.siteCatalog === "1") !== side)
+      if (!url.startsWith(origins[side] + "/") || pbSide(url.slice(origins[side].length), side, options.query?.siteCatalog === "1" || options.query?.siteDirectory === "1") !== side)
         throw Error("接口与登录站点不匹配");
       const token = target.authStore.token;
       if ((token && pair?.[side].token !== token) ||

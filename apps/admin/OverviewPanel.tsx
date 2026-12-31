@@ -10,10 +10,9 @@
  * 改文字图注「暂无新增」。
  */
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import { ErrorBox, SkeletonRows } from "@/components/ui/States";
+import { Button, ErrorBox, SkeletonRows } from "./host/controls";
+import { getAdminStats, type AdminStats } from "./api/index";
 import { getCommunityData } from "./api/community";
-import { getAdminStats, type AdminStats } from "@/lib/api";
 import { formatMetric } from "./adminHomeModel";
 import { errText } from "./shared";
 

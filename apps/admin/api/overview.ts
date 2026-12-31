@@ -1,7 +1,6 @@
-import { countRows } from "@/lib/api/core/records";
-import { q, remoteBoot } from "@/lib/api/core";
-import { sessionUserId } from "@/lib/pocketbase";
-import { fetchSelfFlags } from "@/lib/api/users";
+import { countRows, q, remoteBoot } from "../host/records";
+import { sessionUserId } from "../host/session";
+import { fetchSelfFlags } from "../host/operations";
 import type { AdminStats, TrendPoint } from "./types";
 import { fmtMD, fmtPB, requireRemote, utcMidnight } from "./shared";
 

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { makeModelTransport } from "../../services/model-worker/transport-private.mjs";
+import { resolveWorkerLimits } from "../../services/model-worker/limits.mjs";
 import { runOnce } from "../../services/model-worker/index.mjs";
 
 const env = {
@@ -68,15 +69,21 @@ it("不写入源件、不接受越界路径，版本变化和拒绝写入不会�
 });
 
 it("沿用原队列的超限前置拦截，STL 只取元信息并回传原版本", async () => {
-  const request = vi.fn(async () => new Response(null, { headers:{ ...headers, "content-length":"134" } }));
+  const request = vi.fn(async (_url: URL, _options: RequestInit) => new Response(null, { headers:{ ...headers, "content-length":"134" } }));
   vi.stubGlobal("fetch", request);
   const transport = makeModelTransport(oss, env);
   const job = { id:"job", inputKey:source.replace(".glb",".stl"), leaseToken:"lease" };
   const pb = { claimNext:async () => job, heartbeat:async () => true, succeed:vi.fn(async () => true), fail:vi.fn() };
-  await runOnce({ pb, transport, limits:{maxGlbBytes:100}, executor:"child" });
+  const limits = resolveWorkerLimits({});
+  await runOnce({ pb, transport, limits: { ...limits, maxGlbBytes: 100 }, executor:"child" });
   expect(pb.fail).toHaveBeenCalledOnce();
+  expect(pb.fail).toHaveBeenCalledWith(job.id, expect.stringMatching(/134 字节.*超上限.*100 字节.*下载前拦下/), job.leaseToken);
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["HEAD"]);
   expect(pb.succeed).not.toHaveBeenCalled();
-  await runOnce({ pb, transport, executor:"child" });
+  await runOnce({ pb, transport, limits, executor:"child" });
   expect(pb.succeed).toHaveBeenCalledWith(job.id, expect.objectContaining({stage:"skipped",sourceTag:etag}), job.leaseToken);
   expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.map(([, init]) => init.method)).toEqual(["HEAD", "HEAD"]);
+  expect(pb.succeed).toHaveBeenCalledOnce();
+  expect(pb.fail).toHaveBeenCalledOnce();
 });

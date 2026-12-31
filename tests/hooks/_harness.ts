@@ -513,9 +513,12 @@ export function loadHook(
     if (cached) return cached.exports;
     const mod: { exports: Record<string, unknown> } = { exports: {} };
     moduleCache.set(file, mod);
-    sandbox.module = mod;
-    sandbox.exports = mod.exports;
-    vm.runInContext(readFileSync(file, "utf8"), sandbox as vm.Context, { filename: file });
+    // 与 PB CommonJS 一致。嵌套 require 各持有自己的 module，不能覆盖父模块的导出。
+    const initialize = vm.runInContext(
+      "(function(module, exports) {\n" + readFileSync(file, "utf8") + "\n})",
+      sandbox as vm.Context, { filename: file },
+    );
+    initialize(mod, mod.exports);
     return mod.exports;
   };
 

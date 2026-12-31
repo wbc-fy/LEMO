@@ -1,5 +1,5 @@
 import "server-only";
-import type { readCabinet } from "@/lib/agent/cabinet";
+type Shelf = { total:number; truncated:boolean; items:{ name:string; brand?:string; status?:string }[] };
 import type { AgentProvider, ChatMessage } from "./providers/types";
 import { imageLimit } from "@lemo/mascot/memory";
 
@@ -25,7 +25,7 @@ export async function normalizeAgentPhoto(data: string) {
 
 export type PersonalData = {
   image?: string;
-  cabinet?: Awaited<ReturnType<typeof readCabinet>>;
+  cabinet?: { keyword:string; physical:Shelf; virtual:Shelf };
 };
 
 // 私人资料不经过公开检索规划器。图片只附在最后一条用户消息上，不写入历史。

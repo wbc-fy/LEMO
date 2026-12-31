@@ -6,7 +6,9 @@ import Button from "@/components/ui/Button";
 import { IconChevronRight } from "@/components/ui/Icons";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { useSiteCatalog } from "./useSiteCatalog";
-import { siteKits, type SiteKitSummary } from "@/lib/api/cabinet/modTags";
+import { siteCatalog, siteKits, type SiteKitSummary } from "@/lib/api/cabinet/modTags";
+import { KIT_PAGE_SIZE, brandResults, type KitQuery } from "@/lib/api/kits/search";
+import type { Kit } from "@/lib/types";
 import { tagHref } from "@/lib/siteTags";
 
 export function SiteKitLinks({ title, items }: { title:string; items:SiteKitSummary[] }) {
@@ -19,6 +21,20 @@ export function SiteKitLinks({ title, items }: { title:string; items:SiteKitSumm
   </section>;
 }
 
+type LibraryQuery = KitQuery & {line:string;sort:string};
+export function SiteKitLibrary({query}:{query:LibraryQuery}) {
+  const rows = useSiteCatalog(siteCatalog);
+  return rows ? <LibraryResults key={JSON.stringify(query)} rows={rows} query={query} /> : null;
+}
+
+function LibraryResults({query,rows}:{query:LibraryQuery;rows:Kit[]}) {
+  const [page, setPage] = useState(1);
+  const result = brandResults(rows, {...query,newest:query.sort === "new"}, page);
+  if (!result.total) return null;
+  return <SiteResults items={result.items.map(k => ({id:k.id,title:k.name}))} page={page}
+    more={page * KIT_PAGE_SIZE < result.total} setPage={setPage} />;
+}
+
 export function SiteKitSearch({ keyword }: { keyword: string }) {
   const [page, setPage] = useState(1);
   const load = useCallback(async () => ({
@@ -26,11 +42,15 @@ export function SiteKitSearch({ keyword }: { keyword: string }) {
   }), [keyword, page]);
   const result = useSiteCatalog(load);
   if (!result || result.page !== page || (!result.items.length && page === 1)) return null;
+  return <SiteResults {...result} setPage={setPage} />;
+}
+
+function SiteResults({items,page,more,setPage}:{items:SiteKitSummary[];page:number;more:boolean;setPage:(page:number)=>void}) {
   return <>
-    <SiteKitLinks title="本站型号" items={result.items} />
+    <SiteKitLinks title="本站型号" items={items} />
     <div className="lm-row--between">
       {page > 1 && <Button variant="soft" onClick={() => setPage(page - 1)}>上一页本站型号</Button>}
-      {result.more && <Button variant="soft" onClick={() => setPage(page + 1)}>下一页本站型号</Button>}
+      {more && <Button variant="soft" onClick={() => setPage(page + 1)}>下一页本站型号</Button>}
     </div>
   </>;
 }

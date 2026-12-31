@@ -1,10 +1,7 @@
-import { pb, toolPb } from "@/lib/pocketbase";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb, toolPb, sharedAccount } from "./host/session";
+import { Button, confirmAction } from "./host/controls";
+import { privatePicture, fetchModPlayUrl } from "./host/media";
 import { useEffect, useRef, useState } from "react";
-import Button from "@/components/ui/Button";
-import { confirmAction } from "@/components/ui/ActionDialog";
-import { privatePicture } from "@/lib/api/privatePictures";
-import { fetchModPlayUrl } from "@/lib/api/modparts/delivery";
 import { decideMedia } from "./api/patrol";
 import { askReason, errText } from "./shared";
 

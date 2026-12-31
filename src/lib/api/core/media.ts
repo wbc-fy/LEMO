@@ -41,6 +41,11 @@ function prefersOriginal(filename: string): boolean {
 function fileUrl(row: Row, filename: string, thumb?: string): string {
   const options = thumb && !prefersOriginal(filename) ? { thumb } : undefined;
   if (!sharedAccount) return pbPublic().files.getURL(row, filename, options);
+  if (row.collectionName === "kits" && row.siteCatalog === true) {
+    const url = new URL(pbPublic().files.getURL({collectionName:"kits", id:String(row.id)}, filename, options));
+    url.searchParams.set("siteCatalog", "1");
+    return url.href;
+  }
   const client = collectionSide(String(row.collectionName), "site") === "tools" ? toolPublic() : pbPublic();
   // 使用集合名，使受限图片回读能核对目标端，避免按不透明的 collectionId 猜测。
   return client.files.getURL({ collectionName: String(row.collectionName), id: String(row.id) }, filename, options);
@@ -70,7 +75,7 @@ export function derivePhotoUrl(row: Row, thumb?: string): string {
  */
 export function derivePhotoList(row: Row, fieldKey = "photo"): ModelPhoto[] {
   try {
-    const preview = row.reviewKey || row.isPublic === false || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
+    const preview = (sharedAccount && row.siteCatalog === true) || row.reviewKey || row.isPublic === false || (row.status && row.status !== "published" && (row.collectionName==="posts" || row.collectionName==="mod_parts")) ? "#lemo-review" : "";
     const legacy = photoNames(row, fieldKey).map((filename) => ({
       filename,
       // 批次14：同 derivePhotoUrl——直链恒走 pbPublic（消费面），拉取才走 pb()（数据面）

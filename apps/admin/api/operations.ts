@@ -1,5 +1,5 @@
 import { requireRemote } from "./shared";
-import { listRows } from "@/lib/api/core";
+import { listRows } from "../host/records";
 
 /** B7 运维观测痕（ops_snapshots，仅管理员）：observe/drill/cdn 三类，新在前 */
 export interface OpsSnapshotRow {

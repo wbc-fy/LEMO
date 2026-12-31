@@ -73,8 +73,10 @@ function authorize(e, raw) {
     throw new ForbiddenError();
   }
   const localKits = /^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(path);
-  if (localKits && (!raw || e.request.url.query().get("siteCatalog") !== "1")) throw new ForbiddenError();
-  const collection = localKits ? "kits" : require(__hooks + "/_sitePermissions.js").partition(e, false);
+  const siteFile = /^[/]api[/]files[/]kits[/]([a-z0-9]{15})[/][\w.-]+$/.exec(path);
+  const kitImage = siteFile && method === "GET" && e.request.url.query().get("siteCatalog") === "1";
+  if ((localKits || kitImage) && (!raw || (e.request.url.query().get("siteCatalog") !== "1" && e.request.url.query().get("siteDirectory") !== "1"))) throw new ForbiddenError();
+  const collection = localKits || kitImage ? "kits" : require(__hooks + "/_sitePermissions.js").partition(e, false);
   const users = path.startsWith("/api/collections/") && collection === "users";
   if (path.startsWith("/api/batch") || path.startsWith("/api/realtime") || path.startsWith("/api/files/token") ||
       (path.startsWith("/api/collections/") && path.split("/")[4] !== "records") ||
@@ -115,6 +117,12 @@ function authorize(e, raw) {
         Object.keys(e.requestInfo().body).some(k => /password|email|tokenkey|verified/i.test(k))) throw Error();
   } catch { throw new UnauthorizedError("国际版登录已失效"); }
   if (users && method === "PATCH") throw new ForbiddenError("请在原站编辑账号资料");
+  if (kitImage) {
+    const row = e.app.findRecordById("kits", siteFile[1]);
+    if (!row.getBool("siteCatalog") || (row.getBool("siteRetired") && !e.auth.getBool("isAdmin"))) throw new NotFoundError();
+    // 原 PB 下载钩子仍复核版权冻结，禁止浏览器和代理复用旧会话的文件。
+    e.response.header().set("Cache-Control","private, no-store");
+  }
   if (localKits) require(__hooks + "/_siteCatalog.js").admin(e);
   if (readOnly) throw new ForbiddenError("社区停写中，仍可浏览和举报");
 }

@@ -348,6 +348,8 @@ test("还没按保存就断网，重开时保留图文，联网不自动改动�
   const skip = page.getByRole("button", { name: "使用当前内容" });
   for (const button of [restore, skip]) {
     await expect(button).toBeVisible();
+    // dispatchEvent 不等照片读取结束，禁用期间的触摸会被 useTouchPress 正确忽略。
+    await expect(button).toBeEnabled();
     const press = (type: string, x = 0) => button.dispatchEvent(type, {
       pointerType: "touch", isPrimary: true, pointerId: 1, clientX: x,
     });

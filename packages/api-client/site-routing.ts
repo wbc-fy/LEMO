@@ -63,6 +63,7 @@ function pathname(path: string) {
 export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
   const key = pathname(path);
   if (siteCatalog) {
+    if (/^[/]api[/]files[/]kits[/][a-z0-9]{15}[/][\w.-]+$/.test(key)) return "site";
     if (!/^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(key)) throw Error("本站目录路径无效");
     return "site";
   }

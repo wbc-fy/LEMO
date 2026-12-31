@@ -6,12 +6,14 @@ const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]
 const browser = ["web-cn", "web-global", "pwa-cn"];
 
 const rules = [
+  [/^src\/lib\/(?:agent\/chat\/(?:request|catalog)|knowledge\/(?:citation-types|citations|citation-metadata|evidence|metrics|review-links|sources|types)|tools\/(?:color|paint|scale))\.ts$/, targets, "原站转接的知识与工具能力需要核对服务端和用户入口"],
+  [/^scripts\/(?:gate\/(?:cdp-skeleton|probe-skeleton|results)|p2g-(?:eval-runner|formal-plan)|lib\/p2g-frozen)\.mjs$/, targets, "共享验收与评测工具保留全量检查"],
   [/^packages\/model-library\/(?:prices|tags|requests|search)\.ts$/, targets, "模型库报价、标签和补录申请沿用原站工具身份"],
   [/^packages\/(?:viewer-3d|model-library|mascot)\/package\.json$/, targets, "包清单改变镜像的安装与构建"],
   [/^packages\/viewer-3d\/(?:(?:realAssets|workbenchStore|labelBridge|partColors|parts)\.ts|(?:SceneFit|ViewportModeRig|glbScene|PartMesh)\.tsx)$/, [...pages, "worker"], "查看器复用加工资产和工作台状态"],
   [/^packages\/model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)\.ts$/, pages, "模型库检索、索引与推荐共用原站资料"],
   [/^packages\/mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation)\.ts$/, targets, "小乐展示与对话权限覆盖两端"],
-  [/^services\/ai\/(?:chat\/(?:catalog|citations|events|evidence|history|request)|providers\/(?:deepseek|defaults|index|openai-compat|types|zhipu)|context|eval-budget|interpret|orchestrator|personal|prompts|provider-stats|registry|style)\.ts$/, targets, "小乐服务沿用原站鉴权和计费上限"],
+  [/^services\/ai\/(?:(?:tools|knowledge)\/[\w-]+|chat\/(?:catalog|citations|events|evidence|history|request)|providers\/(?:deepseek|defaults|index|openai-compat|types|zhipu)|context|eval-budget|interpret|orchestrator|personal|prompts|provider-stats|registry|style)\.ts$/, targets, "小乐服务沿用原站鉴权和计费上限"],
   [/^src\/lib\/appVersion\.ts$/, pages, "安装清单和升级地址影响两站和安卓"],
   [/^(?:src\/lib\/server\/r2\.ts|services\/backend-global\/(?:media|backup)(?:\.compose\.yml|\.mjs))$/, targets, "存储及配对站运行时权限须联验"],
   [/^(?:services\/backend-global\/compose\.yml|scripts\/(?:deploy|lib\/edition-build|check-edition-compat)\.mjs)$/, targets, "双站构建参数与运行时分区共同核对"],

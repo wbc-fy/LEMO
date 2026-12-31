@@ -20,6 +20,7 @@
  * 必须收敛请求频率；防抖值变化才触发重拉（回落路径同样受益，少跑全量过滤）。
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表假装「没帖子」）。
  */
+import { mergeById } from "@lemo/api-client/records";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
@@ -54,15 +55,7 @@ interface ForumFeedLoaderProps {
  *  否则首屏命中判定永久失效（症状：进首页多发一次与 RSC 首屏完全相同的请求）。 */
 const INITIAL_KEY = `全部|${postSorts[0].key}|||`;
 
-/** 按 id 去重（保留靠前者；mergeById 是 api 包内工具不泄入公开面，此处同款三行） */
-function dedupeById(posts: Post[]): Post[] {
-  const seen = new Set<string>();
-  return posts.filter((p) => {
-    if (!p?.id || seen.has(p.id)) return false;
-    seen.add(p.id);
-    return true;
-  });
-}
+
 
 /** 错误 → 用户可读文案（管理面板 errText 同款语义，C 端不泄露技术细节） */
 function toErrText(err: unknown): string {
@@ -120,7 +113,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     setError("");
     try {
       const next = await getPostsPaged({ ...query, page: data.page + 1 });
-      setData({ ...next, items: dedupeById([...data.items, ...next.items]) });
+      setData({ ...next, items: mergeById(data.items, next.items) });
     } catch (err) {
       setError(toErrText(err));
     } finally {
@@ -144,7 +137,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
       ),
       debouncedKw
     );
-    const merged = dedupeById([...mine, ...base]);
+    const merged = mergeById(mine, base);
     return data?.paged ? merged : sortPosts(merged, sort);
   }, [data, localPosts, board, debouncedKw, sort, essenceOnly, category]);
 

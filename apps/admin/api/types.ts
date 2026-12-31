@@ -1,4 +1,4 @@
-import type { PostStatus } from "@/lib/types";
+import type { PostStatus } from "@lemo/api-client/domain";
 
 /* ---------- 导出类型 ---------- */
 

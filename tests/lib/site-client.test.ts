@@ -69,8 +69,12 @@ it("实际 SDK 并行启动只领一次，站点和工具端分别按各自编�
     expect(url.searchParams.get("siteCatalog")).toBe("1");
   }
   expect(urls[0].searchParams.get("filter")).toBe("siteCatalog=true");
+  const upload = {query:{siteDirectory:"1"}};
+  await clients.site.collection("kits").create({name:"配图",siteCatalog:true,photo:new Blob(["test"])},upload);
+  expect(new URL(String(request.mock.calls.at(-1)?.[0])).searchParams.get("siteDirectory")).toBe("1");
   const count = request.mock.calls.length;
   await expect(clients.tools.collection("kits").getList(1,20,catalog)).rejects.toThrow();
+  await expect(clients.tools.collection("kits").create({name:"配图"},upload)).rejects.toThrow();
   await expect(clients.site.collection("kits").getList()).rejects.toThrow();
   await expect(clients.site.collection("owned_models").getList()).rejects.toThrow();
   await expect(clients.tools.collection("private_messages").getList()).rejects.toThrow();
