@@ -15,17 +15,8 @@ export interface MsgCursor {
   id: string;
 }
 
-interface ArchivedMail {
-  conversations(owner: string, id?: string): Promise<{ items: ConversationCard[]; hasMore: boolean }>;
-  messages(owner: string, peer: string, id?: string): Promise<MessagesPage>;
-  send(owner: string, recipient: string, text: string, token: string): Promise<PrivateMessageRow>;
-  markRead(owner: string, peer: string): Promise<number>;
-  hide(owner: string, id: string): Promise<void>;
-  unread(owner: string): Promise<number>;
-}
-
 export function createMessages({
-  pb, pbUrl, persistedToken, remoteBoot, sharedAccount, domesticEdition, internationalEdition, internationalMail,
+  pb, pbUrl, persistedToken, remoteBoot, sharedAccount, domesticEdition,
   sessionUserId, q, rk, parseMessage, parseMessages, mapUserRow, requirePhone,
 }: {
   pb(): PocketBase;
@@ -34,8 +25,6 @@ export function createMessages({
   remoteBoot(): Promise<boolean>;
   sharedAccount(): boolean;
   domesticEdition(): boolean;
-  internationalEdition(): boolean;
-  internationalMail(): Promise<ArchivedMail>;
   sessionUserId(): string | null;
   q(value: string): string;
   rk(): string;
@@ -46,7 +35,7 @@ export function createMessages({
 }) {
   async function getConversations(ownerId: string, before?: ConversationCursor) {
     if (!(await remoteBoot()) || sessionUserId() !== ownerId) throw new Error("暂时无法读取私信");
-    if (internationalEdition()) return (await internationalMail()).conversations(ownerId, before?.id);
+
     const client = pb();
     const { items, hasMore } = await client.send<{
       items: (Omit<ConversationCard, "peer"> & { peer: Row | null })[];
@@ -66,7 +55,7 @@ export function createMessages({
   async function getMessages(peerId: string, ownerId: string, before?: MsgCursor): Promise<MessagesPage> {
     if (!(await remoteBoot())) throw new Error("聊天记录暂时无法连接");
     if (sessionUserId() !== ownerId) throw new Error("登录已失效，请重新登录");
-    if (internationalEdition()) return (await internationalMail()).messages(ownerId, peerId, before?.id);
+
     const visible = `((senderId=${q(ownerId)} && recipientId=${q(peerId)} && deletedForSender=false)`
       + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)} && deletedForRecipient=false))`;
     const filter = before
@@ -90,7 +79,7 @@ export function createMessages({
    *  真实账号，头部正常解析。 */
   async function getPeerProfile(peerId: string): Promise<User | null> {
     if (!(await remoteBoot()) || !peerId) return null;
-    if (internationalEdition() && peerId.length === 32) return null;
+
     try {
       const rec = await pb().collection("users").getOne<Row>(peerId, { requestKey: rk() });
       return mapUserRow(rec);
@@ -118,7 +107,7 @@ export function createMessages({
 
   async function sendMessage(recipientId: string, text: string, clientToken?: string): Promise<PrivateMessageRow> {
     if (domesticEdition()) throw new Error("此功能目前还不被支持");
-    const owner = internationalEdition() || sharedAccount() ? sessionUserId() : null;
+    const owner = sharedAccount() ? sessionUserId() : null;
     if (!(await remoteBoot())) throw new Error("离线模式无法发送私信，请检查网络后重试");
     const me = sessionUserId();
     if (!me) throw new Error("请先登录后再发送私信");
@@ -126,10 +115,7 @@ export function createMessages({
     const t = text.trim();
     if (!t) throw new Error("消息内容不能为空");
     if (!recipientId) throw new Error("缺少接收方，请刷新页面后重试");
-    if (internationalEdition()) {
-      if (me !== owner) throw new Error("登录状态已变化，请重新操作");
-      return (await internationalMail()).send(me, recipientId, t, clientToken ?? newMessageToken());
-    }
+
     const token = pb().authStore.token || persistedToken();
     if (!token) throw new Error("请先登录后再发送私信");
     await requirePhone();
@@ -156,11 +142,11 @@ export function createMessages({
    * 本函数只是加速道，失败不打扰用户（无 toast）。
    */
   async function markMessagesRead(peerId: string): Promise<number> {
-    const owner = internationalEdition() || sharedAccount() ? sessionUserId() : null;
+    const owner = sharedAccount() ? sessionUserId() : null;
     if (!(await remoteBoot()) || !sessionUserId() || !peerId) return 0;
     if (sharedAccount() && owner !== sessionUserId()) return 0;
     try {
-      if (internationalEdition()) return owner ? await (await internationalMail()).markRead(owner, peerId) : 0;
+
       const res = await pb().send<{ ok?: boolean; marked?: number }>("/api/lemo/messages/read", {
         method: "POST",
         body: { peerId },
@@ -178,15 +164,12 @@ export function createMessages({
    * 失败抛错（404/500 真因交 UI toast，不做静默假成功）。
    */
   async function hideMessage(messageId: string): Promise<void> {
-    const owner = internationalEdition() || sharedAccount() ? sessionUserId() : null;
+    const owner = sharedAccount() ? sessionUserId() : null;
     if (!(await remoteBoot())) throw new Error("离线模式无法操作，请检查网络后重试");
     if (!sessionUserId()) throw new Error("请先登录");
     if (sharedAccount() && owner !== sessionUserId()) throw Error("登录状态已变化");
     if (!messageId) throw new Error("缺少消息，请刷新后重试");
-    if (internationalEdition()) {
-      if (!owner) throw new Error("请先登录");
-      return (await internationalMail()).hide(owner, messageId);
-    }
+
     await pb().send("/api/lemo/messages/hide", {
       method: "POST",
       body: { messageId },
@@ -204,7 +187,7 @@ export function createMessages({
     const me = sessionUserId();
     if (!me) return 0;
     try {
-      if (internationalEdition()) return await (await internationalMail()).unread(me);
+
       const res = await pb()
         .collection("private_messages")
         .getList(1, 1, {

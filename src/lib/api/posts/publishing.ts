@@ -3,7 +3,7 @@ import { sharedAccount } from "../core/site-routing";
 import { requirePhone } from "@/lib/phoneGate";
 import { getLocalPosts, markLocalPostPending, unmarkLocalPostPending } from "./local";
 import { storageSet } from "../../utils";
-import { forumEnabled, forumBoards, internationalEdition, storageKeys } from "../../config";
+import { forumEnabled, forumBoards, storageKeys } from "../../config";
 import {
   applyPhotoEdit,
   derivePhotoList,
@@ -22,7 +22,7 @@ export const {
   addLocalPost, publishPost, savePost, deletePost, republishDraft,
 } = createPublishing({
   pb: () => pb(), sessionUserId: () => sessionUserId(), sharedAccount: () => sharedAccount,
-  forumEnabled: () => forumEnabled, forumBoards: () => forumBoards, internationalEdition: () => internationalEdition,
+  forumEnabled: () => forumEnabled, forumBoards: () => forumBoards,
   getLocalPosts: () => getLocalPosts(), storePosts: posts => storageSet(storageKeys.localPosts, posts),
   markLocalPostPending: id => markLocalPostPending(id), unmarkLocalPostPending: ids => unmarkLocalPostPending(ids),
   remoteBoot: () => remoteBoot(), rk: () => rk(), requirePhone: () => requirePhone(),
@@ -32,7 +32,4 @@ export const {
   clearCoverSelection: covers => clearCoverSelection(covers), coversForStore: covers => coversForStore(covers),
   applyPhotoEdit: (...args) => applyPhotoEdit(...args), derivePhotoList: (...args) => derivePhotoList(...args),
   uploadPhotoMulti: (...args) => uploadPhotoMulti(...args),
-  // 仅旧独立社区模式按需加载，正式配对站走上面的原站接口。
-  submitPublication: async (...args) => (await import("../../edition/publications")).submitPublication(...args),
-  removePublication: async (...args) => (await import("../../edition/publications")).removePublication(...args),
 });

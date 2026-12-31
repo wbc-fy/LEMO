@@ -6,11 +6,11 @@
  *   号码与链接只在 config.filingConfig 里出现一次
  * - 可读性：号码用 --lemo-text（#333 ≈ 11.5:1）+ 常态下划线，触屏也看得出可点
  */
-import { filingConfig, internationalEdition } from "@/lib/config";
+import { filingConfig } from "@/lib/config";
 import { cn } from "@/lib/utils";
 
 export default function FilingLinks({ className }: { className?: string }) {
-  if (internationalEdition) return null;
+
   return (
     <span className={cn("lm-filing", className)}>
       <a

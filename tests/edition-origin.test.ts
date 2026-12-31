@@ -31,11 +31,8 @@ it("国际网页调用的业务接口均在国内跨域清单内，旧站和未�
   expect(await allowed()).toEqual([]);
 });
 
-it("国际版的展柜、搜索、改件和小乐直接访问原站，社区路径不能套用", () => {
-  vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", "international");
-  for (const path of ["/api/cabinet/photos", "/api/search/kits?catalog=1", "/api/mod-parts/play-url", "/api/agent/chat"]) {
-    expect(businessApi(path)).toBe("https://lemo67.com" + path);
-  }
+it("未配对时所有业务留在本站，路径须限定为业务接口", () => {
+  expect(businessApi("/api/agent/chat")).toBe("/api/agent/chat");
   expect(() => businessApi("/v1/messages")).toThrow();
   expect(() => businessApi("//other.invalid/api/cabinet/photos")).toThrow();
   vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", "cn");

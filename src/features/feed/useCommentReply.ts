@@ -5,7 +5,6 @@ import { useToast } from "@/components/ui/Toast";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import { addComment, type CommentTarget } from "@/lib/api/posts/comments";
 import { domesticEdition } from "@/lib/config";
-import type { DiscussionComment } from "@/lib/edition/discussion";
 import type { PostComment, User } from "@/lib/types";
 import type { ReplyTarget } from "./QuickReplyBar";
 
@@ -14,12 +13,11 @@ type Options = {
   target: CommentTarget;
   user: Pick<User, "id" | "name" | "avatar" | "handle"> | null | undefined;
   loggedOut: boolean;
-  comments: DiscussionComment[];
+  comments: PostComment[];
   onPublished: (created: PostComment, parent?: string) => void;
-  onPending?: (created: DiscussionComment) => void;
 };
 
-export function useCommentReply({ postId, target, user, loggedOut, comments, onPublished, onPending }: Options) {
+export function useCommentReply({ postId, target, user, loggedOut, comments, onPublished }: Options) {
   const toast = useToast();
   const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -69,11 +67,9 @@ export function useCommentReply({ postId, target, user, loggedOut, comments, onP
         authorAvatar: user.avatar,
         parentId: replyTarget?.parentId ?? "",
         replyToHandle: replyTarget?.replyToHandle ?? "",
-        replyToSubject: replied?.communityAuthor,
       });
       if (inflight.current !== ticket) return "账号已切换，请重新打开讨论";
       if (created.pendingReview) {
-        onPending?.(created);
         toast.show("评论已提交审核，通过后公开", "success");
         setReplyTarget(null);
         setComposerOpen(false);

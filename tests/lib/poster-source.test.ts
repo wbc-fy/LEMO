@@ -3,7 +3,13 @@ import { load } from "@/features/cabinet/posterCanvas";
 
 const authStore = vi.hoisted(() => ({ token: "session-a" }));
 vi.mock("@/lib/pocketbase", () => ({
+  toolPb: () => ({ authStore }), toolToken: () => authStore.token,
   pb: () => ({ authStore, buildURL: (path: string) => "https://lemo67.com" + path }),
+}));
+vi.mock("@/lib/api/core/site-routing", async original => ({
+  ...await original<typeof import("@/lib/api/core/site-routing")>(),
+  get sharedAccount() { return process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1"; },
+  configuredRoutes: () => process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" ? { web: { tools: "https://lemo67.com" } } : null,
 }));
 const stable = "/api/cabinet/photos?id=0123456789abcdefghijklmnopqr&edge=";
 const signed = "https://photos.example.invalid/1440.jpg?auth_key=test";
@@ -11,7 +17,7 @@ const fetcher = vi.fn(async () => Response.json({ url: signed }));
 const decode = vi.fn(async () => {});
 
 beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", "international");
+  vi.stubEnv("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT", "1");
   const location = new URL("https://lemo67.net/cabinet");
   vi.stubGlobal("location", location);
   vi.stubGlobal("window", { location });
@@ -41,6 +47,7 @@ it.each([480, 1440, 2560])("国际版画布在原站换签后匿名解码 %i 档
 });
 
 it.each(["cn", "legacy"])("%s 公开图仍按原地址加载，受限图单独换签", async edition => {
+  vi.stubEnv("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT", "0");
   vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", edition);
   vi.stubGlobal("location", new URL("https://lemo67.com"));
   expect((await load(stable + 480)).src).toBe("https://lemo67.com" + stable + 480);

@@ -27,7 +27,6 @@ it("双版网页构建仅取同名公开配置和两个映射开关，保留国�
     expect(docker).toContain("ARG " + key + "=");
   }
   expect(readBuildSettings).not.toMatch(/SECRET|PASSWORD|AUTH_KEY/);
-  expect(readFileSync("international/compose.yml","utf8")).not.toContain("NEXT_PUBLIC_ASSET_PREFIX:");
 });
 
 it("未配置仍用旧站，国内可先限制写入再开入口，错误版本、目标和直传配置均拒绝", () => {

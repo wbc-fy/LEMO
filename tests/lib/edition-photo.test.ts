@@ -3,7 +3,10 @@ import { derivePhotoList } from "@/lib/api/core/media";
 import { resolvePicture } from "@/lib/api/privatePictures";
 
 const authStore = vi.hoisted(() => ({ token: "session-a" }));
-vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ authStore }) }));
+vi.mock("@/lib/pocketbase", () => ({
+  pb: () => ({ authStore: process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1" ? { token: "site-only" } : authStore }),
+  toolPb: () => ({ authStore }),
+}));
 const id = "0123456789abcdefghijklmnopqr";
 const photo = "/api/cabinet/photos?id=" + id + "&edge=480";
 const signed = "https://photos.example.invalid/cabinet/" + id + "/480.jpg?auth_key=test";
@@ -23,8 +26,17 @@ it("未注入照片 CDN 或关闭直传时仍从原站读取三档云图，过�
   expect(derivePhotoList(row, "effectPhotos")).toEqual([]);
 });
 
-it.each(["international", "cn", "legacy"])("%s 受限云图只向可信原站换签且不跟随跳转", async edition => {
-  vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", edition);
+it.each(["paired", "cn", "legacy"])("%s 受限云图只向可信原站换签且不跟随跳转", async edition => {
+  vi.resetModules();
+  const paired = edition === "paired";
+  vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", paired ? "legacy" : edition);
+  vi.stubEnv("NEXT_PUBLIC_LEMO_BACKEND", "pocketbase");
+  vi.stubEnv("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT", paired ? "1" : "0");
+  vi.stubEnv("NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN", "https://lemo67.net");
+  vi.stubEnv("NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN", "https://lemo67.com");
+  vi.stubEnv("NEXT_PUBLIC_POCKETBASE_URL", "https://api.lemo67.net");
+  vi.stubEnv("NEXT_PUBLIC_LEMO_TOOL_PB_URL", "https://api.lemo67.com");
+  const { resolvePicture } = await import("@/lib/api/privatePictures");
   vi.stubEnv("NEXT_PUBLIC_PHOTO_CDN", "");
   const fetcher = vi.fn(async () => Response.json({ url: signed }));
   vi.stubGlobal("fetch", fetcher);
@@ -32,7 +44,7 @@ it.each(["international", "cn", "legacy"])("%s 受限云图只向可信原站换
   expect(item.url).toBe(photo + "#lemo-review");
   expect(await resolvePicture(item.url, new AbortController().signal)).toBe(signed);
   expect(fetcher).toHaveBeenCalledWith(
-    (edition === "international" ? "https://lemo67.com" : "") + photo + "&preview=1",
+    (paired ? "https://lemo67.com" : "") + photo + "&preview=1",
     expect.objectContaining({ headers: { Authorization: "session-a" }, cache: "no-store", credentials: "omit", redirect: "error" }),
   );
 });

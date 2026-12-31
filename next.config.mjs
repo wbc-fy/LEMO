@@ -1,3 +1,7 @@
+if (process.env.NEXT_PUBLIC_LEMO_EDITION === "international") {
+  throw new Error("独立社区构建已移除。请使用 web-global 配对构建。");
+}
+
 /**
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定

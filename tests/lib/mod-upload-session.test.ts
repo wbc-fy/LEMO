@@ -3,7 +3,6 @@ import { signUploadForm } from "@/lib/oss";
 import { deleteModPart, attachModPartModel, putGlbToOss, requestGlbTicket } from "@/lib/api/modparts/authoring";
 
 const mock = vi.hoisted(() => ({ paired: false, owner: "alice", token: "t1", send: vi.fn(), update: vi.fn(), boot: vi.fn(), remove: vi.fn() }));
-vi.mock("@/lib/config", async original => ({ ...await original<typeof import("@/lib/config")>(), get internationalEdition() { return !mock.paired; } }));
 vi.mock("@/lib/api/core/site-routing", async original => ({
   ...await original<typeof import("@/lib/api/core/site-routing")>(), get sharedAccount() { return mock.paired; },
 }));
@@ -22,7 +21,7 @@ function ticket() {
     fields: { key, "Content-Type": contentType, "x-oss-forbid-overwrite": "true", policy: "p", Signature: "s", OSSAccessKeyId: "a" } };
 }
 beforeEach(() => {
-  mock.paired = false;
+  mock.paired = true;
   mock.boot.mockResolvedValue(true);
   vi.stubGlobal("fetch", mock.send);
   mock.owner = "alice";

@@ -10,9 +10,9 @@ const ctx = vi.hoisted(() => ({
   owner: "a", write: vi.fn(), save: vi.fn(), live: vi.fn(), read: vi.fn(), clear: vi.fn(), drop: vi.fn(),
   replace: vi.fn(), reset: vi.fn(), show: vi.fn(), category: vi.fn(),
 }));
-vi.mock("@/lib/config", async importOriginal => ({
-  ...await importOriginal<typeof import("@/lib/config")>(),
-  get internationalEdition() { return ctx.international; },
+vi.mock("@/lib/api/core/site-routing", async original => ({
+  ...await original<typeof import("@/lib/api/core/site-routing")>(),
+  get sharedAccount() { return ctx.international; },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: ctx.replace }) }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ show: ctx.show }) }));
@@ -48,7 +48,7 @@ afterEach(() => {
 
 it.each([true,false])("国际新稿等待本机与账号草稿核对，不允许先输入再被异步回填，服务器存在=%s", async live => {
   ctx.international = true;
-  ctx.read.mockReturnValue({ ...snapshot, legacyId:"intl_draft_a", serverDraft:true });
+  ctx.read.mockReturnValue({ ...snapshot, legacyId:"draft_a", serverDraft:true });
   let finish!: (value: boolean) => void;
   ctx.live.mockReturnValue(new Promise<boolean>(resolve => { finish = resolve; }));
   const { result } = draft();
@@ -58,7 +58,7 @@ it.each([true,false])("国际新稿等待本机与账号草稿核对，不允许
   expect(result.current.restoringDraft).toBe(true);
   await act(async () => finish(live));
   if (live) {
-    expect(ctx.replace).toHaveBeenCalledWith("/publish?edit=intl_draft_a");
+    expect(ctx.replace).toHaveBeenCalledWith("/publish?edit=draft_a");
     expect(result.current.restoringDraft).toBe(true);
     expect(ctx.reset).not.toHaveBeenCalled();
   } else {

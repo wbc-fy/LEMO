@@ -5,7 +5,7 @@ import { AppEntry } from "@/features/pwa/WebApp";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { communityEntry, domesticOrigin, featureFlags, internationalEdition } from "@/lib/config";
+import { communityEntry, domesticOrigin, featureFlags } from "@/lib/config";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { useFeedback } from "@/features/feed/useFeedback";
 import { emptyFeedback } from "@/features/feed/feedback";
@@ -99,12 +99,8 @@ export default function SettingsPage() {
           {communityEntry && <Link prefetch={false} href="/community" className="lm-list-item">
             <span className="lm-list-item__main">国际版</span><IconChevronRight size={16} />
           </Link>}
-          {internationalEdition && <>
-            <Link prefetch={false} href="/community" className="lm-list-item">
-              <span className="lm-list-item__main">论坛</span><IconChevronRight size={16} />
-            </Link>
-          </>}
-          {(sharedAccount || internationalEdition) &&
+
+          {(sharedAccount) &&
             <a href={domesticOrigin + "/me/settings"} className="lm-list-item">
               <span className="lm-list-item__main">返回原站</span><IconChevronRight size={16} />
             </a>}

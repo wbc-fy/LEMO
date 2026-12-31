@@ -4,7 +4,6 @@ import { workspaceFiles } from "./workspace-scope.mjs";
 export const targets = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global", "community", "worker"];
 const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"];
 const browser = ["web-cn", "web-global", "pwa-cn"];
-const community = ["web-global", "community"];
 
 const rules = [
   [/^packages\/model-library\/(?:prices|tags|requests|search)\.ts$/, targets, "模型库报价、标签和补录申请沿用原站工具身份"],
@@ -20,7 +19,6 @@ const rules = [
   [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload|links|identity|repository|owner-record)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
   [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload|links|authoring|catalog)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
   [/^(?:services\/backend-global\/static\.caddy|scripts\/ops\/prepare-global-static\.mjs)$/, ["web-global", "android-global"], "国际网页与原生壳静态资源交付"],
-  [/^services\/backend-global\/index\.mjs$/, community, "国际入口与原社区启动器共同验证"],
   [/^(?:services\/(?:backend-cn|notification|ai)\/index\.(?:mjs|ts)|src\/lib\/agent\/chat\/usage\.ts)$/, targets, "后端启动、额度结算和通知投递保留完整验证"],
   [/^apps\/android-cn\//, ["android-cn", "android-global"], "安卓配置由正式壳与调试预览构建共用"],
   [/^apps\/pwa-cn\/manifest\.ts$/, browser, "两站安装清单沿用原网页路由"],
@@ -32,7 +30,7 @@ const rules = [
   [/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/InternationalCommunity\.kt$/, ["web-cn", "web-global", "android-global", "community"], "国际安卓预览经原站授权后交给外部浏览器"],
   [/^mobile\/android\/app\/src\/debug\//, ["android-global"], "国际安卓原生预览"],
   [/^mobile\/android\/app\/src\/release\//, ["android-cn", "android-global"], "正式安卓壳专用代码"],
-  [/^scripts\/(?:product-impact|edition-inventory|verify-publication-recovery|lib\/(?:product-scope|product-build|media-plan|publication-recovery))\.mjs$/, [], "本地检查工具不随产品发布，仍按 CI 规则验证"],
+  [/^scripts\/(?:product-impact|edition-inventory|lib\/(?:product-scope|product-build|media-plan))\.mjs$/, [], "本地检查工具不随产品发布，仍按 CI 规则验证"],
   [/^(?:mobile\/android\/app\/src\/main\/java\/.*\/(?:CabinetQueue|CabinetUpload|MainActivity|LemoPush|PushPolicy)\.java|src\/lib\/native(?:Cabinet|Push)\.ts)$/, ["web-cn", "web-global", "android-cn", "android-global"], "安卓桥接、离线队列或推送与双站网页共同验证"],
   [/^(?:src\/features\/cabinet\/(?:albumQueue|offlineAssets)\.ts|src\/features\/cabinet\/OfflineEditor\.tsx|src\/lib\/(?:cabinetPhotos|photoOssV4|photoCdn)\.ts)$/, pages, "展柜上传、离线重放与媒体读取需要跨端核对"],
   [/^(?:docs\/(?!help\/).+\.md|(?!(?:docs\/help|services\/knowledge\/fixtures)\/)(?:.*\/)?README\.md|(?:AGENTS|CLAUDE|CHANGELOG)\.md|\.github\/(?:pull_request_template|ISSUE_TEMPLATE\/[^/]+)\.md)$/, [], "说明文档不产生发布目标"],
@@ -40,10 +38,7 @@ const rules = [
   [/^(?:mobile\/|\.github\/workflows\/android-app\.yml$)/, ["android-cn", "android-global"], "安卓共享工程与打包工作流"],
   [/^(?:public\/(?:lemo-push\.js$|pwa\/)|src\/app\/manifest\.ts$)/, browser, "两站浏览器共用安装清单、离线资源和服务工作线程，原生壳跳过注册"],
   [/^src\/features\/pwa\//, pages, "安装提示与缓存界面由两站网页和安卓壳共同加载"],
-  [/^src\/features\/edition\/(?:Forum|CommunityBoard|BoardEntries|BoardComposer)\.tsx$/, ["web-global"], "国际版论坛界面"],
-  [/^international\/(?:Dockerfile(?:\.dockerignore)?|compose\.yml|Caddyfile|start\.mjs|archive\/(?:start|store|publications|publication-(?:files|preview|review|review-evidence|visibility|authority)|mail|comments|http)\.mjs)$/, community, "国际社区及其网页调用方"],
-  [/^src\/features\/publish\/PublicationPreview\.tsx$/, [...pages, "community"], "共用页面加载国际预览，联验原站兼容和社区权限"],
-  [/^(?:src\/features\/edition\/|src\/app\/community\/|src\/lib\/(?:api\/international\.ts$|edition\/)|international\/archive\/(?:protocol\.mjs|server\.mjs|publication-(?:read|discussion)\.mjs|schema\.sql)$)/, [...pages, "community"], "跨站授权、账号或社区接口需核对两站及其客户端"],
+  [/^(?:src\/features\/edition\/|src\/app\/community\/|src\/lib\/(?:api\/international\.ts$|edition\/))/, [...pages, "community"], "跨站授权与双站接口需核对两站及其客户端"],
   [/^(?:scripts\/(?:lib\/green-protocol|green-review)|services\/moderation\/green-(?:protocol|review))\.mjs$/,
     [...pages, "community"], "原站审核与各端投稿共用审核结果，保留审核协议联验"],
   [/^(?:worker|services\/model-worker)\//, ["worker"], "模型加工服务独立运行，交付前验证产物可被网页读取"],

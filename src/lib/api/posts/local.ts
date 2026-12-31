@@ -2,7 +2,7 @@ import { createPostCache } from "@lemo/community/local-posts";
 import { sharedAccount } from "../core/site-routing";
 import type { Post } from "../../types";
 import { storageGet, storageSet } from "../../utils";
-import { domesticEdition, internationalEdition, storageKeys } from "../../config";
+import { domesticEdition, storageKeys } from "../../config";
 import { q, remoteBoot, rk } from "../core";
 import type { Row } from "../core";
 import { pb } from "../../pocketbase";
@@ -14,7 +14,7 @@ import { withPostPhoto } from "./photos";
 export const {
   getLocalPosts, markLocalPostPending, unmarkLocalPostPending, reconcileLocalPosts, getVisibleLocalPosts,
 } = createPostCache<Post>({
-  split: () => domesticEdition || internationalEdition || sharedAccount,
+  split: () => domesticEdition || sharedAccount,
   readPending: () => window.localStorage.getItem(storageKeys.pendingLocalPosts) ?? "[]",
   get storageKeys() { return storageKeys; },
   storageGet: (key, fallback) => storageGet(key, fallback),

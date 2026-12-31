@@ -1,2 +1,2 @@
-export const edition = "international";
+export const edition = "legacy";
 export const servesSharedApi = false;

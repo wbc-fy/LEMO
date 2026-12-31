@@ -4,12 +4,12 @@ import { pb, sessionUserId } from "../../pocketbase";
 import { isUniqueConflict, q, rk } from "./records";
 import type { Row } from "./records";
 import { completeInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds } from "../interaction-storage";
-import { INTERACTION_EVENT, internationalEdition, isPublicationId } from "../../config";
+import { INTERACTION_EVENT } from "../../config";
 
 const { syncInteraction, refreshInteractionIds, hasFavoriteReadFailure, reconcileInteractions } = createInteractionSync({
   sessionUserId: () => sessionUserId(),
   token: () => pb().authStore.token,
-  allowed: (kind, id, active) => !(toolsOnly && kind === "like" && active) && !(internationalEdition && isPublicationId(id)),
+  allowed: (kind, id, active) => !(toolsOnly && kind === "like" && active),
   q: value => q(value), rk: () => rk(), isUniqueConflict: error => isUniqueConflict(error),
   completeInteraction: (...args) => completeInteraction(...args),
   readInteractionIds: (...args) => readInteractionIds(...args),

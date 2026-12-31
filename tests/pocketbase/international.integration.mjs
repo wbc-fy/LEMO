@@ -71,18 +71,19 @@ test("国际社区只签发专用身份，过期、重放、撤回和停用均�
   assert.ok(!(await delegated("/api/collections/users/auth-refresh",{})).ok);
   assert.ok(!(await delegated(path+"account",{action:"issue",revision})).ok);
   assert.ok(!(await delegated("/api/lemo/self-flags",undefined,web.token+"invalid")).ok);
-  const people = await delegated(path+"people",{ids:[session.subject],direction:"toDomestic"});
-  assert.equal(people.status,200);
-  assert.equal((await people.json())[session.subject],user.id);
-  assert.equal((await client.request("GET", path + "history")).status,403);
-  const history = await delegated(path + "history");
-  assert.equal(history.status,200);
-  assert.deepEqual(await history.json(),{ items:[],hasMore:false });
-  const discussion = await call("check",{token:session.token,discussion:{kind:"owned",target:"missing",
-    oldParents:Array.from({length:200}, (_,i) => "old_" + String(i).padStart(176,"a"))}});
-  assert.equal(discussion.visible,false);
-  assert.equal((await call("check",{token:session.token, recipient: "z".repeat(32)})).allowed,false);
-  assert.equal((await call("check",{token:session.token, recipient: session.subject})).allowed,true);
+  // 原站票据和跨站凭证都不能使用已退役的身份映射、历史私信或讨论查询。
+  const lookup = {ids:[session.subject],direction:"toDomestic"};
+  for (const status of [
+    (await delegated(path+"people",lookup)).status,
+    (await delegated(path+"history")).status,
+    (await client.request("GET",path+"history")).status,
+    (await client.request("POST",path+"people",lookup)).status,
+  ]) assert.ok([401,403,404].includes(status), "退役入口仍可访问 " + status);
+  for (const retired of [{recipient:session.subject},{author:session.subject},
+    {discussion:{kind:"owned",target:"missing",oldParents:["old_1"]}}]) {
+    assert.equal((await call("check",{token:session.token,...retired})).status,403);
+  }
+  assert.equal((await check()).subject,session.subject);
   for (const [field,deny,allow] of [["youthBand","16-17","adult"],["accountClass","test","member"]]) {
     const set = db.prepare("UPDATE users SET "+field+"=?,classRevision=classRevision+1 WHERE id=?");
     set.run(deny,user.id);

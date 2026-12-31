@@ -14,9 +14,7 @@
  *   - 并发双击撞 UNIQUE → 视为「已表态」（与 follows 同款幂等）；
  *   - 服务端钩子校验评论存在且属于该帖、表情在白名单内（见 pb_hooks）。
  */
-import { publicationTransport } from "../../edition/session";
 import { requirePhone } from "@/lib/phoneGate";
-import { internationalEdition, isPublicationId } from "@/lib/config";
 import { isUniqueConflict, listRows, q, remoteBoot } from "../core";
 import { pb, sessionUserId } from "../../pocketbase";
 import type { CommentTarget } from "./comments";
@@ -123,7 +121,7 @@ function isRouteMissing(err: unknown): boolean {
   return status === 404;
 }
 
-async function readDomesticEngagement(
+async function readPostEngagement(
   postId: string,
   commentId?: string
 ): Promise<EngagementRead<Record<string, CommentEngagement>>> {
@@ -139,48 +137,19 @@ async function readDomesticEngagement(
   }
 }
 
-/** 新评论只查境外聚合。旧评论保留原有互动，合并基线失败时交给页面重试。 */
-async function readEngagement(
-  postId: string, target: CommentTarget, commentId?: string,
-): Promise<EngagementRead<Record<string, CommentEngagement>>> {
-  if (internationalEdition && (isPublicationId(postId, target) || commentId?.startsWith("pubc_"))) {
-    const transport = publicationTransport();
-    if (!transport?.interactions || target !== "post") return { ok: false };
-    try {
-      const { publicationEngagement } = await import("../../edition/publication-interactions");
-      const data = await publicationEngagement(transport, postId, commentId, COMMENT_REACTIONS);
-      return { ok: true, data };
-    } catch { return { ok: false }; }
-  }
-  if (!internationalEdition || (commentId && !commentId.startsWith("net_"))) {
-    return readDomesticEngagement(postId, commentId);
-  }
-  try {
-    const { discussionEngagement } = await import("@/lib/edition/discussion");
-    const [old, data] = await Promise.all([
-      commentId ? undefined : readDomesticEngagement(postId),
-      discussionEngagement(postId, target, commentId),
-    ]);
-    if (old && !old.ok) return old;
-    return { ok: true, data: { ...old?.data, ...data } };
-  } catch {
-    return { ok: false };
-  }
-}
-
 /** 整帖互动基线。成功的空对象表示帖子没有任何互动。 */
-export function getCommentEngagement(postId: string, target: CommentTarget = "post") {
-  return readEngagement(postId, target);
+export function getCommentEngagement(postId: string, _target: CommentTarget = "post") {
+  return readPostEngagement(postId);
 }
 
 /** 单条评论的权威快照。成功但无记录时返回零计数，以清除过期状态。 */
 export async function getCommentEngagementOne(
   postId: string,
   commentId: string,
-  target: CommentTarget = "post",
+  _target: CommentTarget = "post",
 ): Promise<EngagementRead<CommentEngagement>> {
   if (!commentId) return { ok: false };
-  const result = await readEngagement(postId, target, commentId);
+  const result = await readPostEngagement(postId, commentId);
   if (!result.ok) return result;
   return { ok: true, data: result.data[commentId] ?? EMPTY_COMMENT_ENGAGEMENT };
 }
@@ -197,19 +166,10 @@ export async function toggleCommentReaction(input: {
   /** 不传 = 点赞；传 COMMENT_REACTIONS 之一 = 表情回应 */
   emoji?: string;
 }): Promise<boolean> {
-  if (internationalEdition && (isPublicationId(input.postId, input.target) || input.commentId.startsWith("pubc_"))) {
-    const transport = publicationTransport();
-    if (!transport?.interactions || (input.target ?? "post") !== "post") throw Error("此功能目前还不被支持");
-    const { reactToPublicationComment } = await import("../../edition/publication-interactions");
-    return reactToPublicationComment(transport, input.postId, input.commentId, input.emoji ?? "", COMMENT_REACTIONS);
-  }
+
   const ownerId = sessionUserId();
   if (!ownerId) throw new Error("登录后才能点赞或发表情");
-  if (internationalEdition && input.commentId.startsWith("net_")) {
-    const { reactToComment } = await import("@/lib/edition/discussion");
-    if (ownerId !== sessionUserId()) throw Error("账号已切换，请重新打开讨论");
-    return reactToComment(input.commentId, input.emoji ?? "");
-  }
+
   if (!(await remoteBoot())) throw new Error("服务器暂不可达，稍后再试");
 
   const emoji = input.emoji ?? "";

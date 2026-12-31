@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, afterEach, it, vi, expect } from "vitest";
+import { migrateLocalData } from "@/lib/api/core/legacy-migration";
 import { remoteBoot } from "@/lib/api/core/session";
 import { storageKeys, buildConfig } from "@/lib/config";
 
@@ -7,7 +8,13 @@ const api = vi.hoisted(()=>({owner:"alice", edition:"legacy", collection:vi.fn()
 vi.mock("@/lib/config", async original => ({
   ...await original<typeof import("@/lib/config")>(),
   get domesticEdition() { return api.edition === "cn"; },
-  get internationalEdition() { return api.edition === "international"; },
+}));
+vi.mock("@/lib/api/core/site-routing",async original=>({
+  ...await original<typeof import("@/lib/api/core/site-routing")>(),
+  get sharedAccount() { return api.edition === "paired"; },
+}));
+vi.mock("@/lib/api/cabinet/identity",()=>({
+  cabinetClient:()=>({collection:api.collection}), cabinetOwner:(owner:string)=>owner,
 }));
 vi.mock("@/lib/pocketbase",()=>({
   isServer:()=>false, sessionUserId:()=>api.owner, ensureSession:async()=>api.owner, remoteAvailable:async()=>true,
@@ -86,7 +93,23 @@ it("旧版不重建墓碑和已撤回的内容，待发布帖、虚拟收藏与�
   expect(api.create.mock.calls.map(([row]) => row.legacyId)).toEqual(["v", "s", "ok"]);
 });
 
-it.each(["cn", "international"])("%s 首次启动及换号重启只迁移各自藏品，待发布帖留在原账号", async edition => {
+// 配对站启动不自动迁移旧数据。另直接验证迁移器被重试时也不能发帖。
+async function checkBoot(edition: string) {
+  expect(await remoteBoot(true)).toBe(true);
+  if (edition === "paired") await migrateLocalData(api.owner);
+}
+
+it("配对站登录时不重放本机旧帖或私人藏品", async () => {
+  api.edition = "paired";
+  local(storageKeys.localPosts, [{ id: "p", authorId: "alice", status: "published" }]);
+  local(storageKeys.pendingLocalPosts, ["p"]);
+  expect(await remoteBoot(true)).toBe(true);
+  expect(api.create).not.toHaveBeenCalled();
+  expect(localStorage.getItem("lemo.migrated.v2:alice")).toBeNull();
+  expect(JSON.parse(localStorage.getItem(storageKeys.pendingLocalPosts)!)).toEqual(["p"]);
+});
+
+it.each(["cn", "paired"])("%s 首次启动及换号重启只迁移各自藏品，待发布帖留在原账号", async edition => {
   api.edition = edition;
   const posts = [
     { id: "p", authorId: "alice", status: "published", excerpt: "甲的待发布内容" },
@@ -96,7 +119,7 @@ it.each(["cn", "international"])("%s 首次启动及换号重启只迁移各自�
   local(storageKeys.pendingLocalPosts, ["p", "q"]);
   for (const owner of ["alice", "bob", "alice"]) {
     api.owner = owner;
-    expect(await remoteBoot(true)).toBe(true);
+    await checkBoot(edition);
     expect(api.collection).not.toHaveBeenCalledWith("posts");
     expect(JSON.parse(localStorage.getItem("lemo.migrated.v2:" + owner)!))
       .toEqual([owner === "alice" ? "posts:p" : "posts:q"]);
@@ -107,7 +130,7 @@ it.each(["cn", "international"])("%s 首次启动及换号重启只迁移各自�
   expect(JSON.parse(localStorage.getItem(storageKeys.pendingLocalPosts)!)).toEqual(["p", "q"]);
 });
 
-it.each(["cn", "international"])("%s 断点续传跳过帖子的查重与写入，后面的藏品失败后仍可重试", async edition => {
+it.each(["cn", "paired"])("%s 断点续传跳过帖子的查重与写入，后面的藏品失败后仍可重试", async edition => {
   api.edition = edition;
   const key = "lemo.migrated.v2:alice";
   const pending = ["posts:p", "owned_models:b"];
@@ -115,10 +138,10 @@ it.each(["cn", "international"])("%s 断点续传跳过帖子的查重与写入�
   local(storageKeys.localPosts, [{ id: "p", authorId: "alice", status: "published" }]);
   local(storageKeys.pendingLocalPosts, ["p"]);
   api.create.mockRejectedValueOnce(new Error("timeout"));
-  expect(await remoteBoot(true)).toBe(true);
+  await checkBoot(edition);
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(pending);
-  expect(await remoteBoot(true)).toBe(true);
-  expect(await remoteBoot(true)).toBe(true);
+  await checkBoot(edition);
+  await checkBoot(edition);
   expect(api.collection).not.toHaveBeenCalledWith("posts");
   expect(api.create.mock.calls.map(([row]) => row.legacyId)).toEqual(["b", "b"]);
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(["posts:p"]);

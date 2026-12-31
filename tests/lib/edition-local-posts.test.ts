@@ -8,7 +8,6 @@ vi.mock("@/lib/api/core/site-routing", () => ({ get sharedAccount() { return sta
 vi.mock("@/lib/config", async original => ({
   ...await original<typeof import("@/lib/config")>(),
   get domesticEdition() { return state.edition === "cn"; },
-  get internationalEdition() { return state.edition === "international"; },
 }));
 vi.mock("@/lib/pocketbase", () => ({
   sessionUserId: () => state.owner,
@@ -26,7 +25,7 @@ function seed(edition: string) {
 }
 afterEach(() => { localStorage.clear(); vi.clearAllMocks(); });
 
-it.each(["cn", "international", "paired"])("%s 切号、退出及刷新都不展示或对账本机待发帖", async edition => {
+it.each(["cn", "paired"])("%s 切号、退出及刷新都不展示或对账本机待发帖", async edition => {
   seed(edition);
   for (state.owner of ["a", "b", ""]) {
     expect(getVisibleLocalPosts()).toEqual([posts[1]]);

@@ -15,10 +15,9 @@ import { useToast } from "@/components/ui/Toast";
 import LoginPrompt from "@/features/auth/LoginPrompt";
 import { useAuth } from "@/features/auth/useAuth";
 import { showUnsupported } from "@/features/mascot/unsupported";
-import { PublicationPreview } from "@/features/publish/PublicationPreview";
 import { isArchivedForumPost } from "@/lib/edition";
 import { deletePost, loadMyPosts, republishDraft, type ManagedPost } from "@/lib/api/posts";
-import { apiConfig, domesticEdition, internationalEdition, postStatusMeta, storageKeys } from "@/lib/config";
+import { apiConfig, domesticEdition, postStatusMeta, storageKeys } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import { parsePBDate, timeAgo } from "@/lib/utils";
 
@@ -184,7 +183,6 @@ function PostList({ authorId }: { authorId: string }) {
         <ul className="lm-my-posts__list">
           {visible.map((post) => {
             const status = post.status ?? "published";
-            const pendingReview = internationalEdition && status === "pending";
             const title = post.title || "无标题";
             const updatedAt = parsePBDate(post.updatedAt);
             const updateLabel = timeAgo(Number.isFinite(updatedAt) ? new Date(updatedAt).toISOString() : post.time);
@@ -195,14 +193,13 @@ function PostList({ authorId }: { authorId: string }) {
                 <div className="lm-my-posts__meta">
                   <h2>{title}</h2>
                   <p className="lm-meta"><span data-status={status}>{statusLabel(post)}</span> · 更新于 {updateLabel}</p>
-                  {pendingReview && post.id.startsWith("intl_") ? <PublicationPreview post={post} /> : null}
                   {post.modNote && (status === "draft" || status === "removed") ? <p className="lm-meta">处置原因：{post.modNote}</p> : null}
                 </div>
               </>
             );
             return (
               <li className="lm-my-posts__item" key={post.id}>
-                {pendingReview || status === "removed" || (status !== "published" && isArchivedForumPost(post)) ? <div className="lm-my-posts__summary">{summary}</div> : (
+                {status === "removed" || (status !== "published" && isArchivedForumPost(post)) ? <div className="lm-my-posts__summary">{summary}</div> : (
                   <Link className="lm-my-posts__summary" href={href} onNavigate={rememberPosition}>{summary}</Link>
                 )}
                 <button className="lm-icon-btn" type="button" aria-label={"更多操作：" + title} aria-haspopup="dialog"
@@ -234,8 +231,7 @@ function PostList({ authorId }: { authorId: string }) {
               </>
             ) : (
               <>
-                {internationalEdition && menu.status === "pending" ? <p className="lm-meta">待审核的笔记暂时不能编辑。</p> :
-                  menu.status === "removed" ? <p className="lm-meta">下架笔记可由运营在回收站恢复。</p> :
+                {menu.status === "removed" ? <p className="lm-meta">下架笔记可由运营在回收站恢复。</p> :
                   isArchivedForumPost(menu) ? (
                     <Button variant="soft" onClick={() => { closeMenu(); showUnsupported(); }}>编辑笔记</Button>
                   ) : (

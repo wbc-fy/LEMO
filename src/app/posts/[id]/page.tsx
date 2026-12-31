@@ -29,8 +29,6 @@ import AuthorNotes from "@/features/feed/AuthorNotes";
 import ThreadSection from "@/features/feed/ThreadSection";
 import { getBuildModelDetail, getPostById } from "@/lib/api";
 import { timeAgo } from "@/lib/utils";
-import { internationalEdition, isPublicationId } from "@/lib/config";
-import { PublicationDetail } from "@/features/edition/PublicationNotes";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -43,7 +41,7 @@ const loadPost = cache(getPostById);
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (toolsOnly) return {};
   const { id } = await params;
-  if (internationalEdition && isPublicationId(id)) return { title: "笔记详情", robots: { index: false, follow: false } };
+
   const article = findCommunityPost(id);
   if (article) return { title: article.title };
   const post = await loadPost(id);
@@ -56,10 +54,7 @@ const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
 export default async function PostPage({ params }: Props) {
   if (toolsOnly) return null;
   const { id } = await params;
-  if (internationalEdition && isPublicationId(id)) {
-    if (!/^pub_[0-9a-f]{32}$/.test(id)) notFound();
-    return <PublicationDetail key={id} id={id} />;
-  }
+
   const article = findCommunityPost(id);
   if (article) return <CommunityArticle item={article} />;
   const post = await loadPost(id);

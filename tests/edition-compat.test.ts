@@ -41,22 +41,6 @@ it("只导出国内三个公开媒体值，配置错误和解析错误不打印�
   expect(() => mediaSettings({ ...media, NEXT_PUBLIC_PHOTO_CDN: "https://photos.invalid/a?key=test" })).toThrow();
 });
 
-it("国际站须复用媒体配置和国内签发端，静态包独立，不接受预演临时解析", () => {
-  expect(() => checkInternational(services(), media)).not.toThrow();
-  for (const args of [{ NEXT_PUBLIC_PHOTO_UPLOAD: "0" }, { NEXT_PUBLIC_PHOTO_CDN: "" },
-    { NEXT_PUBLIC_ASSETS_BASE: "https://other.invalid" }, { NEXT_PUBLIC_POCKETBASE_URL: "https://api.lemo67.net" },
-    { NEXT_PUBLIC_ASSET_PREFIX: "https://static.lemo67.com" }, { NEXT_PUBLIC_LEMO_EDITION: "legacy" },
-    { LEMO_BRIDGE_SECRET: "blocked" }]) {
-    const config = services();
-    Object.assign(config.web.build.args, args);
-    expect(() => checkInternational(config, media)).toThrow();
-  }
-  for (const hosts of [["api.lemo67.com=127.0.0.1"], { "api.lemo67.com": "127.0.0.1" }]) {
-    const config = services();
-    Object.assign(config.community, { extra_hosts: hosts });
-    expect(() => checkInternational(config, media)).toThrow("extra_hosts");
-  }
-  const config = services();
-  config.web.ports[0].host_ip = "0.0.0.0";
-  expect(() => checkInternational(config, media)).toThrow("回环");
+it("旧独立社区不能通过双站编排预检", () => {
+  expect(() => checkInternational(services(), media)).toThrow("PocketBase");
 });

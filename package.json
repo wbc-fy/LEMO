@@ -42,7 +42,6 @@
     "verify:3d": "node scripts/verify-3d.mjs",
     "pb:serve": "node services/backend-cn/index.mjs serve --http=127.0.0.1:8090",
     "pb:migrate": "node services/backend-cn/index.mjs migrate up",
-    "community:serve": "node services/backend-global/index.mjs",
     "pb:setup": "node backend/setup.mjs",
     "docker:up": "docker compose up --build -d",
     "docker:down": "docker compose down",

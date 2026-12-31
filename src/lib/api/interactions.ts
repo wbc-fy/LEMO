@@ -6,7 +6,7 @@ import { toolsOnly } from "./core/site-routing";
  * 分工说明：本文件 = 存储与写穿（四个函数必须同文件，lib/interactions.ts
  * 对本包只有单一 import 边）；lib/interactions.ts = 事件广播与 hook。
  */
-import { INTERACTION_EVENT, internationalEdition, isPublicationId } from "../config";
+import { INTERACTION_EVENT } from "../config";
 import { sessionUserId } from "../pocketbase";
 import { completeInteraction, queueInteraction, readInteractionIds, readPendingInteractions, writeInteractionIds, type InteractionKind } from "./interaction-storage";
 import type { CoverStyle } from "../types";
@@ -62,7 +62,7 @@ export function applyPostLikeCountChange(raw: string | null): void {
 }
 
 function toggleInteraction(kind: InteractionKind, postId: string): boolean {
-  if (internationalEdition && isPublicationId(postId)) return false;
+
   const ownerId = sessionUserId();
   const ids = readInteractionIds(kind, ownerId);
   const active = !ids.includes(postId);
@@ -113,7 +113,7 @@ function queueSync(kind: InteractionKind, postId: string, active: boolean, owner
 
 /** 管理列表明确移除收藏，避免另一个标签页已取消时再次添加。 */
 export function removePostFavorite(postId: string, expectedOwner: string | null): void {
-  if (internationalEdition && isPublicationId(postId)) throw new Error("此功能目前还不被支持");
+
   const ownerId = sessionUserId();
   if (ownerId !== expectedOwner) throw new Error("登录状态已变化");
   const ids = readInteractionIds("fav", ownerId);
@@ -143,7 +143,7 @@ export async function retryPostFavoriteSync(ownerId: string): Promise<void> {
 
 /** 列表在请求期间隐藏条目。收到成功后才提交本机状态，失败时原状态仍在。 */
 export async function removePostLike(postId: string, expectedOwner: string | null): Promise<boolean> {
-  if (internationalEdition && isPublicationId(postId)) return false;
+
   const ownerId = sessionUserId();
   if (ownerId !== expectedOwner) return false;
   const commit = () => {
@@ -196,7 +196,7 @@ export interface PostLiker {
 }
 
 export async function getPostLikers(postId: string): Promise<PostLiker[]> {
-  if (internationalEdition && isPublicationId(postId)) return [];
+
   if (!(await remoteBoot())) return [];
   try {
     const rows = await listRows("user_interactions", `kind="like" && postId=${q(postId)}`, "-created");
