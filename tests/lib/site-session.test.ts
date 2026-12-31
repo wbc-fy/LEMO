@@ -131,3 +131,22 @@ it("普通刷新并发核验，慢端完成前不交付，访客不空领", asyn
   finish(json({ record: site.record }));
   expect(await restored).toMatchObject({site, tools});
 });
+
+it("冷启动两端并发，一个连接中断不能掩盖另一端撤权", async () => {
+  let finish!: (reply: Response) => void;
+  const slow = new Promise<Response>(resolve => { finish = resolve; });
+  const request = vi.fn().mockRejectedValueOnce(new TypeError("页面请求中断")).mockReturnValueOnce(slow);
+  vi.stubGlobal("fetch", request);
+  const verification = restorePair(routes, saved, signal);
+  expect(request).toHaveBeenCalledTimes(2);
+  finish(new Response(null, { status: 401 }));
+  await expect(verification).rejects.toThrow("登录授权无效");
+});
+
+it("已登录标签页复核遇到撤权立即拒绝，不等另一端", async () => {
+  const request = vi.fn().mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", request);
+  await expect(restorePair(routes, saved, signal, true)).rejects.toThrow("登录授权无效");
+  expect(request).toHaveBeenCalledTimes(2);
+});

@@ -63,7 +63,7 @@ function violations(starts: string[], read = (name: string) => readFileSync(reso
   return problems;
 }
 
-// Dockerfile 只复制 international/*.mjs 和 schema.sql，外部运行依赖仅 sharp。
+// Dockerfile 只复制 international/archive/*.mjs 和 schema.sql，外部运行依赖仅 sharp。
 // 检查全部随镜像交付的模块，包括尚未挂到 HTTP 路由的审核任务。
 function communityViolations(files: Map<string, string>) {
   const problems: string[] = [];
@@ -78,7 +78,7 @@ function communityViolations(files: Map<string, string>) {
 }
 
 it("国际社区镜像内的模块不依赖原站脚本、前端或未打包的供应商 SDK", () => {
-  const dir = resolve(root, "international");
+  const dir = resolve(root, "international/archive");
   const files = new Map(readdirSync(dir).filter(name => name.endsWith(".mjs"))
     .map(name => [name, readFileSync(resolve(dir, name), "utf8")]));
   expect(files.has("start.mjs")).toBe(true);

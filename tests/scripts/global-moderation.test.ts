@@ -2,10 +2,10 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { runModeration } from "../../services/moderation/index.mjs";
-import { publications } from "../../international/publications.mjs";
-import { publicationReview } from "../../international/publication-review.mjs";
-import { evidencePayload, openPublicationAuthority } from "../../international/publication-authority.mjs";
-import { receiptPayload } from "../../international/publication-review-evidence.mjs";
+import { publications } from "../../international/archive/publications.mjs";
+import { publicationReview } from "../../international/archive/publication-review.mjs";
+import { evidencePayload, openPublicationAuthority } from "../../international/archive/publication-authority.mjs";
+import { receiptPayload } from "../../international/archive/publication-review-evidence.mjs";
 
 const owner = "a".repeat(32);
 const id = "intl_post_synthetic";

@@ -1,3 +1,4 @@
+import type { PhotoEdit, PostBatch } from "@lemo/api-client/media";
 import { collectionSide, sharedAccount } from "./site-routing";
 import type { Row } from "./records";
 import { pb, pbPublic, toolPublic, toolPb } from "../../pocketbase";
@@ -189,11 +190,6 @@ export async function uploadPhoto(
 }
 
 // 缓存仅属于本次提交，弱网重试复用已处理的照片，不写本地持久存储。
-type PostBatch = {
-  coverIndex?: number | null;
-  progress?: (message: string) => void;
-  prepared: WeakMap<File, File>;
-};
 function batchQuery(batch?: PostBatch) {
   const index = batch?.coverIndex;
   return index != null && index >= 0 ? { postCoverIndex: String(index) } : undefined;
@@ -249,18 +245,7 @@ export async function uploadPhotoMulti(
 
 /** 批次13④：图片编辑意图（saveOwnedModel/saveVirtualPhotos 共用契约）。
  *  keep/remove 用服务端 filename（ModelPhoto.filename），add 为本地新图。 */
-export interface PhotoEdit {
-  postBatch?: PostBatch;
-  /** 保留的既有图（REPLACE 语义下需 fetch-blob 重传，见 applyPhotoEdit） */
-  keep: string[];
-  /** 删除的既有图（无新增时走 photo- 文本值轻量路径） */
-  remove: string[];
-  /** 新增本地图（有新增时 keep 一并重传，remove 自然被替换语义排除） */
-  add: File[];
-  /** 纯重排（无 add/remove 时按 keep 顺序重传；改件「首图=封面」设封面用，
-   *  管理端内容编辑批新增；不传=false，既有调用方零回归） */
-  reorder?: boolean;
-}
+export type { PhotoEdit };
 
 /**
  * 批次13④：把 PhotoEdit 意图落到 PB 文件字段（P-I3 系列探针实证的三条语义路径）：

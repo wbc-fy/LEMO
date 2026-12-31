@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./owner-record": "./owner-record.ts",
+    "./identity": "./identity.ts",
+    "./repository": "./repository.ts",
     "./browse": "./browse.ts",
     "./filters": "./filters.ts",
     "./journal": "./journal.ts",

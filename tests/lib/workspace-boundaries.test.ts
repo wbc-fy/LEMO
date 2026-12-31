@@ -19,8 +19,8 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
   expect(lock[""].workspaces).toEqual(packages);
   const allowed = read("international/Dockerfile.dockerignore").trim().split(/\r?\n/);
   expect(allowed[0]).toBe("**");
-  expect(allowed.slice(1).sort()).toEqual(["!package.json", "!package-lock.json", "!international/*.mjs",
-    "!international/schema.sql", ...packages.map(pkg => "!" + pkg + "/package.json")].sort());
+  expect(allowed.slice(1).sort()).toEqual(["!package.json", "!package-lock.json", "!international/archive/*.mjs",
+    "!international/archive/schema.sql", ...packages.map(pkg => "!" + pkg + "/package.json")].sort());
   const targets = ["Dockerfile", "international/Dockerfile"].map(file => {
     const [before, install] = read(file).split("RUN npm ci");
     expect(install).toBeTruthy();
@@ -44,7 +44,9 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
         expect(productScope([path]).targets).toContain("community");
         continue;
       }
-      if (["packages/cabinet/filters.ts", "packages/cabinet/journal.ts", "packages/cabinet/offline.ts",
+      if (["packages/cabinet/owner-record.ts", "packages/mod-parts/catalog.ts",
+        "packages/cabinet/repository.ts", "packages/cabinet/identity.ts", "packages/mod-parts/authoring.ts",
+        "packages/cabinet/filters.ts", "packages/cabinet/journal.ts", "packages/cabinet/offline.ts",
         "packages/cabinet/links.ts", "packages/mod-parts/links.ts", "packages/cabinet/photo-upload.ts", "packages/mod-parts/job-client.ts", "packages/mod-parts/model-upload.ts", "packages/mod-parts/jobs.ts",
         "packages/mod-parts/sort.ts", "packages/mod-parts/availability.ts"].includes(path)) {
         // 服务端查询、预览与加工状态影响多个业务模块，不能套用摆位或本地浏览的增量范围。
@@ -110,7 +112,8 @@ it("应用经原入口调用工作区实现，含国际版按需加载的评论�
   const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);
-  for (const path of ["src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",
+  for (const path of ["src/lib/api/core/site-refresh.ts", "src/lib/api/core/owner-record.ts",
+    "src/lib/api/cabinet/identity.ts", "src/lib/api/modparts/catalog.ts", "src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",
     "src/lib/api/account.ts", "src/lib/api/cabinet/modTags.ts", "src/lib/api/modparts/authoring.ts",
     "src/lib/api/international.ts", "src/lib/api/cabinet/journal.ts", "src/features/cabinet/offline/sync.ts",
     "src/lib/cabinetPhotos.ts", "src/lib/api/modparts/model-upload.ts", "src/lib/api/modparts/jobs.ts",

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import sharp from "sharp";
-import { evidencePayload, openPublicationAuthority } from "../../international/publication-authority.mjs";
+import { evidencePayload, openPublicationAuthority } from "../../international/archive/publication-authority.mjs";
 import { publicationReadFixture } from "./publication-read.test.mjs";
 
 const binding = { owner:"a".repeat(32), id:"intl_post_a", ticket:"b".repeat(48), fingerprint:"c".repeat(64) };

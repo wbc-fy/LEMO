@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { basename, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { communityStore } from "../../../international/store.mjs";
+import { communityStore } from "../../../international/archive/store.mjs";
 
 const actor = subject => ({ subject, eligible:true, paused:false });
 export const testAuthority = {

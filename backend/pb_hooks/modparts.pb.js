@@ -35,7 +35,7 @@
  *   职责四/五的两个 After 注册同样不与任何文件抢单。
  *   onRecordAfterUpdateSuccess 现占 posts（lifecycle）；无 upload_jobs → 职责六不抢单。
  *   顶层不定义任何函数、也不定义任何常量：§八.8 实证 handler 内会 ReferenceError
- *   （顶层 const 同罪，lifecycle.pb.js:73 生产日志实证），判定逻辑与字面量一律内联。
+ *   （顶层 const 同罪，lifecycle.pb.js:73 生产日志实证），在 handler 内加载职责模块。
  *
  * 铁律：改本文件必须重启 serve 才生效（①）；handler 自包含内联，顶层函数在 handler
  *   内 ReferenceError（§八.8）；放行分支恒 e.next()（④），否则核心 realtime 广播被截断。
@@ -48,87 +48,7 @@
 /* ---------- 创建：盖身份 + 校验键前缀 ---------- */
 onRecordCreateRequest(
   (e) => {
-    /* 单挂商品链接（迁移 1800012000）：只收 https + 可解析 authority，create 恒校验
-       （超管也校验，脏链不该新入库）。按产品口径「立即可点」，不设人工复核位。 */
-    const buyUrl = (e.record.getString("buyUrl") || "").trim();
-    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
-    if (buyUrl) {
-      const schemeOk = /^https:\/\//i.test(buyUrl);
-      let hostOk = false;
-      if (schemeOk) {
-        const rest = buyUrl.slice(8);
-        const cut = rest.search(/[\/?#]/);
-        const authority = cut === -1 ? rest : rest.slice(0, cut);
-        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
-        if (hostOk) {
-          const colon = authority.lastIndexOf(":");
-          const host = colon === -1 ? authority : authority.slice(0, colon);
-          const port = colon === -1 ? "" : authority.slice(colon + 1);
-          hostOk = host.length > 0 &&
-            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
-            (colon === -1 || authority.indexOf(":") === colon);
-        }
-      }
-      if (!schemeOk || !hostOk) {
-        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
-      }
-      if (e.record.getString("buyUrl") !== buyUrl) e.record.set("buyUrl", buyUrl);
-    }
-    const buyLabel = (e.record.getString("buyLabel") || "").trim();
-    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
-    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
-    // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
-    // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
-    if (e.auth && !e.auth.isSuperuser()) {
-      let banned = false;
-      try {
-        if (e.auth.getBool("isBanned")) {
-          const until = e.auth.getString("bannedUntil") || "";
-          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
-          banned = !until || until >= now;
-        }
-      } catch (err) {
-        console.log("[security] 封禁判定异常，拒绝: " + err);
-        throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
-      }
-      if (banned) throw new BadRequestError("账号已被封禁", null);
-      const own = "mod-parts/" + e.auth.id + "/";
-      const key = e.record.getString("glbKey");
-      if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
-        throw new BadRequestError("请使用本人作品的上传票据");
-      }
-      // 配额闸二（M1-h，2026-11-11 王睿拍板；与 src/lib/config.ts modQuota 两处同步）：
-      // 闸一在签发路由拦"索取票据"，这里拦"绕路由直接建行"——少任何一道，
-      // 登录用户都能把桶当免费网盘（费用面无上限，CHANGELOG 11-07 未修项①收口）。
-      // 件数含草稿；请求层先给具体提示，迁移的 INSERT 触发器再原子检查。
-      const mine = e.app.findRecordsByFilter("mod_parts", "authorId = {:u}", "", 21, 0, { u: e.auth.id });
-      if (mine.length >= 20) {
-        throw new BadRequestError("已达每人 20 件投稿上限，先删旧件再传新件");
-      }
-      if (key) {
-        const jobs = e.app.findRecordsByFilter("upload_jobs", "ownerId = {:u} && status = 'succeeded'", "", 500, 0, { u: e.auth.id });
-        let bytes = 0;
-        for (let i = 0; i < jobs.length; i++) {
-          if (jobs[i]) bytes += jobs[i].getInt("originalBytes");
-        }
-        if (bytes >= 671088640) {
-          throw new BadRequestError("已达每人 640MB 容量上限，先删旧件再传新件");
-        }
-      }
-      if (e.record.getString("processedKey")) e.record.set("processedKey", "");
-      if (e.record.getInt("pieceCount")) e.record.set("pieceCount", 0);
-      e.record.set("authorId", e.auth.id);
-      for (const field of ["likeCount", "favoriteCount", "commentCount"]) e.record.set(field, 0);
-    }
-    /* R-11：效果图计入用户媒体总容量（原子预留 → 放行 → 结算），失败关闭。 */
-    if (["pending", "published"].includes(e.record.getString("status"))) {
-      require(__hooks + "/_phoneGate.js").check(e.auth);
-      require(__hooks + "/_wordFilter.js").checkPart(e);
-    }
-    if (e.auth && !e.auth.isSuperuser()) require(__hooks + "/_copyright.js").guard(e, false, true);
-    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, false, "mod_parts");
-    require(__hooks + "/_mediaquota.js").commit(e, "create");
-    require(__hooks + "/_ipRegion.js").remember(e);
+    return require(__hooks + "/_modAuthoring.js").create(e);
   },
   "mod_parts"
 );
@@ -136,95 +56,7 @@ onRecordCreateRequest(
 /* ---------- 更新：authorId 不可改 + 键前缀复校 ---------- */
 onRecordUpdateRequest(
   (e) => {
-    /* 单挂商品链接（迁移 1800012000）：只在 buyUrl 真被改动时校验（立即可点，无复核位）。 */
-    const buyUrl = (e.record.getString("buyUrl") || "").trim();
-    const prevBuy = (e.record.original().getString("buyUrl") || "").trim();
-    const buyChanged = buyUrl !== prevBuy;
-    if (buyUrl.length > 500) throw new BadRequestError("商品链接过长（最多 500 个字符）", null);
-    if (buyChanged && buyUrl) {
-      const schemeOk = /^https:\/\//i.test(buyUrl);
-      let hostOk = false;
-      if (schemeOk) {
-        const rest = buyUrl.slice(8);
-        const cut = rest.search(/[\/?#]/);
-        const authority = cut === -1 ? rest : rest.slice(0, cut);
-        hostOk = /^[^\/?#@\\\s]+$/.test(authority);
-        if (hostOk) {
-          const colon = authority.lastIndexOf(":");
-          const host = colon === -1 ? authority : authority.slice(0, colon);
-          const port = colon === -1 ? "" : authority.slice(colon + 1);
-          hostOk = host.length > 0 &&
-            (port === "" || /^[0-9]{1,5}$/.test(port)) &&
-            (colon === -1 || authority.indexOf(":") === colon);
-        }
-      }
-      if (!schemeOk || !hostOk) {
-        throw new BadRequestError("商品链接必须是以 https:// 开头的完整网址", null);
-      }
-    }
-    if (buyChanged) e.record.set("buyUrl", buyUrl);
-    const buyLabel = (e.record.getString("buyLabel") || "").trim();
-    if (buyLabel.length > 40) throw new BadRequestError("商品链接说明最多 40 个字", null);
-    if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
-    if (e.auth && !e.auth.isSuperuser()) {
-      let banned = false;
-      try {
-        if (e.auth.getBool("isBanned")) {
-          const until = e.auth.getString("bannedUntil") || "";
-          const now = new Date().toISOString().slice(0, 19).replace("T", " ");
-          banned = !until || until >= now;
-        }
-      } catch (err) {
-        console.log("[security] 封禁判定异常，拒绝: " + err);
-        throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
-      }
-      if (banned) throw new BadRequestError("账号已被封禁", null);
-      const own = "mod-parts/" + e.auth.id + "/";
-      const key = e.record.getString("glbKey");
-      const original = e.record.original();
-      const sameSource = original.getString("glbKey") === key;
-      if (key && !sameSource && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
-        throw new BadRequestError("请使用本人作品的上传票据");
-      }
-      const processed = sameSource ? original.getString("processedKey") : "";
-      const pieces = sameSource ? original.getInt("pieceCount") : 0;
-      if (e.record.getString("processedKey") !== processed) e.record.set("processedKey", processed);
-      if (e.record.getInt("pieceCount") !== pieces) e.record.set("pieceCount", pieces);
-      e.record.set("authorId", original.getString("authorId"));
-      for (const field of ["likeCount", "favoriteCount", "commentCount"]) {
-        if (e.record.get(field) !== original.get(field)) e.record.set(field, original.get(field));
-      }
-      // B1 并发保存：rev 由钩子自增；客户端回传读到的 rev，不符 = 别窗口先保存 → 400。
-      // 不带 rev 的旧前端 PATCH（状态切换/补图）record 保持原值，自然通过。
-      const origRev = original.getInt("rev");
-      if (e.record.getInt("rev") !== origRev) {
-        throw new BadRequestError("这件作品已在别的窗口保存过，请刷新获取最新内容再编辑");
-      }
-      e.record.set("rev", origRev + 1);
-      // 下架是运营处置：作者本人不能把 hidden 改回任何其他状态（其余字段编辑不受影响）
-      if (original.getString("status") === "hidden" && e.record.getString("status") !== "hidden") {
-        throw new BadRequestError("下架状态需运营复核，不能自行重新上架");
-      }
-    }
-    // B3 旧名搜索：title 变更把旧值追加进 titleHistory（换行累积、留最近 8 条）。
-    // 作者与超管改名都留痕；连续重复不叠（同值连改只留一条）。旧行空列天然兼容。
-    const prevTitle = e.record.original().getString("title");
-    const nextTitle = e.record.getString("title");
-    if (prevTitle && nextTitle !== prevTitle) {
-      const hist = e.record.original().getString("titleHistory");
-      const lines = hist ? hist.split("\n") : [];
-      if (lines[lines.length - 1] !== prevTitle) lines.push(prevTitle);
-      e.record.set("titleHistory", lines.slice(-8).join("\n"));
-    }
-    /* R-11：补/换效果图同样计入配额（旧实现只在 create 检查，PATCH 加图可绕过）。 */
-    if (["pending", "published"].includes(e.record.getString("status"))) {
-      require(__hooks + "/_phoneGate.js").check(e.auth);
-      require(__hooks + "/_wordFilter.js").checkPart(e);
-    }
-    if (e.auth && !e.auth.isSuperuser()) require(__hooks + "/_copyright.js").guard(e, true, true);
-    if (!e.auth || !e.auth.isSuperuser()) require(__hooks + "/_patrol.js").content(e, true, "mod_parts");
-    require(__hooks + "/_mediaquota.js").commit(e, "update");
-    require(__hooks + "/_ipRegion.js").remember(e);
+    return require(__hooks + "/_modAuthoring.js").update(e);
   },
   "mod_parts"
 );
@@ -249,67 +81,21 @@ onRecordUpdateRequest(
 
 onRecordCreateRequest(
   (e) => {
-    if (e.auth && !e.auth.isSuperuser()) {
-      let ok = false, published = false;
-      try {
-        const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
-        ok = part.getString("authorId") === e.auth.id;
-        published = part.getString("status") === "published";
-      } catch (err) {
-        ok = false; // 父行查不到 = 不通过（挂到不存在的改件上是垃圾数据）
-      }
-      if (!ok) throw new BadRequestError("只能给自己的改件挂适配机体");
-      if (published) {
-        require(__hooks + "/_phoneGate.js").check(e.auth);
-
-      }
-    }
-    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",false);
-    e.next();
+    return require(__hooks + "/_modLinks.js").create(e);
   },
   "mod_part_kits"
 );
 
 onRecordUpdateRequest(
   (e) => {
-    if (e.auth && !e.auth.isSuperuser()) {
-      // 新旧两个 partId 都要归本人：否则可以"从别人的行改过来"或"改过去"
-      const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
-      for (const id of ids) {
-        let ok = false, published = false;
-        try {
-          const part = e.app.findRecordById("mod_parts", id);
-          ok = part.getString("authorId") === e.auth.id;
-          published = part.getString("status") === "published";
-        } catch (err) {
-          ok = false;
-        }
-        if (!ok) throw new BadRequestError("只能迁移自己改件之间的适配机体链接");
-        if (published) {
-          require(__hooks + "/_phoneGate.js").check(e.auth);
-
-        }
-      }
-    }
-    require(__hooks + "/_patrol.js").review(e.app,e.record,"mod_part_kits",true);
-    e.next();
+    return require(__hooks + "/_modLinks.js").update(e);
   },
   "mod_part_kits"
 );
 
 onRecordDeleteRequest(
   (e) => {
-    if (e.auth && !e.auth.isSuperuser()) {
-      let ok = false;
-      try {
-        const part = e.app.findRecordById("mod_parts", e.record.getString("partId"));
-        ok = part.getString("authorId") === e.auth.id;
-      } catch (err) {
-        ok = false;
-      }
-      if (!ok) throw new BadRequestError("只能删除自己改件的适配机体链接");
-    }
-    e.next();
+    return require(__hooks + "/_modLinks.js").remove(e);
   },
   "mod_part_kits"
 );
@@ -330,34 +116,7 @@ onRecordDeleteRequest(
  * ============================================================ */
 onRecordAfterCreateSuccess(
   (e) => {
-    try {
-      // ⚠ 常量必须在 handler 体内（LESSONS §八.8：顶层 const 在 handler 里同样
-      //   ReferenceError，而离线 harness 整文件求值拿得到 → npm test 恒绿抓不到）
-      const PREFIX = "mod-parts/";
-      const key = e.record.getString("glbKey");
-      const owner = e.record.getString("authorId");
-      // 只给「本人前缀下的真上传件」入队。运营/种子行的 glbKey 可能指向别的路径
-      // （如 lm01/parts.glb 随镜像分发、不在业务桶里），拿它去取件必然失败，
-      // 只会造出一条注定 failed 的任务行污染队列与转化率分母。
-      if (!key || key.indexOf(PREFIX) !== 0 || !owner) return;
-      // 新票据已在绑定作品的同一数据库事务内入队；保留旧客户端的入队路径。
-      if (key.startsWith(PREFIX + owner + "/ticket-")) return;
-      const col = e.app.findCollectionByNameOrId("upload_jobs");
-      e.app.save(
-        new Record(col, {
-          partId: e.record.id,
-          ownerId: owner,
-          status: "pending",
-          stage: "download",
-          inputKey: key,
-          attempts: 0,
-        })
-      );
-    } catch (err) {
-      console.log("[modparts] 入队失败（改件行已建，加工需人工补任务）: " + err);
-    } finally {
-      e.next(); // 续钩子链（realtime 广播在后），覆盖上面的早退路径
-    }
+    return require(__hooks + "/_modLifecycle.js").created(e);
   },
   "mod_parts"
 );
@@ -377,22 +136,7 @@ onRecordAfterCreateSuccess(
  * ============================================================ */
 onRecordAfterDeleteSuccess(
   (e) => {
-    try {
-      const pid = e.record.id;
-      for (const name of ["mod_part_kits", "mod_part_likes", "mod_part_favorites"]) {
-        for (const record of e.app.findRecordsByFilter(name, "partId = {:pid}", "", 0, 0, { pid })) {
-          try {
-            e.app.delete(record);
-          } catch (err) {
-            console.log("[modparts] 改件关联清理失败 " + name + " " + pid + ": " + err);
-          }
-        }
-      }
-    } catch (err) {
-      console.log("[modparts] 级联清理失败（父行已删，链接行成孤儿）: " + err);
-    } finally {
-      e.next();
-    }
+    return require(__hooks + "/_modLifecycle.js").deleted(e);
   },
   "mod_parts"
 );
@@ -410,33 +154,7 @@ onRecordAfterDeleteSuccess(
  * ============================================================ */
 onRecordAfterUpdateSuccess(
   (e) => {
-    try {
-      const rec = e.record;
-      if (rec.getString("status") !== "succeeded") return;
-      const pid = rec.getString("partId");
-      if (!pid) return;
-      const out = rec.getString("outputKey");
-      const pieces = rec.getInt("pieces");
-      const part = e.app.findRecordById("mod_parts", pid);
-      if (part.getString("authorId") !== rec.getString("ownerId") ||
-          part.getString("glbKey") !== rec.getString("inputKey")) return;
-      let changed = false;
-      if (out && part.getString("processedKey") !== out) {
-        part.set("processedKey", out);
-        changed = true;
-      }
-      if (pieces > 0 && part.getInt("pieceCount") !== pieces) {
-        part.set("pieceCount", pieces);
-        changed = true;
-      }
-      if (!changed) return;
-      e.app.save(part);
-      console.log("[modparts] 改件 " + pid + " 产物键/分件数已回写（播放端可播加工件、卡片显分件数）");
-    } catch (err) {
-      console.log("[modparts] 产物键/分件数回写失败（播放端将回落原始件）: " + err);
-    } finally {
-      e.next();
-    }
+    return require(__hooks + "/_modLifecycle.js").processed(e);
   },
   "upload_jobs"
 );

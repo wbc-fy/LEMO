@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { openPublicationIntake, publicationRuntime } from "../../international/publication-runtime.mjs";
-import { communityStore } from "../../international/store.mjs";
+import { openPublicationIntake, publicationRuntime } from "../../international/archive/publication-runtime.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 
 const cli = fileURLToPath(new URL("../../services/moderation/run.mjs", import.meta.url));
 const adapter = new URL("./global-moderation-fixture.mjs", import.meta.url);

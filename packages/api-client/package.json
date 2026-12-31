@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./domain": "./domain.ts",
+    "./note-art": "./note-art.ts",
+    "./media": "./media.ts",
     "./timeoutSignal": "./timeoutSignal.ts",
     "./site-routing": "./site-routing.ts",
     "./records": "./records.ts"

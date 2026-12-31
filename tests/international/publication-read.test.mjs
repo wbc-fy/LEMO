@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import sharp from "sharp";
-import { createCommunityServer } from "../../international/server.mjs";
-import { communityStore } from "../../international/store.mjs";
+import { createCommunityServer } from "../../international/archive/server.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 
 const origin = "http://127.0.0.1:12001", communityOrigin = "http://localhost:12002";
 const author = { subject: "a".repeat(32), eligible: true, paused: false };

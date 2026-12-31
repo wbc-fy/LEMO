@@ -31,7 +31,7 @@ COPY --from=decoder /deps/node_modules/detect-libc ./node_modules/detect-libc
 COPY --from=decoder /deps/node_modules/semver ./node_modules/semver
 RUN node -e "require('sharp')({create:{width:1,height:1,channels:3,background:'white'}}).jpeg().toBuffer().catch(()=>process.exit(1))"
 RUN mkdir /data && chown node:node /data
-COPY international/*.mjs international/schema.sql ./
+COPY international/archive/*.mjs international/archive/schema.sql ./
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 DB_PATH=/data/community.sqlite
 USER node
 EXPOSE 8787

@@ -35,24 +35,24 @@ it("国际安卓预览读取网页账号、草稿和队列时联验原站", () =
 
 it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
   for (const name of ["publications", "publication-files", "publication-preview", "publication-review", "publication-visibility", "publication-authority", "publication-review-evidence"]) {
-    expect(productScope([`international/${name}.mjs`]).targets).toEqual(["web-global", "community"]);
+    expect(productScope([`international/archive/${name}.mjs`]).targets).toEqual(["web-global", "community"]);
   }
   expect(productScope(["src/features/publish/PublicationPreview.tsx"]).targets)
     .toEqual([...pages, "community"]);
   for (const file of ["src/lib/edition/publication-query.ts", "src/lib/edition/publication-client.ts",
-    "src/lib/edition/publication-content.ts", "international/publication-read.mjs", "international/publication-discussion.mjs", "src/lib/edition/publication-discussion.ts",
+    "src/lib/edition/publication-content.ts", "international/archive/publication-read.mjs", "international/archive/publication-discussion.mjs", "src/lib/edition/publication-discussion.ts",
     "src/lib/edition/publication-interactions.ts"]) {
     expect(productScope([file])).toMatchObject({ targets: [...pages, "community"], unknown: [] });
   }
   expect(productScope(["scripts/edition-inventory.mjs", "scripts/verify-publication-recovery.mjs",
     "scripts/lib/publication-recovery.mjs"])).toMatchObject({ targets: [], unknown: [] });
-  expect(productScope(["international/publication-other.mjs"]).targets).toEqual(all);
+  expect(productScope(["international/archive/publication-other.mjs"]).targets).toEqual(all);
 });
 
 it("国际论坛界面与国内授权入口、社区服务分开核对", () => {
   expect(productScope(["src/features/edition/Forum.tsx"]).targets).toEqual(["web-global"]);
-  expect(productScope(["international/mail.mjs"]).targets).toEqual(["web-global", "community"]);
-  for (const file of ["src/features/edition/CommunityGate.tsx", "src/app/community/page.tsx", "international/protocol.mjs"]) {
+  expect(productScope(["international/archive/mail.mjs"]).targets).toEqual(["web-global", "community"]);
+  for (const file of ["src/features/edition/CommunityGate.tsx", "src/app/community/page.tsx", "international/archive/protocol.mjs"]) {
     expect(productScope([file]).targets).toEqual([...pages, "community"]);
   }
 });

@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { communityStore } from "../../international/store.mjs";
-import { publications } from "../../international/publications.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
+import { publications } from "../../international/archive/publications.mjs";
 import { seal } from "../../scripts/ops/log-vault.mjs";
 import { sealInternational } from "../../scripts/ops/international-backup-seal.mjs";
 import { disaster, restore, transfer } from "../../scripts/ops/international-backup.mjs";

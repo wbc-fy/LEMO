@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { test } from "node:test";
-import { Failure } from "../../international/protocol.mjs";
-import { readPublication } from "../../international/publication-files.mjs";
+import { Failure } from "../../international/archive/protocol.mjs";
+import { readPublication } from "../../international/archive/publication-files.mjs";
 
 const png = Buffer.from("89504e470d0a1a0a", "hex");
 const images = [

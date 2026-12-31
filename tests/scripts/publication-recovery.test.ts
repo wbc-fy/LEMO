@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { publications } from "../../international/publications.mjs";
+import { publications } from "../../international/archive/publications.mjs";
 
 const cli = fileURLToPath(new URL("../../scripts/verify-publication-recovery.mjs", import.meta.url));
 const alice = "a".repeat(32), bob = "b".repeat(32), other = "c".repeat(32);

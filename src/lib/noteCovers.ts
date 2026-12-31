@@ -1,9 +1,7 @@
 import type { CoverStyle } from "./types";
 
-/** 顺序与本机草稿索引绑定，只在末尾追加。远端只保存稳定标识。 */
-const archivedIds = ["sprout", "seaplane", "camper", "lighthouse", "train", "moon"] as const;
-export const noteArtIds = [...archivedIds, "mecha", "scout", "racer", "orbiter", "rover", "glider"] as const;
-export type NoteArtId = typeof noteArtIds[number];
+import { archivedIds, noteArtIds, type NoteArtId } from "@lemo/api-client/note-art";
+export { noteArtIds, type NoteArtId };
 export const noteArtNames: Record<NoteArtId, string> = {
   mecha: "冰川机甲", scout: "薄荷机器人", racer: "极光赛车",
   orbiter: "轨道探测器", rover: "月面巡游车", glider: "星际滑翔机",

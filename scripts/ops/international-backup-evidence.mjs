@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import { evidencePayload } from "../../international/publication-authority.mjs";
+import { evidencePayload } from "../../international/archive/publication-authority.mjs";
 import { regular, requireOk, validId } from "./log-vault.mjs";
 import { snapshot } from "../lib/publication-recovery.mjs";
 

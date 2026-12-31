@@ -28,6 +28,28 @@ export function loadCompiler(ci = false) {
   }
 }
 
+// 这些读写模块仍走全量。跨包只允许指定的类型契约，运行时代码限于同包已导出的实现。
+const contracts = new Map([
+  ["packages/api-client/domain.ts", ["./note-art"]],
+  ["packages/api-client/media.ts", ["./records", "./domain"]],
+  ["packages/auth/site-client.ts", ["pocketbase", "@lemo/api-client/site-routing", "./site-session"]],
+  ["packages/cabinet/filters.ts", ["@lemo/api-client/domain"]],
+  ["packages/cabinet/identity.ts", ["pocketbase", "@lemo/api-client/records"]],
+  ["packages/community/site-refresh.ts", ["pocketbase"]],
+  ["packages/community/messages.ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/records"]],
+  ["packages/cabinet/owner-record.ts", ["pocketbase", "@lemo/api-client/records"]],
+  ["packages/mod-parts/catalog.ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/records"]],
+  ["packages/cabinet/repository.ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/records", "./identity", "./filters"]],
+  ...["community/publishing", "mod-parts/authoring"].map(name => [
+    "packages/" + name + ".ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/media", "@lemo/api-client/records"],
+  ]),
+]);
+const implementations = new Map([
+  ["packages/community/publishing.ts", "./post-media"],
+  ["packages/mod-parts/authoring.ts", "./model-upload"],
+  ["packages/mod-parts/catalog.ts", "./links"],
+]);
+
 // 只跟踪仓库内可静态解析的业务代码和 Vitest。npm ci 前也能解析工作区的公开子路径。
 export function modelDependents(ts, root = process.cwd(), modules = ["packages/model-library/kitPrices.ts", "packages/model-library/kitMarketBars.ts"]) {
   const local = path => relative(root, path).split(sep).join("/");
@@ -72,18 +94,20 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
       }
       if (spec && ts.isStringLiteralLike(spec)) {
         const name = spec.text;
-        // 只允许已登记的纯计算模块在同一包内静态引用清单导出的源码。
         const internal = file.startsWith("packages/");
-        if (internal && (!workspaceFiles.has(file) || !owners.has(file) ||
-            !(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ||
-            !/^\.\/(?:[\w-]+\/)*[\w-]+(?:\.[jt]sx?)?$/.test(name))) {
+        const contract = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly && contracts.get(file)?.includes(name);
+        const implementation = ts.isImportDeclaration(node) && implementations.get(file) === name;
+        const pure = workspaceFiles.has(file) && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+          /^\.\/(?:[\w-]+\/)*[\w-]+(?:\.[jt]sx?)?$/.test(name);
+        if (internal && (!owners.has(file) || !(contract || implementation || pure))) {
           throw Error("无法确认包内依赖 " + file);
         }
         if (/^(?:\.|@\/|@lemo\/)/.test(name) && !/\.(?:css|json|svg)$/.test(name)) {
           const target = ts.resolveModuleName(name, full, options, ts.sys, cache).resolvedModule;
           if (!target) throw Error("无法解析 " + file + " → " + name);
           const dep = local(target.resolvedFileName);
-          if (internal && (!workspaceFiles.has(dep) || owners.get(dep) !== owners.get(file))) {
+          const owner = contract && name.startsWith("@lemo/") ? "packages/api-client" : owners.get(file);
+          if (internal && (owners.get(dep) !== owner || (!contract && !implementation && !workspaceFiles.has(dep)))) {
             throw Error("工作区依赖越界 " + file);
           }
           if (!reverse.has(dep)) reverse.set(dep, new Set());

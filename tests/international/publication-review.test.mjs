@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { once } from "../../scripts/green-review.mjs";
-import { communityStore } from "../../international/store.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 
 const alice = { subject: "a".repeat(32), eligible: true, paused: false };
 const bob = { ...alice, subject: "b".repeat(32) };

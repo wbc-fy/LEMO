@@ -85,3 +85,28 @@ it("纯文档和其他模块不加载编译器，混入高风险或未知改动�
   expect(withDependents([price], analyze).full).toBe(true);
   expect(analyze).toHaveBeenCalledOnce();
 });
+
+it("核心包能追踪共享类型，不能借类型通道导入运行代码或网页", () => {
+  const root = mkdtempSync(join(tmpdir(), "lemo-core-types-"));
+  try {
+    const put = (path: string, source: string) => writeFileSync(join(root, path), source);
+    const workspaces = ["packages/community", "packages/api-client"];
+    for (const dir of ["src", "apps", "tests", ...workspaces]) mkdirSync(join(root, dir), { recursive: true });
+    put("package.json", JSON.stringify({ workspaces }));
+    for (const dir of workspaces) put(dir + "/package.json", readFileSync(dir + "/package.json", "utf8"));
+    const types = "packages/api-client/domain.ts";
+    const module = "packages/community/messages.ts";
+    put(types, "export type Post = { id: string };");
+    put(module, 'import type { Post } from "@lemo/api-client/domain";');
+    put("tests/mail.test.ts", 'import "@lemo/community/messages";');
+    const scan = () => modelDependents(ts, root, [types]);
+    expect(scan().tests).toEqual(["tests/mail.test.ts"]);
+    for (const edge of ['import "@lemo/api-client/domain";', 'import "pocketbase";',
+      'import type { Post } from "@/lib/types";', 'import("@lemo/api-client/domain");']) {
+      put(module, edge);
+      expect(scan, edge).toThrow("无法确认包内依赖");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

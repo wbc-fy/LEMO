@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { communityStore } from "../../international/store.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 import { publicationReadFixture } from "./publication-read.test.mjs";
 
 const path = "publication-notifications";

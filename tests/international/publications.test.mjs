@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { crc32, deflateSync } from "node:zlib";
 import sharp from "sharp";
-import { createCommunityServer } from "../../international/server.mjs";
+import { createCommunityServer } from "../../international/archive/server.mjs";
 
 const origin = "http://127.0.0.1:12001";
 const communityOrigin = "http://localhost:12002";

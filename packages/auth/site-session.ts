@@ -56,17 +56,17 @@ export function createSiteSession<T extends Account>(fetch: typeof globalThis.fe
     return verifyPair(routes, { site, tools }, signal);
   }
 
-  async function restorePair(routes: SiteRoutes, saved: string, signal: AbortSignal): Promise<SitePair<T>> {
+  async function restorePair(routes: SiteRoutes, saved: string, signal: AbortSignal, active = false): Promise<SitePair<T>> {
     const pair = JSON.parse(saved) as SitePair<T>;
     const site = checked(pair.site, false);
     const tools = checked(pair.tools, true);
-    return verifyPair(routes, { site, tools }, signal);
+    return verifyPair(routes, { site, tools }, signal, active);
   }
 
-  async function verifyPair(routes: SiteRoutes, pair: SitePair<T>, signal: AbortSignal) {
+  async function verifyPair(routes: SiteRoutes, pair: SitePair<T>, signal: AbortSignal, active = false) {
     const { site, tools } = pair;
     checkPair(pair);
-    await Promise.all((["site", "tools"] as const).map(async side => {
+    const checks = (["site", "tools"] as const).map(async side => {
       const { token, record, subject } = pair[side];
       signal.throwIfAborted();
       const result = await fetch(routes[side] + "/api/lemo/international/identity", {
@@ -77,7 +77,18 @@ export function createSiteSession<T extends Account>(fetch: typeof globalThis.fe
       const reply = await result.json();
       signal.throwIfAborted();
       if (reply?.record?.id !== record.id || (reply.subject !== undefined && reply.subject !== subject)) throw invalid();
-    }));
+    });
+    if (active) {
+      // 已登录会话在任一端失败时立即退出，不能等慢端超时。
+      await Promise.all(checks);
+    } else {
+      // 首次恢复尚未写入任何 SDK。两次读取均有独立超时，不能因切页断网吞掉另一端的明确拒绝。
+      const results = await Promise.allSettled(checks);
+      const failures = results.filter(result => result.status === "rejected");
+      const denial = failures.find(({ reason }) => !(reason instanceof TypeError ||
+        (reason instanceof DOMException && reason.name === "AbortError")));
+      if (failures.length) throw (denial ?? failures[0]).reason;
+    }
     signal.throwIfAborted();
     // 两次远端核验期间，较早过期的一张票可能已失效。
     checkPair(pair);
