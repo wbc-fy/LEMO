@@ -23,6 +23,19 @@
 - [PWA](../src/features/pwa/)和[服务工作线程](../public/lemo-push.js)随主站交付。[资源准备](../src/features/cabinet/offlineAssets.ts)涉及主站与静态资源域。断网冷启动只在本人授权有效时进入[离线编辑](../src/features/cabinet/OfflineEditor.tsx)，恢复网络后重检，拒绝访问时关闭入口。[冷启动回归](../tests/e2e/specs/cabinet-cold.spec.ts)覆盖关浏览器再打开、切号与拒绝访问。
 - [Android](../mobile/README.md) 的 WebView 加载主站，[原生工程](../mobile/android/)通过[独立工作流](../.github/workflows/android-app.yml)交付。改[上传桥接](../src/lib/nativeCabinet.ts)、草稿键或回执时，两端先对齐读写兼容性。原生端另验弱网、重启、切号和重复回执，网页回归只证明网页路径。
 
+## 双版共用的读写入口
+
+两个网页沿用原站路由和页面。共享包只读取调用方传入的客户端、当前会话和网络方法。网页保留环境配置、表单、解析器和各自的按需加载入口。
+
+| 业务 | 共享实现 | PocketBase 注册与处理 |
+| --- | --- | --- |
+| 账号 | [双端会话](../packages/auth/site-client.ts) | [请求验权](../backend/pb_hooks/_sharedAccount.js)调用[身份映射与资格](../backend/pb_hooks/_sharedIdentity.js) |
+| 展柜 | [身份转换](../packages/cabinet/identity.ts)、[归属和版本](../packages/cabinet/owner-record.ts)、[读写仓库](../packages/cabinet/repository.ts) | [照片注册](../backend/pb_hooks/cabinetphotos.pb.js)调用[上传、读取和清理](../backend/pb_hooks/_cabinetPhotos.js) |
+| 社区 | [发布编辑](../packages/community/publishing.ts)、[私信](../packages/community/messages.ts)、[会话补拉](../packages/community/site-refresh.ts) | [内容写入审核](../backend/pb_hooks/moderation.pb.js)分创建、编辑两路，[私信路由](../backend/pb_hooks/messages.pb.js)分成员操作和管理员调阅 |
+| 改件 | [投稿编辑](../packages/mod-parts/authoring.ts)、[公开详情与型号关联](../packages/mod-parts/catalog.ts) | [事件注册](../backend/pb_hooks/modparts.pb.js)分别调用投稿、机体关联及加工回执模块 |
+
+[原站类型](../src/lib/types.ts)重导出[共享契约](../packages/api-client/domain.ts)。改字段仍要逐项检查表单、序列化、服务端权限与旧数据。
+
 ## 展柜与预拼装
 
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
@@ -42,7 +55,7 @@
 | --- | --- | --- |
 | 国内后端 | [backend-cn](../services/backend-cn/index.mjs) | 复用 backend 下的 PocketBase 可执行文件、迁移和钩子。版本取自 backend/Dockerfile，容器仍用原 entrypoint.sh |
 | 配对国际站 | [backend-global/compose.yml](../services/backend-global/compose.yml) | 复用原站网页、PocketBase 与可选加工器，独立卷和管理权限。见[双站说明](WEB-EDITIONS.md) |
-| 旧国际社区 | [backend-global](../services/backend-global/index.mjs) | 命令行复用 international/start.mjs。浏览器联验使用同一创建函数和临时库。容器仍从原目录启动 |
+| 旧国际社区 | [backend-global](../services/backend-global/index.mjs) | 命令行复用 international/archive/start.mjs。浏览器联验使用同一创建函数和临时库。容器仍从原目录启动 |
 | 小乐结算 | [ai](../services/ai/index.ts) | 按同一请求号汇总用量，真实鉴权和用量回报由原接口注入 |
 | 通知 | [notification](../services/notification/index.ts) | 按设备端点选择原生或网页投递，密钥、签名及网络请求保留在原接口 |
 

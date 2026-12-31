@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { once } from "../../scripts/green-review.mjs";
-import { communityStore } from "../../international/store.mjs";
-import { evidencePayload, openPublicationAuthority } from "../../international/publication-authority.mjs";
-import { receiptPayload } from "../../international/publication-review-evidence.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
+import { evidencePayload, openPublicationAuthority } from "../../international/archive/publication-authority.mjs";
+import { receiptPayload } from "../../international/archive/publication-review-evidence.mjs";
 
 const actor = { subject:"a".repeat(32), eligible:true, paused:false };
 const id = "intl_post_evidence";

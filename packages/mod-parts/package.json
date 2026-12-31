@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./catalog": "./catalog.ts",
+    "./authoring": "./authoring.ts",
     "./placement": "./placement.ts",
     "./availability": "./availability.ts",
     "./sort": "./sort.ts",

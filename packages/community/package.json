@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./site-refresh": "./site-refresh.ts",
+    "./messages": "./messages.ts",
+    "./publishing": "./publishing.ts",
     "./discussion": "./discussion.ts",
     "./mail": "./mail.ts",
     "./postPage": "./postPage.ts",

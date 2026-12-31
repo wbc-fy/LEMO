@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { communityStore } from "../../international/store.mjs";
-import { publications } from "../../international/publications.mjs";
-import { evidencePayload, openPublicationAuthority } from "../../international/publication-authority.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
+import { publications } from "../../international/archive/publications.mjs";
+import { evidencePayload, openPublicationAuthority } from "../../international/archive/publication-authority.mjs";
 import { sealInternational } from "../../scripts/ops/international-backup-seal.mjs";
 import { disaster, restore, transfer } from "../../scripts/ops/international-backup.mjs";
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { configuredStorage, createObjectStorage } from "../../international/object-storage.mjs";
+import { configuredStorage, createObjectStorage } from "../../international/archive/object-storage.mjs";
 
 const config = {
   accountId: "a".repeat(32), bucket: "private-test", timeoutMs: 2500,

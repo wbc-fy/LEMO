@@ -1,4 +1,5 @@
-export type CabinetSortDir = "asc" | "desc";
+import type { CabinetSortDir } from "@lemo/api-client/domain";
+export type { CabinetSortDir };
 
 /**
  * R-10 后续：公开展柜分页的查询条件——搜索 / 状态筛选 / 排序**一律下推服务端**。

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
+    "./site-client": "./site-client.ts",
     "./authFlow": "./authFlow.ts",
     "./authTransition": "./authTransition.ts",
     "./site-session": "./site-session.ts",

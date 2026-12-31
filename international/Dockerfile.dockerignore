@@ -11,5 +11,5 @@
 !packages/model-library/package.json
 !packages/ui/package.json
 !packages/viewer-3d/package.json
-!international/*.mjs
-!international/schema.sql
+!international/archive/*.mjs
+!international/archive/schema.sql

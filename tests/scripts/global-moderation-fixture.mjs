@@ -18,10 +18,10 @@ registerHooks({
   },
 });
 
-const { communityStore } = await import("../../international/store.mjs");
-const { openPublicationAuthority, evidencePayload } = await import("../../international/publication-authority.mjs");
-const { receiptPayload } = await import("../../international/publication-review-evidence.mjs");
-const { openPublicationIntake } = await import("../../international/publication-runtime.mjs");
+const { communityStore } = await import("../../international/archive/store.mjs");
+const { openPublicationAuthority, evidencePayload } = await import("../../international/archive/publication-authority.mjs");
+const { receiptPayload } = await import("../../international/archive/publication-review-evidence.mjs");
+const { openPublicationIntake } = await import("../../international/archive/publication-runtime.mjs");
 const mode = process.env.TEST_REVIEW_MODE;
 const owner = "a".repeat(32);
 const id = "intl_post_offline";

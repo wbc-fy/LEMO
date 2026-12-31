@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import sharp from "sharp";
-import { openPublications } from "../../international/publications.mjs";
-import { communityStore } from "../../international/store.mjs";
+import { openPublications } from "../../international/archive/publications.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 
 const owner = { subject:"a".repeat(32), eligible:true, paused:false };
 const other = { ...owner, subject:"b".repeat(32) };

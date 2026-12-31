@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { expect, it } from "vitest";
 import { isolatedPaths, pocketBaseRuntime, resolvePocketBaseBinary } from "../../services/backend-cn/index.mjs";
 import { createCommunityServer } from "../../services/backend-global/index.mjs";
-import { createCommunityServer as original } from "../../international/server.mjs";
+import { createCommunityServer as original } from "../../international/archive/server.mjs";
 import { productScope } from "../../scripts/lib/product-scope.mjs";
 
 const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts;
@@ -35,7 +35,7 @@ it("国际入口复用原创建函数与命令行校验，无效端口在监听�
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("请配置有效端口");
   expect(readFileSync("international/Dockerfile", "utf8")).toContain('CMD ["node","start.mjs"]');
-  expect(productScope([file]).targets).toEqual(productScope(["international/start.mjs"]).targets);
+  expect(productScope([file]).targets).toEqual(productScope(["international/archive/start.mjs"]).targets);
 }, 20000);
 
 it("服务端入口与原接口保持一致的联验范围", () => {

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { afterEach, expect, it } from "vitest";
 import { rehearseHistory } from "../../scripts/lib/history-queue.mjs";
-import { submissionDigest } from "../../international/publications.mjs";
+import { submissionDigest } from "../../international/archive/publications.mjs";
 
 const revision = "a".repeat(64);
 const subject = "b".repeat(32);

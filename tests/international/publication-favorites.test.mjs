@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { communityStore } from "../../international/store.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 import { publicationReadFixture } from "./publication-read.test.mjs";
 
 const favorite = "publication-favorite";

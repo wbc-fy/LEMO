@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { communityStore } from "../../international/store.mjs";
-import { publications } from "../../international/publications.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
+import { publications } from "../../international/archive/publications.mjs";
 import { inspectInternational, verifyRecovery } from "../../scripts/lib/publication-recovery.mjs";
 
 function fixture(run: (source: string, copy: string) => void) {

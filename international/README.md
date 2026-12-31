@@ -1,11 +1,11 @@
-# 乐模国际版部署
+# 历史独立社区兼容与恢复
 
-`https://lemo67.net` 独立部署完整 Next.js 网站和同源社区服务。网页复用原站路由、导航和控件，使用国内账号、资料库、展柜和改件服务。社区服务独立保存新论坛、评论、私信及其治理记录，也接收国际站新广场图文和附件。开关、存量数据和回退见[双版站点说明](../docs/WEB-EDITIONS.md)。
+当前完整国际站使用[双站原站部署](../docs/WEB-EDITIONS.md)及[配对编排](../services/backend-global/compose.yml)，复用原站 Next、PocketBase 和业务钩子。下文只适用于独立社区的旧库恢复、兼容测试和隔离演练。不得将旧目录或数据库挂到正式配对站。
 
 ## 构建与运行
 
 - 从仓库根目录按[独立编排](compose.yml)构建两个镜像。网页使用根 Dockerfile，构建时设 `NEXT_PUBLIC_LEMO_EDITION=international`。复用国内公开的 `NEXT_PUBLIC_ASSETS_BASE`、`NEXT_PUBLIC_PHOTO_CDN`、`NEXT_PUBLIC_PHOTO_UPLOAD` 和运营方展示配置。核验部署域名的 CORS、图片防盗链和模型直传。不要复制国内环境文件、签名密钥、账号库和业务卷。
-- [社区服务镜像](Dockerfile)使用 Node.js 24，按根锁文件装入 sharp 和所需依赖，构建时验证 JPEG 编码。单实例使用独立持久卷，容器内由 node 用户运行。单独调试先在仓库根目录安装依赖，注入配置后执行 `node international/start.mjs`，根路径不提供页面。
+- [社区服务镜像](Dockerfile)使用 Node.js 24，按根锁文件装入 sharp 和所需依赖，构建时验证 JPEG 编码。单实例使用独立持久卷，容器内由 node 用户运行。单独调试先在仓库根目录安装依赖，注入配置后执行 `node international/archive/start.mjs`，根路径不提供页面。
 - 在独立环境注入密钥后执行 `docker compose -f international/compose.yml config --quiet`，不输出解析后的完整配置。按发版流程发布两个镜像，预构建时将两处 build 替换为对应的 image。不要把密钥传入前端或构建参数。
 
 | 配置 | 值 |
@@ -85,7 +85,7 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 - 仅在独立国际服务及其本地审核进程显式设置 `LEMO_PUBLICATION_R2_CONFIG`，值为只读挂载的绝对路径。文件为最多 4096 字节的 UTF-8 JSON 对象，含 `accountId`、`bucket`、`accessKeyId` 和 `secretAccessKey`，可选整数 `timeoutMs` 为 1–120000，默认 15000。仅给国际专用私有桶的对象读写和删除权限。不要使用公共域名、共享桶、国内凭据、数据库目录或仓库内文件。账户及桶首次启用后与库绑定，移除或换错配置拒绝启动。轮换同一桶的凭据不改变绑定。
 - 只向固定的 R2 HTTPS 端点传输，使用镜像内 curl 的 SigV4 和子进程专用凭据。对象名仅含 `private/intl-photo/` 和随机值。先验票、校验投稿及配额，再条件写，超时等写入异常最多补一次条件写。逐张回读检查长度、SHA-256 和原始内容，重新验票后才在事务中收稿。失败时保留原稿，客户端可用原编号重试。上传总时限 120 秒，预览 15 秒，断线或超时中止对象请求。撤稿同步作废同一账号同一编号的在途上传。单实例从首次验票前跟踪请求，表单尚未读完时只保留撤回稿号的摘要，每请求至多 64 个，溢出拒绝旧写入，请求结束即释放。进入对象传输后由库内登记继续拦截。
 - 作者和获准读者只能经原预览或图文接口取去除元数据的缩略图。已登记副本读取异常或与主库不符时拒绝出图。撤稿时立即断开读取并登记删除，未完成收稿的临时对象保留一小时。服务每分钟最多清理 20 个到期对象，失败延后五分钟重试，重启继续。运维需检查 `publication_cleanup` 到期积压。只允许一份活动库运行清理，禁止用旧快照连接在用桶演练。
-- 可运行 `node international/publication-runtime.mjs check` 离线检查配置和既有库的桶绑定，不发起网络请求。只配置 R2 时，输出 `bound` 表示已匹配，`unbound` 表示尚未绑定。此检查不能验证桶权限或远程对象可用性。
+- 可运行 `node international/archive/publication-runtime.mjs check` 离线检查配置和既有库的桶绑定，不发起网络请求。只配置 R2 时，输出 `bound` 表示已匹配，`unbound` 表示尚未绑定。此检查不能验证桶权限或远程对象可用性。
 - 启用前离线备份并验证恢复。回退须保留社区库、授权库、对象副本及删除队列，先停止写入和清理，核对副本完整性与撤权记录。不要直接切回不识别副本的旧服务。合成测试用 `node --test tests/international/object-storage.test.mjs tests/international/publication-storage.test.mjs tests/international/publications.test.mjs`，不会连接真实桶。
 
 ### 图文私有审核队列（仅限离线契约测试）
@@ -126,9 +126,9 @@ python3 -B scripts/edition-oss-cors.py mods < ../mods.original.xml > ../mods.can
 ```
 
 - `mode` 仅接受 `read` 或 `discussion`。前者只装配图文读取，后者同时开启既有讨论及关联互动能力。两者均要求四把独立 Ed25519 公钥，格式为 44 字节 SPKI DER 的标准 Base64。禁止填入私钥、证书、密钥路径或签发凭据。显式空配置、字段缺失、多余字段、角色复用公钥、数据库不可用或混库时拒绝启动。
-- `DB_PATH` 指向已由当前版本初始化、包含审核来源表的独立社区库。授权库使用另一文件。仅首次为全新隔离环境执行 `node international/publication-runtime.mjs init`，独占创建新文件，不覆盖已有库。普通启动和 `check` 都要求授权库已存在。遗失授权库时必须恢复并核对撤权历史，禁止用空库顶替。
-- 运行 `node international/publication-runtime.mjs check` 检查装配，不监听端口。成功仅输出模式，不能证明已有有效许可。每次展示仍须重新检查签名、时限、绑定和双向屏蔽，审核票据还必须由配置的服务公钥对应的可信流程领取并完成。普通模拟任务即使另有单签记录也不可展示。
-- `node international/publication-runtime.mjs receive` 从标准输入一次读取一个最多 16 KiB 的 UTF-8 JSON 对象，不把凭据放在命令行。普通证据使用 `{record,signature}`，只允许作者资格、展示许可及三类撤权。签名均为 64 字节的标准 Base64。有效重放返回 `accepted: false`。审核通过只能使用 `{nonce,envelope}`，其中 `envelope` 是下节双签回执，两个签名字段同样使用标准 Base64。错误以非零状态退出，命令不输出原文、凭据、签名或异常详情。
+- `DB_PATH` 指向已由当前版本初始化、包含审核来源表的独立社区库。授权库使用另一文件。仅首次为全新隔离环境执行 `node international/archive/publication-runtime.mjs init`，独占创建新文件，不覆盖已有库。普通启动和 `check` 都要求授权库已存在。遗失授权库时必须恢复并核对撤权历史，禁止用空库顶替。
+- 运行 `node international/archive/publication-runtime.mjs check` 检查装配，不监听端口。成功仅输出模式，不能证明已有有效许可。每次展示仍须重新检查签名、时限、绑定和双向屏蔽，审核票据还必须由配置的服务公钥对应的可信流程领取并完成。普通模拟任务即使另有单签记录也不可展示。
+- `node international/archive/publication-runtime.mjs receive` 从标准输入一次读取一个最多 16 KiB 的 UTF-8 JSON 对象，不把凭据放在命令行。普通证据使用 `{record,signature}`，只允许作者资格、展示许可及三类撤权。签名均为 64 字节的标准 Base64。有效重放返回 `accepted: false`。审核通过只能使用 `{nonce,envelope}`，其中 `envelope` 是下节双签回执，两个签名字段同样使用标准 Base64。错误以非零状态退出，命令不输出原文、凭据、签名或异常详情。
 - 受信本地适配器通过 `openPublicationIntake(process.env)` 打开，结束时在 `finally` 调用 `close()`。收到作者资格后，`claim(owner)` 返回下一份任务及绑定信息或空值，`image(owner,ticket,nonce,index)` 按序读取图片。原件、文字及领取凭据只允许在受信环境处理，禁止写入日志。用 `receive(input)` 或上述命令提交已经落地的回执。审核成功后仍须独立展示许可，受信方确认作者发布请求后才调用 `authorize(owner,id,ticket)`。上述进程内方法不面向浏览器。
 - 离线验收执行 `node --test tests/international/publication-runtime.test.mjs`，只用合成稿件、临时库和内存测试密钥。停用时移除配置变量并重启，保留社区库、授权库及其日志文件。公钥轮换、备份恢复和撤权时效仍须独立核验。
 

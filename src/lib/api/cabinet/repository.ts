@@ -1,186 +1,24 @@
 import { sessionUserId, sessionHandle } from "../../pocketbase";
 import { sharedAccount } from "../core/site-routing";
 import { checkedRead, cabinetClient, cabinetData, cabinetOwner, cabinetPublic, reader, readOwner } from "./identity";
-import type { OwnedModel } from "../../types";
 import { q, remoteBoot, rk } from "../core";
-import type { Row } from "../core";
 import { CabinetConflict, checkOwner, ownerFilter, versionOptions } from "../core/owner-record";
 import { listPage, listPreview } from "../core/records";
-import type { CabinetPageQuery } from "./filters";
 import { ownedQuery, virtualQuery, setQuery } from "./filters";
 
-/** 展柜远端仓库。这里保留表名、真实行号、版本参数与客户端选择。 */
-type CabinetTable = "owned_models" | "virtual_collectibles" | "collection_sets";
-export type CabinetItem = { id: string; ownerId: string };
+import { createCabinetRepository } from "@lemo/cabinet/repository";
 
-/** 优先识别字段错误码，兼容升级前的服务端。 */
-export function isVersionConflict(err: unknown): boolean {
-  const st = (err as { status?: number })?.status;
-  const msg =
-    (err as { response?: { message?: string } })?.response?.message ??
-    (err as { message?: string })?.message ??
-    "";
-  const data = (err as { response?: { data?: { expectedUpdatedAt?: { code?: string } } } })?.response?.data;
-  return st === 400 && (data?.expectedUpdatedAt?.code === "cabinet_conflict" || msg.includes("别的设备"));
-}
-
-export function checkReceipt(item: CabinetItem, row: Row) {
-  checkOwner(item.ownerId);
-  if (!row.id || !row.updated || row.ownerId !== cabinetOwner(item.ownerId) || (row.legacyId || row.id) !== item.id)
-    throw new CabinetConflict("无法确认保存结果，请刷新后核对");
-}
-
-export function createRecord(table: CabinetTable, data: Row) {
-  return cabinetClient().collection(table).create<Row>(cabinetData(data));
-}
-
-export function updateRecord(table: CabinetTable, rowId: string, data: Row, base?: string) {
-  return cabinetClient().collection(table).update<Row>(rowId, cabinetData(data), versionOptions(base));
-}
-
-export function modelPage(ownerId: string, page: number, perPage: number, query: CabinetPageQuery, legacy: boolean, publicOnly = false) {
-  // 公开链接的 ownerId 已由国内公开 handle 解析，不能被当前查看者的站点身份重新解释。
-  if (sharedAccount && publicOnly) {
-    const options = ownedQuery(ownerId, query, legacy);
-    options.filter += ' && isPublic=true && reviewKey=""';
-    return listPage("owned_models", page, perPage, options, cabinetPublic());
-  }
-  // 浏览器查看其他玩家的展柜时必须使用匿名客户端。
-  const client = sharedAccount ? reader(ownerId) : typeof window === "undefined" || sessionUserId() === ownerId ? cabinetClient() : cabinetPublic();
-  return checkedRead(() => listPage("owned_models", page, perPage, ownedQuery(readOwner(ownerId), query, legacy), client));
-}
-
-export function virtualPage(ownerId: string, page: number, perPage: number, query: CabinetPageQuery, publicOnly = false) {
-  if (sharedAccount && publicOnly) {
-    const options = virtualQuery(ownerId, query);
-    options.filter += ' && isPublic=true && reviewKey=""';
-    return listPage("virtual_collectibles", page, perPage, options, cabinetPublic());
-  }
-  return checkedRead(() => listPage("virtual_collectibles", page, perPage, virtualQuery(readOwner(ownerId), query), sharedAccount ? reader(ownerId) : undefined));
-}
-
-export function setPage(handle: string, page: number, perPage: number, query: CabinetPageQuery) {
-  return checkedRead(() => listPage("collection_sets", page, perPage, setQuery(handle, query), sharedAccount ? cabinetPublic() : undefined));
-}
-
-/** 供全柜合并及离线副本使用。分页与部分投影有各自的入口。 */
-export function ownerRows(table: CabinetTable, owner: string) {
-  const byHandle = table === "collection_sets";
-  if (sharedAccount && byHandle) {
-    // 本人页传入站点资料的 handle，国内 PB 会用国内资料重写 ownerHandle。
-    // 只对当前配对账号的两种本人标识使用认证读取。其他人的 handle 仍走匿名查询。
-    const site = sessionUserId();
-    const own = site && owner && (owner === sessionHandle() || owner === cabinetClient().authStore.record?.handle);
-    if (site && own) {
-      const remote = cabinetOwner(site);
-      return checkedRead(async () => {
-        const rows = await cabinetClient().collection(table).getFullList<Row>({
-          filter: "ownerId=" + q(remote), sort: "-created,id", requestKey: rk(),
-        });
-        if (rows.some(row => row.ownerId !== remote)) throw Error("无法核对收藏集归属");
-        // 保留工具端 ownerId 交给 mapSet 统一转换，不能在这里提前替换两次。
-        return rows.map(row => ({ ...row, ownerHandle: owner }));
-      });
-    }
-  }
-  const field = byHandle ? "ownerHandle" : "ownerId";
-  const client = byHandle ? (sharedAccount ? cabinetPublic() : cabinetClient()) : reader(owner);
-  return checkedRead(() => client.collection(table).getFullList<Row>({
-    filter: field + "=" + q(byHandle ? owner : readOwner(owner)), sort: "-created,id", requestKey: rk(),
-  }));
-}
-
-export function kitRows(ownerId: string) {
-  return checkedRead(() => reader(ownerId).collection("owned_models").getFullList<Row>({
-    filter: `ownerId=${q(readOwner(ownerId))}`, fields: "id,legacyId,kitId", requestKey: rk(),
-  }));
-}
-
-export function findPublicSet(ownerHandle: string, setId: string) {
-  return cabinetPublic().collection("collection_sets").getFirstListItem<Row>(
-    "legacyId=" + q(setId) + " && ownerHandle=" + q(ownerHandle), { requestKey: rk() },
-  );
-}
-
-/** 仅当公开展柜跨页且打开筛选时读取候选项，不拉取图片和私密字段。 */
-export async function getCabinetFacets(ownerId: string) {
-  await remoteBoot();
-  return reader(ownerId).collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "productLine" | "craftNote" | "status">>({
-    filter: `ownerId=${q(readOwner(ownerId))}`,
-    fields: "id,modelName,brand,productLine,craftNote,status",
-    requestKey: rk(),
-  });
-}
-
-export async function removeRemoteModel(id: string, ownerId: string) {
-  const checkOwner = () => {
-    if (sessionUserId() !== ownerId) throw new Error("账号状态已变化，请重新登录后再试");
-  };
-  checkOwner();
-  // 与 withId 一致。没有 legacyId 的旧记录使用真实 id，同一用户若有歧义则停止。
-  const remoteOwner = cabinetOwner(ownerId);
-  const client = cabinetClient();
-  const items = await listPreview("owned_models", 2, {
-    filter: ownerFilter(remoteOwner, id),
-    fields: "id",
-  }, client).catch(() => { throw new Error("无法核对云端藏品，请联网后重试"); });
-  checkOwner();
-  if (cabinetOwner(ownerId) !== remoteOwner) throw Error("账号已切换");
-  if (items.length > 1) throw new Error("检测到重复藏品编号，已停止删除，请联系管理员");
-  if (items.length) {
-    const rowId = items[0].id;
-    if (typeof rowId !== "string" || !rowId || !await client.collection("owned_models").delete(rowId, { requestKey: rk() }).catch(() => false)) {
-      throw new Error("未能确认云端删除，已保留本机记录，请刷新后重试");
-    }
-  } else {
-    // 列表规则可能把失效身份过滤成 200 空页。验真当前凭据，不能覆盖期间切换的会话。
-    const token = client.authStore?.token;
-    const path = token?.startsWith("lweb_") ? "/api/lemo/international/identity" : "/api/collections/users/auth-refresh";
-    const auth = await client.send<{ record?: { id?: string } }>(path, {
-      method: "POST", requestKey: rk(), query: { fields: "record.id" }, cache: "no-store", redirect: "error",
-      ...(token ? { headers: { Authorization: token } } : {}),
-    }).catch(() => null);
-    if (auth?.record?.id !== remoteOwner) throw new Error("无法确认当前账号，已保留本机记录，请重新登录后再试");
-  }
-  checkOwner();
-}
-
-/** 只给分享页补齐一批已引用的藏品，允许旧编号和真实行号。 */
-export function showcaseRows(table: "owned_models" | "virtual_collectibles", owner: string, ids: string[]) {
-  const filter = "ownerId=" + q(readOwner(owner)) + " && (" + ids
-    .map(id => "(legacyId=" + q(id) + " || id=" + q(id) + ")").join(" || ") + ")";
-  return (sharedAccount ? cabinetPublic() : cabinetClient()).collection(table).getFullList<Row>({ filter, requestKey: rk(), cache: "no-store" });
-}
-
-/** 收藏集按关联的真实行号读取，不携带柜主会话。 */
-export function publicModelRows(ownerId: string, ids: string[]) {
-  const filter = "ownerId=" + q(readOwner(ownerId)) + " && (" + ids.map(id => "id=" + q(id)).join(" || ") + ")";
-  return cabinetPublic().collection("owned_models").getFullList<Row>({ filter, requestKey: rk(), cache: "no-store" });
-}
-
-export function findPublicModel(ownerId: string, legacyId: string) {
-  const client = !sharedAccount && typeof window === "undefined" ? cabinetClient() : cabinetPublic();
-  return client.collection("owned_models").getFirstListItem<Row>(
-    ownerFilter(readOwner(ownerId), legacyId) + ' && isPublic=true && reviewKey=""',
-    { requestKey: rk(), cache: "no-store" },
-  );
-}
-
-export function saveStage(previous: string[], ids: string[]) {
-  return cabinetClient().send("/api/lemo/cabinet/stage", {
-    method: "PUT", body: { previous, ids }, requestKey: rk(),
-  });
-}
-
-export function removeTag(owner: string, id: string, explicit = false) {
-  checkOwner(owner);
-  const tags = cabinetClient().collection("owned_model_parts");
-  return explicit ? tags.delete(id, {query:{unlink:id}}) : tags.delete(id);
-}
-
-export function addTag(owner: string, ownedModelId: string, tag: { modPartId: string } | { note: string } | { siteRef:string }) {
-  checkOwner(owner);
-  if ("siteRef" in tag && !sharedAccount) throw Error("该关联在国内版无法查看");
-  if (sharedAccount && "modPartId" in tag) throw Error("此改件尚未关联国内目录");
-  return cabinetClient().collection("owned_model_parts").create({ ownedModelId, ...tag });
-}
+export { isVersionConflict, type CabinetItem } from "@lemo/cabinet/repository";
+export const {
+  checkReceipt, createRecord, updateRecord, modelPage, virtualPage, setPage, ownerRows, kitRows,
+  findPublicSet, getCabinetFacets, removeRemoteModel, showcaseRows, publicModelRows,
+  findPublicModel, saveStage, removeTag, addTag,
+} = createCabinetRepository({
+  sharedAccount: () => sharedAccount, checkedRead, cabinetClient, cabinetData, cabinetOwner, cabinetPublic, reader, readOwner,
+  sessionUserId: () => sessionUserId(), sessionHandle: () => sessionHandle(),
+  q: s => q(s), remoteBoot: () => remoteBoot(), rk: () => rk(),
+  conflict: message => new CabinetConflict(message), checkOwner: owner => checkOwner(owner),
+  ownerFilter: (...args) => ownerFilter(...args), versionOptions: base => versionOptions(base),
+  listPage: (...args) => listPage(...args), listPreview: (...args) => listPreview(...args),
+  ownedQuery, virtualQuery, setQuery,
+});

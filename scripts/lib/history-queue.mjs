@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { array, checkImage, withSnapshot } from "../edition-inventory.mjs";
-import { communityStore } from "../../international/store.mjs";
-import { readPublication } from "../../international/publication-files.mjs";
-import { submissionDigest } from "../../international/publications.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
+import { readPublication } from "../../international/archive/publication-files.mjs";
+import { submissionDigest } from "../../international/archive/publications.mjs";
 import { readTagKey } from "../../src/lib/siteTags.ts";
-import { isSubject } from "../../international/protocol.mjs";
+import { isSubject } from "../../international/archive/protocol.mjs";
 
 function ensure(ok) {
   if (!ok) throw Error("历史图文演练已回滚");

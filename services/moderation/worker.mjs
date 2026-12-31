@@ -1,5 +1,5 @@
 import { verdict } from "../../scripts/lib/green-protocol.mjs";
-import { isSubject } from "../../international/protocol.mjs";
+import { isSubject } from "../../international/archive/protocol.mjs";
 import { runModeration } from "./index.mjs";
 
 // 只转换审核服务响应。国内检测器会上传到指定地域的临时桶，国际任务由调用方注入传输端。

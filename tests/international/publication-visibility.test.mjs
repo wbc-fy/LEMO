@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { communityStore } from "../../international/store.mjs";
+import { communityStore } from "../../international/archive/store.mjs";
 
 const person = key => ({ subject: key.repeat(32), eligible: true, paused: false });
 const a = person("a"), b = person("b"), viewer = person("v");

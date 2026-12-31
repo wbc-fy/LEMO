@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import { isSubject } from "../../international/protocol.mjs";
+import { isSubject } from "../../international/archive/protocol.mjs";
 import { runReviewTask } from "./worker.mjs";
 
 // 命令参数由受信平台固定。输入只允许一个社区号，不能通过任务载荷指定模块、凭据或审核结论。

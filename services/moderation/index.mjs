@@ -1,6 +1,6 @@
 import { once } from "../../scripts/lib/green-protocol.mjs";
 import { createHash } from "node:crypto";
-import { isSubject } from "../../international/protocol.mjs";
+import { isSubject } from "../../international/archive/protocol.mjs";
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
