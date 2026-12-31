@@ -41,7 +41,7 @@ export function isSafeHelpHref(href: string): boolean {
   return value === "/help" || /^\/help#[A-Za-z0-9_-]{1,40}$/.test(value);
 }
 
-function cleanText(value: unknown, max: number): string {
+export function cleanCitationText(value: unknown, max: number): string {
   return String(value ?? "")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .trim()
@@ -62,13 +62,13 @@ export function normalizeClientCitations(value: unknown): CitationSource[] {
     const number = citationMarkerNumber(String(row.marker ?? ""));
     if (number === null || seen.has(number)) continue;
     const href = String(row.href ?? "");
-    const sourceId = cleanText(row.sourceId, 200);
+    const sourceId = cleanCitationText(row.sourceId, 200);
     const scoped = sourceId.startsWith("kits/kit:");
     if (scoped && !isSiteKitHref(href, sourceId.slice(5))) continue;
     if (!scoped && !isSafeHelpHref(href) && !/^\/(?:kits|mod-parts)(?:\/[a-z0-9]{15})?$/.test(href)) continue;
-    const title = cleanText(row.title, 120);
-    const section = cleanText(row.section, 200);
-    const excerpt = cleanText(row.excerpt, 2000);
+    const title = cleanCitationText(row.title, 120);
+    const section = cleanCitationText(row.section, 200);
+    const excerpt = cleanCitationText(row.excerpt, 2000);
     if (!title || !section || !excerpt || !sourceId) continue;
     seen.add(number);
     const thumbnail = typeof row.thumbnail === "string" &&

@@ -115,7 +115,7 @@ function verify(e, exchange) {
     return { subject:body.reviewSubject, paused:require(__hooks + "/_patrol.js").config(e.app).mode === "stop" };
   }
   // 旧论坛的作者、收件人和楼层查询已退役。授权接口不再接收社区内容编号。
-  const fields = exchange ? ["code"] : ["token", "web", "signout", "profile"];
+  const fields = exchange ? ["code"] : ["token", "web", "signout", "profile", "purpose", "confirmation"];
   if (Object.keys(body).some(name => !fields.includes(name))) throw new ForbiddenError();
   const value = body[exchange ? "code" : "token"];
   if (typeof value !== "string" || !/^[a-zA-Z0-9]{48}$/.test(value)) throw new ForbiddenError();
@@ -137,6 +137,8 @@ function verify(e, exchange) {
       const body = e.requestInfo().body;
       if (body.profile === true && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
         out.profile = require(__hooks + "/_sharedProfile.js").read(user);
+      if ("confirmation" in body && !body.web && !body.signout && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+        out.confirmed = require(__hooks + "/_confirmation.js").consume(app,digest,body);
       if (body.signout === true) {
         app.db().newQuery("DELETE FROM lemo_community_tickets WHERE digest={:digest} OR (stage='web' AND credential={:digest})")
           .bind({ digest }).execute();

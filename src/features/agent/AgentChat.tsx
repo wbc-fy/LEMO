@@ -12,7 +12,8 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { IconChevronLeft, IconHourglass, IconSpark } from "@/components/ui/Icons";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
-import { pb } from "@/lib/pocketbase";
+import { ensureSession, pb } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { cn } from "@/lib/utils";
 import { useAgentStore } from "./agentStore";
 import AgentHistory from "./AgentHistory";
@@ -45,8 +46,10 @@ export default function AgentChat() {
   useLayoutEffect(() => {
     const client = pb();
     const sync = () => setOwner(client.authStore.isValid ? client.authStore.record?.id ?? "" : "");
-    sync();
-    return client.authStore.onChange(sync);
+    const unsubscribe = client.authStore.onChange(sync, true);
+    // 全屏页跳过 MainShell 的普通启动。直达或刷新时也要恢复已核验的双站会话。
+    if (sharedAccount) void ensureSession().catch(() => {});
+    return unsubscribe;
   }, [setOwner]);
 
   useEffect(() => {

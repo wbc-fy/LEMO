@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import { useAuth } from "@/features/auth/useAuth";
-import { readLinks } from "@/features/cabinet/kitLinks";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
 import ModPartCard from "@/features/modparts/ModPartCard";
-import { cabinetKitReferences } from "@/lib/api/cabinet";
+import { ownedKitIds } from "@/features/modparts/KitMarket";
 import { kitsByIds } from "@/lib/api/kits/search";
 import { listModPartsPage } from "@/lib/api/modparts";
-import { activeKitIds, kitUrl } from "@/lib/kitMarket";
+import { kitUrl } from "@/lib/kitMarket";
 import { cabinetPicks } from "@/lib/cabinetPicks";
 import { displayKitTitle } from "@/lib/kitText";
 import type { Kit } from "@/lib/types";
@@ -27,11 +27,8 @@ function Owned({ uid }: { uid: string }) {
   useEffect(() => {
     let active = true;
     setFailed(false);
-    cabinetKitReferences(uid).then(models => {
-      if (!active) return;
-      const links = readLinks(uid);
-      for (const model of models) if (model.kitId) links.set(model.id, model.kitId);
-      setIds([...activeKitIds(links, models)].filter(id => /^[a-z0-9]{15}$/.test(id)));
+    ownedKitIds(uid).then(ids => {
+      if (active) setIds([...ids].filter(id => /^[a-z0-9]{15}$/.test(id) || (siteKit(id) && siteLink(id))));
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [uid, attempt]);

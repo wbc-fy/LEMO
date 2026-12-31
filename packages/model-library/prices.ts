@@ -20,21 +20,24 @@ export function createKitPrices(
   owner: (id: string) => string,
   dayStart: (now: number) => number,
   timeoutSignal: (ms: number) => AbortSignal,
+  localCatalog = false,
 ) {
+  const options = localCatalog ? {query:{siteCatalog:"1"},cache:"no-store" as const} : {};
   function listKitDealers(kit: string) {
     return client().send<{ hour: number; rows: Dealer[] }>("/api/lemo/kit-dealers", {
-      method: "GET", query: { kit }, requestKey: null,
+      ...options, method: "GET", query: { ...options.query, kit }, requestKey: null,
     });
   }
 
   function getKitMarket(kit: string) {
     return client().send<{ days: Observation[]; reference?: boolean }>("/api/lemo/kit-market", {
-      method: "GET", query: { kit }, requestKey: null, signal: timeoutSignal(12000),
+      ...options, method: "GET", query: { ...options.query, kit }, requestKey: null, signal: timeoutSignal(12000),
     });
   }
 
   function listDayQuotes(now: number) {
     return client().collection("kit_prices").getFullList<Quote>({
+      ...options,
       filter: "hour >= " + dayStart(now), fields, sort: "id",
       batch: 1000, requestKey: null, signal: timeoutSignal(12000),
     });
@@ -45,6 +48,7 @@ export function createKitPrices(
     const db = client();
     const filter = ids.map(id => db.filter("kit={:id}", { id })).join(" || ");
     return db.collection("kit_prices").getFullList<Quote>({
+      ...options,
       filter: "hour >= " + dayStart(now) + " && (" + filter + ")", requestKey: null,
     });
   }
@@ -55,6 +59,7 @@ export function createKitPrices(
     const query = range === "recent" ? "kit={:id} && hour >= {:start}" : "kit={:id} && hour < {:start}";
     const filter = db.filter(query, { id, start: today - 90 * 24 });
     return db.collection("kit_prices").getFullList<Quote>({
+      ...options,
       filter, fields, sort: "-hour", requestKey: null, signal: timeoutSignal(12000),
     });
   }

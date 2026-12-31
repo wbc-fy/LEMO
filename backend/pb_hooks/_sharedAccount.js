@@ -76,7 +76,11 @@ function authorize(e, raw) {
   const siteFile = /^[/]api[/]files[/]kits[/]([a-z0-9]{15})[/][\w.-]+$/.exec(path);
   const kitImage = siteFile && method === "GET" && e.request.url.query().get("siteCatalog") === "1";
   if ((localKits || kitImage) && (!raw || (e.request.url.query().get("siteCatalog") !== "1" && e.request.url.query().get("siteDirectory") !== "1"))) throw new ForbiddenError();
-  const collection = localKits || kitImage ? "kits" : require(__hooks + "/_sitePermissions.js").partition(e, false);
+  const prices = method === "GET" && ["/api/collections/kit_prices/records","/api/lemo/kit-market","/api/lemo/kit-dealers"].includes(path);
+  if (prices && (!raw || e.request.url.query().get("siteCatalog") !== "1" || e.request.url.query().get("expand")))
+    throw new ForbiddenError();
+  const collection = localKits || kitImage ? "kits" : prices ? "kit_prices" :
+    require(__hooks + "/_sitePermissions.js").partition(e, false);
   const users = path.startsWith("/api/collections/") && collection === "users";
   if (path.startsWith("/api/batch") || path.startsWith("/api/realtime") || path.startsWith("/api/files/token") ||
       (path.startsWith("/api/collections/") && path.split("/")[4] !== "records") ||
@@ -98,7 +102,17 @@ function authorize(e, raw) {
     const token = toString($security.decrypt(claims.proof,key(cfg,user)));
     if (!ticket(token) || claims.toolSid !== $security.sha256(token)) throw Error();
     const signout = path === root+"logout" && method === "POST";
-    const reply = call(cfg,"check",signout ? { token,signout:true } : { token,profile:true });
+    const verification = {token, profile:true};
+    if (method === "POST" && ["/api/lemo/privacy/review","/api/lemo/privacy","/api/lemo/patrol"].includes(path)) {
+      const body = e.requestInfo().body;
+      const purpose = path === "/api/lemo/patrol" ? body.action : "privacy";
+      if (body.accountId === user.id && ["privacy","attest","exportDuty"].includes(purpose) && ticket(body.confirmation)) {
+        verification.purpose = purpose;
+        verification.confirmation = body.confirmation;
+      }
+    }
+    const reply = call(cfg,"check",signout ? { token,signout:true } : verification);
+    if (reply.confirmed === true && verification.purpose) e.set("lemoConfirmed",verification.purpose);
     if (reply.subject !== subject) throw Error();
     readOnly = reply.paused && !signout && !["GET","HEAD"].includes(method) && path !== root+"identity" &&
       !(method === "POST" && path === "/api/collections/reports/records");
@@ -117,6 +131,15 @@ function authorize(e, raw) {
         Object.keys(e.requestInfo().body).some(k => /password|email|tokenkey|verified/i.test(k))) throw Error();
   } catch { throw new UnauthorizedError("国际版登录已失效"); }
   if (users && method === "PATCH") throw new ForbiddenError("请在原站编辑账号资料");
+  if (prices) {
+    const query = e.request.url.query();
+    if (path === "/api/collections/kit_prices/records") {
+      const filter = query.get("filter");
+      query.set("filter", (filter ? "(" + filter + ") && " : "") + "kit.siteCatalog=true && kit.siteRetired=false");
+      e.request.url.rawQuery = query.encode();
+    } else require(__hooks + "/_siteCatalog.js").check(e.app, "kit:" + query.get("kit"));
+    e.response.header().set("Cache-Control","private, no-store");
+  }
   if (kitImage) {
     const row = e.app.findRecordById("kits", siteFile[1]);
     if (!row.getBool("siteCatalog") || (row.getBool("siteRetired") && !e.auth.getBool("isAdmin"))) throw new NotFoundError();

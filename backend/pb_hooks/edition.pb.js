@@ -38,6 +38,23 @@ onRealtimeSubscribeRequest((e) => {
 
 // 保留旧记录的撤销和删除。管理员沿用原改件工作流，上传票据也必须先通过 PB 预留。
 if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1") {
+  // 列表在分页前限制种类，详情、展开和实时事件再按记录确认。保留原有所有者规则。
+  routerUse(e => {
+    const url = e.request.url;
+    const match = /^\/api\/collections\/([^/]+)\/records\/?$/.exec(url.path);
+    if (match && e.request.method === "GET" && !e.auth?.isSuperuser() &&
+        (match[1] === "notifications" || match[1] === e.app.findCollectionByNameOrId("notifications").id)) {
+      const query = url.query();
+      const filter = query.get("filter");
+      query.set("filter", (filter ? "(" + filter + ") && " : "") + 'kind="system"');
+      url.rawQuery = query.encode();
+    }
+    e.next();
+  });
+  onRecordEnrich(e => {
+    if (!e.requestInfo?.auth?.isSuperuser() && e.record.getString("kind") !== "system") throw new NotFoundError();
+    e.next();
+  }, "notifications");
   // 不能通过查询结果条数、排序或反向关系推断国内隐藏的站外编号。
   onRecordsListRequest(e => {
     if (!e.auth?.isSuperuser() && e.requestEvent.get("lemoDelegated") !== true) {

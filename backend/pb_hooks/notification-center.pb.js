@@ -7,11 +7,13 @@ routerAdd("POST", "/api/lemo/notifications/read", (e) => {
     return e.json(400, { error: "通知阅读位置无效" });
   }
   const ownerId = e.auth.id;
+  const filter = "ownerId={:ownerId} && created<={:through}" +
+    (require(__hooks + "/_edition.js").toolsOnly() ? " && kind='system'" : "");
   let readAt = "";
   e.app.runInTransaction((tx) => {
     const prefs = tx.findRecordsByFilter("user_prefs", "ownerId={:ownerId}", "", 1, 0, { ownerId });
     const latest = tx.findRecordsByFilter(
-      "notifications", "ownerId={:ownerId} && created<={:through}", "-created,-id", 1, 0, { ownerId, through },
+      "notifications", filter, "-created,-id", 1, 0, { ownerId, through },
     );
     readAt = prefs[0]?.getString("notifReadAt") || "";
     const bound = latest[0]?.getString("created");

@@ -10,5 +10,9 @@
     "./edition": "./edition.ts",
     "./access": "./access.ts",
     "./navigation": "./navigation.ts"
+  },
+  "peerDependencies": {
+    "pocketbase": "^0.28.1",
+    "@lemo/api-client": "0.1.0"
   }
 }

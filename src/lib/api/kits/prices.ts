@@ -5,10 +5,40 @@ import { timeoutSignal } from "@/lib/timeoutSignal";
 import { dayStart } from "@/lib/kitPrices";
 
 export type { Dealer } from "@lemo/model-library/prices";
-export const {
-  listKitDealers, getKitMarket, listDayQuotes, listQuotesForKits, listKitQuotes, submitQuoteReview,
-} = createKitPrices(
+import { siteKit, siteLink } from "@lemo/cabinet/links";
+import type { Quote } from "@/lib/kitPrices";
+
+const common = createKitPrices(
   () => sharedAccount ? toolPb() : pb(),
   id => sharedAccount ? toolOwner(id) : id,
   now => dayStart(now), ms => timeoutSignal(ms),
 );
+const local = createKitPrices(() => {
+  if (!sharedAccount || !pb().authStore.token) throw Error("请先登录");
+  return pb();
+}, id => id, now => dayStart(now), ms => timeoutSignal(ms), true);
+
+function localId(id:string) {
+  if (!siteKit(id) || !siteLink(id)) throw Error("型号编号无效");
+  return id.slice(4);
+}
+const scoped = (rows:Quote[]) => rows.map(row => ({...row,kit:"kit:"+row.kit}));
+export const { listDayQuotes } = common;
+export const listSiteDayQuotes = async (now:number) => scoped(await local.listDayQuotes(now));
+export const listKitDealers = async (id:string) => siteKit(id) ? local.listKitDealers(localId(id)) : common.listKitDealers(id);
+export const getKitMarket = async (id:string) => siteKit(id) ? local.getKitMarket(localId(id)) : common.getKitMarket(id);
+export async function listKitQuotes(id:string,today:number,range:"recent"|"archive") {
+  return siteKit(id) ? scoped(await local.listKitQuotes(localId(id),today,range)) : common.listKitQuotes(id,today,range);
+}
+export async function listQuotesForKits(ids:string[],now:number) {
+  const specific = ids.filter(siteKit).map(localId);
+  const [rows, extra] = await Promise.all([
+    common.listQuotesForKits(ids.filter(id=>!siteKit(id)),now),
+    specific.length ? local.listQuotesForKits(specific,now) : [],
+  ]);
+  return [...rows,...scoped(extra)];
+}
+export const submitQuoteReview:typeof common.submitQuoteReview = async (owner,draft) => {
+  if (siteKit(draft.kit)) throw Error("本站型号不接收共享报价");
+  return common.submitQuoteReview(owner,draft);
+};

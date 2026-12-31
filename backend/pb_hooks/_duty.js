@@ -142,10 +142,7 @@ function exportDay(e, b, actor) {
   if (
     !me.getBool("isAdmin") ||
     me.getBool("isBanned") ||
-    typeof b.password !== "string" ||
-    !b.password ||
-    b.password.length > 256 ||
-    !me.validatePassword(b.password)
+    !require(__hooks + "/_confirmation.js").valid(e, me, b, "exportDuty")
   )
     throw new ForbiddenError("请核对身份和密码");
   const rows = arrayOf(

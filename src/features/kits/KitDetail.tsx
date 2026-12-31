@@ -8,11 +8,10 @@ import ProductGallery from "./ProductGallery";
 import { kitLines } from "@/lib/kitLines";
 import { useKitCover } from "./KitCovers";
 import { kitArtSource } from "@/lib/kitArt";
-import { purchase } from "@/lib/kitProduct";
-import { copyText } from "@/lib/utils";
+import { productInfo, KitProductInfo } from "./KitProductInfo";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { IconSearch, IconChevronRight } from "@/components/ui/Icons";
+import { IconChevronRight } from "@/components/ui/Icons";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
@@ -43,7 +42,6 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
   const inspectPrice = useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
-  const [copied,setCopied] = useState("");
   const [added, setAdded] = useState(false);
   const owned = useCabinetKits();
   // 本地快照和服务端读取失败时才从客户端补读。详情页已有当前型号的译名。
@@ -70,23 +68,12 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
     {message==="正在读取资料…" && <div className="lm-catalog-loading lm-product-loading" aria-hidden />}
     <p role="status">{message}</p>
   </main>;
-  const buy = purchase(kit);
   const scale = kit.scale || info?.scale;
   const sku = kit.productNo || info?.sku;
   const categories = kitLines(kit).filter(line=>line!=="其他系列");
   const lines = categories.join(" · ");
   const reference = kitReference(kit, categories, entry);
-  const facts = [
-    ["厂商",kit.brand], ["产品线",lines], ["作品系列", info?.series !== lines ? info?.series : ""], ["产品类型",kit.productType], ["比例",scale], ["成品尺寸",info?.size], ["材质",info?.material], ["制作规格",info?.finish], ["套装内容",info?.contents], ["原型师",info?.sculptor], ["适用年龄",info?.age], ["等级",kit.grade === "other" ? "" : kit.grade],
-    ["机体编号", kit.machineCode], ["商品版本",kit.version], ["厂商品番",sku],
-    ["包装条码", kit.jan], ["其他包装条码", kit.extraBarcodes], ["发售日", kit.releaseDate || info?.date], ["厂商标价", kit.priceJpy ? "" : info?.price],
-    ["日本含税标价", kit.priceJpy ? Number(kit.priceJpy).toLocaleString("zh-CN") + " 日元" : ""],
-    ["背景资料", reference && !reference.specific ? reference.text : ""],
-    ["别名",kit.aliases],
-  ].filter(([,v]) => v);
-  const artPage = kitArtSource(kit)?.href;
-  const sources = [["商品资料来源",kit.sourceUrl === artPage || kit.sourceUrl === reference?.url ? "" : kit.sourceUrl],["官方说明书",kit.manualUrl],["条码参考",kit.janUrl]];
-  if (reference) sources.unshift([reference.label, reference.url]);
+  const {facts,sources} = productInfo(kit, info, reference);
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
@@ -123,33 +110,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
       <div className="lm-product-column">
       {interactive ? <KitPrices id={id} key={id} onInspect={inspectPrice} /> :
         <p className="lm-product-panel lm-prices" role="status">正在加载报价…</p>}
-      <section id="kit-buy" className="lm-library-buy" tabIndex={-1}>
-        <div className="lm-library-head">
-          <h2>购买渠道</h2>
-          <button type="button" className="lm-product-link" onClick={async () => setCopied(await copyText(buy.keyword) ? "已复制" : "请手动复制")}>
-            <span aria-live="polite">{copied || "复制搜索词"}</span>
-          </button>
-        </div>
-        <p>{buy.keyword}</p>
-        <a className="lm-btn lm-btn--secondary" href={buy.href} target="_blank" rel="noopener noreferrer">
-          <IconSearch size={17} />{buy.direct ? "查看拼多多商品 ↗" : "去拼多多搜同款 ↗"}
-        </a>
-        <div className="lm-prices-tabs">
-          <a href={"https://s.taobao.com/search?q="+encodeURIComponent(buy.keyword)} target="_blank" rel="noopener noreferrer">淘宝搜同款 ↗</a>
-          <a href={"https://search.jd.com/Search?keyword="+encodeURIComponent(buy.keyword)} target="_blank" rel="noopener noreferrer">京东搜同款 ↗</a>
-        </div>
-        <span className="lm-meta">下单前请核对版本、配件和预售状态。</span>
-      </section>
-      {(facts.length > 0 || sources.some(([,url]) => url)) && <section id="kit-spec" className="lm-product-panel lm-product-spec">
-        <h2>产品参数</h2>
-        <dl className="lm-library-facts">
-          {facts.map(([key,v]) => <div key={key}><dt>{key}</dt><dd>{v}</dd></div>)}
-        </dl>
-        {kit.jan && <p className="lm-meta">再版包装的条码可能不同。{kit.priceJpy && "日本官网标价仅供参考。"}</p>}
-        <div className="lm-library-sources">
-          {sources.map(([label,url]) => url?.startsWith("https://") && <a key={label} href={url} rel="noopener noreferrer" target="_blank">{label} ↗</a>)}
-        </div>
-      </section>}
+      <KitProductInfo kit={kit} facts={facts} sources={sources} />
       </div>
     </div>
     {interactive && <ThreadSection key={kit.id} target="kit" postId={kit.id} />}

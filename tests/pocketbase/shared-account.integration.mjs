@@ -73,7 +73,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       const row = localDb.prepare("SELECT smsReceipt,isAdmin FROM users WHERE id=?").get(record.id);
       assert.equal(row.smsReceipt,"");
       assert.equal(row.isAdmin,0);
-      return {id:record.id, original:user.id, client, token, account, tools:tools.body.token};
+      return {id:record.id, original:user.id, client, token, account, tools:tools.body.token, password};
     };
     const a = await login("shared_a");
     const b = await login("shared_b");
@@ -283,6 +283,8 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await here(patrol,a.token,{})).status,403);
     assert.equal((await manage({})).status,403);
     localDb.prepare("UPDATE users SET isAdmin=1 WHERE id=?").run(b.id);
+    const {verifyConfirmation} = await import("./paired-confirmation.integration.mjs");
+    await verifyConfirmation({here,there,origin,a,b,cn,cnDb,localDb});
     await verifySiteCatalog({here,origin,a,b,cn,full,localDb});
     const initial = await manage({});
     assert.equal(initial.status,200);

@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { kitHref } from "@/lib/siteTags";
-import { siteKit } from "@lemo/cabinet/links";
 import { useAuth } from "@/features/auth/useAuth";
 import DiscussionLink from "@/features/feed/DiscussionLink";
 import Button from "@/components/ui/Button";
@@ -24,7 +23,7 @@ export function KitActions({ kit, owned, onAdded }: {kit:Kit; owned?:boolean; on
     <div className="lm-library-actions">
       {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=" + encodeURIComponent(kitHref(kit.id))}>登录后入柜</Link> :
         <Button disabled={!ready || !user} icon={<IconPlus size={17} />} onClick={() => setOwner(user!.id)}>{owned || added ? "再入一盒" : "加入展柜"}</Button>}
-      {!siteKit(kit.id) && <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>}
+      <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>
       <DiscussionLink className="lm-btn lm-btn--soft lm-product-discuss">参与评论</DiscussionLink>
     </div>
     {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}

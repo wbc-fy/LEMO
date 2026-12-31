@@ -1,4 +1,4 @@
-import { pb, persistedUserId, sessionUserId } from "../host/session";
+import { confirmedBody, pb, persistedUserId, sessionUserId } from "../host/session";
 
 const endpoint = "/api/lemo/patrol";
 
@@ -7,9 +7,18 @@ async function accountable<T>(accountId: string | null, body: Record<string, unk
   if (!accountId || sessionUserId() !== accountId || persistedUserId() !== accountId) {
     throw new Error("请重新登录");
   }
+  const payload = { ...body, accountId };
+  let data: Record<string, unknown> = payload;
+  if (body.action === "attest" || body.action === "exportDuty") {
+    const token = pb().authStore.token;
+    data = await confirmedBody(payload, body.action);
+    if (token !== pb().authStore.token || accountId !== sessionUserId() || accountId !== persistedUserId()) {
+      throw new Error("账号已切换");
+    }
+  }
   const result = await pb().send<T>(endpoint, {
     method: "POST",
-    body: { ...body, accountId },
+    body: data,
     requestKey: null,
     cache: "no-store",
     redirect: "error",

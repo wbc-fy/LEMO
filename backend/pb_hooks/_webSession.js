@@ -62,6 +62,7 @@ function authenticate(e, token) {
         if (Object.keys(data).some(k => /password|email|tokenkey|verified/i.test(k))) throw Error();
       }
     }
+    e.set("lemoWebSession", sid);
     e.auth = user;
   } catch { throw new UnauthorizedError("国际版登录已失效"); }
 }

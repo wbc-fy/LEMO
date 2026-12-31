@@ -30,6 +30,14 @@ export async function cabinetKitReferences(ownerId: string): Promise<{ id: strin
   const local = localModels(ownerId);
   const references = new Map(local.map(m => [m.id, m.kitId]));
   for (const row of rows) references.set(String(withId(row).id), String(row.kitId || ""));
+  if (sharedAccount) {
+    const keys = [...new Set([...references.values()].filter((id): id is string => !!id && id.startsWith("kit:")))];
+    if (keys.length) {
+      const {siteKitBatch} = await import("./modTags");
+      const visible = new Set((await siteKitBatch(keys)).map(row => row.id));
+      for (const [model,id] of references) if (id?.startsWith("kit:") && !visible.has(id)) references.delete(model);
+    }
+  }
   return Array.from(references, ([id, kitId]) => ({ id, kitId }));
 }
 

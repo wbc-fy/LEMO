@@ -217,12 +217,11 @@ function Detail({
             </dl>
             {thumbnails}
           </section>
-          {featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
-            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
-          )}
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
-          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} />
+          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} picker={featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
+            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
+          )} />
           {model.isPublic&&!model.reviewKey&&<ClaimLink kind="owned_models" target={model.id} owner={model.ownerId}/>}
           <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} onEdit={onEdit} />
           {model.isPublic && !model.reviewKey && <Guestbook key={model.ownerId + ":" + model.id} modelId={model.id} ownerId={model.ownerId} />}
