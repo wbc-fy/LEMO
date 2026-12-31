@@ -31,7 +31,7 @@ import {
 } from "./support/config.mjs";
 import { assertE2EIsolation, sanitizeE2EEnv } from "./support/env.mjs";
 import { assertPortFree, getFreePort, resolvePocketBaseBinary, startPocketBase } from "./support/pocketbase.mjs";
-import { seed, seedPart } from "./support/seed.mjs";
+import { seed, seedPart, seedPartInteractions } from "./support/seed.mjs";
 
 const runId = process.env.E2E_RUN_ID || Date.now().toString(36);
 const extraArgs = process.argv.slice(2);
@@ -198,6 +198,7 @@ async function main() {
     // 仅在编排器创建的临时库里植入一个虚构账号的粗粒度显示结果。
     const regionDb = new DatabaseSync(join(pocketbase.root, "pb_data", "data.db"));
     try {
+      if (!editions) seedPartInteractions(regionDb,seeded.sortFixtures);
       if (editions) {
         for (const account of [seeded.state.accounts.alice, seeded.state.accounts.tagReviewer]) {
           regionDb.prepare("UPDATE users SET youthBand='adult',smsReceipt=? WHERE id=?").run("v1." + "a".repeat(72), account.id);

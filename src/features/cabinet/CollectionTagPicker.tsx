@@ -15,7 +15,7 @@ import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
 import { Picker as KitPicker } from "@/features/modparts/KitSelector";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { withoutKit, partCountOf, unavailable } from "@lemo/cabinet/links";
+import { selectSiteKit, withoutKit, partCountOf, unavailable } from "@lemo/cabinet/links";
 import { siteKits } from "@/lib/api/cabinet/modTags";
 import { useTagNames } from "./CollectionTagLinks";
 import s from "./tags.module.css";
@@ -121,8 +121,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       setTags(changeLine(tags, on ? "" : id));
       if (!on) switchTo("具体型号");
     } else if (extraKits) {
-      const rest = withoutKit(modPartIds);
-      setTags({ ...tags, kitId:"", modPartIds:on ? rest : [...rest,id] });
+      setTags({ ...tags, ...selectSiteKit(modPartIds, on ? "" : id) });
     } else if (row.kit) {
       setTags({ ...tags, modPartIds: withoutKit(modPartIds), ...(on ? { kitId: "" } : productTags(row.kit, tags.name, lastName || names[kitId], productLine)) });
       setLastName(row.kit.name);

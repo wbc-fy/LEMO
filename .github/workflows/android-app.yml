@@ -110,6 +110,7 @@ jobs:
       - name: 验证国际站原生桥与正式配置
         env:
           LEMO_APP_TARGET: global
+          LEMO_R2_DOWNLOAD_HOST: "11111111111111111111111111111111.r2.cloudflarestorage.com"
           LEMO_APP_PROFILE: production
         run: |
           npm run sync
@@ -179,6 +180,7 @@ jobs:
     env:
       LEMO_APP_PROFILE: production
       LEMO_APP_TARGET: ${{ inputs.release_target }}
+      LEMO_R2_DOWNLOAD_HOST: ${{ vars.LEMO_R2_DOWNLOAD_HOST }}
       LEMO_APP_VERSION_CODE: ${{ github.run_number }}
       LEMO_APP_VERSION_NAME: 0.1.${{ github.run_number }}
       LEMO_ANDROID_KEYSTORE_BASE64: ${{ secrets.LEMO_ANDROID_KEYSTORE_BASE64 }}

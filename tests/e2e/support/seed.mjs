@@ -189,28 +189,15 @@ export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = f
     seededParts.push(created);
   }
 
-  /* 排序用例需要「跨页且计数不同」的数据：
-     - likeCount 按 30-i 铺开（30..3）；把 i=10..13 四件压成同一个 20
-       ⇒ 前 13 件（Batch 02B 追加的高赞作品）+ 原序列里 30..21 的 10 件排在其上，
-         这四件正好从第 24 条开始，**同值组跨越第 1/2 页边界**（1 件在首页、3 件在第 2 页）
-     - favoriteCount 在这四件里取 2/2/0/0，其余按 i%3
-       ⇒ 同点赞时用收藏降序决胜；再往下是 created 降序、id 升序（id 决胜见单测）
-     - Batch 02B 追加的 13 件用 200.. 的高点赞，保证它们不加入同值组
-     写入口径：**超管直写计数列**（mod_parts 的计数由触发器维护，超管更新守卫会跳过；
-     日结对账 cron 在 04:11 UTC 才跑，且 e2e 每轮都是新库，本进程内不会被覆写）。
-     这里刻意不建 mod_part_likes 行：400+ 次互动写入会让夹具慢一个量级，
-     而排序读取的只是计数列本身。 */
-  const TIE_INDEXES = [10, 11, 12, 13];
-  const TIE_LIKES = 20;
-  const firstLoopLength = 3 + PAGE_DESIGNERS; // 前 28 件：沿用 30-i 与 tie 组
-  for (let i = 0; i < seededParts.length; i += 1) {
-    const isTie = TIE_INDEXES.indexOf(i) !== -1;
-    const appended = i >= firstLoopLength;
-    await api.update("mod_parts", seededParts[i].id, {
-      likeCount: isTie ? TIE_LIKES : appended ? 200 + (i - firstLoopLength) : 30 - i,
-      favoriteCount: isTie ? (i <= TIE_INDEXES[1] ? 2 : 0) : i % 3,
-    });
-  }
+  // 复用已有 25 个设计师生成真实互动。热门前 23 个名额由 13 件追加作品和前 10 件占据，
+  // 接下来的四件同赞（收藏 2/2/0/0），恰好跨过第 24 名，保留原分页决胜条件。
+  const sortFixtures = seededParts.map(({id}, i) => {
+    const appended = i - (3 + PAGE_DESIGNERS);
+    const tied = i >= 10 && i <= 13;
+    const likes = appended >= 0 ? 20 + Math.floor(appended / 3)
+      : i < 10 ? 19 - Math.floor(i / 3) : tied ? 15 : 28 - i;
+    return {id,likes,favorites:tied ? (i <= 11 ? 2 : 0) : i % 3};
+  });
 
   /* Batch 02C 角标与搜索/排序夹具：追加 4 件，**放在计数循环之后**（点赞/收藏保持 0），
      这样 Batch 02A 的「同值组跨第 1/2 页边界」位次不被改变；它们落在 hot/综合的末页。
@@ -330,7 +317,32 @@ export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = f
   const listed = await api.list("mod_parts", "?perPage=1&filter=status%3D%22published%22");
   assert.ok(listed.totalItems >= designersTotal, `设计师范畴计数异常：${listed.totalItems}`);
   await writeFile(statePath, JSON.stringify(state, null, 2), "utf8");
-  return { state, created };
+  return { state, created, sortFixtures };
+}
+
+// 只对编排器当前的临时库使用。由原有触发器维护派生计数，跨过夜间对账也不会归零。
+export function seedPartInteractions(db, fixtures) {
+  const insert = table => db.prepare(
+    "INSERT INTO " + table + " (id,ownerId,partId,created) " +
+    "SELECT substr(lower(hex(randomblob(8))),1,15),u.id,p.id,strftime('%Y-%m-%d %H:%M:%fZ','now') " +
+    "FROM users u JOIN mod_parts p ON p.id=? WHERE u.handle GLOB 'e2e_page_[0-9][0-9]' AND u.id!=p.authorId ORDER BY u.handle LIMIT ?"
+  );
+  const like = insert("mod_part_likes"), favorite = insert("mod_part_favorites");
+  const counts = db.prepare("SELECT likeCount,favoriteCount FROM mod_parts WHERE id=?");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const {id,likes,favorites} of fixtures) {
+      assert.equal(like.run(id,likes).changes,likes);
+      assert.equal(favorite.run(id,favorites).changes,favorites);
+      const row = counts.get(id);
+      assert.equal(row.likeCount,likes);
+      assert.equal(row.favoriteCount,favorites);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export async function seedPart(api, legacyId, author, { title, intro = "", category = "高达/机甲", photoCount = 1, glbKey = "", pieceCount = 0, processedKey = "" }) {

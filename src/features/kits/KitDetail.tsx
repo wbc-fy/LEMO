@@ -12,10 +12,7 @@ import { purchase } from "@/lib/kitProduct";
 import { copyText } from "@/lib/utils";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import Button from "@/components/ui/Button";
-import { IconSearch, IconChevronRight, IconPlus } from "@/components/ui/Icons";
-import { useAuth } from "@/features/auth/useAuth";
-import dynamic from "next/dynamic";
+import { IconSearch, IconChevronRight } from "@/components/ui/Icons";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
@@ -23,12 +20,11 @@ import { SimilarKits, useSimilarKits } from "./SimilarKits";
 import { useVisit } from "@/features/feed/useVisit";
 import { kitFeatures } from "@/lib/discovery";
 import { kitsByIds, searchKits } from "@/lib/api/kits/search";
-import { WishButton } from "./WatchActions";
+import { KitActions } from "./KitActions";
 import ThreadSection from "@/features/feed/ThreadSection";
 import KitCommunity from "./KitCommunity";
 import { Card } from "./KitCard";
 
-const AddItemSheet = dynamic(() => import("@/features/cabinet/AddItemSheet"), { ssr: false });
 
 // 直达时流式首屏可能暂留在隐藏容器里。报价和评论依赖浏览器数据，
 // 仅在接管后挂载唯一的交互锚点。站内跳转无需等下一次 effect。
@@ -47,10 +43,8 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
   const inspectPrice = useVisit(kit?.id === id ? "kit:"+id : undefined, kit ? kitFeatures(kit) : [], similar?.memory);
   const [message, setMessage] = useState("正在读取资料…");
   const [siblings, setSiblings] = useState<Kit[]>([]);
-  const [open, setOpen] = useState(false);
   const [copied,setCopied] = useState("");
   const [added, setAdded] = useState(false);
-  const { user, ready } = useAuth();
   const owned = useCabinetKits();
   // 本地快照和服务端读取失败时才从客户端补读。详情页已有当前型号的译名。
   useEffect(() => {
@@ -122,14 +116,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
         </header>
         {!hasPhoto && !preview && hasSource && <ProductGallery kit={kit} />}
         <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info)}</p>
-        <WishButton kit={kit} />
-        <div className="lm-library-actions">
-          {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=/kits/"+id}>登录后入柜</Link> :
-            <Button disabled={!ready} icon={<IconPlus size={17} />} onClick={() => setOpen(true)}>{inCabinet ? "再入一盒" : "加入展柜"}</Button>}
-          <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>
-          <a className="lm-btn lm-btn--soft lm-product-discuss" href="#lm-comments">参与评论</a>
-        </div>
-        {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
+        <KitActions key={kit.id} kit={kit} owned={inCabinet} onAdded={() => setAdded(true)} />
       </section>
       <KitCommunity kit={kit} />
       </div>
@@ -171,6 +158,5 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
     </section>}
     {/* 相似款可能晚于正文加载，放在末尾，避免挤动已定位的评论和购买入口。 */}
     <SimilarKits key={id} items={similar?.items} />
-    {user && open && <AddItemSheet open ownerId={user.id} author={user.name} initialKit={kit} onAdded={() => setAdded(true)} onClose={() => setOpen(false)} />}
   </main>;
 }

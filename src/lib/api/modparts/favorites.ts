@@ -1,6 +1,6 @@
 import { pb, sessionUserId } from "../../pocketbase";
-import { isUniqueConflict, q, remoteBoot, rk } from "../core";
-import { getPublishedModPartsByIds } from "./catalog";
+import { isUniqueConflict, rk } from "../core";
+import { partInteractions } from "./interactions";
 
 /**
  * 改件收藏（2026-12-03，改件详情页固定互动栏的「收藏」）。
@@ -12,43 +12,11 @@ import { getPublishedModPartsByIds } from "./catalog";
  * 写入面：ownerId 由服务端钩子（pb_hooks/modfavorites.pb.js）按登录身份覆盖，
  * 这里传的值只是占位；作品不可收藏时服务端 400。
  */
-interface FavoriteRecord {
-  id: string;
-  partId: string;
-}
-
-async function owner(expectedOwnerId?: string) {
-  if (!(await remoteBoot())) throw new Error("暂时无法连接收藏服务");
-  const userId = sessionUserId();
-  if (!userId) throw new Error("请先登录");
-  if (expectedOwnerId && expectedOwnerId !== userId) throw new Error("登录状态已变更，请重试");
-  return userId;
-}
-
-async function findFavorite(userId: string, partId: string) {
-  const res = await pb()
-    .collection("mod_part_favorites")
-    .getList<FavoriteRecord>(1, 1, {
-      filter: `ownerId=${q(userId)} && partId=${q(partId)}`,
-      fields: "id,partId",
-      requestKey: rk(),
-    });
-  return res.items[0];
-}
+const { owner, find: findFavorite, load } = partInteractions("mod_part_favorites");
 
 export async function loadMyModPartFavorites(expectedOwnerId: string) {
-  const userId = await owner(expectedOwnerId);
-  const rows = await pb().collection("mod_part_favorites").getFullList<FavoriteRecord>({
-    filter: `ownerId=${q(userId)}`,
-    sort: "-created,-id",
-    fields: "id,partId",
-    requestKey: rk(),
-  });
-  if (sessionUserId() !== userId) throw new Error("登录状态已变更，请重试");
-  const ids = rows.map((row) => row.partId);
-  const parts = await getPublishedModPartsByIds(ids);
-  if (sessionUserId() !== userId) throw new Error("登录状态已变更，请重试");
-  return { ids, parts };
+  const { ids, items } = await load(expectedOwnerId);
+  return { ids, parts: items };
 }
 
 export async function isModPartFavorite(partId: string, expectedOwnerId?: string) {

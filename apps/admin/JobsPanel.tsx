@@ -7,9 +7,10 @@
  * 作者侧同一摘要显示在 /me/parts 行内，口径单一来源 mapJobSummary。
  */
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useAdminList } from "./useAdminList";
+import { useState } from "react";
 import { Button, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
-import { fetchJobSummaries, retryModJob, type ModJobSummary } from "./host/operations";
+import { fetchJobSummaries, retryModJob } from "./host/operations";
 import { timeAgo } from "./host/forms";
 import { errText } from "./shared";
 
@@ -23,25 +24,8 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default function JobsPanel() {
   const toast = useToast();
-  const [rows, setRows] = useState<ModJobSummary[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const { list: rows, error, loading, load } = useAdminList(fetchJobSummaries);
   const [retryingId, setRetryingId] = useState("");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setRows(await fetchJobSummaries());
-    } catch (err) {
-      setError(errText(err));
-      setRows(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   const onRetry = async (jobId: string) => {
     setRetryingId(jobId);

@@ -1,3 +1,4 @@
+import { kitHref } from "../siteTags";
 import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import { invalidateSiteCursor, readSiteCursor, watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { pb, sessionUserId } from "../pocketbase";
@@ -27,8 +28,8 @@ export function getNotificationHref(notification: AppNotification): string | und
   const anchor = notification.kind === "comment" ? "#lm-comments" : "";
   if (notification.targetType === "owned") return `/collectibles/${id}${anchor}`;
   if (notification.targetType === "kit" && notification.postId.startsWith("kit:"))
-    return sharedAccount ? `/tags?type=kit&value=${id}${anchor}` : undefined;
-  if (notification.targetType === "kit") return `/kits/${id}${anchor}`;
+    return sharedAccount ? kitHref(notification.postId) + anchor : undefined;
+  if (notification.targetType === "kit") return kitHref(notification.postId) + anchor;
   if (notification.targetType === "mod_part") return featureFlags.modPartsIndex ? `/mod-parts/${id}${anchor}` : undefined;
   if (!notification.targetType || notification.targetType === "post") return `/posts/${id}${anchor}`;
 }

@@ -57,3 +57,9 @@ export function isMetricAlert(card: typeof METRIC_CARDS[number], value: number |
 export function panelTitle(tab: string) {
   return ENTRIES.find(entry => entry.tab === tab)?.label ?? "管理";
 }
+
+// 只允许原站已通过管理权限校验的工作区恢复这两个面板。
+export function toolPanelTarget(hash: string, paired: boolean) {
+  const key = hash.slice(1);
+  return !paired && (key === "guardian" || key === "automation") ? key : null;
+}

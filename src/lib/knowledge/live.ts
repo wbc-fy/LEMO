@@ -1,3 +1,4 @@
+import { kitHref } from "../siteTags";
 import {visualCatalog} from "./visual-index";
 import "server-only";
 import { legacyTargets } from "../kitData/legacy.server";
@@ -29,7 +30,7 @@ export const partList = {
 export const kitSource = (kit: Kit) => ({
   sourceId: "kits/" + kit.id,
   title: kit.name,
-  href: "/kits/" + kit.id,
+  href: kitHref(kit.id),
 });
 export const partSource = (part: { id: string; title: string }) => ({
   sourceId: "mod_parts/" + part.id,
@@ -39,13 +40,19 @@ export const partSource = (part: { id: string; title: string }) => ({
 export const liveEnabled = () =>
   process.env.LEMO_KNOWLEDGE_BACKEND === "public";
 
-export async function historySources(ids: string[]) {
+export async function historySources(ids: string[], readSite?: () => Promise<Kit[]>) {
   const map = new Map<string, Source>();
   if (liveEnabled()) {
     if (ids.includes(catalog.sourceId)) map.set(catalog.sourceId, catalog);
     if (ids.includes(partList.sourceId)) map.set(partList.sourceId, partList);
     try {
-      const kitIds = ids.filter(id => id.startsWith("kits/")).map(id => id.slice(5));
+      if (readSite && ids.some(id => /^kits\/kit:[a-z0-9]{15}$/.test(id))) {
+        for (const kit of await readSite().catch(() => [])) {
+          const source = kitSource(kit);
+          map.set(source.sourceId,source);
+        }
+      }
+      const kitIds = ids.filter(id => id.startsWith("kits/") && !id.startsWith("kits/kit:")).map(id => id.slice(5));
       if (kitIds.length) {
         const { kits } = await refreshCatalog();
         const missing: string[] = [];

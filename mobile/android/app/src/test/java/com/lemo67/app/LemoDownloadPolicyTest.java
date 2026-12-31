@@ -11,6 +11,26 @@ public class LemoDownloadPolicyTest {
     private static final long NOW = 1_800_000_000L;
 
     @Test
+    public void pairedModelsRequirePinnedHostScopedKeyAndFreshGet() {
+        String host = "11111111111111111111111111111111.r2.cloudflarestorage.com";
+        long now = 1735689600L;
+        String url = "https://" + host + "/lemo-intl-mods/mod-parts/owner/file.processed.v1-lease.glb" +
+            "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20250101T000000Z&X-Amz-Expires=300" +
+            "&X-Amz-Credential=22222222222222222222222222222222%2F20250101%2Fauto%2Fs3%2Faws4_request" +
+            "&X-Amz-SignedHeaders=host&X-Amz-Signature=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        assertTrue(LemoDownloadPolicy.signedModel(java.net.URI.create(url), now, host));
+        assertTrue(LemoDownloadPolicy.signedModel(java.net.URI.create(url.replace("file.processed.v1-lease.glb","model.stl")),now,host));
+        for (String bad : new String[] {url.replace("https:","http:"), url.replace(host,"other."+host),
+                url.replace("intl-mods","intl-backup"), url.replace("owner/","owner/../"),url.replace(".glb",".zip"),
+                url.replace("300","900"),url+"&X-Amz-Expires=1",url.replace("=host","=content-length%3Bhost")}) {
+            assertFalse(LemoDownloadPolicy.signedModel(java.net.URI.create(bad), now, host));
+        }
+        assertEquals(host.equals(BuildConfig.LEMO_R2_DOWNLOAD_HOST), LemoDownloadPolicy.isAllowedDownloadUrl(url,now));
+        assertFalse(LemoDownloadPolicy.signedModel(java.net.URI.create(url), now+296, host));
+        assertFalse(LemoDownloadPolicy.canEnqueue(url, "https://mods.lemo67.com/mod-parts/a.glb", 10, "model/gltf-binary", now));
+    }
+
+    @Test
     public void allowsOnlyModelDownloadsOnConfiguredModHosts() {
         assertTrue(LemoDownloadPolicy.isAllowedDownloadUrl(
                 "https://mods.lemo67.com/mod-parts/ticket-1.glb?Expires=1800001000", NOW));

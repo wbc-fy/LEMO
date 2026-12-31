@@ -1,3 +1,4 @@
+import { readSitePages } from "@lemo/model-library/kitCatalog";
 import { pb, toolPb, toolUserId, toolPublic, sessionUserId } from "../../pocketbase";
 import { changes, relationKey, retainedLink, siteLink } from "@lemo/cabinet/links";
 import { checkedRead, reader, readOwner } from "./identity";
@@ -157,10 +158,10 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
 export type SiteKitSummary = { id: string; title: string };
 type SiteKitInfo = SiteKitSummary & Omit<Kit,"name"> & {photo?:string[]};
 
-async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string} | {catalog:1;page:number}) {
+async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string} | {catalog:1;page:number;revision?:string}) {
   if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
   const client = pb(), token = client.authStore.token;
-  const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[]}>("/api/lemo/site-kits", {
+  const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[];revision?:string;unchanged?:boolean}>("/api/lemo/site-kits", {
     method:"GET", query, requestKey:null, cache:"no-store",
   });
   if (!token || client.authStore.token !== token) throw Error("账号已变化，请重新打开");
@@ -169,7 +170,7 @@ async function requestKits<T extends SiteKitSummary>(query: {q:string; page:numb
     if (!siteLink(id) || !row.title) throw Error("无效的本站型号");
     return { ...row, id };
   };
-  return { items:result.items.map(scoped), more:result.more, related:(result.related ?? []).map(scoped) };
+  return { revision:result.revision, unchanged:result.unchanged, items:result.items.map(scoped), more:result.more, related:(result.related ?? []).map(scoped) };
 }
 
 export function siteKits(query: {q:string; page:number} | {id:string}) {
@@ -177,16 +178,22 @@ export function siteKits(query: {q:string; page:number} | {id:string}) {
 }
 
 // 本站目录不写入共享索引或持久缓存，换号中断整次分页。
-export async function siteCatalog():Promise<Kit[]> {
-  const token = pb().authStore.token;
-  const rows = new Map<string,Kit>();
-  for (let page=1; ;page++) {
-    const {items,more} = await requestKits<SiteKitInfo>({catalog:1,page});
-    if (!token || pb().authStore.token !== token) throw Error("账号已变化");
-    for (const row of items) rows.set(row.id,{...row,name:row.title});
-    if (!more) return [...rows.values()];
-    if (!items.length || page >= 10000) throw Error("读取目录失败");
-  }
+export function createSiteCatalogReader() {
+  let previous: { token:string; revision:string; items:Kit[] } | undefined;
+  return async ():Promise<Kit[]> => {
+    const token = pb().authStore.token;
+    if (previous?.token !== token) previous = undefined;
+    const cached = previous;
+    const {revision,items} = await readSitePages<Kit>(async page => {
+      const response = await requestKits<SiteKitInfo>({
+        catalog:1, page, ...(page === 1 && cached ? {revision:cached.revision} : {}),
+      });
+      if (!token || pb().authStore.token !== token) throw Error("账号已变化");
+      return {...response, items:response.items.map(row => ({...row,name:row.title}))};
+    },cached);
+    previous = revision ? {token,revision,items} : undefined;
+    return items;
+  };
 }
 
 export async function siteKitBatch(keys:string[]) {

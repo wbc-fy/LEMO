@@ -35,11 +35,15 @@ it("原脚本和协议路径直接复用同一实现，导入不启动审核", a
   expect(text).not.toHaveBeenCalled();
 });
 
-it("沿用原 PB 领取与回写协议，命中风险不取图、不重试", async () => {
+it("拒绝将审核凭据发到指定网址", async () => {
+  await expect(legacy.run({ LEMO_AI_REVIEW:"relaxed",LEMO_GREEN_TARGET:"https://example.invalid" })).rejects.toThrow("config");
+});
+
+it.each([[undefined,8090],["cn",8090],["global",8787]] as const)("沿用 %s 原 PB 领取与回写协议，命中风险不取图、不重试", async (target,port) => {
   const token = "x".repeat(32);
   const calls: unknown[] = [];
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
-    expect(url).toBe("http://127.0.0.1:8090/api/lemo/internal/green");
+    expect(url).toBe(`http://127.0.0.1:${port}/api/lemo/internal/green`);
     expect(options).toMatchObject({ method: "POST", redirect: "error", headers: { "X-Lemo-Green": token } });
     const body = JSON.parse(String(options.body));
     calls.push(body);
@@ -49,7 +53,7 @@ it("沿用原 PB 领取与回写协议，命中风险不取图、不重试", asy
   });
   text.mockResolvedValue({ statusCode: 200, body: { code: 200, requestId: "mock", data: { riskLevel: "high" } } });
   expect(await legacy.run({ LEMO_AI_REVIEW: "relaxed", LEMO_GREEN_WORKER_TOKEN: token,
-    LEMO_GREEN_ID: "mock", LEMO_GREEN_SECRET: "mock" })).toBe("manual");
+    LEMO_GREEN_TARGET: target, LEMO_GREEN_ID: "mock", LEMO_GREEN_SECRET: "mock" })).toBe("manual");
   expect(text).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ service: "ugc_moderation_byllm_pro", serviceParameters: JSON.stringify({ content: "合成正文" }) }),
     expect.objectContaining({ autoretry: false, maxAttempts: 1 }),

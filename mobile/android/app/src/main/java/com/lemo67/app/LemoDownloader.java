@@ -122,12 +122,15 @@ final class LemoDownloader {
         final String original = uri.toString();
         // WebView.getSettings / CookieManager 只在 UI 线程取；后台预检只带字符串。
         final String userAgent = webView == null ? null : webView.getSettings().getUserAgentString();
-        final String cookie = CookieManager.getInstance().getCookie(original);
+        final String cookie = LemoDownloadPolicy.isPrivateModel(original) ? null : CookieManager.getInstance().getCookie(original);
         try {
             EXECUTOR.execute(() -> {
                 try {
                 LemoDownloadProbe.Probe probe = LemoDownloadProbe.probe(
-                        userAgent, cookie, original, LemoDownloadPolicy::isAllowedRedirect);
+                        userAgent, cookie, original, (candidate, now) ->
+                            LemoDownloadPolicy.isAllowedRedirect(candidate, now) &&
+                            (original.equals(candidate) || (!LemoDownloadPolicy.isPrivateModel(original)
+                                    && !LemoDownloadPolicy.isPrivateModel(candidate))));
                 if (probe == null) {
                     PENDING.remove(original);
                     toast(activity, "模型下载地址校验失败，请回到作品页重试");
@@ -216,7 +219,7 @@ final class LemoDownloader {
             request.setAllowedOverRoaming(false);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, DOWNLOAD_SUBDIR + "/" + fileName);
 
-            String cookie = CookieManager.getInstance().getCookie(probe.finalUrl);
+            String cookie = LemoDownloadPolicy.isPrivateModel(probe.finalUrl) ? null : CookieManager.getInstance().getCookie(probe.finalUrl);
             if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             if (webView != null) {
                 String userAgent = webView.getSettings().getUserAgentString();

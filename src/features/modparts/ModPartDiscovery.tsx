@@ -1,4 +1,6 @@
 "use client";
+import { siteKit } from "@lemo/cabinet/links";
+import { kitHref } from "@/lib/siteTags";
 
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
 
@@ -20,7 +22,10 @@ import { navigateFromLayer } from "@/components/ui/useBackLayer";
  * - 设计师是指南 03 的发现入口（公开作品数降序 → 进公开主页）；
  *   完整的设计师索引页仍属指南 04
  */
-import { useMemo, useState } from "react";
+import type { Kit } from "@/lib/types";
+import { kitsByIds } from "@/lib/api/kits/search";
+import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { useCallback, useMemo, useState } from "react";
 import ExploreHeader from "@/components/ui/ExploreHeader";
 import { filterMarket, MARKET_BATCH } from "./MarketParts";
 import Link from "next/link";
@@ -37,7 +42,19 @@ import ModPartDiscoverySkeleton from "@/features/modparts/ModPartDiscoverySkelet
 import { useModPartDiscovery } from "@/features/modparts/useModPartDiscovery";
 import { featureFlags } from "@/lib/config";
 
-export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: string; fitScope?: string }) {
+type DiscoveryProps = { kitId:string; fitScope?:string };
+
+export default function ModPartDiscovery(props: DiscoveryProps) {
+  const { kitId } = props;
+  const load = useCallback(async () => (await kitsByIds([kitId])).find(k => k.id === kitId) ?? null, [kitId]);
+  const current = useSiteCatalog(siteKit(kitId) ? load : null);
+  if (!siteKit(kitId)) return <Discovery {...props} />;
+  if (current === undefined) return <SkeletonRows count={3} />;
+  if (!current) return <EmptyState text="本站型号暂不可查看" />;
+  return <Discovery key={JSON.stringify(current)} {...props} currentKit={current} />;
+}
+
+function Discovery({ kitId, fitScope = "", currentKit }: DiscoveryProps & { currentKit?:Kit }) {
   const target = fitScope || kitId;
   // 仅在恢复旧版关键词时允许编辑，清空并离开输入框后收起。
   const [searching, setSearching] = useState(false);
@@ -69,9 +86,10 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
     freezeScroll,
     marketPage,
     moreMarket,
-  } = useModPartDiscovery(kitId, fitScope);
-  const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)]);
+  } = useModPartDiscovery(kitId, fitScope, currentKit);
+  const kits = useKitRecords([kitId, ...items.flatMap(item => item.kitIds)].filter(id => id !== currentKit?.id));
   const catalog = new Map(kits.map(k => [k.id, k]));
+  if (currentKit) catalog.set(currentKit.id,currentKit);
 
   const selected = catalog.get(kitId);
   const market = useMemo(() => kitId && !selected ? [] : filterMarket(keyword, categories, fitScope || selected, source),
@@ -115,7 +133,7 @@ export default function ModPartDiscovery({ kitId, fitScope = "" }: { kitId: stri
         />
       </div>
 
-      {kitId && !isDesigners && <Link className="lm-library-entry" href={"/kits/" + kitId}>查看此型号资料 →</Link>}
+      {kitId && !isDesigners && <Link className="lm-library-entry" href={kitHref(kitId)}>查看此型号资料 →</Link>}
       {error ? (
         <div className="lm-discovery__error" role="alert">
           <span className="lm-meta">{error}</span>

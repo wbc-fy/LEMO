@@ -214,7 +214,7 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
         </div>
       )}
       {(!category || expanded || scope !== "全部机体") && <div className="lm-discovery__tabs">
-        {scopes.filter(s => (s !== "本站型号" || sharedAccount && multiple && allowLines) && (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
+        {scopes.filter(s => (s !== "本站型号" || sharedAccount && allowLines) && (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
           <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
             aria-pressed={scope === s} onClick={() => { if (s === "产品线" || s === "本站型号") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
             {allowLines && multiple ? ({ "本站型号": "本站", "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}

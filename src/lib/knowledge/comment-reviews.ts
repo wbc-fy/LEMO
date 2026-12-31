@@ -1,4 +1,7 @@
 import "server-only";
+import { pairedSite } from "../config";
+import { kitHref } from "../siteTags";
+import { feedbackKit, feedbackPosts } from "./player-terms";
 import { createHash } from "node:crypto";
 
 // 不保存原话或作者信息。只保留固定体验标签及去重摘要。
@@ -142,8 +145,8 @@ export function commentIndex() {
       list("comments", meta, filter),
       list(
         "posts",
-        "legacyId,kitId,status,isAd",
-        'status="published" && isAd=false && kitId!=""',
+        "legacyId,kitId,status,isAd" + (pairedSite ? ",tags" : ""),
+        feedbackPosts(),
       ),
     ]);
     const mapping = new Map<string, string>();
@@ -151,11 +154,12 @@ export function commentIndex() {
       if (
         p.status === "published" &&
         String(p.isAd) === "false" &&
-        record.test(p.kitId) &&
+        feedbackKit(p) &&
         typeof p.legacyId === "string" &&
         safe.test(p.legacyId)
       )
-        mapping.set(p.legacyId, mapping.has(p.legacyId) ? "" : p.kitId);
+        mapping.set(p.legacyId, mapping.has(p.legacyId) ? "" : feedbackKit(p));
+    const scoped = (id:string) => pairedSite && /^kit:[a-z0-9]{15}$/.test(id);
     function identity(c: Row) {
       if (
         typeof c.legacyId !== "string" ||
@@ -165,7 +169,7 @@ export function commentIndex() {
         typeof c.updated !== "string" ||
         !c.updated ||
         !safe.test(c.legacyId) ||
-        !safe.test(c.postId)
+        (!safe.test(c.postId) && !(c.targetType === "kit" && scoped(c.postId)))
       )
         return;
       const kit =
@@ -174,7 +178,7 @@ export function commentIndex() {
           : ["post", ""].includes(c.targetType)
             ? mapping.get(c.postId)
             : undefined;
-      if (!kit || !record.test(kit)) return;
+      if (!kit || !(record.test(kit) || scoped(kit))) return;
       return {
         kit,
         stamp: JSON.stringify([
@@ -226,10 +230,7 @@ export function commentIndex() {
           title: "",
           edition: info.kit,
           url:
-            "/" +
-            (c.targetType === "kit" ? "kits" : "posts") +
-            "/" +
-            c.postId +
+            (c.targetType === "kit" ? kitHref(c.postId) : "/posts/" + c.postId) +
             "#comment-" +
             c.legacyId,
           labels,

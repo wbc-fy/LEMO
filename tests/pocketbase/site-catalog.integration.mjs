@@ -33,7 +33,12 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   });
   const detail = async () => (await here("/api/lemo/site-kits?id="+id+"&detail=1",a.token)).body.items[0];
   assert.deepEqual((await detail()).photo,[name]);
-  const catalog = () => here("/api/lemo/site-kits?catalog=1",a.token);
+  const catalog = (revision="",token=a.token) => here("/api/lemo/site-kits?catalog=1&revision="+revision,token);
+  const initial = (await catalog()).body.revision;
+  assert.match(initial,/^[a-f0-9]{64}$/);
+  assert.deepEqual((await catalog(initial)).body,{items:[],more:false,revision:initial,unchanged:true});
+  assert.notEqual((await catalog(initial,a.tools)).status,200);
+  assert.equal((await catalog("invalid")).status,400);
   assert.ok((await catalog()).body.items.some(row => row.id===id && row.brand==="测试" && !row.photo));
   assert.equal((await preview(null)).status,403);
   assert.equal((await preview(a.token,saved.collectionId)).status,403);
@@ -48,6 +53,9 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.equal((await preview(a.token)).status,404);
   localDb.prepare("DELETE FROM lemo_claims WHERE id='fixture'").run();
   assert.equal((await edit(id,{name:"国际站已修改"})).status,200);
+  const edited = (await catalog(initial)).body;
+  assert.notEqual(edited.revision,initial);
+  assert.equal(edited.items.find(row=>row.id===id).title,"国际站已修改");
   assert.equal((await edit(id,{siteCatalog:false})).status,403);
   const placeholder = await full.superuser.create("kits",{name:"共享占位"});
   assert.equal((await edit(placeholder.id,{siteCatalog:true})).status,403);
@@ -76,7 +84,9 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.deepEqual((await here(batch,a.token)).body.items.map(item=>item.id),[id]);
   assert.equal((await edit(id,{siteRetired:true})).status,200);
   assert.equal((await preview(a.token)).status,404);
-  assert.ok(!(await catalog()).body.items.some(row => row.id===id));
+  const retired = (await catalog(edited.revision)).body;
+  assert.notEqual(retired.revision,edited.revision);
+  assert.ok(!retired.items.some(row => row.id===id));
   assert.notEqual((await submit("scoped_rejected")).status,200);
   assert.notEqual((await here(comments+"/"+message.body.id,a.token)).status,200);
   assert.deepEqual((await here(batch,a.token)).body.items,[]);

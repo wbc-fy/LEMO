@@ -5,9 +5,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IconShield, ErrorBox, SkeletonRows, TopBar, useBackLayer } from "./host/controls";
 import { LoginPrompt, useAuth, PrivacyRequests, SafetyReview, GuardianReview } from "./host/panels";
 import { checkAdmin } from "./api/overview";
-import { sessionUserId } from "./host/session";
+import { sharedAccount, domesticOrigin, sessionUserId } from "./host/session";
 import AdminHome from "./AdminHome";
-import { panelTitle, type AdminTab, type AdminTarget } from "./adminHomeModel";
+import { toolPanelTarget, panelTitle, type AdminTab, type AdminTarget } from "./adminHomeModel";
 import AnnouncementsPanel from "./AnnouncementsPanel";
 import ContentPanel from "./ContentPanel";
 import JobsPanel from "./JobsPanel";
@@ -71,8 +71,17 @@ const queues = [
   { key: "privacy", label: "个人信息" }, { key: "guardian", label: "监护核验" },
 ] as const;
 
+function ToolPanel({ target }: { target: "guardian" | "automation" }) {
+  return <section>
+    <p>此项由工具站管理，打开后需要在该站验证管理员身份。</p>
+    <a className="lm-btn lm-btn--soft" rel="noreferrer" href={domesticOrigin + "/admin#" + target}>前往{panelTitle(target)}</a>
+  </section>;
+}
+
 function Workspace() {
-  const [target, open] = useState<AdminTarget | null>(null);
+  const [target, open] = useState<AdminTarget | null>(() => {
+    return typeof window === "undefined" ? null : toolPanelTarget(window.location.hash,sharedAccount);
+  });
   const close = () => open(null);
   useBackLayer(target !== null, close);
   const current = target === "resolved" || target === "overdue" ? "reports" : target;
@@ -81,14 +90,14 @@ function Workspace() {
     reports: null,
     tickets: <SafetyReview />,
     privacy: <PrivacyRequests admin />,
-    guardian: <GuardianReview />,
+    guardian: sharedAccount ? <ToolPanel target="guardian" /> : <GuardianReview />,
     words: <WordsPanel />,
     users: <UsersPanel />,
     jobs: <JobsPanel />,
     shops: <ShopsPanel />,
     orgs: <OrgsPanel />,
     ops: <OpsPanel />,
-    automation: <AutomationPanel openJobs={() => open("jobs")} />,
+    automation: sharedAccount ? <ToolPanel target="automation" /> : <AutomationPanel openJobs={() => open("jobs")} />,
     patrol: <PatrolPanel />,
     recycle: <RecyclePanel />,
     content: <ContentPanel />,

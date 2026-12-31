@@ -42,3 +42,21 @@ export function unpackCatalog(data: ReturnType<typeof packCatalog>) {
   }
   return { facets, titles: { entries, until: Date.now() + 30_000 }, bank, lines: [], kind: "exact" as const };
 }
+
+// 网页与单次问答读取相同目录。不同修订的分页不能拼在一起。
+export async function readSitePages<T extends { id:string }>(
+  read: (page:number) => Promise<{items:T[];more:boolean;revision?:string;unchanged?:boolean}>,
+  cached?: {revision:string;items:T[]},
+) {
+  const rows = new Map<string,T>();
+  let version: string | undefined;
+  for (let page=1; ;page++) {
+    const {items,more,revision,unchanged} = await read(page);
+    if (unchanged && page === 1 && cached && revision === cached.revision) return cached;
+    if (unchanged || (page > 1 && version !== revision)) throw Error("目录已变化，请重新加载");
+    version = revision;
+    for (const row of items) rows.set(row.id,row);
+    if (!more) return {revision, items:[...rows.values()]};
+    if (!items.length || page >= 10000) throw Error("读取目录失败");
+  }
+}

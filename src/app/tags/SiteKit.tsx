@@ -5,10 +5,12 @@ import { useCallback } from "react";
 import ThreadSection from "@/features/feed/ThreadSection";
 import TopBar from "@/components/ui/TopBar";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { KitActions } from "@/features/kits/KitActions";
 import ProductGallery from "@/features/kits/ProductGallery";
 import { SiteKitLinks } from "@/features/kits/SiteKitLinks";
 import { siteKitDetail } from "@/lib/api/cabinet/modTags";
 import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
+import { kitUrl } from "@/lib/kitMarket";
 import { tagHref, type SiteTag } from "@/lib/siteTags";
 import TagResults from "./TagResults";
 import s from "./page.module.css";
@@ -37,7 +39,9 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
         </header>
         {kit.photos.length > 0 && <ProductGallery kit={{...kit,id:kit.id.slice(4)}} />}
         {kit.intro && <p>{kit.intro}</p>}
+        <KitActions key={kit.id} kit={kit} />
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
+        <Link className="lm-btn lm-btn--soft lm-btn--sm" href={kitUrl(reference)}>查看适配改件</Link>
         <nav aria-label="标签内容" className={s.tabs}>
           {tabs.map(([name,label]) => <Link key={name} prefetch={false} replace href={tagHref("kit",reference)+"&tab="+name}
             aria-current={name===current[0] ? "page" : undefined}>{label}</Link>)}

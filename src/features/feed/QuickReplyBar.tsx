@@ -1,5 +1,6 @@
 "use client";
 
+import { useDismiss } from "./useDismiss";
 import { toolsOnly } from "@/lib/api/core/site-routing";
 
 /** 吸底评论栏。按评论目标分别保留本页草稿，成功后仅清除已发送的内容。 */
@@ -103,24 +104,7 @@ export default function QuickReplyBar({
   }, [open, draftKey]);
 
   /* 面板打开：聚焦输入；点面板外/Escape 收起（移动端软键盘也可用系统收起键） */
-  useEffect(() => {
-    if (!open || busy) return;
-    const onDown = (e: PointerEvent) => {
-      const el = e.target as Element | null;
-      if (el?.closest(".lm-qreply") || el?.closest(".lm-cmt__prompt")) return;
-      onOpenChange(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
-      onOpenChange(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onOpenChange, busy]);
+  useDismiss(open && !busy, el => !!el.closest(".lm-qreply, .lm-cmt__prompt"), onOpenChange);
 
   const submit = async () => {
     const trimmed = text.trim();
