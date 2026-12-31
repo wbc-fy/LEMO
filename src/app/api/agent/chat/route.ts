@@ -1,3 +1,4 @@
+import { readCabinet } from "@/lib/agent/cabinet";
 import { toolsOnly } from "@/lib/api/core/site-routing";
 import { readMemory } from "@/lib/agent/memory";
 import { readChatRequest, resolvePageContext } from "@/lib/agent/chat/request";
@@ -5,7 +6,7 @@ import { prepareHistory, readChatHistory, type StoredMessage } from "@/lib/agent
 import { createReplyStream } from "@/lib/agent/chat/citations";
 import { chatEvents, chatResponse } from "@/lib/agent/chat/events";
 import { chatSettlement } from "@/lib/agent/chat/usage";
-import { normalizeAgentPhoto, readCabinet, personalContext, withMemory, type PersonalData } from "@/lib/agent/personal";
+import { normalizeAgentPhoto, personalContext, withMemory, type PersonalData } from "@/lib/agent/personal";
 import { addKitThumbnail } from "@/lib/knowledge/kit-thumbnails";
 import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
       catch { return NextResponse.json({ ok:false, error:"图片无法读取，请换一张清晰照片" }, {status:400}); }
     }
     if (cabinet) {
-      try { personal.cabinet = await readCabinet(pb, uid, cabinet.keyword); }
+      try { personal.cabinet = cabinet.physical ? cabinet : await readCabinet(pb, uid, cabinet.keyword); }
       catch { return NextResponse.json({ ok:false, error:"本次未能读取你的展柜，请稍后再试" }, {status:503}); }
     }
     /* 幂等键 = 客户端 requestId：重试/双击只扣一次额度（PB 侧 UNIQUE(ownerId,requestId)） */

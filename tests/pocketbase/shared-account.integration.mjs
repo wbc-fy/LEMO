@@ -26,7 +26,8 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     LEMO_COMMUNITY_RECIPIENT:"测试接收方", LEMO_COMMUNITY_VERSION:"1", LEMO_COMMUNITY_CONTACT:"help@example.invalid",
     LEMO_COMMUNITY_RIGHTS:"站内申请" }, {baseEnv});
   const worker = randomBytes(32).toString("hex");
-  const full = await startPocketBase(t, { ...shared, LEMO_EDITION:"legacy",
+  const internal = randomBytes(32).toString("hex");
+  const full = await startPocketBase(t, { ...shared, LEMO_EDITION:"legacy", LEMO_INTERNAL_SECRET:internal,
     LEMO_AI_REVIEW:"relaxed", LEMO_GREEN_WORKER_TOKEN:worker,
     LEMO_PB_ORIGIN:cn.baseUrl, LEMO_SECURITY_STRICT:"1" }, {baseEnv});
   const cnDb = new DatabaseSync(join(cn.dataDir,"data.db"));
@@ -75,6 +76,26 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     };
     const a = await login("shared_a");
     const b = await login("shared_b");
+    const history = "/api/collections/agent_conversations/records";
+    const chat = await here(history, a.token, {
+      ownerId:a.id, title:"小乐联验", lastMessageAt:new Date().toISOString(),
+    });
+    assert.equal(chat.status,200);
+    const conversation = history + "/" + chat.body.id;
+    assert.equal((await here(conversation,a.token)).body.ownerId,a.id);
+    assert.equal((await here(conversation,b.token)).status,404);
+    assert.equal((await there(history,a.tools)).status,403);
+    const usage = "/api/lemo/agent/usage";
+    const turn = {action:"consume",requestId:"req-shared-cabinet"};
+    assert.equal((await here(usage,a.token,turn)).status,401);
+    const consume = () => fetch(full.baseUrl + usage, {
+      method:"POST", body:JSON.stringify(turn),
+      headers:{Authorization:"Bearer " + a.token, "Content-Type":"application/json", "X-Lemo-Internal-Key":internal},
+    });
+    const first = await consume();
+    assert.equal(first.status,200);
+    assert.equal((await first.json()).duplicate,false);
+    assert.equal((await (await consume()).json()).duplicate,true);
     const collectionId = (db, name) => db.prepare("SELECT id FROM _collections WHERE name=?").get(name).id;
     const writer = b.client;
     const interaction = {ownerId:b.original,postId:"legacy_sample"};
@@ -297,6 +318,8 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await here(identity,a.token,{})).status,401);
     cnDb.prepare("UPDATE users SET smsReceipt=? WHERE id=?").run("v1."+randomBytes(36).toString("hex"),a.original);
     assert.equal((await a.account("revoke")).status,200);
+    assert.equal((await here(conversation,a.token)).status,401);
+    assert.equal((await consume()).status,401);
     assert.equal((await here(detailPath,a.token)).status,401);
     assert.equal((await here(mail+"send",a.token,payload)).status,401);
     assert.equal((await approve()).status,403);
