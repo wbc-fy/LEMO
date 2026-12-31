@@ -6,7 +6,7 @@ import Button from "@/components/ui/Button";
 import { IconChevronRight } from "@/components/ui/Icons";
 import SectionHeader from "@/components/ui/SectionHeader";
 import { useSiteCatalog } from "./useSiteCatalog";
-import { siteCatalog, siteKits, type SiteKitSummary } from "@/lib/api/cabinet/modTags";
+import { createSiteCatalogReader, siteKits, type SiteKitSummary } from "@/lib/api/cabinet/modTags";
 import { KIT_PAGE_SIZE, brandResults, type KitQuery } from "@/lib/api/kits/search";
 import type { Kit } from "@/lib/types";
 import { tagHref } from "@/lib/siteTags";
@@ -23,7 +23,8 @@ export function SiteKitLinks({ title, items }: { title:string; items:SiteKitSumm
 
 type LibraryQuery = KitQuery & {line:string;sort:string};
 export function SiteKitLibrary({query}:{query:LibraryQuery}) {
-  const rows = useSiteCatalog(siteCatalog);
+  const [load] = useState(createSiteCatalogReader);
+  const rows = useSiteCatalog(load);
   return rows ? <LibraryResults key={JSON.stringify(query)} rows={rows} query={query} /> : null;
 }
 

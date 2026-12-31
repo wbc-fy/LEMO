@@ -23,6 +23,7 @@ import { consumeQuota } from "@/lib/agent/quota";
 import { resolveAgentProvider } from "@/lib/agent/providers";
 import { interpretKitQuestion } from "@/lib/agent/interpret";
 import { plannedProvider } from "@/lib/knowledge/catalog-planner";
+import { siteKnowledge } from "@/lib/knowledge/site-kits";
 import { catalogTools, CATALOG_PROMPT } from "@/lib/knowledge/catalog-tools";
 import { liveEnabled, retrievePublic } from "@/lib/knowledge/live";
 import { ProviderError, type ProviderTiming, type UsageState } from "@/lib/agent/providers/types";
@@ -285,7 +286,7 @@ export async function POST(req: Request) {
           // R6：纯计算任务保守短路 —— 不发起健康检查，也不检索
           const skipForCalculation = useKnowledge && looksLikePureCalculation(question);
           if (useKnowledge && !skipForCalculation && liveEnabled() && isAnswer) {
-            catalog = catalogTools(signal, prior?.role === "assistant" ? prior : undefined);
+            catalog = catalogTools(signal, prior?.role === "assistant" ? prior : undefined, siteKnowledge(token,signal));
             await prepareCatalog({
               catalog, question, history, signal, send,
               onStart: () => { providerStarted = true; },

@@ -20,6 +20,11 @@ export function tagHref(kind: TagKind, value: string) {
   return "/tags?type=" + kind + "&value=" + encodeURIComponent(value);
 }
 
+// 共享档案使用旧链接。本站型号只通过带权限校验的标签页读取。
+export function kitHref(id: string) {
+  return siteKit(id) ? tagHref("kit", id) : "/kits/" + encodeURIComponent(id);
+}
+
 export function tagKey(tag: SiteTag) { return prefix[tag.kind] + tag.value; }
 
 export function readTagKey(key: string) {

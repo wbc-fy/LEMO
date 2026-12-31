@@ -82,6 +82,10 @@ export function detector(client, makeOSS = (opts) => new OSS(opts)) {
 // 只输出固定环节与分类。供应商异常可能携带正文、签名 URL 和密钥。
 export async function run(env) {
   if (env.LEMO_AI_REVIEW !== "relaxed") return "off";
+  // 两端仍使用同一个消费进程。只接受部署标识，凭证不能随任意 URL 发出。
+  const target = env.LEMO_GREEN_TARGET ?? "cn";
+  if (target !== "cn" && target !== "global") throw Error("config");
+  const port = target === "global" ? 8787 : 8090;
   const token = env.LEMO_GREEN_WORKER_TOKEN;
   if (!token || token.trim().length < 32 || !env.LEMO_GREEN_ID?.trim() || !env.LEMO_GREEN_SECRET?.trim())
     throw Error("config");
@@ -94,7 +98,7 @@ export async function run(env) {
     }),
   );
   const call = async (body) => {
-    const resp = await fetch("http://127.0.0.1:8090/api/lemo/internal/green", {
+    const resp = await fetch(`http://127.0.0.1:${port}/api/lemo/internal/green`, {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(8000),

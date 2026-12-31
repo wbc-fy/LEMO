@@ -21,8 +21,14 @@ export function reviewPlatform(url: string) {
   return "";
 }
 
+// 允许的本站档案必须同时匹配来源编号和该编号唯一的站内链接。
+export function isSiteKitHref(href: string, kitId: string) {
+  return /^kit:[a-z0-9]{15}$/.test(kitId) && href === "/tags?type=kit&value=" + encodeURIComponent(kitId);
+}
+
 export function isCommentHref(url: string, kitId: string) {
   return (
+    (/#comment-[a-zA-Z0-9_-]{1,72}$/.test(url) && isSiteKitHref(url.slice(0,url.lastIndexOf("#")),kitId)) ||
     (/^\/kits\/[a-z0-9]{15}#comment-[a-zA-Z0-9_-]{1,72}$/.test(url) &&
       url.startsWith("/kits/" + kitId + "#")) ||
     /^\/posts\/[a-zA-Z0-9_-]{1,72}#comment-[a-zA-Z0-9_-]{1,72}$/.test(url)

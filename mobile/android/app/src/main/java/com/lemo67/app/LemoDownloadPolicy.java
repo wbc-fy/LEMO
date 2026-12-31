@@ -8,13 +8,17 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.TimeZone;
+import java.text.SimpleDateFormat;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * 模型下载安全策略（纯 Java，可在 JVM 单测中验证）。
  *
  * 全壳层唯一的「这个 URL 能不能下载」判定点：
- * 只允许 LEMO 下载域名 + OSS 桶的 .glb/.stl；检查签名过期、路径穿越、
+ * 只允许 LEMO 下载域名 + OSS 桶或国际包明确配置的私有桶的 .glb/.stl；检查签名过期、路径穿越、
  * 文件名/扩展名。重定向链由 {@link LemoDownloadProbe} 逐跳调用
  * {@link #isAllowedRedirect}，入队前再由 {@link #canEnqueue} 复核。
  */
@@ -25,7 +29,7 @@ final class LemoDownloadPolicy {
 
     /**
      * V0.1 内测最小授权：
-     * - 仅 OSS 改件桶与 CDN 改件域，不再接受 lemo67.com 任意子域；
+     * - 原站仅 OSS 改件桶与 CDN 改件域，不再接受 lemo67.com 任意子域；
      * - 路径必须以 /mod-parts/ 开头，禁止 .. / 反斜杠 / 双斜杠；
      * - 仅 .glb/.stl。
      */
@@ -59,7 +63,7 @@ final class LemoDownloadPolicy {
     static boolean isAllowedDownloadUrl(String rawUrl, long nowEpochSeconds) {
         URI uri = parse(rawUrl);
         if (uri == null || uri.getHost() == null || uri.getUserInfo() != null) return false;
-        if (!isAllowedHost(uri.getHost())) return false;
+        if (!isAllowedHost(uri.getHost())) return signedModel(uri, nowEpochSeconds, BuildConfig.LEMO_R2_DOWNLOAD_HOST);
         if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
         int port = uri.getPort();
         if (port != -1 && port != 443) return false;
@@ -69,6 +73,41 @@ final class LemoDownloadPolicy {
         if (!lowerPath.startsWith("/mod-parts/")) return false;
         if (lowerPath.contains("..") || lowerPath.contains("\\") || lowerPath.contains("//")) return false;
         return !isExpired(rawUrl, nowEpochSeconds);
+    }
+
+    // 只接受本站签发的 GET 链接形态。签名由存储端在原 Range 预检及下载时校验。
+    static boolean signedModel(URI uri, long now, String host) {
+        if (uri == null || host.isEmpty() || !host.equals(uri.getRawAuthority()) ||
+                !"https".equals(uri.getScheme()) || uri.getFragment() != null || uri.getRawQuery() == null ||
+                !uri.getRawPath().matches("/lemo-intl-mods/mod-parts/[a-zA-Z0-9]+/[\\w-]+(?:\\.processed\\.[\\w-]+\\.glb|\\.(?:glb|stl))")) return false;
+        Map<String,String> params = new HashMap<>();
+        for (String pair : uri.getRawQuery().split("&", -1)) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0 || !pair.substring(0,eq).matches("X-Amz-[A-Za-z0-9-]+") ||
+                    params.put(pair.substring(0,eq),pair.substring(eq+1)) != null) return false;
+        }
+        String date = params.get("X-Amz-Date");
+        String signature = params.get("X-Amz-Signature");
+        String credential = params.get("X-Amz-Credential");
+        if (params.size() != 6 || !"AWS4-HMAC-SHA256".equals(params.get("X-Amz-Algorithm")) ||
+                !"host".equals(params.get("X-Amz-SignedHeaders")) ||
+                signature == null || !signature.matches("[a-f0-9]{64}") ||
+                date == null || !date.matches("[0-9]{8}T[0-9]{6}Z") || credential == null) return false;
+        try {
+            if (!URLDecoder.decode(credential, "UTF-8").matches("[0-9a-f]{32}/" + date.substring(0,8) + "/auto/s3/aws4_request")) return false;
+            SimpleDateFormat utc = new SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT);
+            utc.setLenient(false);
+            utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+            long issued = utc.parse(date).getTime() / 1000;
+            int ttl = Integer.parseInt(params.get("X-Amz-Expires"));
+            return issued <= now + 60 && ttl > 0 && ttl <= 300 && issued + ttl > now + 5;
+        } catch (Exception invalid) { return false; }
+    }
+
+    static boolean isPrivateModel(String raw) {
+        URI uri = parse(raw);
+        return uri != null && !BuildConfig.LEMO_R2_DOWNLOAD_HOST.isEmpty()
+                && BuildConfig.LEMO_R2_DOWNLOAD_HOST.equals(uri.getHost());
     }
 
     static boolean isAllowedRedirect(String rawUrl, long nowEpochSeconds) {
@@ -97,6 +136,7 @@ final class LemoDownloadPolicy {
                               long contentLength, String mimeType, long nowEpochSeconds) {
         if (!isAllowedDownloadUrl(originalUrl, nowEpochSeconds)) return false;
         if (!isAllowedDownloadUrl(finalUrl, nowEpochSeconds)) return false;
+        if ((isPrivateModel(originalUrl) || isPrivateModel(finalUrl)) && !originalUrl.equals(finalUrl)) return false;
         /* 未知大小（-1 / 0）不能放行：否则 DownloadManager 可下载任意大小文件，
            预检阶段的 64MB 上限形同虚设。 */
         if (contentLength <= 0 || contentLength > MAX_DOWNLOAD_BYTES) return false;

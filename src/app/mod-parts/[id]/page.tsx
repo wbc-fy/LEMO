@@ -32,6 +32,7 @@ import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
 import ModPartPhotos from "@/features/modparts/ModPartPhotos";
 import Part3DEntry from "@/features/modparts/Part3DEntry";
+import DiscussionLink from "@/features/feed/DiscussionLink";
 import ThreadSection from "@/features/feed/ThreadSection";
 import ShareWorkButton from "@/features/modparts/ShareWorkButton";
 import FavoritePartButton from "@/features/modparts/FavoritePartButton";
@@ -205,9 +206,9 @@ export default async function ModPartDetailPage({ params }: Props) {
         <div className="lm-v31-work-actions__inner">
           <LikePartButton partId={part.id} initialCount={part.likeCount ?? 0} />
           <FavoritePartButton partId={part.id} iconOnly initialCount={part.favoriteCount ?? 0} />
-          <a href="#lm-comments" className="lm-v31-work-actions__icon" aria-label="查看评论">
+          <DiscussionLink className="lm-v31-work-actions__icon" label="查看评论">
             <IconComment size={22} strokeWidth={1.8} aria-hidden />
-          </a>
+          </DiscussionLink>
           {buyLink ? (
             <PartBuyButton partId={part.id} url={buyLink} />
           ) : shops.length ? (
@@ -215,7 +216,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           ) : demo ? (
             <Link href="/mod-parts" className="lm-btn lm-btn--primary">更多改件</Link>
           ) : (
-            <a href="#lm-comments" className="lm-btn lm-btn--primary">{domesticEdition ? "查看评论" : "评论作品"}</a>
+            <DiscussionLink className="lm-btn lm-btn--primary">{domesticEdition ? "查看评论" : "评论作品"}</DiscussionLink>
           )}
         </div>
       </div>

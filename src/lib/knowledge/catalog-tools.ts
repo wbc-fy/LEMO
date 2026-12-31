@@ -144,13 +144,14 @@ export function resetTagVocabularyCache() {
 export function catalogTools(
   signal: AbortSignal,
   prior?: { content: string; citations?: unknown },
+  readSite?: () => Promise<Kit[]>,
 ) {
   const previous = new Map<string, string>();
   if (prior && Array.isArray(prior.citations)) {
     for (const c of prior.citations.slice(0, MAX_CITATIONS)) {
       if (
         typeof c?.sourceId !== "string" ||
-        !/^kits\/[a-z0-9]{15}$/.test(c.sourceId) ||
+        !/^kits\/(?:kit:)?[a-z0-9]{15}$/.test(c.sourceId) ||
         typeof c.marker !== "string" ||
         !/^S[1-9]\d?$/.test(c.marker) ||
         !prior.content.includes("[" + c.marker + "]")
@@ -190,7 +191,12 @@ export function catalogTools(
   const conflicts = new Map<string, string>();
   let snapshot: ReturnType<typeof visualCatalog> | undefined;
   function currentSnapshot() {
-    return (snapshot ??= visualCatalog().catch((error) => {
+    return (snapshot ??= Promise.all([visualCatalog(), readSite?.().catch(() => [])]).then(([shared,local]) => {
+      if (!local?.length) return shared;
+      const kits = new Map(shared.kits);
+      for (const kit of local) kits.set(kit.id,kit);
+      return {...shared,kits};
+    }).catch((error) => {
       // 同轮重试允许重新读取，成功后仍锁定同一版本。
       snapshot = undefined;
       throw error;
@@ -209,7 +215,7 @@ export function catalogTools(
     if (!cny) return;
     const ids = [...candidates.values()]
       .map((k) => k.id)
-      .filter((id) => !quotes.has(id));
+      .filter((id) => !id.startsWith("kit:") && !quotes.has(id));
     for (const [id, offer] of await offers(ids.slice(-40), signal))
       quotes.set(id, offer);
   }
@@ -846,7 +852,7 @@ export function catalogTools(
     async tagVocabulary() {
       if (vocabulary) return vocabulary;
       if (
-        tagVocabularyCache &&
+        !readSite && tagVocabularyCache &&
         Date.now() - tagVocabularyCache.at < TAG_VOCABULARY_TTL_MS
       ) {
         vocabulary = tagVocabularyCache.terms;
@@ -854,7 +860,7 @@ export function catalogTools(
       }
       const { kits } = await currentSnapshot();
       vocabulary = buildVocabulary([...kits.values()]);
-      tagVocabularyCache = { at: Date.now(), terms: vocabulary };
+      if (!readSite) tagVocabularyCache = { at: Date.now(), terms: vocabulary };
       return vocabulary;
     },
     get budgetCny() {

@@ -14,10 +14,12 @@ export function createSiteRefresh({ pb, sessionUserId, q }: {
     let busy = false;
     let failures = 0;
     let retryAt = 0;
+    let lastStart = -Infinity;
     const current = () => active && token === store.token && sessionUserId() === owner;
     async function tick() {
       if (!current()) return stop();
       if (busy || document.hidden || !navigator.onLine || Date.now() < retryAt) return;
+      lastStart = Date.now();
       busy = true;
       try {
         await refresh(current);
@@ -29,7 +31,9 @@ export function createSiteRefresh({ pb, sessionUserId, q }: {
       } finally { busy = false; }
     }
     const resume = () => { failures = 0; retryAt = 0; void tick(); };
-    const timer = window.setInterval(tick, delay);
+    // 切回窗口时提前验票。可见性和焦点连续变化只拉一次，计时器不紧接重复请求。
+    const focus = () => { if (Date.now() - lastStart >= Math.min(5000, delay)) void tick(); };
+    const timer = window.setInterval(focus, delay);
     const off = store.onChange(() => { if (!current()) stop(); });
     function stop() {
       if (!active) return;
@@ -38,9 +42,11 @@ export function createSiteRefresh({ pb, sessionUserId, q }: {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
+      window.removeEventListener("focus", focus);
     }
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
+    window.addEventListener("focus", focus);
     void tick();
     return stop;
   }

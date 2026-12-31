@@ -4,6 +4,7 @@
 
 | 用户遇到的问题 | 从哪里开始 | 先核对什么 |
 | --- | --- | --- |
+| 双站型号跳错页 | [型号操作](../src/features/kits/KitActions.tsx)、[小乐适配](../src/lib/knowledge/site-kits.ts) | [核对带来源的编号和目录修订](../tests/lib/paired-parity.test.ts) |
 | 两站同号型号、帖子与改件关联 | [原后台](../apps/admin/ContentPanel.tsx) → [目录归属](../packages/api-client/site-routing.ts) → [本站权限](../backend/pb_hooks/_siteCatalog.js) | [来源分组](../packages/model-library/search.ts)、[两库回归](../tests/pocketbase/site-catalog.integration.mjs)和[原 SDK 验票](../tests/lib/site-client.test.ts) |
 | 原生更新清单 | [工作流](../.github/workflows/android-app.yml) → [清单生成](../mobile/scripts/release-manifest.mjs) → [网页检测](../src/lib/appVersion.ts) | 校对目标站、构建号、签名与下载地址。尚未发布时保留未发布状态 |
 | 断网后藏品去哪了，为什么另一台设备看不到 | [展柜与预拼装](#展柜与预拼装) | 区分本机草稿、待上传和云端确认 |

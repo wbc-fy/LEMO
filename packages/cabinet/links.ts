@@ -6,6 +6,10 @@ export const siteKit = (id: string) => id.startsWith("kit:");
 export const kitReference = (id: string) => siteKit(id) || id.startsWith("hidden-kit:");
 // 共享目录与本站专属型号互斥，换型号不清理其他改件或市场选品。
 export const withoutKit = (ids: string[]) => ids.filter(id => !kitReference(id));
+export function selectSiteKit(ids: string[], id: string) {
+  const parts = withoutKit(ids);
+  return { kitId: "", modPartIds: id ? [...parts, id] : parts };
+}
 export const partCountOf = (ids: string[]) => withoutKit(ids).length;
 
 export function relationKey(row: { id: string; siteRef?: string; modPartId?: string }, paired: boolean) {

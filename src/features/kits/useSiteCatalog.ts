@@ -19,8 +19,9 @@ export function useSiteCatalog<T>(load: (() => Promise<T>) | null) {
         try {
           const next = await load();
           if (current()) setValue(next);
-        } catch {
+        } catch (err) {
           if (current()) setValue(null);
+          throw err;
         }
       });
     };

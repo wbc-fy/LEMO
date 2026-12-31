@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { hash, type Kit } from "./public-index";
-import { reviewPlatform, observations, isCommentHref } from "./review-links";
+import { reviewPlatform, observations, isCommentHref, isSiteKitHref } from "./review-links";
 import type { CitationSource } from "./citation-types";
 
 const schema = z.object({
@@ -322,8 +322,8 @@ export async function linkReviews(sources: CitationSource[]) {
     items.push(...(await commentReviews(true)));
   return sources.map((s) => {
     if (
-      !/^kits\/[a-z0-9]{15}$/.test(s.sourceId) ||
-      s.href !== "/" + s.sourceId ||
+      !((s.sourceId.startsWith("kits/") && isSiteKitHref(s.href,s.sourceId.slice(5))) ||
+        (/^kits\/[a-z0-9]{15}$/.test(s.sourceId) && s.href === "/" + s.sourceId)) ||
       !s.excerpt.includes("〔评")
     )
       return s;

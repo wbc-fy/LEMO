@@ -32,21 +32,6 @@ function validateShop(e, editing) {
   if (e.record.getString("buyLabel") !== buyLabel) e.record.set("buyLabel", buyLabel);
 }
 
-function checkAuthor(e) {
-  let banned = false;
-  try {
-    if (e.auth.getBool("isBanned")) {
-      const until = e.auth.getString("bannedUntil") || "";
-      const now = new Date().toISOString().slice(0, 19).replace("T", " ");
-      banned = !until || until >= now;
-    }
-  } catch (err) {
-    console.log("[security] 封禁判定异常，拒绝: " + err);
-    throw new ApiError(503, "暂时无法校验账号状态，请稍后重试");
-  }
-  if (banned) throw new BadRequestError("账号已被封禁", null);
-}
-
 function checkSource(e, key) {
   const own = "mod-parts/" + e.auth.id + "/";
   if (key && (!key.startsWith(own) || !/^ticket-[a-z0-9]{15}\.(glb|stl)$/.test(key.slice(own.length)))) {
@@ -59,7 +44,7 @@ function create(e) {
   // 超管豁免：setup.mjs 与运营后台可代他人建行（唯一身份重建通道）
   // 匿名（e.auth 为空）不改写不校验——Request 钩子先于 API 规则执行，随后 createRule 自会拒
   if (e.auth && !e.auth.isSuperuser()) {
-    checkAuthor(e);
+    require(__hooks + "/_accountStatus.js").checkAuthor(e);
     const key = e.record.getString("glbKey");
     checkSource(e, key);
     // 配额闸二（M1-h，2026-11-11 王睿拍板；与 src/lib/config.ts modQuota 两处同步）：
@@ -99,7 +84,7 @@ function create(e) {
 function update(e) {
   validateShop(e, true);
   if (e.auth && !e.auth.isSuperuser()) {
-    checkAuthor(e);
+    require(__hooks + "/_accountStatus.js").checkAuthor(e);
     const key = e.record.getString("glbKey");
     const original = e.record.original();
     const sameSource = original.getString("glbKey") === key;

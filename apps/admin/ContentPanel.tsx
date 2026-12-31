@@ -14,11 +14,10 @@ import {
   listKitsAdmin,
   listModPartsAdmin,
   saveKit,
-  type AdminBuildModelRow,
-  type AdminModPartRow,
   type KitInput,
 } from "./api/index";
 import { sharedAccount } from "./host/session";
+import { useAdminList } from "./useAdminList";
 import { useCallback, useEffect, useState } from "react";
 import type { Kit, KitGrade } from "@lemo/api-client/domain";
 import BuildModelAdminEditor from "./BuildModelAdminEditor";
@@ -79,25 +78,8 @@ export default function ContentPanel() {
 /* ---------- 预拼装型号 ---------- */
 
 function ModelsSection() {
-  const [list, setList] = useState<AdminBuildModelRow[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const { list, setList, error, loading, load } = useAdminList(listBuildModelsAdmin);
   const [editingId, setEditingId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setList(await listBuildModelsAdmin());
-    } catch (err) {
-      setError(errText(err));
-      setList(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   if (loading && !list) return <SkeletonRows count={3} />;
   if (error) return <ErrorBox title="型号列表加载失败" desc={error} onRetry={() => void load()} />;
@@ -134,25 +116,8 @@ function ModelsSection() {
 /* ---------- 改件 ---------- */
 
 function PartsSection() {
-  const [list, setList] = useState<AdminModPartRow[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const { list, setList, error, loading, load } = useAdminList(listModPartsAdmin);
   const [editingId, setEditingId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setList(await listModPartsAdmin());
-    } catch (err) {
-      setError(errText(err));
-      setList(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   if (loading && !list) return <SkeletonRows count={3} />;
   if (error) return <ErrorBox title="改件列表加载失败" desc={error} onRetry={() => void load()} />;
@@ -200,26 +165,9 @@ function KitsSection() {
 
 function KitDirectory({site}:{site:boolean}) {
   const toast = useToast();
-  const [list, setList] = useState<(Kit & {siteRetired?:boolean})[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const { list, setList, setLoading, error, loading, load } = useAdminList(useCallback(() => listKitsAdmin(site), [site]));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setList(await listKitsAdmin(site));
-    } catch (err) {
-      setError(errText(err));
-      setList(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [site]);
-
-  useEffect(() => { void load(); }, [load]);
 
   return (
     <div className="lm-col" style={{ gap: 8 }}>

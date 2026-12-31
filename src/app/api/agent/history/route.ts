@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 
 import { bearerFrom, pbBase, verifyBearer } from "@/lib/agent/auth";
 import { attachInternalKey } from "@/lib/agent/pbInternal";
+import { siteKnowledge } from "@/lib/knowledge/site-kits";
 import { historySources } from "@/lib/knowledge/live";
 import { parseStoredCitations } from "@/lib/knowledge/citation-metadata";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
@@ -46,7 +47,7 @@ export async function GET(req: Request) {
         sort: "created",
       });
       const resolveSource = await historySources(rows.flatMap(row =>
-        Array.isArray(row.citations) ? row.citations.map(c => String(c?.sourceId ?? "")) : []));
+        Array.isArray(row.citations) ? row.citations.map(c => String(c?.sourceId ?? "")) : []), siteKnowledge(pb.authStore.token,req.signal));
       return NextResponse.json({
         ok: true,
         messages: await Promise.all(rows.map(async (r) => ({

@@ -1,6 +1,7 @@
 "use client";
 
 /** 帖子讨论。回复统一归入根评论，手机和桌面共享排序、互动与回复状态。 */
+import { useDismiss } from "./useDismiss";
 import {
   useEffect,
   useMemo,
@@ -30,6 +31,7 @@ import { CommentActionsSheet, CommentMoreButton, useCommentLongPress } from "@/f
 import LikersPanel from "@/features/feed/LikersPanel";
 import QuickReplyBar from "@/features/feed/QuickReplyBar";
 import Sheet from "@/components/ui/Sheet";
+import { kitHref } from "@/lib/siteTags";
 import { toolsOnly } from "@/lib/api/core/site-routing";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import { StickerGrid } from "@/components/ui/useStickerPicker";
@@ -93,8 +95,9 @@ function Thread({
   const { user, isLoggedIn, loggedOut, ready: authReady } = useAuth();
   const { likeCountOf } = useInteractions();
   const embedded = target !== "post";
-  const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
-  const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
+  const path = target === "kit" ? kitHref(postId)
+    : (target === "mod_part" ? "/mod-parts/" : "/posts/") + encodeURIComponent(postId);
+  const returnTo = path + (embedded ? "#lm-comments" : "");
   const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
   const {
     comments, count, page, loadedPage, pages, loadState, loadNext, retryPage, appendComment, removeComment,
@@ -215,44 +218,12 @@ function Thread({
     };
   }, [postId, target, engagementScope, engagementAttempt]);
 
-  /* 表情面板点外面关闭 */
-  useEffect(() => {
-    if (!pickerFor) return;
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      if (t?.closest(".lm-cmt__picker") || t?.closest(".lm-cmt__emoji-btn")) return;
-      setPickerFor(null);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setPickerFor(null);
-        document.querySelector<HTMLButtonElement>('.lm-cmt__emoji-btn[aria-expanded="true"]')?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [pickerFor]);
+  useDismiss(!!pickerFor, el => !!el.closest(".lm-cmt__picker, .lm-cmt__emoji-btn"),
+    () => setPickerFor(null),
+    () => document.querySelector<HTMLButtonElement>('.lm-cmt__emoji-btn[aria-expanded="true"]')?.focus());
 
   /* 排序/筛选面板点外面关闭（移动端） */
-  useEffect(() => {
-    if (!sortOpen) return;
-    const onDown = (e: PointerEvent) => {
-      if (!sortRef.current?.contains(e.target as Node)) setSortOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSortOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [sortOpen]);
+  useDismiss(sortOpen, el => !!sortRef.current?.contains(el), setSortOpen);
 
   const { visibleFloors, childrenOf } = useMemo(
     () => commentGroups(comments, postAuthorId, onlyOp),

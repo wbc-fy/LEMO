@@ -1,5 +1,7 @@
 "use client";
 
+import { siteKit } from "@lemo/cabinet/links";
+import { kitHref } from "@/lib/siteTags";
 import Link from "next/link";
 import { useState } from "react";
 import { IconBell, IconChevronRight } from "@/components/ui/Icons";
@@ -43,7 +45,7 @@ export default function WatchList() {
       {alerts.map(({kit,label,href}) => <Link key={"alert"+kit.id} className={s.notice} href={href}>
         <IconBell size={18} /><strong>{label}</strong><span className="lm-ellipsis-1">{kit.name}</span><IconChevronRight size={15} />
       </Link>)}
-      {fresh.slice(0,limit).map(kit => <Link key={kit.id} className={s.notice} href={"/kits/" + encodeURIComponent(kit.id)}>
+      {fresh.slice(0,limit).map(kit => <Link key={kit.id} className={s.notice} href={kitHref(kit.id)}>
         <strong>新收录</strong><span className="lm-ellipsis-1">{kit.brand} · {kit.name}</span><IconChevronRight size={15} />
       </Link>)}
       {fresh.length > limit && <button type="button" className="lm-product-link" onClick={() => setLimit(n=>n+8)}>加载更多</button>}
@@ -60,7 +62,7 @@ export default function WatchList() {
       {wishes.length > 0 && <p>开启提醒后，首页会提示档期变化。已明确日期的型号，还会在发售前 7 天内和计划发售当天提示。</p>}
       {wishes.map(({ w, kit, plan }) => (
         <div key={w.id} className={s.wish}>
-          {kit ? <Card showRelease={false} kit={kit} owned={owned.has(kit.id)} /> :
+          {kit && siteKit(kit.id) ? <Link href={kitHref(kit.id)} className="lm-list-item" prefetch={false}>{kit.name}</Link> : kit ? <Card showRelease={false} kit={kit} owned={owned.has(kit.id)} /> :
             <strong>{w.name}{!loading && !failed && !plan && " · 暂未收录"}</strong>}
           {plan && <div className={s.actions}>
             <a href={releaseLink(plan)} target="_blank" rel="noreferrer">厂商官网 ↗</a>

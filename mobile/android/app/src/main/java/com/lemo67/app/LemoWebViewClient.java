@@ -99,6 +99,11 @@ public class LemoWebViewClient extends BridgeWebViewClient {
         if (LemoSecurityPolicy.isAllowedMainFrame(raw)) return false;
         if (BuildConfig.DEBUG && LemoSecurityPolicy.isAllowedDevelopmentFrame(raw)) return false;
 
+        // 已配置的私有签名链接不能在校验失败后转交第三方应用。
+        if (LemoDownloadPolicy.isPrivateModel(raw)) {
+            activity.showSecurityToast("下载链接不可用，请重新获取");
+            return true;
+        }
         if (LemoSecurityPolicy.isSafeExternalUrl(raw) || LemoSecurityPolicy.isSafeMailOrTel(raw)) {
             openExternally(raw);
             return true;

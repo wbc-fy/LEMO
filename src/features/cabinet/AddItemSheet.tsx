@@ -37,7 +37,7 @@ import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags } from "@/lib/collectionTags";
-import { partCountOf, siteKit, unavailable } from "@lemo/cabinet/links";
+import { partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
@@ -249,7 +249,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     }
     photos.reset(); // 新建态：上次会话的图片选择不残留（草稿只保文本字段）
     if (initialKit) {
-      reset({ ...ADD_ITEM_DEFAULT, ...productTags(initialKit) });
+      // 专属型号仅保留关联，藏品名称由本人填写，避免把专属标题和图库发给工具库。
+      reset({ ...ADD_ITEM_DEFAULT, ...(siteKit(initialKit.id) ? selectSiteKit([], initialKit.id) : productTags(initialKit)) });
       return;
     }
     const saved = draft.readDraft();

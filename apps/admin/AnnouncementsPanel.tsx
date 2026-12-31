@@ -25,7 +25,8 @@ import {
   toggleAnnouncementPin,
 } from "./api/index";
 import { timeAgo } from "./host/forms";
-import { useCallback, useEffect, useState } from "react";
+import { useAdminList } from "./useAdminList";
+import { useState } from "react";
 import type { Announcement } from "@lemo/api-client/domain";
 import { errText, isNotFound } from "./shared";
 
@@ -34,29 +35,12 @@ const BODY_MAX = 500;
 
 export default function AnnouncementsPanel() {
   const toast = useToast();
-  const [list, setList] = useState<Announcement[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const { list, setList, error, loading, load } = useAdminList(listAnnouncementsAdmin);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [pinned, setPinned] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setList(await listAnnouncementsAdmin());
-    } catch (err) {
-      setError(errText(err));
-      setList(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   const onPublish = async () => {
     const t = title.trim();

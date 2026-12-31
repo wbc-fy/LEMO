@@ -1,3 +1,4 @@
+import { kitHref } from "../siteTags";
 /**
  * 举报域（数据访问层拆分模块，批次6③ 新增）—— reports 集合读写。
  * 服务端约束（迁移 1792528005）：
@@ -43,7 +44,6 @@ export interface ReportInput {
 export async function submitReport(input: ReportInput): Promise<boolean> {
 
 
-  const owner = null;
   if (!(await remoteBoot())) {
     throw new Error("离线模式无法提交举报，请检查网络后重试");
   }
@@ -109,7 +109,7 @@ export async function withReportContextLinks(reports: ReportRecord[]): Promise<R
     return {
       ...report,
       contextHref: comment.targetType === "owned" ? `/collectibles/${id}#lm-comments`
-        : comment.targetType === "kit" ? `/kits/${id}#lm-comments`
+        : comment.targetType === "kit" ? kitHref(comment.postId) + "#lm-comments"
         : comment.targetType === "mod_part" ? `/mod-parts/${id}#lm-comments` : `/posts/${id}`,
     };
   });

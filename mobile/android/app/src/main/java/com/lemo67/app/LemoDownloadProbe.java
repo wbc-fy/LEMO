@@ -68,6 +68,9 @@ final class LemoDownloadProbe {
             long now = System.currentTimeMillis() / 1000L;
             if (!policy.isAllowed(current, now)) return null;
             URL url = new URL(current);
+            if (LemoDownloadPolicy.isPrivateModel(current)) {
+                return probeWithRangeGet(url, current, userAgent, null, redirects);
+            }
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
             try {
                 configure(connection, "HEAD", userAgent, cookie);

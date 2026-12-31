@@ -117,23 +117,7 @@ routerAdd("POST", "/api/lemo/users/query", (e) => {
       if (!ids.length) return;
 
       /* --- 用户资料：不可静默失败 --- */
-      const userFilter = ids.map((id) => 'id = "' + id + '"').join(" || ");
-      const userRows = tx.findRecordsByFilter("users", userFilter, "", Math.max(perPage, 20), 0);
-      for (let i = 0; i < userRows.length; i++) {
-        const u = userRows[i];
-        const ex = u.publicExport();
-        userById[String(u.id)] = {
-          id: String(u.id),
-          collectionId: String(ex.collectionId || ""),
-          collectionName: String(ex.collectionName || ""),
-          handle: String(ex.handle || ""),
-          name: String(ex.name || ""),
-          bio: String(ex.bio || ""),
-          avatar: String(ex.avatar || ""),
-          avatarStyle: ex.avatarStyle || null,
-          official: Boolean(ex.official),
-        };
-      }
+      userById = require(__hooks + "/_publicPeople.js").summaries(tx, ids, perPage);
 
       if (Object.keys(userById).length !== ids.length) throw Error("用户资料缺失");
 

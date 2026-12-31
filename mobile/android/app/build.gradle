@@ -21,12 +21,17 @@ def lemoTarget = System.getenv("LEMO_APP_TARGET") ?: "cn"
 if (!(lemoTarget in ["cn", "global"])) throw new GradleException("未知 LEMO_APP_TARGET")
 def lemoHost = lemoTarget == "global" ? "lemo67.net" : "lemo67.com"
 
+// 仅注入公开主机名，禁止将整个 R2 端点或访问凭证打包。
+def downloadHost = lemoTarget == "global" ? (System.getenv("LEMO_R2_DOWNLOAD_HOST") ?: "").trim() : ""
+if (downloadHost && !(downloadHost ==~ /[a-f0-9]{32}\.r2\.cloudflarestorage\.com/)) throw new GradleException("国际模型下载域名无效")
+
 android {
     namespace "com.lemo67.app"
     compileSdk rootProject.ext.compileSdkVersion
 
     defaultConfig {
         buildConfigField "String", "LEMO_HOST", '"'+lemoHost+'"'
+        buildConfigField "String", "LEMO_R2_DOWNLOAD_HOST", '"'+downloadHost+'"'
         resValue "string", "lemo_public_operator", (System.getenv("NEXT_PUBLIC_LEMO_OPERATOR") ?: "").trim()
         applicationId "com.lemo67.app"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -165,6 +170,7 @@ apply from: 'capacitor.build.gradle'
  */
 tasks.register("verifyReleaseConfig") {
     doLast {
+        if (lemoTarget == "global" && !downloadHost) throw new GradleException("缺少国际模型下载域名 LEMO_R2_DOWNLOAD_HOST")
         def configFile = file("src/main/assets/capacitor.config.json")
         if (!configFile.exists()) {
             throw new GradleException("缺少 capacitor.config.json，请先执行生产 sync。")

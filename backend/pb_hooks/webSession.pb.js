@@ -56,9 +56,24 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     const batch = query.get("ids");
     if (query.get("catalog") === "1") {
       if (id || detail || term || batch) throw new BadRequestError();
-      const rows = e.app.findRecordsByFilter("kits", visible, "name,id", 201, (page-1)*200);
+      // 在同一个读事务内检查可见集合和分页。只回传摘要版本，命中仍须通过上面的会话检查。
+      const previous = query.get("revision") || "";
+      if (previous && !/^[a-f0-9]{64}$/.test(previous)) throw new BadRequestError();
+      let result;
+      e.app.runInTransaction(tx => {
+        const state = new DynamicModel({ stamp:"" });
+        tx.db().newQuery("SELECT COALESCE(group_concat(id || ':' || updated, '|'), '') AS stamp FROM " +
+          "(SELECT id,updated FROM kits WHERE siteCatalog=1 AND siteRetired=0 ORDER BY id)").one(state);
+        const revision = $security.sha256(state.stamp);
+        if (page === 1 && previous === revision) {
+          result = {items:[],more:false,unchanged:true,revision};
+          return;
+        }
+        const rows = tx.findRecordsByFilter("kits", visible, "name,id", 201, (page-1)*200);
+        result = {items:rows.slice(0,200).map(summary), more:rows.length>200,revision};
+      });
       e.response.header().set("Cache-Control","no-store");
-      return e.json(200, {items:rows.slice(0,200).map(summary), more:rows.length>200});
+      return e.json(200, result);
     }
     if (batch) {
       const ids = batch.split(",");

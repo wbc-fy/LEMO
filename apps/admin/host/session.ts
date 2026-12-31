@@ -3,3 +3,4 @@ export { sharedAccount } from "@/lib/api/core/site-routing";
 export { businessApi } from "@/lib/edition/business";
 export { pb, persistedUserId, sessionUserId, toolPb, toolToken, toolUserId } from "@/lib/pocketbase";
 export { timeoutSignal } from "@/lib/timeoutSignal";
+export { domesticOrigin } from "@/lib/config";

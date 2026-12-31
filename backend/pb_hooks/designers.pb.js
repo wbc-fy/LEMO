@@ -111,23 +111,7 @@ routerAdd("POST", "/api/lemo/designers/query", (e) => {
 
       /* --- 作者资料：不可静默失败 --- */
       if (fault === "author") throw new Error("author query failed");
-      const userFilter = ids.map((id) => 'id = "' + id + '"').join(" || ");
-      const userRows = tx.findRecordsByFilter("users", userFilter, "", Math.max(perPage, 20), 0);
-      for (let i = 0; i < userRows.length; i++) {
-        const u = userRows[i];
-        const ex = u.publicExport();
-        userById[String(u.id)] = {
-          id: String(u.id),
-          collectionId: String(ex.collectionId || ""),
-          collectionName: String(ex.collectionName || ""),
-          handle: String(ex.handle || ""),
-          name: String(ex.name || ""),
-          bio: String(ex.bio || ""),
-          avatar: String(ex.avatar || ""),
-          avatarStyle: ex.avatarStyle || null,
-          official: Boolean(ex.official),
-        };
-      }
+      userById = require(__hooks + "/_publicPeople.js").summaries(tx, ids, perPage);
 
       /* --- 代表作：窗口函数，每位作者独立前 3；失败允许降级 --- */
       try {

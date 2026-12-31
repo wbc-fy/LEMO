@@ -38,8 +38,9 @@ import {
 } from "@/lib/api";
 import { buildConfig, featureFlags, MODPART_CATEGORY_KEYS, normalizeModPartCategories } from "@/lib/config";
 import { readModPartSortPreference, resolveInitialSort, writeModPartSortPreference } from "@/features/modparts/modPartSortPreference";
-import type { ModPart } from "@/lib/types";
+import type { Kit, ModPart } from "@/lib/types";
 
+import { siteKit } from "@lemo/cabinet/links";
 const STORE_KEY = "lemo.modparts.discovery.v3";
 /** 旧版快照键（v2 = Batch 02A，v1 = Batch 01）：只读兼容，写新快照时顺手删掉 */
 const LEGACY_STORE_KEY_V2 = "lemo.modparts.discovery.v2";
@@ -241,6 +242,7 @@ export function snapshotHasUnknownPreviewState(snap: {
 }
 
 function readSnapshot(kitId: string): DiscoverySnapshot | null {
+  if (siteKit(kitId)) return null;
   if (typeof window === "undefined") return null;
   if (!savesSearches()) return null;
   if (kitId) return parseDiscoverySnapshot(window.sessionStorage.getItem(STORE_KEY + ":" + kitId));
@@ -252,7 +254,7 @@ function readSnapshot(kitId: string): DiscoverySnapshot | null {
   return parseDiscoverySnapshot(window.sessionStorage.getItem(LEGACY_STORE_KEY_V1), { version: 1 });
 }
 
-export function useModPartDiscovery(kitId = "", fitScope = "") {
+export function useModPartDiscovery(kitId = "", fitScope = "", currentKit?: Kit) {
   const target = fitScope || kitId;
   const [source, setSource] = useState<PartSource>("all");
   const [kind, setKind] = useState<DiscoveryKind>("all");
@@ -408,6 +410,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
     }
 
     const save = () => {
+      if (siteKit(target)) return;
       const ownedResult = lastOwned.current;
       const live = liveParamsRef.current;
       /* 设计师 tab：没有作品分页，但仍要记住"离开时停在这个 tab" */
@@ -558,7 +561,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
     // 纯外链查询使用本地目录，不等待站内接口，也不继承站内分页。
     const request = externalOnly(source)
       ? Promise.resolve({ parts: [] as ModPart[], totalItems: 0, page: 1, totalPages: 1 })
-      : listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true });
+      : listModPartsPage({ page: 1, perPage: PER_PAGE, kitId, fitScope, currentKit, ...params, strict: true });
     request.then((r) => {
         if (my !== seq.current) return;
         if (liveKey.current !== key) return;
@@ -610,7 +613,7 @@ export function useModPartDiscovery(kitId = "", fitScope = "") {
     setLoading(true);
     setError("");
     setErrorKind("");
-    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, fitScope, ...params, strict: true })
+    listModPartsPage({ page: currentPage + 1, perPage: PER_PAGE, kitId, fitScope, currentKit, ...params, strict: true })
       .then((r) => {
         if (my !== seq.current) return;
         if (ownedKey.current !== key || liveKey.current !== key) return;

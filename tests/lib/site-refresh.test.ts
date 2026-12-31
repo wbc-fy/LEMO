@@ -102,3 +102,18 @@ it("已读游标只在同账号同票据的请求进行中共享，完成或写�
   expect(state.reads).toHaveBeenCalledTimes(5);
   stop();
 });
+
+it("窗口重新聚焦提前补拉，连续聚焦和紧接的定时器不重复补拉", async () => {
+  const refresh = vi.fn(async () => {});
+  const stop = watchSite(refresh);
+  await vi.advanceTimersByTimeAsync(43000);
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(1000);
+  window.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(refresh).toHaveBeenCalledTimes(2);
+  stop();
+  await vi.advanceTimersByTimeAsync(5000);
+  window.dispatchEvent(new Event("focus"));
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
