@@ -75,6 +75,31 @@ services:
       LEMO_AI_MODEL: ${GLOBAL_AI_MODEL:-glm-4.7-flash}
       LEMO_AI_BASE_URL: ${GLOBAL_AI_BASE_URL:-https://open.bigmodel.cn/api/paas/v4}
       LEMO_AI_API_KEY: ${GLOBAL_AI_API_KEY:-}
+      LEMO_AI_FALLBACK_MODEL: ${GLOBAL_AI_FALLBACK_MODEL:-glm-4-flash-250414}
+      LEMO_AI_MAX_CONCURRENT: ${GLOBAL_AI_MAX_CONCURRENT:-2}
+      LEMO_KNOWLEDGE_BACKEND: ${GLOBAL_KNOWLEDGE_BACKEND:-http}
+      LEMO_KNOWLEDGE_ENABLED: ${GLOBAL_KNOWLEDGE_ENABLED:-false}
+      LEMO_KNOWLEDGE_MODE: ${GLOBAL_KNOWLEDGE_MODE:-off}
+      LEMO_KNOWLEDGE_URL: ${GLOBAL_KNOWLEDGE_URL:-http://knowledge:8091}
+      LEMO_KNOWLEDGE_TIMEOUT_MS: ${GLOBAL_KNOWLEDGE_TIMEOUT_MS:-1500}
+      LEMO_KNOWLEDGE_TOP_K: ${GLOBAL_KNOWLEDGE_TOP_K:-5}
+      LEMO_AI_MAX_TOOL_CALLS: ${GLOBAL_AI_MAX_TOOL_CALLS:-3}
+      LEMO_AI_MAX_OUTPUT_TOKENS: ${GLOBAL_AI_MAX_OUTPUT_TOKENS:-2048}
+      LEMO_AI_TIMEOUT_MS: ${GLOBAL_AI_TIMEOUT_MS:-60000}
+      LEMO_AGENT_WEB_DISCUSSION: ${GLOBAL_AGENT_WEB_DISCUSSION:-1}
+      LEMO_AGENT_WEB_PICK: ${GLOBAL_AGENT_WEB_PICK:-1}
+      LEMO_AGENT_TAG_FIRST: ${GLOBAL_AGENT_TAG_FIRST:-0}
+      LEMO_WEB_SEARCH_PROVIDER: ${GLOBAL_WEB_SEARCH_PROVIDER:-}
+      LEMO_WEB_SEARCH_URL: ${GLOBAL_WEB_SEARCH_URL:-}
+      LEMO_WEB_SEARCH_KEY: ${GLOBAL_WEB_SEARCH_KEY:-}
+      LEMO_WEB_SEARCH_TIMEOUT_MS: ${GLOBAL_WEB_SEARCH_TIMEOUT_MS:-4000}
+      LEMO_KIT_FACTS_DIR: /app/.model-sync/kit-facts
+    # 仅挂载已发布的知识资料。采集、写库、自动化仍由原有流程负责。
+    volumes:
+      - ../../docs/help:/app/docs/help:ro
+      - ../../.model-sync/kit-facts:/app/.model-sync/kit-facts:ro
+      - ../../.model-sync/public-covers:/app/.model-sync/public-covers:ro
+      - ../../.model-sync/prices:/app/.model-sync/prices:ro
     restart: unless-stopped
     init: true
     depends_on:

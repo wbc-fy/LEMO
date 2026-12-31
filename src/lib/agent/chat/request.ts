@@ -1,15 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { imageLimit, PHOTO_MARK, CABINET_MARK } from "../memory";
-import type PocketBase from "pocketbase";
+import PocketBase from "pocketbase";
+import { configuredRoutes, sharedAccount } from "@/lib/api/core/site-routing";
 import type { PageContext } from "../context";
+
+// 与图片一样，展柜摘要仅作不可信的当轮用户输入，不用于鉴权、工具调用或写库。
+const count = z.number().int().nonnegative();
+const name = z.string().max(64);
+const summary = z.object({ total: count, truncated: z.boolean() }).strict();
+const keyword = z.string().trim().max(40);
+const cabinetInput = sharedAccount ? z.object({
+  keyword,
+  physical: summary.extend({ items: z.array(z.object({ name, brand: name, status: name }).strict()).max(40) }),
+  virtual: summary.extend({ items: z.array(z.object({ name }).strict()).max(20) }),
+}).strict() : z.object({ keyword }).strict().transform(({ keyword }) => ({ keyword, physical: undefined }));
 
 const bodySchema = z.object({
   conversationId: z.string().regex(/^[a-zA-Z0-9]{15}$/).nullable().optional(),
   requestId: z.string().min(8).max(64),
   message: z.string().trim().min(1).max(2000),
   image: z.string().min(1).max(imageLimit).optional(),
-  cabinet: z.object({ keyword: z.string().trim().max(40) }).strict().optional(),
+  cabinet: cabinetInput.optional(),
   /** 重新生成：不重复写 user 消息；成功后替换上一条 assistant */
   regenerate: z.boolean().optional(),
   context: z.object({ page: z.string().max(40).optional(), modelId: z.string().max(40).optional() }).optional(),
@@ -90,7 +102,9 @@ export async function resolvePageContext(
   const id = raw?.modelId ?? "";
   if (!target || !PB_ID.test(id)) return ctx;
   try {
-    const row = await pb.collection(target.collection).getOne(id);
+    const tools = target.collection === "build_models" && configuredRoutes()?.pb.tools;
+    const client = tools ? new PocketBase(tools) : pb;
+    const row = await client.collection(target.collection).getOne(id);
     const name = String(row[target.field] ?? "").trim();
     if (name) ctx.resourceName = name.slice(0, 60);
   } catch {

@@ -3,7 +3,10 @@ import { PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 import { readAgentState, type AgentState } from "./readState";
 export type { AgentState } from "./readState";
 import { create } from "zustand";
-import { pb } from "@/lib/pocketbase";
+import { pb, toolToken } from "@/lib/pocketbase";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { cabinetClient, cabinetOwner, checkedRead } from "@/lib/api/cabinet/identity";
+import { readCabinet } from "@/lib/agent/cabinet";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { normalizeClientCitations, type CitationSource } from "@/lib/knowledge/citation-types";
 import { uid } from "@/lib/utils";
@@ -154,6 +157,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     };
 
     try {
+      // 仅在本人主动附带展柜时读取。两张委托票始终留在各自的请求路径。
+      let cabinet = opts?.cabinet;
+      if (cabinet && sharedAccount) {
+        const site = pb().authStore.token, tools = toolToken(), keyword = cabinet.keyword.trim();
+        try {
+          if (!tools) throw Error();
+          const summary = await checkedRead(() =>
+            readCabinet(cabinetClient(), cabinetOwner(pb().authStore.record?.id ?? ""), keyword));
+          if (site !== pb().authStore.token || tools !== toolToken()) throw Error();
+          cabinet = summary;
+        } catch {
+          if (life === lifecycle) markFailure("无法核对当前展柜，请刷新后重新附上");
+          return;
+        }
+        if (life !== lifecycle || ctrl.signal.aborted) return;
+      }
       const res = await fetch(businessApi("/api/agent/chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeader() },
@@ -162,7 +181,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           requestId: uid("req"),
           message: text.trim(),
           image: opts?.image,
-          cabinet: opts?.cabinet,
+          cabinet,
           /* 只有上一轮已落库（会话存在）才走 regenerate 服务端语义；
              首次发送失败时没有 user 行可复用，仍按普通发送补上 */
           regenerate: Boolean(opts?.regenerate && get().conversationId),
