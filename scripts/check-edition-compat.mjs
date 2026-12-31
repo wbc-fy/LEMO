@@ -79,7 +79,9 @@ export function checkInternational(services, media) {
   };
   const args = web?.build?.args;
   for (const [name, value] of Object.entries(expected)) requireSetting(args?.[name] === value, name);
-  requireSetting(!args.NEXT_PUBLIC_ASSET_PREFIX, "国际站静态资源前缀");
+  const prefix = args.NEXT_PUBLIC_ASSET_PREFIX;
+  requireSetting(prefix === undefined || prefix === "" || (paired && prefix === "https://static.lemo67.net"),
+    "国际站静态资源前缀");
   requireSetting(!Object.keys(args).some(k => !k.startsWith("NEXT_PUBLIC_") || /SECRET|PASSWORD|TOKEN/.test(k)),
     "国际站网页构建参数中存在非公开项");
   requireSetting(web.environment?.LEMO_PB_SERVER_URL === (paired ? internal : api) && web.environment?.APP_URL === hk,
