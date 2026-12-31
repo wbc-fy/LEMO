@@ -31,7 +31,7 @@ import { watchSite, watchSiteTopic } from "@/lib/api/core/site-refresh";
  */
 import { createIsolatedRealtime } from "../isolatedRealtime";
 import { pb, persistedToken, sessionUserId } from "../pocketbase";
-import { apiConfig, domesticEdition, internationalEdition } from "../config";
+import { apiConfig, domesticEdition } from "../config";
 import { blockSchema, parseRow, parseRows, privateMessageRowSchema } from "../schemas";
 import type {
   BlockEntry,
@@ -41,8 +41,6 @@ import type {
 import { isUniqueConflict, listRows, mapUserRow, q, remoteBoot, rk } from "./core";
 import type { Row } from "./core";
 
-// 只在国际版按需装入。私信接口失败时不可回退到国内消息集合。
-const internationalMail = () => import("../edition/mail");
 
 export type { ConversationCursor, MsgCursor } from "@lemo/community/messages";
 export const {
@@ -50,8 +48,8 @@ export const {
   hideMessage, getUnreadCount,
 } = createMessages({
   pb: () => pb(), pbUrl: () => apiConfig.pbUrl, persistedToken: () => persistedToken(), remoteBoot: () => remoteBoot(),
-  sharedAccount: () => sharedAccount, domesticEdition: () => domesticEdition, internationalEdition: () => internationalEdition,
-  internationalMail, sessionUserId: () => sessionUserId(), q: s => q(s), rk: () => rk(),
+  sharedAccount: () => sharedAccount, domesticEdition: () => domesticEdition,
+  sessionUserId: () => sessionUserId(), q: s => q(s), rk: () => rk(),
   parseMessage: row => parseRow(privateMessageRowSchema, row), parseMessages: rows => parseRows(privateMessageRowSchema, rows),
   mapUserRow: row => mapUserRow(row), requirePhone: async () => (await import("@/lib/phoneGate")).requirePhone(),
 });
@@ -104,14 +102,7 @@ export async function subscribeMessages(
   loadedIds?: () => readonly string[],
 ): Promise<(() => void) | null> {
   if (!(await remoteBoot()) || sessionUserId() !== ownerId) return null;
-  if (internationalEdition) {
-    try {
-      return await (await internationalMail()).watchChat(ownerId, peerId, initialCursor, onEvent, onConnection);
-    } catch {
-      onConnection(false);
-      return null;
-    }
-  }
+
   const { client, stop } = sharedAccount ? { client: pb(), stop: () => {} } : createIsolatedRealtime();
   const filter = `((senderId=${q(ownerId)} && recipientId=${q(peerId)})`
     + ` || (recipientId=${q(ownerId)} && senderId=${q(peerId)}))`;
@@ -232,13 +223,7 @@ export async function subscribeInbox(
   { includeSent = false, ownerId = sessionUserId() }: { includeSent?: boolean; ownerId?: string | null } = {},
 ): Promise<(() => void) | null> {
   if (!ownerId || !(await remoteBoot()) || sessionUserId() !== ownerId) return null;
-  if (internationalEdition) {
-    try {
-      return (await internationalMail()).watchInbox(ownerId, includeSent ? "list" : "count", onChange);
-    } catch {
-      return null;
-    }
-  }
+
   if (sharedAccount) return watchSiteTopic("private_messages", ownerId, onChange, includeSent);
   const { client, stop: unsubscribe } = createIsolatedRealtime();
   const refresh = () => { if (sessionUserId() === ownerId) onChange(); };
@@ -279,11 +264,7 @@ export async function blockUser(blockedId: string, expectedOwnerId?: string): Pr
   if (!me) throw new Error("请先登录");
   if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
   if (!blockedId || blockedId === me) throw new Error("不能拉黑自己");
-  if (internationalEdition) {
-    if (await (await internationalMail()).setBlocked(me, blockedId, true)) return true;
-    if (blockedId.length === 32) throw new Error("无法拉黑这个社区号");
-    if (sessionUserId() !== me) throw new Error("登录状态已变化，请重新操作");
-  }
+
   try {
     await pb()
       .collection("user_blocks")
@@ -312,11 +293,7 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
     return;
   }
   if (expectedOwnerId && expectedOwnerId !== me) throw new Error("登录状态已变化，请重新操作");
-  if (internationalEdition) {
-    await (await internationalMail()).setBlocked(me, blockedId, false);
-    if (blockedId.length === 32) return;
-    if (sessionUserId() !== me) throw new Error("登录状态已变化，请重新操作");
-  }
+
   let rowId = "";
   try {
     const row = await pb()
@@ -333,7 +310,7 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
     throw err;
   }
   // 查行也是 await：删除前再校一次，防止"查到 A 的行、以 B 的身份删"
-  if ((expectedOwnerId || internationalEdition) && sessionUserId() !== me) {
+  if ((expectedOwnerId) && sessionUserId() !== me) {
     throw new Error("登录状态已变化，请重新操作");
   }
   await pb().collection("user_blocks").delete(rowId, { requestKey: rk() });
@@ -341,7 +318,7 @@ export async function unblockUser(blockedId: string, expectedOwnerId?: string): 
 
 /** 我的黑名单列表（/me/blocks 消费）：-created 新在前 + 被拉黑者资料 in-filter 批查富化 */
 export async function getMyBlocks(): Promise<BlockEntry[]> {
-  if (internationalEdition) return getMyBlocksStrict().catch(() => []);
+
   if (!(await remoteBoot())) return [];
   const me = sessionUserId();
   if (!me) return [];
@@ -395,7 +372,7 @@ export async function getMyBlocksStrict(): Promise<BlockEntry[]> {
       /* 资料富化失败不拖垮列表：user=null → UI 回落 id 展示 */
     }
   }
-  if (internationalEdition) return (await internationalMail()).mergeBlocks(me, out);
+
   return out;
 }
 
@@ -409,18 +386,11 @@ export async function getMyBlockOn(peerId: string): Promise<boolean> {
   if (!(await remoteBoot())) return false;
   const me = sessionUserId();
   if (!me || !peerId) return false;
-  if (!internationalEdition || peerId.length !== 32) {
-    try {
-      await pb()
-        .collection("user_blocks")
-        .getFirstListItem<Row>(`blockerId=${q(me)} && blockedId=${q(peerId)}`, { requestKey: rk() });
-      return true;
-    } catch {
-      if (!internationalEdition) return false;
-    }
-  }
   try {
-    return await (await internationalMail()).hasBlock(me, peerId);
+    await pb()
+      .collection("user_blocks")
+      .getFirstListItem<Row>(`blockerId=${q(me)} && blockedId=${q(peerId)}`, { requestKey: rk() });
+    return true;
   } catch {
     return false;
   }

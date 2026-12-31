@@ -45,35 +45,35 @@ function configs(edition = "cn", entry = origin) {
   return { cn, intl };
 }
 
-it("允许原站和关闭入口的国内版并行预演，只有配对后才报告开启入口", () => {
+it("所有国内版本均拒绝旧社区编排", () => {
   for (const [edition, entry] of [["legacy", ""], ["cn", ""], ["cn", origin]]) {
     const { cn, intl } = configs(edition, entry);
-    expect(checkProductBuild({ services: cn }, { services: intl })).toEqual({ ok: true, entryEnabled: !!entry });
+    expect(() => checkProductBuild({ services: cn }, { services: intl })).toThrow();
   }
 });
 
 it("拒绝站点互换、入口不匹配、临时解析或构建变量串用，错误不带配置原文", () => {
-  const cases: ((input: ReturnType<typeof configs>) => void)[] = [
-    ({ cn }) => { cn.web.build.args.NEXT_PUBLIC_LEMO_EDITION = "legacy"; },
-    ({ cn }) => { cn.pocketbase.environment.LEMO_COMMUNITY_ORIGIN = ""; },
-    ({ cn }) => { cn.pocketbase.environment.LEMO_BRIDGE_SECRET = "x".repeat(32); },
-    ({ cn }) => { cn.pocketbase.environment.LEMO_COMMUNITY_RIGHTS = "<未填写>"; },
-    ({ cn }) => { cn.pocketbase.environment.APP_URL = origin; },
-    ({ cn }) => { cn.web.build.args.NEXT_PUBLIC_LEMO_BACKEND = "mock"; },
-    ({ cn }) => { cn.web.environment.PHOTO_PREFIX = "other"; },
-    ({ cn }) => { cn.web.build.args.NEXT_PUBLIC_LEMO_DEMO_PASSWORD = "private"; },
-    ({ intl }) => { intl.web.build.args.NEXT_PUBLIC_LEMO_OPERATOR = secret; },
-    ({ intl }) => { intl.web.build.args.NEXT_PUBLIC_LEMO_OPERATOR = "other"; },
-    ({ intl }) => { intl.web.build.args.NEXT_PUBLIC_PHOTO_UPLOAD = "0"; },
-    ({ intl }) => { intl.community.ports[0].host_ip = "0.0.0.0"; },
-    ({ intl }) => { Object.assign(intl.web, { extra_hosts: { "api.lemo67.com": "127.0.0.1" } }); },
-    ({ intl }) => { Object.assign(intl.community.build, { args: { LEMO_BRIDGE_SECRET: secret } }); },
-    ({ intl }) => { Object.assign(intl.web.build.args, { NEXT_PUBLIC_BRIDGE_KEY: "private" }); },
+  const cases: ((input: ReturnType<typeof paired>) => void)[] = [
+    ({ cn }) => { cn.services.web.build.args.NEXT_PUBLIC_LEMO_EDITION = "legacy"; },
+    ({ cn }) => { cn.services.pocketbase.environment.LEMO_COMMUNITY_ORIGIN = ""; },
+    ({ cn }) => { cn.services.pocketbase.environment.LEMO_BRIDGE_SECRET = "x".repeat(32); },
+    ({ cn }) => { cn.services.pocketbase.environment.LEMO_COMMUNITY_RIGHTS = "<未填写>"; },
+    ({ cn }) => { cn.services.pocketbase.environment.APP_URL = origin; },
+    ({ cn }) => { cn.services.web.build.args.NEXT_PUBLIC_LEMO_BACKEND = "mock"; },
+    ({ cn }) => { cn.services.web.environment.PHOTO_PREFIX = "other"; },
+    ({ cn }) => { cn.services.web.build.args.NEXT_PUBLIC_LEMO_DEMO_PASSWORD = "private"; },
+    ({ global }) => { global.services.web.build.args.NEXT_PUBLIC_LEMO_OPERATOR = secret; },
+    ({ global }) => { global.services.web.build.args.NEXT_PUBLIC_LEMO_OPERATOR = "other"; },
+    ({ global }) => { global.services.web.build.args.NEXT_PUBLIC_PHOTO_UPLOAD = "0"; },
+    ({ global }) => { global.services.pocketbase.ports[0].host_ip = "0.0.0.0"; },
+    ({ global }) => { Object.assign(global.services.web, { extra_hosts: { "api.lemo67.com": "127.0.0.1" } }); },
+    ({ global }) => { Object.assign(global.services.pocketbase.build, { args: { LEMO_BRIDGE_SECRET: secret } }); },
+    ({ global }) => { Object.assign(global.services.web.build.args, { NEXT_PUBLIC_BRIDGE_KEY: "private" }); },
   ];
   for (const mutate of cases) {
-    const input = configs();
+    const input = paired();
     mutate(input);
-    const inspect = () => checkProductBuild({ services: input.cn }, { services: input.intl });
+    const inspect = () => checkProductBuild(input.cn, input.global);
     expect(inspect).toThrow(/[一-龥]/);
     expect(inspect).not.toThrow(/synthetic-only|private|lemo67|example.invalid|未填写/);
   }

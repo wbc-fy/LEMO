@@ -91,12 +91,7 @@ export function publicUrl(path: string) {
 
 // 兼容未切换的现网。两端使用同一个构建参数，PB 单独校验请求。
 const edition = process.env.NEXT_PUBLIC_LEMO_EDITION;
-export const internationalEdition = edition === "international";
-export const domesticEdition = !!edition && edition !== "legacy" && !internationalEdition;
-// 国际图文与私稿共用保留前缀。无效后缀也不能作为旧帖编号发给原站。
-export function isPublicationId(id: string, target = "post") {
-  return target === "post" && (id.startsWith("pub_") || id.startsWith("intl_"));
-}
+export const domesticEdition = !!edition && edition !== "legacy";
 const localReturn = process.env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN;
 export const domesticOrigin = /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.NEXT_PUBLIC_POCKETBASE_URL ?? "") &&
   localReturn && /^http:\/\/127\.0\.0\.1:\d+$/.test(localReturn) ? localReturn : "https://lemo67.com";

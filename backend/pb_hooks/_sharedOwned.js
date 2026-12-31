@@ -13,8 +13,9 @@ function prove(e, settings, id) {
     if (!valid(id)) throw Error();
     const model = e.app.findRecordById("owned_models",id);
     const owner = e.app.findRecordById("users",model.getString("ownerId"));
-    const state = require(__hooks + "/_webSession.js").discussion(e,owner,{kind:"owned",target:id});
-    if (!state.visible || !state.owner || state.closed !== false ||
+    if (model.getString("ownerId") !== owner.id || !model.getBool("isPublic") || model.getString("reviewKey") ||
+        model.getBool("commentsClosed") || require(__hooks + "/_youth.js").blocked(e.app, owner.id) ||
+        !e.app.canAccessRecord(model, e.requestInfo(), model.collection().viewRule) ||
         require(__hooks + "/_international.js").eligibility(owner)) throw Error();
     const row = new DynamicModel({subject:""});
     e.app.db().newQuery("SELECT subject FROM lemo_community_consent WHERE owner={:owner} AND revoked=0 AND revision={:revision}")

@@ -15,13 +15,9 @@ const root = JSON.parse(read("package.json"));
 const lock = JSON.parse(read("package-lock.json")).packages;
 const packages: string[] = root.workspaces;
 
-it("两个镜像在安装前均有全部工作区清单，国际解码器只放行所需文件", () => {
+it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
   expect(lock[""].workspaces).toEqual(packages);
-  const allowed = read("international/Dockerfile.dockerignore").trim().split(/\r?\n/);
-  expect(allowed[0]).toBe("**");
-  expect(allowed.slice(1).sort()).toEqual(["!package.json", "!package-lock.json", "!international/archive/*.mjs",
-    "!international/archive/schema.sql", ...packages.map(pkg => "!" + pkg + "/package.json")].sort());
-  const targets = ["Dockerfile", "international/Dockerfile"].map(file => {
+  const targets = ["Dockerfile"].map(file => {
     const [before, install] = read(file).split("RUN npm ci");
     expect(install).toBeTruthy();
     return before.split(/\r?\n/);
@@ -99,7 +95,7 @@ it("安卓、安装清单和后台的产品范围仍覆盖原有消费者", () =
     ["apps/admin/AdminLoader.tsx", "src/app/admin/page.tsx"],
     ["packages/auth/authFlow.ts", "src/features/auth/authFlow.ts"],
     ["packages/api-client/records.ts", "src/lib/api/core/records.ts"],
-    ["packages/community/mail.ts", "src/lib/edition/mail.ts"],
+    ["packages/community/messages.ts", "src/app/community/page.tsx"],
   ]) {
     expect(productScope([app]).unknown).toEqual([]);
     expect(productScope([app]).targets, app).toEqual(productScope([previous]).targets);
@@ -118,7 +114,7 @@ it("核心包的构建清单与原站接收端仍需全端核对", () => {
     .toEqual(productScope(["packages/mod-parts/availability.ts"]).targets);
 });
 
-it("应用经原入口调用工作区实现，含国际版按需加载的评论与私信", () => {
+it("应用经原入口调用工作区实现，含原站评论与私信", () => {
   const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);

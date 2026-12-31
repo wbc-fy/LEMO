@@ -57,7 +57,6 @@
 | --- | --- | --- |
 | 国内后端 | [backend-cn](../services/backend-cn/index.mjs) | 复用 backend 下的 PocketBase 可执行文件、迁移和钩子。版本取自 backend/Dockerfile，容器仍用原 entrypoint.sh |
 | 配对国际站 | [backend-global/compose.yml](../services/backend-global/compose.yml) | 复用原站网页、PocketBase 与可选加工器，独立卷和管理权限。见[双站说明](WEB-EDITIONS.md) |
-| 旧国际社区 | [backend-global](../services/backend-global/index.mjs) | 命令行复用 international/archive/start.mjs。浏览器联验使用同一创建函数和临时库。容器仍从原目录启动 |
 | 小乐结算 | [ai](../services/ai/index.ts) | 按同一请求号汇总用量，真实鉴权和用量回报由原接口注入 |
 | 通知 | [notification](../services/notification/index.ts) | 按设备端点选择原生或网页投递，密钥、签名及网络请求保留在原接口 |
 
@@ -127,7 +126,7 @@
 | --- | --- | --- |
 | [发布笔记](../src/app/publish/)、[看广场](../src/features/feed/)与[读帖](../src/app/posts/) | [草稿恢复](../src/features/publish/usePublishDraft.ts)与[照片重试](../src/features/publish/usePendingPhotos.ts)独立处理。[草稿接口](../src/lib/api/posts/drafts.ts)、[本机副本](../src/lib/api/posts/local.ts)、[提交](../src/lib/api/posts/publishing.ts)和[查询](../src/lib/api/posts/queries.ts)分开。`posts` 由[审核钩子](../backend/pb_hooks/moderation.pb.js)控制公开状态 | [发布](../tests/e2e/specs/publish.spec.ts)失败后可继续编辑。本人可见的草稿或待审记录不能从[公开列表](../tests/e2e/specs/patrol.spec.ts)泄露 |
 | 回复、点赞、关注 | [分页与订阅合并](../src/features/feed/useCommentPages.ts)和[回复状态](../src/features/feed/useCommentReply.ts)使用[评论接口](../src/lib/api/posts/comments.ts)、[互动](../src/lib/api/interactions.ts)、[关注](../src/lib/api/follows.ts)写各自关系。[本机互动](../src/lib/api/interaction-storage.ts)经[会话同步](../src/lib/api/core/interaction-sync.ts)核对，计数由 PB 钩子维护 | [讨论回归](../tests/e2e/specs/post-discussion.spec.ts)和[账号切换](../tests/lib/interaction-account.test.ts)检查目标、重复操作和旧账号状态 |
-| [双站入口](../src/features/edition/)与[共用网站](../src/app/) | [国内授权](../backend/pb_hooks/international.pb.js)签发一次性票据，[临时访问](../backend/pb_hooks/webSession.pb.js)沿用国内账号和展柜，lemo67.net 的[独立服务](../international/)处理论坛、评论与私信 | [双版部署与回退](WEB-EDITIONS.md)和[浏览器验收](../tests/e2e/specs/editions.spec.ts)核对同账号切换与撤回 |
+| [双站入口](../src/features/edition/)与[共用网站](../src/app/) | [国内授权](../backend/pb_hooks/international.pb.js)签发一次性票据，[临时访问](../backend/pb_hooks/webSession.pb.js)复用工具端账号和展柜。论坛、评论与私信使用本站原有 PB 接口 | [双版部署与回退](WEB-EDITIONS.md)和[浏览器验收](../tests/e2e/specs/shared-account.spec.ts)核对同账号切换与撤回 |
 | [收发私信](../src/features/messages/)、[通知](../src/features/notifications/)与[拉黑](../src/features/blocks/) | [私信](../src/lib/api/messages.ts)与[通知接口](../src/lib/api/notifications.ts)依赖 PB 身份和实时事件，设备推送另走[推送接口](../src/app/api/push/) | 离线后取消订阅不反复重连。[订阅回归](../tests/lib/messages-realtime.test.ts)和[社区集成](../tests/pocketbase/community.integration.mjs)核对消息边界 |
 
 ## 小乐与工具

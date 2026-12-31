@@ -114,6 +114,9 @@ function verify(e, exchange) {
     if (!owners.length || eligibility(e.app.findRecordById("users",owners[0].owner))) throw new ForbiddenError();
     return { subject:body.reviewSubject, paused:require(__hooks + "/_patrol.js").config(e.app).mode === "stop" };
   }
+  // 旧论坛的作者、收件人和楼层查询已退役。授权接口不再接收社区内容编号。
+  const fields = exchange ? ["code"] : ["token", "web", "signout", "profile"];
+  if (Object.keys(body).some(name => !fields.includes(name))) throw new ForbiddenError();
   const value = body[exchange ? "code" : "token"];
   if (typeof value !== "string" || !/^[a-zA-Z0-9]{48}$/.test(value)) throw new ForbiddenError();
   const digest = $security.sha256(value);
@@ -134,7 +137,6 @@ function verify(e, exchange) {
       const body = e.requestInfo().body;
       if (body.profile === true && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
         out.profile = require(__hooks + "/_sharedProfile.js").read(user);
-      if (body.discussion) Object.assign(out, require(__hooks + "/_webSession.js").discussion(e, user, body.discussion));
       if (body.signout === true) {
         app.db().newQuery("DELETE FROM lemo_community_tickets WHERE digest={:digest} OR (stage='web' AND credential={:digest})")
           .bind({ digest }).execute();
@@ -150,26 +152,6 @@ function verify(e, exchange) {
         app.db().newQuery(sql).bind({ proof: $security.sha256(webCode), digest, limit: Date.now()+60000 }).execute();
         out.webCode = webCode;
         return;
-      }
-      const author = body.author;
-      if (typeof author === "string" && /^[a-zA-Z0-9]{32}$/.test(author) && out.admin) {
-        const authors = arrayOf(new DynamicModel({ owner: "" }));
-        app.db().newQuery("SELECT owner FROM lemo_community_consent WHERE subject={:author} AND revoked=0 AND revision={:revision}")
-          .bind({ author, revision: settings.revision }).all(authors);
-        out.publishable = authors.length > 0 && !eligibility(app.findRecordById("users", authors[0].owner));
-      }
-      const peer = e.requestInfo().body.recipient;
-      if (typeof peer === "string" && /^[a-zA-Z0-9]{32}$/.test(peer)) {
-        const receiver = arrayOf(new DynamicModel({ owner: "" }));
-        app.db().newQuery("SELECT owner FROM lemo_community_consent WHERE subject={:peer} AND revoked=0 AND revision={:revision}")
-          .bind({ peer, revision: settings.revision }).all(receiver);
-        out.allowed = false;
-        if (receiver.length && !eligibility(app.findRecordById("users", receiver[0].owner))) {
-          const blocked = new DynamicModel({ n: 0 });
-          app.db().newQuery("SELECT count(*) n FROM user_blocks WHERE (blockerId={:me} AND blockedId={:them}) OR (blockerId={:them} AND blockedId={:me})")
-            .bind({ me: row.owner, them: receiver[0].owner }).one(blocked);
-          out.allowed = !blocked.n;
-        }
       }
     } else {
       const token = $security.randomString(48);

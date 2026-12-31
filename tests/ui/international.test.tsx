@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openCommunity, SessionEnded, type Access } from "@/lib/api/international";
-import { loadSession, communityCall, SessionEnded as CommunityEnded } from "@/lib/edition/session";
 
 const mock = vi.hoisted(() => ({
   owner: "local-a", stored: "local-a", token: "local", send: vi.fn(), fetch: vi.fn(), submit: vi.fn(),
@@ -74,26 +73,4 @@ it("离开页面或跨标签换号后，迟到的签发结果不触发换票", a
   });
   await expect(openCommunity(mock.owner, state, true, () => true)).rejects.toBeInstanceOf(SessionEnded);
   expect(mock.submit).not.toHaveBeenCalled();
-});
-
-it("独立站只使用同源 Cookie 和社区编号，切号后丢弃上个账号的返回", async () => {
-  const subject = "a".repeat(32);
-  const peer = "b".repeat(32);
-  mock.fetch.mockResolvedValueOnce(Response.json({ subject, admin: false, revision: "1".repeat(32) }));
-  await loadSession();
-  await expect(communityCall(subject, "//other.invalid")).rejects.toThrow();
-  expect(mock.fetch).toHaveBeenCalledTimes(1);
-  mock.fetch.mockImplementationOnce(async () => {
-    await loadSession();
-    return Response.json({ messages: ["旧账号私信"] });
-  }).mockResolvedValueOnce(Response.json({ subject: peer, admin: false, revision: "1".repeat(32) }));
-  await expect(communityCall(subject, "/v1/feed")).rejects.toBeInstanceOf(CommunityEnded);
-  await expect(communityCall(subject, "/v1/posts", {})).rejects.toBeInstanceOf(CommunityEnded);
-  expect(mock.fetch).toHaveBeenCalledWith("/v1/feed", expect.objectContaining({
-    headers: { "X-Lemo-Subject": subject }, credentials: "same-origin", mode: "same-origin", redirect: "error",
-  }));
-  mock.fetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
-  await expect(communityCall(peer, "/v1/feed")).rejects.toBeInstanceOf(CommunityEnded);
-  await expect(communityCall(peer, "/v1/feed")).rejects.toBeInstanceOf(CommunityEnded);
-  expect(mock.fetch).toHaveBeenCalledTimes(4);
 });

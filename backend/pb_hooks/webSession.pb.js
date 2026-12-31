@@ -32,28 +32,6 @@ routerAdd("POST", "/api/lemo/international/identity", (e) => {
   return e.json(200, { record: { id: e.auth.id } });
 }, $apis.requireAuth("users"), $apis.bodyLimit(1024));
 
-routerAdd("POST", "/api/lemo/international/people", (e) => {
-  e.response.header().set("Cache-Control", "private, no-store");
-  if (!e.request.header.get("Authorization").replace(/^Bearer\s+/i, "").startsWith("lweb_")) throw new ForbiddenError();
-  return e.json(200, require(__hooks + "/_webSession.js").people(e));
-}, $apis.requireAuth("users"), $apis.bodyLimit(8192));
-
-// 本人主动查看才返回原库历史。保留双方各自隐藏的语义，禁止批量搬运和代查。
-routerAdd("GET", "/api/lemo/international/history", (e) => {
-  e.response.header().set("Cache-Control", "private, no-store");
-  if (!e.request.header.get("Authorization").replace(/^Bearer\s+/i, "").startsWith("lweb_")) throw new ForbiddenError();
-  const query = e.requestInfo().query || {};
-  const before = query.before || "";
-  const time = query.time || "";
-  if (Boolean(before) !== Boolean(time) || before.length > 32 || time.length > 40) throw new BadRequestError();
-  const rows = arrayOf(new DynamicModel({ id: "", senderId: "", recipientId: "", text: "", created: "" }));
-  e.app.db().newQuery("SELECT id,senderId,recipientId,text,created FROM private_messages WHERE " +
-    "((senderId={:me} AND deletedForSender=0) OR (recipientId={:me} AND deletedForRecipient=0)) " +
-    "AND ({:time}='' OR (created,id)<({:time},{:before})) ORDER BY created DESC,id DESC LIMIT 31")
-    .bind({ me: e.auth.id, time, before }).all(rows);
-  return e.json(200, { items: rows.slice(0,30), hasMore: rows.length > 30 });
-}, $apis.requireAuth("users"));
-
 // 共享库的同号外键占位行不参加选择，只有本站明确列入目录的型号可读。
 if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
   routerAdd("GET", "/api/lemo/site-kits", e => {

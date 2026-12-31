@@ -13,7 +13,6 @@ type Publishing = PhotoOperations & {
   sharedAccount(): boolean;
   forumEnabled(): boolean;
   forumBoards(): readonly string[];
-  internationalEdition(): boolean;
   getLocalPosts(): Post[];
   storePosts(posts: Post[]): boolean;
   markLocalPostPending(id: string): void;
@@ -26,16 +25,13 @@ type Publishing = PhotoOperations & {
   withPhotoSelection(post: Post, photos: ModelPhoto[], index: number | null): Post;
   clearCoverSelection(covers: CoverStyle[]): CoverStyle[];
   coversForStore(covers: CoverStyle[]): CoverStyle[];
-  submitPublication(post: Post, files: File[], cover: number, progress?: (s: string) => void, rights?: string):
-    Promise<{ mode: "remote"; pending?: boolean }>;
-  removePublication(id: string, owner: string | null): Promise<{ ok: boolean }>;
 };
 
 export function createPublishing({
-  pb, sessionUserId, sharedAccount, forumEnabled, forumBoards, internationalEdition, getLocalPosts, storePosts,
+  pb, sessionUserId, sharedAccount, forumEnabled, forumBoards, getLocalPosts, storePosts,
   markLocalPostPending, unmarkLocalPostPending, remoteBoot, rk, requirePhone, rowByLegacyId, rowByLegacyIdUnique,
   applyPhotoEdit, derivePhotoList, uploadPhotoMulti, serializeNewPost, serializePost, withPhotoSelection,
-  clearCoverSelection, coversForStore, submitPublication, removePublication,
+  clearCoverSelection, coversForStore,
 }: Publishing) {
   /**
    * 保存一条发布的帖子：本地置顶插入（立即可见），同时写穿服务器
@@ -45,7 +41,7 @@ export function createPublishing({
    * 「本地落盘 + 远程写穿」——离线时 remoteBoot 早退，本地副本仍保证演示闭环。
    */
   function addLocalPost(post: Post): boolean {
-    if (internationalEdition()) return false;
+
     if (!post?.id) return false;
     const all = getLocalPosts();
     const ok = storePosts([post, ...all.filter((item) => item.id !== post.id)]);
@@ -85,9 +81,7 @@ export function createPublishing({
     progress?: (message: string) => void,
     rightsPayload?: string,
   ): Promise<{ mode: "remote" | "local"; pending?: boolean; retryPhotos?: RetryPostPhotos }> {
-    if (internationalEdition()) {
-      return submitPublication(post, files, coverIndex, progress, rightsPayload);
-    }
+
     const initial = sharedAccount() ? pb().authStore.token : "";
     function saveLocally() {
       if (files.length) throw new Error("暂时无法连接服务器，图片仍在表单中，请联网后重试");
@@ -132,7 +126,7 @@ export function createPublishing({
     coverIndex?: number | null,
     { requireExisting = false, progress, rightsPayload }: { rightsPayload?:string; requireExisting?: boolean; progress?: (message: string) => void } = {},
   ): Promise<{ pending?: boolean; retryPhotos?: RetryPostPhotos }> {
-    if (internationalEdition()) throw Error("当前稿件不能在这里修改，请保留原稿");
+
     if (!(await remoteBoot())) {
       throw new Error("离线模式无法保存帖子，请检查网络后重试");
     }
@@ -185,10 +179,7 @@ export function createPublishing({
    * 成功后清理本地副本（防离线兜底路径复活）。
    */
   async function deletePost(id: string, { rowId }: { rowId?: string } = {}): Promise<{ ok: boolean }> {
-    if (internationalEdition()) {
-      const owner = sessionUserId();
-      return removePublication(id, owner);
-    }
+
     if (!(await remoteBoot())) {
       throw new Error("离线模式无法删除帖子，请检查网络后重试");
     }
@@ -219,7 +210,7 @@ export function createPublishing({
     id: string,
     { rowId, rightsPayload }: { rowId?: string; rightsPayload?:string } = {}
   ): Promise<{ ok: boolean; error?: string; updatedAt?: string }> {
-    if (internationalEdition()) return { ok: false, error: "请从草稿箱打开原稿后提交" };
+
     if (!(await remoteBoot())) return { ok: false, error: "离线模式无法重新发布，请检查网络后重试" };
     let existing: (Row & { id: string }) | null = null;
     if (rowId) {

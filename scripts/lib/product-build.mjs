@@ -36,9 +36,7 @@ export function checkProductBuild(cn, international) {
   const web = cn?.services?.web;
   const pb = cn?.services?.pocketbase?.environment;
   const site = international?.services;
-  const community = site?.community;
-  const paired = !!site?.pocketbase;
-  const backend = paired ? site.pocketbase : community;
+  const backend = site?.pocketbase;
   const secret = backend?.environment?.LEMO_BRIDGE_SECRET;
   requireBuild(pb && typeof secret === "string" && /^[!-~]{32,256}$/.test(secret) && !/[<>]/.test(secret),
     "国内账号服务或国际桥接配置不完整");
@@ -46,22 +44,20 @@ export function checkProductBuild(cn, international) {
     .flatMap(env => Object.entries(env ?? {}).filter(([name]) => /SECRET|PASSWORD|TOKEN|_KEY$|_(?:AK|SK)$|ACCESS_KEY_ID$|_SALT$/.test(name)))
     .map(([,value]) => value).filter(value => typeof value === "string" && value.length >= 16);
   const args = publicArgs(web, domestic, keys);
-  const globalArgs = publicArgs(site.web, paired ? pairedWeb : shared, keys);
+  const globalArgs = publicArgs(site.web, pairedWeb, keys);
   requireBuild(!Object.keys(backend.build?.args ?? {}).length, "社区服务构建不应注入任何参数");
-  const flag = paired ? "1" : "0";
+  const flag = "1";
   requireBuild((pb.LEMO_SHARED_ACCOUNT ?? "0") === flag && (args.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT ?? "0") === flag,
     "两端网页与账号服务须使用相同配对模式");
-  if (paired) {
-    requireBuild(args.NEXT_PUBLIC_LEMO_BACKEND === "pocketbase" && args.NEXT_PUBLIC_LEMO_EDITION === "cn" &&
-      args.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN === "https://lemo67.net", "配对站须启用国内工具入口");
-    const data = international.volumes?.global_data;
-    const auth = international.volumes?.worker_auth;
-    const domesticNames = Object.values(cn.volumes ?? {}).map(volume => volume?.name);
-    requireBuild([data, auth].every(volume => volume?.name && !volume.external && !volume.driver_opts &&
-      !domesticNames.includes(volume.name)) && data.name !== auth.name, "两站数据与加工凭证须独立存放");
-    requireBuild(!site.web.environment?.LEMO_BRIDGE_SECRET && !web.environment?.LEMO_BRIDGE_SECRET,
-      "网页服务不应接收桥接密钥");
-  }
+  requireBuild(args.NEXT_PUBLIC_LEMO_BACKEND === "pocketbase" && args.NEXT_PUBLIC_LEMO_EDITION === "cn" &&
+    args.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN === "https://lemo67.net", "配对站须启用国内工具入口");
+  const data = international.volumes?.global_data;
+  const auth = international.volumes?.worker_auth;
+  const domesticNames = Object.values(cn.volumes ?? {}).map(volume => volume?.name);
+  requireBuild([data, auth].every(volume => volume?.name && !volume.external && !volume.driver_opts &&
+    !domesticNames.includes(volume.name)) && data.name !== auth.name, "两站数据与加工凭证须独立存放");
+  requireBuild(!site.web.environment?.LEMO_BRIDGE_SECRET && !web.environment?.LEMO_BRIDGE_SECRET,
+    "网页服务不应接收桥接密钥");
   requireBuild(pb.APP_URL === "https://lemo67.com" && args.NEXT_PUBLIC_POCKETBASE_URL === "https://api.lemo67.com" &&
     ["pocketbase", "auto"].includes(args.NEXT_PUBLIC_LEMO_BACKEND), "国内网页或账号服务地址不匹配");
   requireBuild((args.NEXT_PUBLIC_LEMO_OPERATOR ?? "") === (globalArgs.NEXT_PUBLIC_LEMO_OPERATOR ?? ""),

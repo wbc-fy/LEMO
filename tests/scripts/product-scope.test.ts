@@ -32,27 +32,13 @@ it("国际安卓预览读取网页账号、草稿和队列时联验原站", () =
   expect(productScope([app + "InternationalCommunity.kt"]).targets)
     .toEqual(["web-cn", "web-global", "android-global", "community"]);
 });
-
-it("区分国际收稿服务、共用预览页面和离线核验脚本", () => {
-  for (const name of ["publications", "publication-files", "publication-preview", "publication-review", "publication-visibility", "publication-authority", "publication-review-evidence"]) {
-    expect(productScope([`international/archive/${name}.mjs`]).targets).toEqual(["web-global", "community"]);
-  }
-  expect(productScope(["src/features/publish/PublicationPreview.tsx"]).targets)
-    .toEqual([...pages, "community"]);
-  for (const file of ["src/lib/edition/publication-query.ts", "src/lib/edition/publication-client.ts",
-    "src/lib/edition/publication-content.ts", "international/archive/publication-read.mjs", "international/archive/publication-discussion.mjs", "src/lib/edition/publication-discussion.ts",
-    "src/lib/edition/publication-interactions.ts"]) {
-    expect(productScope([file])).toMatchObject({ targets: [...pages, "community"], unknown: [] });
-  }
-  expect(productScope(["scripts/edition-inventory.mjs", "scripts/verify-publication-recovery.mjs",
-    "scripts/lib/publication-recovery.mjs"])).toMatchObject({ targets: [], unknown: [] });
+it("已移除的独立服务若重新出现应触发全量核对", () => {
+  expect(productScope(["scripts/edition-inventory.mjs"])).toMatchObject({ targets: [], unknown: [] });
   expect(productScope(["international/archive/publication-other.mjs"]).targets).toEqual(all);
 });
 
-it("国际论坛界面与国内授权入口、社区服务分开核对", () => {
-  expect(productScope(["src/features/edition/Forum.tsx"]).targets).toEqual(["web-global"]);
-  expect(productScope(["international/archive/mail.mjs"]).targets).toEqual(["web-global", "community"]);
-  for (const file of ["src/features/edition/CommunityGate.tsx", "src/app/community/page.tsx", "international/archive/protocol.mjs"]) {
+it("授权和公共接口需同时核对网页与服务端", () => {
+  for (const file of ["src/features/edition/CommunityGate.tsx", "src/app/community/page.tsx", "src/lib/edition/business.ts"]) {
     expect(productScope([file]).targets).toEqual([...pages, "community"]);
   }
 });

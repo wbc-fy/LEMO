@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 消息中心（/messages）：私信 + 通知。国际版另有手动打开的国内历史私信。
+ * 消息中心（/messages）：私信 + 通知。工具站只展示系统通知。
  * 2026-12-01 用户令：顶栏只留一枚 ✉，内部再分类。
  *
  * 结构：Tabs（Radix，带 panels）→ 已访问的面板常驻挂载，切走不丢各自的
@@ -11,8 +11,7 @@
  */
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { domesticEdition, featureFlags, internationalEdition } from "@/lib/config";
-import { sessionUserId } from "@/lib/pocketbase";
+import { domesticEdition, featureFlags } from "@/lib/config";
 import Tabs from "@/components/ui/Tabs";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
@@ -22,14 +21,9 @@ const TAB_NOTIF = "notif";
 const TAB_ARCHIVE = "archive";
 const basicTabs = [{ key: TAB_MESSAGES, label: "私信" }, { key: TAB_NOTIF, label: "通知" }];
 const MessagesLoader = dynamic(() => import("@/features/messages/MessagesLoader"));
-const Archive = dynamic(() => import("./Archive"), {
-  ssr: false,
-  loading: () => <p className="lm-meta" role="status">正在加载历史私信…</p>,
-});
 
 export default function MessagesHub() {
   const [tab, setTab] = useState<string>(domesticEdition ? TAB_NOTIF : TAB_MESSAGES);
-  const [archiveOwner, setArchiveOwner] = useState<string | null>();
 
   /* 首帧后读 ?tab=（避免 SSR/CSR 不一致的水合抖动） */
   useEffect(() => {
@@ -60,15 +54,10 @@ export default function MessagesHub() {
 
   return (
     <Tabs
-      tabs={[
-        ...basicTabs,
-        ...(internationalEdition ? [{ key: TAB_ARCHIVE, label: "历史私信" }] : []),
-      ]}
+      tabs={basicTabs}
       activeKey={tab}
       onChange={key => {
         setTab(key);
-        // 不接受 URL 自动打开历史页。只有本人选择标签后，才装入该账号的只读记录。
-        if (internationalEdition && key === TAB_ARCHIVE) setArchiveOwner(sessionUserId());
         const url = new URL(window.location.href);
         if (key === TAB_NOTIF) url.searchParams.set("tab", key);
         else url.searchParams.delete("tab");
@@ -78,8 +67,6 @@ export default function MessagesHub() {
       panels={{
         [TAB_MESSAGES]: <MessagesLoader />,
         [TAB_NOTIF]: <NotificationsLoader active={tab === TAB_NOTIF} />,
-        [TAB_ARCHIVE]: internationalEdition && archiveOwner !== undefined &&
-          <Archive key={archiveOwner} owner={archiveOwner} active={tab === TAB_ARCHIVE} />,
       }}
     />
   );

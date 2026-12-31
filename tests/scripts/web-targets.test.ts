@@ -7,9 +7,9 @@ import { productScope } from "../../scripts/lib/product-scope.mjs";
 it("两个构建入口沿用原版参数，只有国内目标对指定国际来源提供共享接口响应头", async () => {
   const cn = webTargets.get("web-cn")!.edition;
   const global = webTargets.get("web-global")!.edition;
-  expect([cn, global]).toEqual(["cn", "international"]);
+  expect([cn, global]).toEqual(["cn", "legacy"]);
   try {
-    for (const edition of [cn, global, "legacy", "unknown", undefined]) {
+    for (const edition of [cn, global, "international", "unknown", undefined]) {
       vi.stubEnv("NEXT_PUBLIC_LEMO_EDITION", edition);
       for (const origin of ["https://lemo67.net", "https://example.invalid"]) {
         vi.stubEnv("NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN", origin);
@@ -37,7 +37,7 @@ it("共享完整站选择原站页面，旧目标和错误参数不能串用", (
   expect(webBuildEdition("web-global", shared)).toBe("legacy");
   for (const env of [{}, { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "0" }, { NEXT_PUBLIC_LEMO_EDITION: "legacy" }])
     expect(() => webBuildEdition("web-global", env)).toThrow("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1");
-  expect(webBuildEdition("web-global", { NEXT_PUBLIC_LEMO_EDITION: "international" })).toBe("international");
+  expect(() => webBuildEdition("web-global", { NEXT_PUBLIC_LEMO_EDITION: "international" })).toThrow();
   expect(webBuildEdition("web-cn", {})).toBe("cn");
   expect(webBuildEdition("web-cn", shared)).toBe("cn");
   expect(() => webBuildEdition("web-cn", { ...shared, NEXT_PUBLIC_LEMO_EDITION: "legacy" })).toThrow();

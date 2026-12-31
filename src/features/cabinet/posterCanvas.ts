@@ -16,7 +16,7 @@ export async function load(url: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
   // 国际站稳定地址要经过两次跨站跳转，普通图片可见，画布匿名读图却会被 CORS 拒绝。
   const needsTicket = url.endsWith("#lemo-review") ||
-    ((sharedAccount || process.env.NEXT_PUBLIC_LEMO_EDITION === "international") && url.startsWith("/api/cabinet/photos?"));
+    (sharedAccount && url.startsWith("/api/cabinet/photos?"));
   const session = needsTicket ? photoToken() : undefined;
   const controller = new AbortController();
   const img = new Image();

@@ -126,15 +126,12 @@ async function main() {
   console.log(`[e2e] chromium=${deps.chromium}`);
   console.log(`[e2e] pocketbase=${deps.pbBinary}`);
 
-  let community;
-  let communityDir;
-  let gateway;
   let internationalPort;
   let internationalNext;
   let internationalExited;
   const editions = process.env.E2E_EDITIONS === "1";
   const shared = process.env.E2E_SHARED_ACCOUNT === "1";
-  if (shared && !editions) throw Error("共享账号联验必须启用双站隔离");
+  if (shared !== editions) throw Error("共享账号联验必须启用双站隔离");
   let site;
   const siteCleanup = [];
   delete env.E2E_SITE_PB;
@@ -150,23 +147,7 @@ async function main() {
       let port;
       do { port = await getFreePort(); } while (port === webPort || port === Number(new URL(pbUrl()).port));
       const origin = "http://localhost:" + port;
-      if (shared) {
-        internationalPort = port;
-      } else {
-        const { createCommunityServer } = await import("../../services/backend-global/index.mjs");
-        const { serveInternational } = await import("./support/international.mjs");
-        const { testAuthority } = await import("./support/publication-flow.mjs");
-        communityDir = await mkdtemp(join(tmpdir(),"lemo-editions-"));
-        community = createCommunityServer({ database: join(communityDir,"community.sqlite"), origin: webUrl,
-          publicationAuthority: testAuthority, publicationDiscussion: true,
-          communityOrigin: origin, issuer: pbUrl(), secret });
-        await new Promise((resolve, reject) => {
-          community.once("error", reject);
-          community.listen(0, host, resolve);
-        });
-        do { internationalPort = await getFreePort(); } while ([port, webPort, Number(new URL(pbUrl()).port)].includes(internationalPort));
-        gateway = await serveInternational(port, internationalPort, community.address().port, webUrl);
-      }
+      internationalPort = port;
       Object.assign(env, { NEXT_PUBLIC_LEMO_EDITION: "cn", NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN: origin, E2E_COMMUNITY_URL: origin });
       pbEnv = { ...env, LEMO_EDITION: "cn", LEMO_COMMUNITY_ORIGIN: origin, LEMO_BRIDGE_SECRET: secret,
         LEMO_COMMUNITY_VERSION: "test", LEMO_COMMUNITY_REGION: "测试区", LEMO_COMMUNITY_RECIPIENT: "临时社区",
@@ -242,13 +223,11 @@ async function main() {
     if (editions) {
       const name = ".e2e-international";
       const environment = {
-        ...env, LEMO_E2E_DIST_DIR: name, NEXT_PUBLIC_LEMO_EDITION: "international",
+        ...env, LEMO_E2E_DIST_DIR: name,
         NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: webUrl,
-        ...(site ? {
-          NEXT_PUBLIC_LEMO_EDITION: "legacy", NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1",
-          NEXT_PUBLIC_LEMO_TOOL_PB_URL: pocketbase.baseUrl,
-          NEXT_PUBLIC_POCKETBASE_URL: site.baseUrl, LEMO_PB_SERVER_URL: site.baseUrl,
-        } : {}),
+        NEXT_PUBLIC_LEMO_EDITION: "legacy", NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1",
+        NEXT_PUBLIC_LEMO_TOOL_PB_URL: pocketbase.baseUrl,
+        NEXT_PUBLIC_POCKETBASE_URL: site.baseUrl, LEMO_PB_SERVER_URL: site.baseUrl,
       };
       assertE2EIsolation(environment);
       await rm(join(repoRoot, name), { recursive: true, force: true });
@@ -286,7 +265,6 @@ async function main() {
 
     const e2eEnv = {
       ...env,
-      ...(communityDir ? { E2E_PUBLICATION_DB: join(communityDir,"community.sqlite") } : {}),
       E2E_STATE_FILE: statePath,
       E2E_BASE_URL: webUrl,
       E2E_PB_URL: pbUrl(),
@@ -314,17 +292,11 @@ async function main() {
       await Promise.race([nextExited, delay(5_000)]).catch(() => {});
       if (next.exitCode === null) next.kill("SIGKILL");
     }
-    if (gateway) {
-      gateway.closeAllConnections();
-      await new Promise(done => gateway.close(done));
-    }
     if (internationalNext) {
       internationalNext.kill();
       await Promise.race([internationalExited, delay(5000)]).catch(() => {});
       if (internationalNext.exitCode === null) internationalNext.kill("SIGKILL");
     }
-    if (community) await new Promise(done => community.close(done));
-    if (communityDir) await rm(communityDir,{ recursive:true,force:true });
     try { for (const cleanup of siteCleanup) await cleanup(); } finally { if (pocketbase) await pocketbase.stop(); }
   }
 }

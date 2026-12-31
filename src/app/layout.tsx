@@ -15,11 +15,10 @@ import { ToastProvider } from "@/components/ui/Toast";
 import BanKickListener from "@/features/auth/BanKickListener";
 import MascotLoader from "@/features/mascot/MascotLoader";
 import dynamic from "next/dynamic";
-import { apiConfig, internationalEdition, siteConfig } from "@/lib/config";
+import { apiConfig, siteConfig } from "@/lib/config";
 import "@/styles/globals.css";
 import "@/styles/components.css";
 
-const InternationalSite = dynamic(() => import("@/features/edition/InternationalSite"));
 
 export const metadata: Metadata = {
   title: {
@@ -76,7 +75,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
       <body>
-        {internationalEdition ? <InternationalSite>{app}</InternationalSite> : app}
+        {app}
       </body>
     </html>
   );

@@ -1,10 +1,12 @@
 "use client";
 
+import { sharedAccount } from "@/lib/api/core/site-routing";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormReset } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
-import { featureFlags, forumEnabled, internationalEdition } from "@/lib/config";
+import { featureFlags, forumEnabled } from "@/lib/config";
 import { getCurrentUser } from "@/lib/api/users";
 import {
   clearPostDraft, dropServerDraft, isDraftOnServer, postDraftOwnerId, readPostDraft, saveDraftPost, writePostDraft,
@@ -37,7 +39,7 @@ export function usePublishDraft({
   const [ownerId] = useState(postDraftOwnerId);
   // 国际新稿先完成快照核对再开放编辑，防止稍后 reset 或切换到账号草稿时覆盖首笔输入。
   const [restored, setRestored] = useState(false);
-  const restoringDraft = internationalEdition && featureFlags.postDraftAutosave && !editId && !restored;
+  const restoringDraft = sharedAccount && featureFlags.postDraftAutosave && !editId && !restored;
   const isOwner = useCallback(() => ownerId === postDraftOwnerId(), [ownerId]);
   const [draftNotice, setDraftNotice] = useState<{ text: string; pending: boolean } | null>(null);
   const [draftState, setDraftState] = useState("");
@@ -65,7 +67,7 @@ export function usePublishDraft({
     if (!editingReady || restoringDraft) return null;
     const v = valuesRef.current;
     if (!v.title.trim() && !v.content.trim()) return null;
-    if (!draftRef.current.legacyId) draftRef.current.legacyId = uid(internationalEdition ? "intl_draft" : "draft");
+    if (!draftRef.current.legacyId) draftRef.current.legacyId = uid("draft");
     return {
       legacyId: draftRef.current.legacyId,
       kitId: v.kitId,
@@ -191,11 +193,11 @@ export function usePublishDraft({
      探到就整页切到 ?edit=<id>（内容从行里读，也不会另建一条重复行），
      探不到（那次写入其实没成）就照本机快照继续填 */
   useEffect(() => {
-    if (internationalEdition && editId) setRestored(false);
+    if (sharedAccount && editId) setRestored(false);
     if (!isOwner() || editId || !featureFlags.postDraftAutosave) return;
     const snap = readPostDraft(ownerId);
     if (!snap) {
-      if (internationalEdition) setRestored(true);
+      if (sharedAccount) setRestored(true);
       return;
     }
     draftRef.current = { legacyId: snap.legacyId, serverDraft: snap.serverDraft, pushedSig: "" };
@@ -203,7 +205,7 @@ export function usePublishDraft({
     if (!snap.serverDraft) {
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
-      if (internationalEdition) setRestored(true);
+      if (sharedAccount) setRestored(true);
       return;
     }
     let cancelled = false;
@@ -218,7 +220,7 @@ export function usePublishDraft({
       writePostDraft(ownerId, { ...snap, serverDraft: false });
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
-      if (internationalEdition) setRestored(true);
+      if (sharedAccount) setRestored(true);
     })();
     return () => {
       cancelled = true;
@@ -242,7 +244,7 @@ export function usePublishDraft({
     if (!isOwner()) return;
     clearPostDraft(ownerId);
     if (shadow) void dropServerDraft(shadow);
-    draftRef.current = { legacyId: uid(internationalEdition ? "intl_draft" : "draft"), serverDraft: false, pushedSig: "" };
+    draftRef.current = { legacyId: uid("draft"), serverDraft: false, pushedSig: "" };
     pendingSnapRef.current = null;
     setDraftNotice(null);
     setDraftState("");

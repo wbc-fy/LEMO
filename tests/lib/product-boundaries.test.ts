@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { readFileSync, readdirSync } from "node:fs";
-import { isBuiltin } from "node:module";
+import { readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -12,7 +11,7 @@ const entries = [
   "app/api/search/discover/route.ts",
 ];
 const forbidden = /^(?:components\/|features\/|lib\/api\/(?:posts|messages|interactions|international|notifications)[./]|lib\/edition\/(?:discussion|mail|archive|publications|publication-query|publication-client|publication-content|publication-discussion|publication-interactions)[./])/;
-const query = "lib/edition/publication-query.ts";
+const query = "lib/api/query-boundary.ts";
 const queryForbidden = /^(?:\.\.\/|app\/|components\/|features\/|lib\/(?:api\/|edition\/|pocketbase[./]))/;
 const root = resolve(SRC, "..");
 const config = ts.readConfigFile(resolve(root, "tsconfig.json"), ts.sys.readFile).config;
@@ -63,70 +62,8 @@ function violations(starts: string[], read = (name: string) => readFileSync(reso
   return problems;
 }
 
-// Dockerfile 只复制 international/archive/*.mjs 和 schema.sql，外部运行依赖仅 sharp。
-// 检查全部随镜像交付的模块，包括尚未挂到 HTTP 路由的审核任务。
-function communityViolations(files: Map<string, string>) {
-  const problems: string[] = [];
-  for (const [name, source] of files) {
-    for (const spec of dependencies(name, source, true)) {
-      if (isBuiltin(spec) || spec === "sharp") continue;
-      if (spec.startsWith("./") && files.has(spec.slice(2))) continue;
-      problems.push(`${name} → ${spec}`);
-    }
-  }
-  return problems;
-}
-
-it("国际社区镜像内的模块不依赖原站脚本、前端或未打包的供应商 SDK", () => {
-  const dir = resolve(root, "international/archive");
-  const files = new Map(readdirSync(dir).filter(name => name.endsWith(".mjs"))
-    .map(name => [name, readFileSync(resolve(dir, name), "utf8")]));
-  expect(files.has("start.mjs")).toBe(true);
-  expect(communityViolations(files)).toEqual([]);
-});
-
-it("国际审核可以复用协议，但不能直接加载原站执行入口", () => {
-  const files = new Map([
-    ["store.mjs", 'import "./review.mjs"; import "node:sqlite";'],
-    ["review.mjs", `
-      import sharp from "sharp";
-      export * from "../scripts/green-review.mjs";
-      const run = () => import("@alicloud/green20220302");
-      require("./missing.mjs");
-    `],
-  ]);
-  expect(communityViolations(files)).toEqual([
-    "review.mjs → ../scripts/green-review.mjs",
-    "review.mjs → @alicloud/green20220302",
-    "review.mjs → ./missing.mjs",
-  ]);
-  files.set("review.mjs", "export const load = path => import(path)");
-  expect(() => communityViolations(files)).toThrow("动态依赖");
-});
-
 it("共享模型搜索不能经中间模块依赖社区业务或界面", () => {
   expect(violations(entries)).toEqual([]);
-});
-
-it("国际图文查询复用检索词，不依赖页面、写入、私有预览、会话或审核 SDK", () => {
-  expect(violations([query])).toEqual([]);
-  const search = "lib/api/kits/search.ts";
-  expect(violations([search], () => 'export * from "@/lib/edition/publication-query"'))
-    .toEqual([search + " → " + query]);
-  expect(violations([search], () => 'import "@/lib/edition/publication-client"'))
-    .toEqual([search + " → lib/edition/publication-client.ts"]);
-  const interactions = "lib/edition/publication-interactions.ts";
-  expect(dependencies(interactions, readFileSync(resolve(SRC, interactions), "utf8"), true).sort())
-    .toEqual(["./publication-query", "zod"]);
-  const discussion = "lib/edition/publication-discussion.ts";
-  expect(dependencies(discussion, readFileSync(resolve(SRC, discussion), "utf8"), true).sort())
-    .toEqual(["./publication-query", "zod"]);
-  const content = "lib/edition/publication-content.ts";
-  expect(dependencies(content, readFileSync(resolve(SRC, content), "utf8"), true).sort())
-    .toEqual(["./publication-client", "./session", "react"]);
-  const client = "lib/edition/publication-client.ts";
-  expect(dependencies(client, readFileSync(resolve(SRC, client), "utf8"), true).sort())
-    .toEqual(["./publication-query", "./session", "zod"]);
 });
 
 it("跨工作区继续检查查询词包，禁止引入其他读写模块", () => {
@@ -143,10 +80,10 @@ it("查询经共享词表间接加载私有依赖也会被拦截", () => {
   const problems = violations([query], name => name === query
     ? 'import "zod"; import "../searchTerms";'
     : 'import "@/app/page"; import "./pocketbase"; export * from "./api/posts/publishing";' +
-      'import "./edition/publications"; import("./edition/session"); require("@alicloud/green20220302");');
+      'import "./edition/business"; import("./api/international"); require("@alicloud/green20220302");');
   expect(problems.sort()).toEqual([
     "app/page.tsx", "lib/pocketbase.ts", "lib/api/posts/publishing.ts",
-    "lib/edition/publications.ts", "lib/edition/session.ts", "@alicloud/green20220302",
+    "lib/edition/business.ts", "lib/api/international.ts", "@alicloud/green20220302",
   ].map(target => [query, bridge, target].join(" → ")).sort());
 });
 

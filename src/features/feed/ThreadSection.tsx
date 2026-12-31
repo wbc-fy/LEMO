@@ -45,9 +45,7 @@ import {
   type CommentEngagement,
 } from "@/lib/api";
 import type { PostComment } from "@/lib/types";
-import type { DiscussionComment } from "@/lib/edition/discussion";
-import { communitySubject, observePublications, publicationVersion } from "@/lib/edition/session";
-import { domesticEdition, internationalEdition, isPublicationId } from "@/lib/config";
+import { domesticEdition } from "@/lib/config";
 import { useInteractions } from "@/lib/interactions";
 import { formatCount, timeAgo } from "@/lib/utils";
 
@@ -63,15 +61,9 @@ function AuthorName({ c }: { c: PostComment }) {
   return <span className="lm-cmt__author">{c.authorName}</span>;
 }
 
-// 授权变化时只重建国际图文讨论，清除上一张票的分页、未发回复和弹窗。
-function PublicationThread(props: Parameters<typeof Thread>[0]) {
-  const version = useSyncExternalStore(observePublications, publicationVersion, () => 0);
-  return <Thread {...props} key={props.postId + ":" + version} initialComments={[]} />;
-}
-
 export default function ThreadSection(props: Parameters<typeof Thread>[0]) {
   if (toolsOnly) return <button type="button" className="lm-btn lm-btn--soft" onClick={() => showUnsupported()}>评论</button>;
-  if (internationalEdition && isPublicationId(props.postId, props.target)) return <PublicationThread {...props} />;
+
   return <Thread {...props} />;
 }
 
@@ -103,8 +95,7 @@ function Thread({
   const embedded = target !== "post";
   const path = target === "kit" ? "/kits/" : target === "mod_part" ? "/mod-parts/" : "/posts/";
   const returnTo = path + encodeURIComponent(postId) + (embedded ? "#lm-comments" : "");
-  const publication = internationalEdition && isPublicationId(postId, target);
-  const liveLikes = embedded || publication ? 0 : likeCountOf(postId, initialLikes);
+  const liveLikes = embedded ? 0 : likeCountOf(postId, initialLikes);
   const {
     comments, count, page, loadedPage, pages, loadState, loadNext, retryPage, appendComment, removeComment,
   } = useCommentPages(postId, target, initialComments);
@@ -134,7 +125,7 @@ function Thread({
   const engagementScope = JSON.stringify([target, postId, user?.id ?? null]);
   const [stickers, setStickers] = useState<{ scope: string; id: string } | null>(null);
   const stickerComment = stickers?.scope === engagementScope
-    ? comments.find((c: DiscussionComment) => c.id === stickers.id && c.rowId && !c.pendingReview) : undefined;
+    ? comments.find((c: PostComment) => c.id === stickers.id && c.rowId) : undefined;
   useEffect(() => {
     setStickers(null);
     setPickerFor(null);
@@ -271,7 +262,6 @@ function Thread({
   const { composerOpen, setComposerOpen, replyTarget, clearTarget, sending, requestComposer, submitReply } =
     useCommentReply({
       postId, target, user, loggedOut, comments,
-      onPending: internationalEdition ? appendComment : undefined,
       onPublished(created, parent) {
         appendComment(created);
         if (parent) setExpanded(current => ({ ...current, [parent]: true }));
@@ -384,10 +374,9 @@ function Thread({
     }
   };
 
-  const canDelete = (comment: DiscussionComment) => {
+  const canDelete = (comment: PostComment) => {
     if (!isLoggedIn || !user) return false;
-    if (internationalEdition && isPublicationId(postId, target))
-      return !!comment.communityAuthor && comment.communityAuthor === communitySubject();
+
     return comment.authorId === user.id;
   };
   /** 行内互动簇：❤ 点赞 + ☺ 表情。
@@ -428,7 +417,7 @@ function Thread({
           <IconSmile size={19} />
         </button>
         {serverBacked && pickerFor === c.id ? (
-          <div className={domesticEdition || internationalEdition ? "lm-cmt__picker" : "lm-cmt__picker lm-cmt__picker--stickers"} role="menu" aria-label="选择表情">
+          <div className={domesticEdition ? "lm-cmt__picker" : "lm-cmt__picker lm-cmt__picker--stickers"} role="menu" aria-label="选择表情">
             {COMMENT_REACTIONS.map((emoji) => (
               <button
                 key={emoji}
@@ -441,7 +430,7 @@ function Thread({
                 {emoji}
               </button>
             ))}
-            {!domesticEdition && !internationalEdition && (
+            {!domesticEdition && (
               <button type="button" role="menuitem" aria-haspopup="dialog" className="lm-cmt__sticker-more"
                 onClick={() => {
                   setPickerFor(null);
@@ -478,28 +467,28 @@ function Thread({
     );
   };
 
-  const stamp = (c: DiscussionComment, root = false) => (
+  const stamp = (c: PostComment, root = false) => (
     published === c.id ? (
       <span className="lm-cmt__stamp lm-cmt__sent" role="status">{root ? "评论已发布" : "回复已发布"}</span>
     ) : (
       <span className="lm-cmt__stamp" suppressHydrationWarning>
-        {c.pendingReview ? "审核中" : timeAgo(c.time)}{c.location && " · " + c.location}
+        {timeAgo(c.time)}{c.location && " · " + c.location}
       </span>
     )
   );
 
   /* 评论元信息与回复操作 */
-  const metaRow = (c: DiscussionComment, parentId: string) => (
+  const metaRow = (c: PostComment, parentId: string) => (
     <div className="lm-cmt__meta">
-      {!c.pendingReview && <button type="button" className="lm-cmt__replybtn"
+      <button type="button" className="lm-cmt__replybtn"
         onClick={() => requestComposer({
           parentId: c.parentId || parentId, replyToHandle: c.authorHandle ?? "", replyToName: c.authorName,
           excerpt: c.text, commentId: c.id,
         })}>
         回复
-      </button>}
+      </button>
       {c.id !== parentId && stamp(c)}
-      {!c.pendingReview && engageButtons(c)}
+      {engageButtons(c)}
       <CommentMoreButton onOpen={(trigger) => openActions(c.id, trigger)} />
     </div>
   );
@@ -548,7 +537,7 @@ function Thread({
 
         <div ref={discussion} className="lm-discussion">
           <div className="lm-posttabs">
-            {embedded || publication ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
+            {embedded ? <h2 className="lm-cmt__count">共 {count} 条评论</h2> : <Tabs
               tabs={[
                 { key: "comments", label: `评论 ${count}` },
                 { key: "likes", label: `赞 ${liveLikes}` },

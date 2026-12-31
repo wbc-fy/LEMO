@@ -9,15 +9,15 @@
 | 命令 | 入口 | NEXT_PUBLIC_LEMO_EDITION |
 | --- | --- | --- |
 | `npm run build:web-cn` | [国内](../apps/web-cn/index.mjs) | cn |
-| `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | 配对使用共享账号和 PocketBase，选择 legacy。归档模式须显式指定 international |
+| `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | 配对使用共享账号和 PocketBase，选择 legacy。缺少配对参数时停止构建 |
 
 完整国际站使用 `NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1` 和 `NEXT_PUBLIC_LEMO_BACKEND=pocketbase`，并按原站配置两个 PB 地址和两站来源。配对的国内网页通过同一开关和 cn 标记进入工具模式，仅使用自己的 PocketBase，工具端 PB 显式设置 LEMO_SHARED_ACCOUNT=1 和 LEMO_EDITION=cn。
 
-本地验证设置 `NEXT_PUBLIC_LEMO_BACKEND=mock`，清除终端预设的版本值。若终端已有冲突值，指定目标的命令会在编译前退出。现有 `npm run build` 与 Docker 保留原环境参数。共享接口仍只在国内构建且来源符合原有条件时添加跨站响应头。构建命令不做生产环境配对或部署。
+离线单站构建可以使用 mock。双站联验使用两台隔离 PocketBase 和合成账号。预设版本冲突时，指定目标的命令在编译前退出。共享接口仍只在国内构建且来源符合原有条件时添加跨站响应头。构建命令不部署。
 
 两次构建均检查 `.next/app-build-manifest.json` 中 `/kits/[id]/page` 引用的客户端脚本包含价格状态和行情周期。结合 `tests/lib/model-library.test.ts` 验证详情页经过旧入口调用同一份实现。页面渲染、请求和上传不进入纯计算包。
 
-两端及国内安卓壳、PWA 共用[已登记的计算模块](MODULES.md#两端共享的计算模块)。跨端数据结构、写入与授权不在这些模块内。新增工作区需在根清单、锁文件、Next 转译、两个 Dockerfile 和国际镜像清单白名单中同步登记。国际镜像仅引入清单到依赖阶段，不复制网页业务源码。
+两端及国内安卓壳、PWA 共用[已登记的计算模块](MODULES.md#两端共享的计算模块)。跨端数据结构、写入与授权不在这些模块内。新增工作区需在根清单、锁文件、Next 转译和根 Dockerfile 中同步登记。两站共用网页镜像配方。
 
 ### 移动与后台入口
 
@@ -27,30 +27,11 @@
 
 ### 服务启动
 
-仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。完整站配对使用 [原站编排](../services/backend-global/compose.yml)，复用同一份网页与 PB，显式配对时拒绝启动旧社区。旧国际命令 `npm run community:serve` 要求 `LEMO_EDITION=international`，复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
+仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。完整站配对使用 [原站编排](../services/backend-global/compose.yml)，复用同一份网页与 PB。实际服务和工具端分别使用独立数据库与附件卷。
 
 ## 改件模型直传
 
-- `src/lib/api/modparts/model-upload.ts` 负责现有签发与直传，`authoring.ts` 继续负责作品绑定。国际站只接受本页签发且对应当前账号、原文件和原作品的票据，换票后需重新选文件。保留 GLB、STL 和同票失败重试。尚未接入独立境外文件桶或加工队列。
-
-## 旧国际图文与审核（仅兼容未配对路径）
-
-- 公开图文的独立讨论复用现有评论入口。仅当会话同时明确返回 `publicationRead`、`publicationDiscussion` 且换票完成时，使用 `publication-discussion.ts` 对接同源分页及待审回复。每页最多 50 条，评论在网页端标记为 `pubc_`，不查询国内作者信息，不使用旧楼层。生产开关保持关闭。
-- `publication-interactions.ts` 复用讨论会话，只有明确收到 `publicationInteractions: true` 才允许评论互动。点赞、表情、删除和举报都携带图文公开号与评论号，不提交原站账号、用户资料或旧楼层。聚合只接受每条评论的计数和本人选择，不缓存跨会话结果。帖子的点赞、收藏和举报不在本批范围内。
-
-- 国际站旧讨论仅接受历史帖子或共享业务目标。对于国际图文和私稿，网页不发起原站评论、互动或重放，服务端也在调用签发端之前拒绝对应的帖子编号。
-
-- 网页读取层使用 `usePublicationContent` 管理搜索、型号分页和单张详情图。仅保留当前请求，权限或账号变化时丢弃旧结果，不写本地存储，不将公开字段补成旧站帖子。国际站 `pub_` 编号不进入旧帖详情、关联作者查询、收藏批量查询和浏览上报。
-- `international/archive/publication-authority.mjs` 归国际社区与国际网页联验。审核回执模块 `international/archive/publication-review-evidence.mjs` 同样处理。其余未识别的国际模块继续全量检查。正式页面接入和生产授权需单独验收。
-
-- 国际图文检索由 `src/lib/edition/publication-query.ts` 接受调用方提供的分页读取函数和会话版本函数。标题与型号别名沿用 `contentGroups`，不向社区发送 PocketBase 过滤表达式。查询适配器不导入原站 API、页面、私有稿件或凭证模块。
-- 服务端先确认展示权限再计算总数和页内顺序。每项只接收公开编号、明确的已发布状态、标题、摘要、标签、型号及发布时间。私稿编号、附加字段、换号或页码不符时整页拒绝。多型号统一分页，教程必须匹配完整标签。
-- 网页调用方通过 `src/lib/edition/publication-client.ts` 的 `openPublicationReader()` 取得绑定当前会话的读取器。未获明确能力或未完成共享账号换票时返回 null。只通过同源接口读取搜索页、型号关联、公开编号详情和指定位置的静态 JPEG，不使用私稿详情或外部图片地址。
-- 切号、版本变化、能力撤销后丢弃在途结果。调用方须随会话销毁旧页面数据，不持久化图片。当前不改变页面入口，生产启用仍依赖可信审核、展示授权与服务端支持。
-
-- 国际社区服务负责私有收稿、图片预览和审核状态。共享网页仍加载预览组件，改动时同时验证原站不显示私有内容。跨站登录继续联验全部客户端。
-- 旧国际社区镜像仅打包 international/archive 的顶层 mjs 文件、数据库结构和图片处理依赖。自动测试检查文件中的导入和重导出，拒绝未打包的模块、动态拼接的导入路径及直接加载国内审核执行脚本。测试可以在镜像外复用审核协议和模拟检测器。
-- [原帖核对](EDITION-REHEARSAL.md)和[国际私有稿恢复](PUBLICATION-RECOVERY.md)只处理离线副本。修改核验工具仍按 CI 计划测试，不产生应用发布目标。
+- `src/lib/api/modparts/model-upload.ts` 负责现有签发与直传，`authoring.ts` 继续负责作品绑定。国际站只接受本页签发且对应当前账号、原文件和原作品的票据，换票后需重新选文件。保留 GLB、STL 和同票失败重试。国际改件存储使用本站 R2 配置，展柜照片仍按工具端配置处理。
 
 ## 接到「只改一个版本」时
 
@@ -58,7 +39,7 @@
 
 ```sh
 node scripts/product-impact.mjs --only android-global -- mobile/android/app/src/debug/java/com/lemo67/app/BackgroundGuide.kt
-node scripts/product-impact.mjs --only web-global -- src/features/edition/Forum.tsx
+node scripts/product-impact.mjs -- services/backend-global/static.caddy
 node scripts/product-impact.mjs --only pwa-cn -- public/lemo-push.js
 node scripts/product-impact.mjs --only android-cn
 node scripts/ci-impact.mjs
@@ -69,11 +50,11 @@ node scripts/ci-impact.mjs
 |目标|当前边界与优先复用|需要共同核对|
 |---|---|---|
 |web-cn|国内工具网页与公共页面|安卓壳及 PWA 仍加载原站，通用页面也供国际网页使用|
-|web-global|国际网页独有论坛界面|切换入口与授权同时涉及国内网页，不能作为单端改动|
+|web-global|原站完整网页与论坛|切换入口与授权同时涉及国内网页，不能作为单端改动|
 |android-cn|国内站安卓壳|桥接、离线队列、通知和回执联验网页。共享工程配置同时检查两种安卓构建|
 |android-global|国际安卓原生预览|读取原站账号、草稿或队列时联验网页。检查切号隔离、九图封面、重启恢复及重试防重。网页维护草稿格式，原生导入只读适配|
 |pwa-cn|国内安装与离线体验|清单、离线资源与服务工作线程也在国际网页验证|
-|community|国际社区服务|身份映射、旧内容可见性、回复及退出跨站验证|
+|community|原站社区业务|核对两端 PocketBase 权限、消息及跨站授权，沿用原站发布和审核接口|
 |worker|改件加工|投稿和签发需与加工、分发一起验证|
 
 - `preview` 只检查显式路径，不能代替 `worktree`。默认核对与 origin/main 的合并基点以来的提交、暂存、未暂存及未跟踪文件。可用 IMPACT_BASE 指向其他可信基线。重命名同时包括旧、新路径。
@@ -85,7 +66,7 @@ node scripts/ci-impact.mjs
 
 `node scripts/product-impact.mjs --build` 从标准输入接收一个 JSON 对象，字段 `cn` 和 `international` 各为对应 Compose 解析后的对象，均含 services。只使用同机受控测试环境内的合成配置。样例见[构建测试](../tests/scripts/product-build.test.ts)。不要将真实主机配置复制、落盘或合并到日志。
 
-复用现有构建参数过滤、共享媒体及国际反代检查。国内处于 legacy 或 cn 但关闭入口时也能预演国际构建。开入口时同时检查两端桥接值、接收方等告知项。成功只返回 ok 与 entryEnabled。它不能证明云端 CDN、实际证书、用户权限或已运行镜像正确。两站部署继续按[双版说明](WEB-EDITIONS.md)分别验收。
+复用现有构建参数过滤、共享媒体及国际反代检查。双站预检要求工具模式与完整原站同时开启配对，并检查两端桥接值、接收方等告知项。成功只返回 ok 与 entryEnabled。它不能证明云端 CDN、实际证书、用户权限或已运行镜像正确。两站部署继续按[双版说明](WEB-EDITIONS.md)分别验收。
 
 ## 媒体副本对账
 

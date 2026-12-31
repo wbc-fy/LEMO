@@ -158,7 +158,7 @@ jobs:
       - name: 双版权限、单点登录与独立国际社区
         # 分级流程跳过整个后端作业内容时，检出代码和准备测试实例也会跳过。
         if: env.PB_BINARY != ''
-        run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs tests/international/server.test.mjs
+        run: node --experimental-eventsource --test tests/pocketbase/edition.integration.mjs tests/pocketbase/international.integration.mjs
       - run: npm run test:pb
         if: needs.impact.outputs.pocketbase == 'full'
       - name: 服务端契约回归
@@ -307,11 +307,6 @@ jobs:
           path: e2e-artifacts/modparts-evidence/
           retention-days: 14
           if-no-files-found: warn
-      - name: 双版授权和切换（独立构建）
-        if: env.PB_BINARY != ''
-        env:
-          E2E_EDITIONS: "1"
-        run: npm run test:e2e -- editions.spec.ts
       - name: 共享账号双站原页面（独立构建）
         if: needs.impact.outputs.browser == 'full'
         env:
@@ -319,7 +314,7 @@ jobs:
           E2E_SHARED_ACCOUNT: "1"
         run: |
           test -x "$PB_BINARY"
-          npm run test:e2e -- shared-account.spec.ts
+          npm run test:e2e -- shared-account.spec.ts editions.spec.ts
       - name: 失败证据（trace / 截图 / 服务端日志 / HTML 报告）
         if: failure() && needs.impact.outputs.browser != 'skip'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -11,18 +11,17 @@ function harness(domestic = false) {
   client.authStore.save("ticket-a", null);
   const change = () => { owner.id = "two"; client.authStore.save("ticket-b", null); };
   const remoteBoot = vi.fn(async () => true);
-  const archive = vi.fn(async (): Promise<never> => { throw Error("不应调用独立社区"); });
   const network = vi.fn(async () => Response.json({ ok: true, message: {} }));
   vi.stubGlobal("fetch", network);
   const parseMessage = vi.fn(() => null);
   const api = createMessages({
     pb: () => client, pbUrl: () => client.baseUrl, persistedToken: () => null,
     sessionUserId: () => owner.id, remoteBoot, sharedAccount: () => !domestic,
-    domesticEdition: () => domestic, internationalEdition: () => false, internationalMail: archive,
+    domesticEdition: () => domestic,
     q: JSON.stringify, rk: () => "test", parseMessage, parseMessages: () => [],
     mapUserRow: () => { throw Error(); }, requirePhone: async () => {},
   });
-  return { api, network, change, remoteBoot, archive, parseMessage, client };
+  return { api, network, change, remoteBoot, parseMessage, client };
 }
 
 it("国内工具端不启动发信，完整站等待启动时换号不读写新账号", async () => {
@@ -39,7 +38,6 @@ it("国内工具端不启动发信，完整站等待启动时换号不读写新�
   await expect(hide).rejects.toThrow("登录状态");
   expect(await mark).toBe(0);
   expect(f.network).not.toHaveBeenCalled();
-  expect(f.archive).not.toHaveBeenCalled();
 });
 
 it("配对站发信只用本站凭证，回包前换票不能把旧消息交给新会话", async () => {
@@ -51,7 +49,6 @@ it("配对站发信只用本站凭证，回包前换票不能把旧消息交给�
   await expect(f.api.sendMessage("peer", "内容", "nonce")).rejects.toThrow("登录状态");
   expect(f.network).toHaveBeenCalledExactlyOnceWith("https://site.invalid/api/lemo/messages/send",
     expect.objectContaining({ redirect: "error", credentials: "omit", headers: expect.objectContaining({ Authorization: "Bearer ticket-a" }) }));
-  expect(f.archive).not.toHaveBeenCalled();
   expect(f.parseMessage).not.toHaveBeenCalled();
 });
 

@@ -18,7 +18,7 @@ test("原站加工和审核专项覆盖实际调用端，独立依赖在选测�
     assert.deepEqual(p.pb, ["tests/pocketbase/" + pb + ".integration.mjs"]);
   }
   const both = plan([model, green]);
-  assert.ok(both.unit.includes("global-moderation"));
+  assert.ok(both.unit.includes("workspace-green-review") && both.unit.includes("tests/worker/"));
   assert.equal(both.pb.length, 2);
   for (const [job, output, needle] of [["web", "unit", "tests/worker/"], ["pocketbase", "pb", both.pb[0]]]) {
     assert.ok(workflow.replaceAll("\r", "").includes("npm ci --prefix worker\n        if: needs.impact.outputs." +
@@ -51,8 +51,8 @@ test("安卓配置触发原生工作流，身份、请求、管理和社区契�
   for (const block of triggers) assert.ok(block.includes('- "apps/android-cn/**"'));
   for (const file of ["packages/auth/authFlow.ts", "packages/auth/authTransition.ts",
     "packages/api-client/records.ts", "packages/api-client/timeoutSignal.ts",
-    "packages/community/discussion.ts", "packages/community/mail.ts", "apps/admin/AdminLoader.tsx",
-    "src/lib/api/core/records.ts", "src/lib/timeoutSignal.ts", "src/lib/edition/mail.ts", "src/features/auth/authFlow.ts"]) {
+    "packages/community/commentGroups.ts", "packages/community/messages.ts", "apps/admin/AdminLoader.tsx",
+    "src/lib/api/core/records.ts", "src/lib/timeoutSignal.ts", "src/lib/edition/business.ts", "src/features/auth/authFlow.ts"]) {
     assert.equal(plan([android, file]).full, true, file);
   }
 });
@@ -261,7 +261,7 @@ test("真实 Git 差异覆盖多次提交、暂存、未暂存、未跟踪、跨
   }
 });
 
-test("共享账号双库和双站由全量检查执行并保留旧版联测", () => {
+test("共享账号双库和双站由全量检查执行，复用同一组原站构建", () => {
   const yaml = readFileSync(".github/workflows/pr-checks.yml", "utf8").replaceAll("\r\n", "\n");
   const steps = yaml.split("\n      - ");
   // 双库测试已经由国际版权限入口加载，增量与全量共用同一入口。
@@ -279,7 +279,8 @@ test("共享账号双库和双站由全量检查执行并保留旧版联测", ()
   assert.ok(browser[0].includes('test -x "$PB_BINARY"'));
   assert.ok(browser[0].includes('E2E_EDITIONS: "1"'));
   assert.ok(browser[0].includes('E2E_SHARED_ACCOUNT: "1"'));
-  assert.ok(yaml.includes("npm run test:e2e -- editions.spec.ts"));
+  assert.ok(browser[0].includes("shared-account.spec.ts editions.spec.ts"));
+  assert.ok(!yaml.includes("tests/international/server.test.mjs"));
   for (const path of ["packages/api-client/site-routing.ts", "src/lib/api/core/site-routing.ts",
     "tests/pocketbase/shared-account.integration.mjs", "tests/e2e/specs/shared-account.spec.ts"]) {
     assert.equal(plan([path]).full, true, path);

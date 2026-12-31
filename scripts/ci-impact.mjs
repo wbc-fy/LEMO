@@ -64,7 +64,7 @@ const scopes = {
   },
   greenTests: {
     match: /^tests\/scripts\/workspace-green-review\.test\.ts$/,
-    unit: ["workspace-green-review", "global-moderation", "station-services.test.ts"],
+    unit: ["workspace-green-review", "station-services.test.ts"],
     pb: ["green"],
   },
   aiTests: {

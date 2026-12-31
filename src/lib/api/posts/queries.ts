@@ -3,7 +3,7 @@ import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
 import { searchPage } from "../searchPage";
 import { hasTraits, searchGroups, pbGroups } from "../../searchTerms";
-import { apiConfig, featureFlags, internationalEdition, isPublicationId, postCategories } from "../../config";
+import { apiConfig, featureFlags, postCategories } from "../../config";
 import {
   demoLocal,
   isIntentionalMock,
@@ -350,11 +350,8 @@ export async function getPlazaFeedPaged(
 }
 
 export async function getPostById(id: string): Promise<Post | undefined> {
-  if (internationalEdition && id.startsWith("pub_")) return;
-  if (internationalEdition && id.startsWith("intl_")) {
-    if (isServer()) return;
-    return (await import("../../edition/publications")).inspectPublication(id);
-  }
+
+
   const remote = await remoteBoot();
   if (remote) {
     try {
@@ -409,16 +406,7 @@ export type ManagedPost = Post & { updatedAt: string; rowId?: string };
 
 /** 私有管理列表使用当前会话和真实状态，公开作者页继续使用 getPostsByAuthor。 */
 export async function loadMyPosts(authorId: string, { draftsOnly = false }: { draftsOnly?: boolean } = {}): Promise<ManagedPost[]> {
-  if (internationalEdition) {
-    const current = await (await import("../../edition/publications")).ownPublications(authorId);
-    const archive = await originalManagedPosts(authorId, draftsOnly).catch(error => {
-      if (!current.length) throw error;
-      return [];
-    });
-    if (sessionUserId() !== authorId) throw Error("登录状态已变化，请重新登录。");
-    return [...current, ...archive.filter(item => !item.id.startsWith("intl_"))]
-      .sort((a,b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  }
+
   return originalManagedPosts(authorId, draftsOnly);
 }
 
@@ -447,7 +435,7 @@ async function originalManagedPosts(authorId: string, draftsOnly: boolean): Prom
 
 /** 按 ID 批量取帖子（保持传入顺序；远程用户帖优先，其余回落 mock；查不到静默跳过） */
 export async function getPostsByIds(ids: string[], { reportFailure = false }: { reportFailure?: boolean } = {}): Promise<Post[]> {
-  const safeIds = (ids ?? []).filter(id => !(internationalEdition && isPublicationId(id)));
+  const safeIds = ids ?? [];
   if (!safeIds.length) return [];
   const remote = await remoteBoot();
   if (!remote && reportFailure && apiConfig.backend !== "mock") {
@@ -529,7 +517,7 @@ export async function getPublicLikes(userId: string): Promise<Post[]> {
  * - 展示值不乐观 +1：浏览数无即时反馈需求，刷新见真值。
  */
 export function recordPostView(legacyId: string): void {
-  if (!legacyId || isServer() || (internationalEdition && isPublicationId(legacyId))) return;
+  if (!legacyId || isServer()) return;
   const KEY = "lemo.viewed.v1";
   try {
     const seen = JSON.parse(window.sessionStorage.getItem(KEY) ?? "[]") as unknown;
@@ -571,7 +559,7 @@ export async function kitPosts(kitId: string | string[], tutorial: boolean | nul
 
 /** 详情页只查最近几篇公开笔记，避免整批读取作者历史。 */
 export async function otherAuthorNotes(authorId: string, currentId: string) {
-  if (!authorId || (internationalEdition && isPublicationId(currentId))) return [];
+  if (!authorId) return [];
   try {
     const remote = await remoteBoot();
     const rows = remote ? await pb().collection("posts").getList<Row>(1, 4, {
