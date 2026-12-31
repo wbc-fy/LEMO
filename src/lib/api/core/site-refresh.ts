@@ -45,6 +45,36 @@ type Topic = "notifications" | "private_messages" | "user_prefs";
 type Listener = (created: boolean) => void;
 const streams = new Map<string, { listeners: Set<Listener>; stop: () => void; token: string }>();
 
+function topicPage(topic: Topic, filter: string) {
+  return pb().collection(topic).getList(1, 1, {
+    filter, sort: topic === "private_messages" ? "-updated,-id" : "-created,-id",
+    fields: topic === "private_messages" ? "id,created,updated,read,deletedForRecipient" : "id,created,updated,notifReadAt",
+    requestKey: null, cache: "no-store",
+  });
+}
+
+// 只复用正在读取的同一账号、同一票据。完成、失败或已读写入后立即失效。
+let cursor: { owner: string; token: string; pending: ReturnType<typeof topicPage> } | undefined;
+export function invalidateSiteCursor(owner: string) {
+  if (cursor?.owner === owner) cursor = undefined;
+}
+
+export async function readSiteCursor(owner: string) {
+  const token = pb().authStore.token;
+  if (!token || sessionUserId() !== owner) throw Error("登录已变化");
+  if (!cursor || cursor.owner !== owner || cursor.token !== token) {
+    cursor = { owner, token, pending: topicPage("user_prefs", "ownerId=" + q(owner)) };
+  }
+  const read = cursor;
+  try {
+    const page = await read.pending;
+    if (sessionUserId() !== owner || token !== pb().authStore.token) throw Error("登录已变化");
+    return page;
+  } finally {
+    if (cursor === read) cursor = undefined;
+  }
+}
+
 // 徽标、列表和前台提醒共用一次最小投影。首屏、已读变化和删除不能重放新消息提醒。
 export function watchSiteTopic(topic: Topic, owner: string, listener: Listener, sent = false) {
   const key = [owner, topic, sent].join(":");
@@ -58,11 +88,7 @@ export function watchSiteTopic(topic: Topic, owner: string, listener: Listener, 
     let previous: string | undefined;
     let latest: string | undefined;
     const stop = watchSite(async current => {
-      const page = await pb().collection(topic).getList(1, 1, {
-        filter, sort: topic === "private_messages" ? "-updated,-id" : "-created,-id",
-        fields: topic === "private_messages" ? "id,created,updated,read,deletedForRecipient" : "id,created,updated,notifReadAt",
-        requestKey: null, cache: "no-store",
-      });
+      const page = await (topic === "user_prefs" ? readSiteCursor(owner) : topicPage(topic, filter));
       if (!current()) return;
       const item = page.items[0];
       const name = item ? item.created + ":" + item.id : "";

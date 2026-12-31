@@ -7,6 +7,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
 import { preconnect } from "react-dom";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import BottomNav from "@/components/ui/BottomNav";
 import MainShell, { WebApp, YouthBoundary } from "@/components/ui/MainShell";
 import ActionDialogHost from "@/components/ui/ActionDialogHost";
@@ -51,7 +52,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   /* 图片/接口都在 PocketBase 域：提前建连，弱网下省一次 DNS+TLS 握手 */
-  preconnect(apiConfig.pbUrl);
+  if (sharedAccount) {
+    preconnect(apiConfig.pbUrl, { crossOrigin: "anonymous" });
+    const tools = process.env.NEXT_PUBLIC_LEMO_TOOL_PB_URL;
+    if (tools) preconnect(tools, { crossOrigin: "anonymous" });
+  } else preconnect(apiConfig.pbUrl);
   const assetsBase = process.env.NEXT_PUBLIC_ASSETS_BASE?.trim();
   if (assetsBase) preconnect(assetsBase);
 

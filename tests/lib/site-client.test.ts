@@ -38,6 +38,7 @@ beforeEach(() => {
     setItem: (k: string, v: string) => storage.set(k, v), removeItem: (k: string) => storage.delete(k) });
   vi.stubGlobal("fetch", request);
   storage.clear();
+  storage.set("lemo.shared.entry.v1", "f".repeat(64));
   request.mockClear();
   entry = 200;
   revoked = false;
@@ -81,7 +82,9 @@ it("标签页刷新重验两端，业务请求撤权后立即清理两端", asyn
   expect(next.site.authStore.token).toBe("");
   expect(next.tools.authStore.token).toBe("");
   await refreshing;
-  expect(request).toHaveBeenCalledTimes(8);
+  expect(request.mock.calls.slice(5).map(([url]) => url)).toEqual([
+    site + "/api/lemo/international/identity", tools + "/api/lemo/international/identity",
+  ]);
   expect(next.site.authStore.token).toBe(a.token);
   revoked = true;
   await expect(next.site.collection("posts").getList()).rejects.toThrow();
@@ -96,6 +99,7 @@ it("新账号交接失败必须清理旧凭证，之后刷新不得恢复前一�
   const first = createSiteClients();
   await first.ready();
   expect(storage.size).toBe(1);
+  storage.set("lemo.shared.entry.v1", "e".repeat(64));
   entry = 401;
   const failed = createSiteClients();
   await failed.ready();
@@ -105,6 +109,7 @@ it("新账号交接失败必须清理旧凭证，之后刷新不得恢复前一�
   await next.ready();
   expect(next.site.authStore.token).toBe("");
   expect(next.tools.authStore.token).toBe("");
-  expect(request).toHaveBeenCalledTimes(7);
+  expect(request).toHaveBeenCalledTimes(6);
+  expect(request.mock.calls[5][1]?.body).toBe("e".repeat(64));
   first.site.authStore.clear();
 });

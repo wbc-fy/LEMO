@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { watchSite, watchSiteTopic } from "../../src/lib/api/core/site-refresh";
+import { readSiteCursor, invalidateSiteCursor, watchSite, watchSiteTopic } from "../../src/lib/api/core/site-refresh";
 
 const state = vi.hoisted(() => ({
   owner: "a", token: "first", reads: vi.fn(), listeners: new Set<() => void>(),
@@ -83,5 +83,22 @@ it("没有网络事件也会自动恢复，成功后回到正常间隔", async (
   refresh.mockResolvedValue(undefined);
   await vi.advanceTimersByTimeAsync(45000 * 2);
   expect(refresh).toHaveBeenCalledTimes(5);
+  stop();
+});
+
+it("已读游标只在同账号同票据的请求进行中共享，完成或写入后重读", async () => {
+  const page = { items: [], totalItems: 0 };
+  state.reads.mockResolvedValue(page);
+  const stop = watchSiteTopic("user_prefs", "a", vi.fn());
+  expect(await readSiteCursor("a")).toBe(page);
+  expect(state.reads).toHaveBeenCalledTimes(1);
+  const first = readSiteCursor("a");
+  invalidateSiteCursor("a");
+  await Promise.all([first, readSiteCursor("a")]);
+  expect(state.reads).toHaveBeenCalledTimes(3);
+  const previous = readSiteCursor("a");
+  state.token = "renewed";
+  await Promise.all([expect(previous).rejects.toThrow(), readSiteCursor("a")]);
+  expect(state.reads).toHaveBeenCalledTimes(5);
   stop();
 });
