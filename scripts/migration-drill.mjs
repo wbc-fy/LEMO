@@ -14,7 +14,7 @@
  *   PB_BINARY=./backend/pocketbase.exe node scripts/migration-drill.mjs
  *   node scripts/migration-drill.mjs --keep    # 保留临时目录便于排查
  */
-import { spawnTestPocketBase } from "./lib/test-pocketbase.mjs";
+import { spawnTestPocketBase, waitHealth } from "./lib/test-pocketbase.mjs";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import os from "node:os";
@@ -73,19 +73,6 @@ function spawnSyncPb(args, input) {
 }
 const require = (await import("node:module")).createRequire(import.meta.url);
 
-async function waitHealth(base, tries = process.platform === "win32" ? 240 : 80) {
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      const r = await fetch(base + "/api/health", { signal: AbortSignal.timeout(1000) });
-      if (r.ok) return true;
-    } catch {
-      /* 仍在启动 */
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error("临时 PocketBase 未就绪: " + base);
-}
-
 async function authToken(base) {
   const res = await fetch(base + "/api/collections/_superusers/auth-with-password", {
     method: "POST",
@@ -104,7 +91,7 @@ async function withServer(dataDir, port, migrationDir, fn, extraArgs = []) {
   );
   try {
     const base = `http://127.0.0.1:${port}`;
-    await waitHealth(base);
+    await waitHealth(base, process.platform === "win32" ? 240 : 80);
     const token = await authToken(base);
     return await fn(base, token);
   } finally {

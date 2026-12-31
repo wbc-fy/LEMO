@@ -24,6 +24,8 @@ import type { Kit, KitGrade } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import BuildModelAdminEditor from "./BuildModelAdminEditor";
 import ModPartAdminEditor from "./ModPartAdminEditor";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { setSiteRetired } from "./api/content";
 import { errText } from "./shared";
 
 type Section = "models" | "parts" | "kits";
@@ -189,8 +191,18 @@ function PartsSection() {
 /* ---------- 机体索引 ---------- */
 
 function KitsSection() {
+  const [site,setSite] = useState(sharedAccount);
+  return <>
+    {sharedAccount && <ChoiceMenu label="管理目录" value={site ? "site" : "tools"}
+      options={[{value:"site",label:"本站型号"},{value:"tools",label:"共享型号"}]}
+      onChange={value => setSite(value === "site")} />}
+    <KitDirectory key={String(site)} site={site} />
+  </>;
+}
+
+function KitDirectory({site}:{site:boolean}) {
   const toast = useToast();
-  const [list, setList] = useState<Kit[] | null>(null);
+  const [list, setList] = useState<(Kit & {siteRetired?:boolean})[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -200,14 +212,14 @@ function KitsSection() {
     setLoading(true);
     setError("");
     try {
-      setList(await listKitsAdmin());
+      setList(await listKitsAdmin(site));
     } catch (err) {
       setError(errText(err));
       setList(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [site]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -216,10 +228,10 @@ function KitsSection() {
       <Button size="sm" icon={<IconPlus size={14} strokeWidth={2} />} onClick={() => { setCreating(true); setEditingId(null); }} style={{ alignSelf: "flex-start" }}>
         新增机体
       </Button>
-      <details className="lm-publish__detail"><summary>厂商与自动采集</summary><SyncPanel /></details>
-      {list && <LibraryOperations list={list} refresh={load} />}
+      {!site && <details className="lm-publish__detail"><summary>厂商与自动采集</summary><SyncPanel /></details>}
+      {!site && list && <LibraryOperations list={list} refresh={load} />}
       {creating ? (
-        <KitEditor
+        <KitEditor site={site}
           kit={null}
           onSaved={(k) => {
             setList((l) => [...(l ?? []), k].sort((a, b) => a.name.localeCompare(b.name, "zh")));
@@ -244,15 +256,20 @@ function KitsSection() {
                   <b className="lm-ellipsis-1">{k.name}</b>
                   <span className="lm-meta">{[k.brand, k.grade, k.scale].filter(Boolean).join(" · ") || "未填事实字段"}</span>
                 </span>
+                {site && <Button size="sm" variant="secondary" disabled={loading} onClick={async () => {
+                  setLoading(true);
+                  try { await setSiteRetired(k.id,!k.siteRetired); await load(); }
+                  catch (err) { toast.show(errText(err),"error"); setLoading(false); }
+                }}>{k.siteRetired ? "重新上架" : "下架"}</Button>}
                 <Button size="sm" variant="secondary" onClick={() => { setEditingId(editingId === k.id ? null : k.id); setCreating(false); }}>
                   {editingId === k.id ? "收起" : "编辑"}
                 </Button>
               </div>
               {editingId === k.id ? (
-                <KitEditor
+                <KitEditor site={site}
                   kit={k}
                   onSaved={(next) => {
-                    setList((l) => l?.map((x) => (x.id === next.id ? next : x)) ?? l);
+                    setList((l) => l?.map((x) => (x.id === next.id ? {...next,siteRetired:x.siteRetired} : x)) ?? l);
                     toast.show("已保存机体", "success");
                   }}
                   onClose={() => setEditingId(null)}
@@ -266,7 +283,7 @@ function KitsSection() {
   );
 }
 
-function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Kit) => void; onClose: () => void }) {
+function KitEditor({ kit, site, onSaved, onClose }: { site:boolean; kit: Kit | null; onSaved: (k: Kit) => void; onClose: () => void }) {
   const toast = useToast();
   const gallery = usePhotoEditState({ maxFiles:kitPhotoLimit, onError:msg => toast.show(msg,"info") });
   const initGallery = gallery.init;
@@ -294,7 +311,7 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         return value;
       }) : undefined;
       const input: KitInput = { ...parsed.data, photoFiles };
-      const saved = await saveKit(kit?.id ?? null, input);
+      const saved = await saveKit(kit?.id ?? null, input, site);
       onSaved(saved);
     } catch (err) {
       toast.show(`保存失败：${errText(err)}`, "error");
@@ -330,10 +347,10 @@ function KitEditor({ kit, onSaved, onClose }: { kit: Kit | null; onSaved: (k: Ki
         <textarea className="lm-textarea" value={intro} maxLength={300} onChange={(e) => setIntro(e.target.value)} />
       </label>
       <KitFields details={details} change={setDetails} />
-      <MultiPhotoPicker entries={gallery.entries} coverKey={gallery.effectiveCoverKey()} presets={[]} presetIndex={0}
+      {!site && <><MultiPhotoPicker entries={gallery.entries} coverKey={gallery.effectiveCoverKey()} presets={[]} presetIndex={0}
         maxFiles={kitPhotoLimit} label="产品图库 · 点选图片设为封面" showPresets={false} busy={saving}
         onAddFiles={gallery.addFiles} onRemove={gallery.removeEntry} onPickCover={gallery.moveFirst} onSelectPreset={() => undefined} />
-      <p className="lm-meta">只上传已获展示许可、署名和来源一致的图片。仅提供外部图源时，填写来源名称和页面即可。</p>
+      <p className="lm-meta">只上传已获展示许可、署名和来源一致的图片。仅提供外部图源时，填写来源名称和页面即可。</p></>}
       <div className="lm-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="secondary" onClick={onClose}>取消</Button>
         <Button disabled={gallery.reading} loading={saving} onClick={() => void onSave()}>保存</Button>

@@ -47,7 +47,7 @@ export function readPostDraft(ownerId: string): PostDraftSnapshot | null {
     content,
     dest: text(raw.dest) || "发现",
     category: text(raw.category),
-    ...(Array.isArray(raw.siteTags) ? { siteTags: raw.siteTags.filter(key => typeof key === "string" && readTagKey(key)).slice(0, 22) } : {}),
+    ...(Array.isArray(raw.siteTags) ? { siteTags: raw.siteTags.filter(key => typeof key === "string" && readTagKey(key)).slice(0, 23) } : {}),
     ...(text(raw.kitId) ? { kitId: text(raw.kitId) } : {}),
     coverIdx: coverIdx >= 0 ? coverIdx : 0,
     savedAt: text(raw.savedAt),

@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { signUploadForm } from "@/lib/oss";
-import { attachModPartModel, putGlbToOss, requestGlbTicket } from "@/lib/api/modparts/authoring";
+import { deleteModPart, attachModPartModel, putGlbToOss, requestGlbTicket } from "@/lib/api/modparts/authoring";
 
-const mock = vi.hoisted(() => ({ paired: false, owner: "alice", token: "t1", send: vi.fn(), update: vi.fn() }));
+const mock = vi.hoisted(() => ({ paired: false, owner: "alice", token: "t1", send: vi.fn(), update: vi.fn(), boot: vi.fn(), remove: vi.fn() }));
 vi.mock("@/lib/config", async original => ({ ...await original<typeof import("@/lib/config")>(), get internationalEdition() { return !mock.paired; } }));
 vi.mock("@/lib/api/core/site-routing", async original => ({
   ...await original<typeof import("@/lib/api/core/site-routing")>(), get sharedAccount() { return mock.paired; },
 }));
-vi.mock("@/lib/api/core", () => ({ remoteBoot: async () => true, rk: () => null }));
+vi.mock("@/lib/api/core", () => ({ remoteBoot: mock.boot, rk: () => null }));
 vi.mock("@/lib/pocketbase", () => ({
   sessionUserId: () => mock.owner,
-  pb: () => ({ authStore: { token: mock.token }, collection: () => ({ update: mock.update }) }),
+  pb: () => ({ authStore: { token: mock.token, record: { id: mock.owner } }, collection: () => ({ update: mock.update, delete: mock.remove }) }),
 }));
 
 const file = new File(["model"], "原型.GLB");
@@ -23,11 +23,22 @@ function ticket() {
 }
 beforeEach(() => {
   mock.paired = false;
+  mock.boot.mockResolvedValue(true);
   vi.stubGlobal("fetch", mock.send);
   mock.owner = "alice";
   mock.token = "t1";
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
+
+it("删除旧改件的连接等待期内换号或重签，均须重新确认", async () => {
+  mock.boot.mockImplementationOnce(async () => { mock.owner = "admin"; return true; });
+  expect((await deleteModPart("work")).ok).toBe(false);
+  mock.boot.mockImplementationOnce(async () => { mock.token = "t2"; return true; });
+  expect((await deleteModPart("work")).ok).toBe(false);
+  expect(mock.remove).not.toHaveBeenCalled();
+  expect((await deleteModPart("work")).ok).toBe(true);
+  expect(mock.remove).toHaveBeenCalledExactlyOnceWith("work");
+});
 
 it("绑定只接受当前会话已完成的原文件与原作品，网络失败可用同票重试", async () => {
   mock.send.mockResolvedValueOnce(Response.json(ticket())).mockRejectedValueOnce(Error())

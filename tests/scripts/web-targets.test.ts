@@ -35,7 +35,9 @@ it("两个价格实现和兼容入口都要核对两站、国内安卓壳和 PWA
 it("共享完整站选择原站页面，旧目标和错误参数不能串用", () => {
   const shared = { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1", NEXT_PUBLIC_LEMO_BACKEND: "pocketbase" };
   expect(webBuildEdition("web-global", shared)).toBe("legacy");
-  expect(webBuildEdition("web-global", {})).toBe("international");
+  for (const env of [{}, { NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "0" }, { NEXT_PUBLIC_LEMO_EDITION: "legacy" }])
+    expect(() => webBuildEdition("web-global", env)).toThrow("NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1");
+  expect(webBuildEdition("web-global", { NEXT_PUBLIC_LEMO_EDITION: "international" })).toBe("international");
   expect(webBuildEdition("web-cn", {})).toBe("cn");
   expect(webBuildEdition("web-cn", shared)).toBe("cn");
   expect(() => webBuildEdition("web-cn", { ...shared, NEXT_PUBLIC_LEMO_EDITION: "legacy" })).toThrow();

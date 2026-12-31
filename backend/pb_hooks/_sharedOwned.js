@@ -62,7 +62,15 @@ function withOwned(e,id) {
 
 // 读、编辑、审核均按原始目标再核验；本地关联的 isPublic 不能单独作为许可。
 function check(app,comment,seen) {
-  if (!active() || comment.getString("targetType") !== "owned") return;
+  if (!active()) return;
+  if (comment.getString("targetType") === "kit" && comment.getString("postId").startsWith("kit:")) {
+    const ref = comment.getString("postId");
+    if ("kit:" + comment.getString("kitRecord") !== ref) throw new ForbiddenError();
+    if (!seen?.has(ref)) require(__hooks + "/_siteCatalog.js").check(app,ref);
+    seen?.add(ref);
+    return;
+  }
+  if (comment.getString("targetType") !== "owned") return;
   const id = comment.getString("ownedRecord");
   if (!valid(id) || id !== comment.getString("postId")) throw new ForbiddenError();
   if (seen?.has(id)) return;
@@ -77,6 +85,8 @@ function guard(e) {
   const reactions = e.collection.name === "comment_reactions";
   for (const record of e.records || [e.record]) {
     const comment = reactions ? e.app.findRecordById("comments",record.getString("commentRecord")) : record;
+    if (comment.getString("targetType") === "kit" && comment.getString("postId").startsWith("kit:") &&
+        !e.requestEvent.auth) throw new ForbiddenError();
     check(e.app,comment,seen);
   }
   e.next();

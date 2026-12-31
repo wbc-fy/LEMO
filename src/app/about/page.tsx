@@ -8,12 +8,12 @@ import { useEffect, useState } from "react";
 import Button from "@/components/ui/Button";
 import TopBar from "@/components/ui/TopBar";
 import Policies from "@/components/ui/Policies";
-import { installedApp, parseRelease } from "@/lib/appVersion";
+import { installedApp, parseRelease, releasePath } from "@/lib/appVersion";
 
 export default function AboutPage() {
   const [app, setApp] = useState<ReturnType<typeof installedApp>>(null);
   const [release, setRelease] = useState<ReturnType<typeof parseRelease>>();
-  const [status, setStatus] = useState<"idle" | "loading" | "error" | "done">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "error" | "unavailable" | "done">("idle");
   useEffect(() => setApp(installedApp(navigator.userAgent)), []);
   async function check() {
     setStatus("loading");
@@ -21,9 +21,14 @@ export default function AboutPage() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch("/app-version.json", { cache: "no-store", signal: controller.signal });
+      const response = await fetch(releasePath, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error();
-      setRelease(parseRelease(await response.json()));
+      const data = await response.json();
+      if (data?.available === false) {
+        setStatus("unavailable");
+        return;
+      }
+      setRelease(parseRelease(data));
       setStatus("done");
     } catch {
       setStatus("error");
@@ -43,6 +48,7 @@ export default function AboutPage() {
             {status === "loading" ? "正在检查" : status === "error" ? "重新检查" : app ? "检查更新" : "查看 Android 版"}
           </Button>
           <div role="status">
+            {status === "unavailable" && "本站暂未发布 Android 安装包。"}
             {status === "error" && "暂时无法获取版本信息，请稍后重试。"}
             {release && (!app ? "Android 最新发布版本 " + release.name :
               newer ? "发现新版本 " + release.name : "当前已是最新版本")}

@@ -50,7 +50,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const term = query.trim();
   const [extra, setExtra] = useState(false);
   const pairedCabinet = sharedAccount && !!library;
-  const extraKits = pairedCabinet && allowParts && tab === "具体型号" && extra;
+  const extraKits = sharedAccount && allowParts && tab === "具体型号" && extra;
   const browseKits = !!library && tab === "具体型号" && !extraKits;
   const browseBrands = !!library && tab === "品牌" && !term;
   const group = browseBrands ? brandCategories[category] : undefined;
@@ -149,7 +149,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       </div>
       {!!picked.length && <div className={s.picked}>
         {picked.map(id => {
-          const label = id.startsWith("hidden-kit:") ? "型号 · " + unavailable : id.startsWith("hidden:") ? "改件 · " + unavailable : id.startsWith("local:") ? names[id] || "原站改件关联" : id === brand ? brand : id === productLine ? line : names[id] || (id === kitId ? "已选型号" : "已选改件");
+          const label = id.startsWith("hidden-kit:") ? "型号 · " + unavailable : id.startsWith("hidden:") ? "改件 · " + unavailable : id.startsWith("local:") ? names[id] || "原站改件关联" : id === brand ? brand : id === productLine ? line : names[id] || (id === kitId || id.startsWith("kit:") ? "已选型号" : "已选改件");
           return <button type="button" key={id} onClick={() => remove(id)} aria-label={"移除" + label}>
             <span className="lm-ellipsis-1">{label}</span><IconClose size={13} />
           </button>;
@@ -160,7 +160,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
           onClick={() => { setMarket(!!i); setPage(1); }}>{source}</button>)}
         <small>{count}/{collectionPartLimit}</small>
       </div>}
-      {pairedCabinet && allowParts && tab === "具体型号" && <div className={s.sources}>
+      {sharedAccount && allowParts && tab === "具体型号" && <div className={s.sources}>
         {["共享型号", "本站型号"].map((title,i) => <button key={title} type="button" aria-pressed={extra === !!i}
           onClick={() => { start(); setExtra(!!i); }}>{title}</button>)}
       </div>}

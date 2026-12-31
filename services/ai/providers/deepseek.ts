@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AgentProvider, AgentRequest, ProviderEvent } from "./types";
 import { PROVIDER_DEFAULTS } from "./defaults";
-import { streamOpenAICompatible, type OpenAICompatMessages } from "./openai-compat";
+import { COMPAT_MESSAGES, streamOpenAICompatible, type OpenAICompatMessages } from "./openai-compat";
 
 /**
  * DeepSeek 开放平台适配器（2026-12-15，主生成模型迁移）。
@@ -42,17 +42,7 @@ export function resolveDeepSeekConfig(
   };
 }
 
-/** DeepSeek 的错误文案（面向用户，短句，不含供应商内部字段）。 */
-export const DEEPSEEK_MESSAGES: OpenAICompatMessages = {
-  missingKey: "模型密钥未配置",
-  rateLimited: "模型服务繁忙，请稍后再试",
-  httpError: (status) => `模型服务异常（${status}）`,
-  aborted: "模型响应超时或已取消",
-  streamInterrupted: "模型服务异常（流中断）",
-  emptyStream: "模型流为空",
-  prematureEof: "模型流提前结束",
-  transportInterrupted: "模型服务异常（连接中断）",
-};
+export const DEEPSEEK_MESSAGES: OpenAICompatMessages = { ...COMPAT_MESSAGES };
 
 /** 显式关闭思考：DeepSeek 的推理档位默认可能开启，迁移期固定关闭以保证行为可比。 */
 export function deepSeekExtraBody(): Record<string, unknown> {

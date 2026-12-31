@@ -7,6 +7,8 @@ if ([process.env.LEMO_SHARED_ACCOUNT, process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUN
 const { PORT = "8787", DB_PATH, WEB_ORIGIN, LEMO_COMMUNITY_ORIGIN, LEMO_PB_ORIGIN, LEMO_BRIDGE_SECRET } = process.env;
 const port = Number(PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("请配置有效端口");
+if (process.env.LEMO_EDITION !== "international")
+  throw new Error("旧社区仅供归档联验，请显式指定 LEMO_EDITION=international");
 if (!DB_PATH || DB_PATH === ":memory:") throw new Error("请指定社区数据库持久化文件");
 const { createCommunityServer } = await import("./server.mjs");
 const { configuredStorage } = await import("./object-storage.mjs");

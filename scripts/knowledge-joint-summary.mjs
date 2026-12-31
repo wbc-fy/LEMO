@@ -11,6 +11,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { percentile } from "./lib/percentile.mjs";
+
+export { percentile };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = path.join(root, "docs/audit/experiments");
@@ -19,17 +22,6 @@ const arg = (name) => {
   return index >= 0 ? process.argv[index + 1] : undefined;
 };
 const profiles = arg("--profiles")?.split(",") ?? ["2c2g", "4c4g"];
-
-export function percentile(values, p) {
-  const nums = values.filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-  if (nums.length === 0) return null;
-  if (nums.length === 1) return nums[0];
-  const pos = (nums.length - 1) * Math.min(1, Math.max(0, p));
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  if (lo === hi) return nums[lo];
-  return Math.round((nums[lo] + (nums[hi] - nums[lo]) * (pos - lo)) * 10) / 10;
-}
 
 function latest(profile) {
   const files = readdirSync(dir)

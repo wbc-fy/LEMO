@@ -11,27 +11,12 @@
  * 注：three.js Raycaster 不检查 visible，扫描可能选中"不可见"零件（信息浮层出现
  *     但标注正确地保持隐藏）——这是既有行为，扫描以"标注可见"为命中判据。
  */
+import { connect } from "./lib/cdp.mjs";
+
 const BASE = "http://127.0.0.1:9222";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => { ok ? pass++ : fail++; console.log(`  ${ok ? "✅" : "❌"} ${name}${extra ? `（${extra}）` : ""}`); };
-
-function connect(wsUrl) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const pending = new Map(); let id = 0; const listeners = [];
-    ws.onopen = () => resolve({ send, on: (fn) => listeners.push(fn) });
-    ws.onerror = () => reject(new Error("ws error"));
-    function send(method, params = {}) {
-      return new Promise((res, rej) => { const mid = ++id; pending.set(mid, { res, rej }); ws.send(JSON.stringify({ id: mid, method, params })); });
-    }
-    ws.onmessage = (ev) => {
-      const m = JSON.parse(ev.data);
-      if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
-      else listeners.forEach((fn) => fn(m));
-    };
-  });
-}
 
 /* ---- 等 dev 编译就绪 ---- */
 for (let i = 0; i < 40; i++) {

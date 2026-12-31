@@ -37,7 +37,9 @@ import { useKitRecords } from "@/features/modparts/KitSelector";
 import { useTagNames } from "@/features/cabinet/CollectionTagLinks";
 import entry from "@/features/cabinet/entry.module.css";
 import { productTags } from "@/lib/collectionTags";
-import { readSelection, selectionKeys } from "@/lib/siteTags";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { readSelection, selectionKeys, tagKey } from "@/lib/siteTags";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { Post } from "@/lib/types";
 import { uid } from "@/lib/utils";
@@ -73,7 +75,9 @@ function PublishForm() {
   } = useForm<PublishFormValues>({
     resolver: zodResolver(publishFormSchema),
     defaultValues: !editId && /^[a-zA-Z0-9_-]{1,64}$/.test(requestedKit)
-      ? { ...PUBLISH_DEFAULT, kitId: requestedKit } : PUBLISH_DEFAULT,
+      ? { ...PUBLISH_DEFAULT, kitId: requestedKit }
+      : !editId && sharedAccount && siteKit(requestedKit) && siteLink(requestedKit)
+        ? { ...PUBLISH_DEFAULT, siteTags:[tagKey({kind:"kit",value:requestedKit})] } : PUBLISH_DEFAULT,
     reValidateMode: "onChange", // 报错后边改边消错
   });
   const busyRef = useRef(false);
@@ -104,7 +108,7 @@ function PublishForm() {
   const names = useTagNames("", selection.modPartIds, selection.marketPartIds);
   const tagLabels = [selection.brand, selection.productLine.split(" · ")[1],
     kitId && (selectedKit?.id === kitId ? selectedKit.name : "已选型号"),
-    ...[...selection.modPartIds, ...selection.marketPartIds].map(id => names[id] || "已选改件")].filter(Boolean);
+    ...[...selection.modPartIds, ...selection.marketPartIds].map(id => names[id] || (siteKit(id) ? "本站型号" : "已选改件"))].filter(Boolean);
   useEffect(() => {
     if (siteTags === undefined && selectedKit && selectedKit.id === kitId) {
       setValue("siteTags", selectionKeys({ ...productTags(selectedKit), modPartIds: [], marketPartIds: [] }));

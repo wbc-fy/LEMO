@@ -111,7 +111,7 @@ export default async function PostPage({ params }: Props) {
                 siteTags={<CollectionTagLinks model={{ id: post.id, ...readSelection(post.siteTags) }} />}
               />
 
-              {guess && !post.kitId ? (
+              {guess && !post.kitId && !post.siteTags?.some(tag => tag.startsWith("乐模 型号/kit:")) ? (
                 <Link className="lm-guess-search" href={searchHref(guess)} aria-label={`猜你想搜：${guess}`}>
                   <IconSearch size={14} strokeWidth={2} />
                   <span>猜你想搜</span>

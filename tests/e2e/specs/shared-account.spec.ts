@@ -12,6 +12,8 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   const successes = new Set<string>();
   page.on("request", req => {
     const url = new URL(req.url());
+    if (url.origin === tools && url.pathname.includes("/kits/") && decodeURIComponent(url.search).includes("kit:sitefixture"))
+      wrong.push("本站编号误入共享目录");
     const token = req.headers().authorization?.replace(/^Bearer /, "");
     if (!token?.startsWith("lweb_")) return;
     const { aud } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
@@ -183,6 +185,12 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(examples.getByText(itemName)).toHaveCount(0);
   await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
   const siteTag = new URL(page.url());
+  await expect(page.getByRole("link",{name:"发同款"})).toHaveAttribute("href","/publish?kit=kit%3Asitefixture0001");
+  const related = page.getByRole("navigation",{name:"标签内容"});
+  await related.getByRole("link",{name:"改件"}).click();
+  await expect(related.getByRole("link",{name:"改件"})).toHaveAttribute("aria-current","page");
+  await related.getByRole("link",{name:"帖子"}).click();
+  await expect(related.getByRole("link",{name:"帖子"})).toHaveAttribute("aria-current","page");
   await page.locator('section[aria-label="相关型号"] a').filter({hasText:"联验配套机体"}).click();
   await expect(page.locator("h1").filter({hasText:"联验配套机体"})).toBeVisible();
   const forbidden = await page.request.get(process.env.E2E_BASE_URL + siteTag.pathname + siteTag.search);
@@ -221,12 +229,19 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await form.getByText("制作交流", { exact: true }).click();
   await form.getByLabel("标题（必填）").fill("合成模型上色心得");
   await form.locator("#publish-content").fill("这次制作试用了两种上色方式，分享一下我的经验。");
+  await form.locator(".lm-kit-trigger button").click();
+  const tags = page.getByRole("dialog",{name:"站内标签"});
+  await tags.getByRole("button",{name:"具体型号",exact:true}).click();
+  await tags.getByRole("button",{name:"本站型号",exact:true}).click();
+  await tags.getByRole("button",{name:"仅本站联验型号"}).click();
+  await tags.getByRole("button",{name:/^完成/}).click();
+  await expect(form.locator(".lm-kit-trigger")).toContainText("仅本站联验型号");
   const submitted = page.waitForResponse(r => r.url().startsWith(site + "/api/collections/posts/records") &&
     ["POST", "PATCH"].includes(r.request().method()) && r.request().postData()?.includes("published") === true);
   await form.getByRole("button", { name: "发布笔记" }).click();
   const post = await submitted;
   expect(post.status()).toBe(200);
-  expect(await post.json()).toMatchObject({ authorId:first.id, board:"制作交流", title:"合成模型上色心得", status:"pending" });
+  expect(await post.json()).toMatchObject({ tags:expect.arrayContaining(["乐模 型号/kit:sitefixture0001"]), kitId:"", authorId:first.id, board:"制作交流", title:"合成模型上色心得", status:"pending" });
   await page.goto("/community?manage=1");
   await page.getByRole("button", { name: "撤回社区授权" }).click();
   await page.locator(".lm-confirm-actions").getByRole("button", { name: "撤回社区授权" }).click();
@@ -269,4 +284,52 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(title).toHaveValue("换号后首次输入");
   expect(wrong).toEqual([]);
   expect(network.offenders).toEqual([]);
+});
+
+test("工具站从首页读系统通知，注销前仅管理本人历史，不加载社区或私信", async ({ page, network }) => {
+  const tools = process.env.E2E_PB_URL!;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await loginAs(page, state.accounts.alice);
+  await expect(page.locator(".lm-me__quick a[href='/notifications']")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const before = network.requests.length;
+  await page.goto("/");
+  const inbox = page.locator(".lm-msg-badge-wrap");
+  await expect(inbox).toHaveAttribute("href", "/notifications");
+  const list = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return r.request().method() === "GET" && url.origin === tools &&
+      url.pathname === "/api/collections/notifications/records" && url.searchParams.get("perPage") === "31";
+  });
+  await inbox.click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  const response = await list;
+  expect(response.status()).toBe(200);
+  expect(new URL(response.url()).searchParams.get("filter")).toContain('kind="system"');
+  await expect(page.getByRole("button", { name: "只看未读" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "通知分类" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "私信" })).toHaveCount(0);
+
+  await page.goto("/me/privacy/close");
+  await page.getByRole("link", { name: /查阅历史内容/ }).click();
+  await expect(page.getByRole("button", { name: "查阅本人资料" })).toBeVisible();
+  await page.goto("/me/privacy/close");
+  await page.getByRole("link", { name: /管理我的改件/ }).click();
+  await expect(page.getByText("你还没有投稿。")).toBeVisible();
+  await expect(page.locator(".lm-own-parts a[href^='/publish'], .lm-topbar a[href='/publish/mod-part']")).toHaveCount(0);
+
+  await page.goto("/me/privacy/close");
+  const key = "lemo.post.draft." + state.accounts.alice.id;
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({
+    legacyId: "local_tool_draft", title: "本机旧稿", content: "只保留草稿正文",
+  })), key);
+  await page.getByRole("link", { name: /管理本机草稿/ }).click();
+  await expect(page.getByText("只保留草稿正文")).toBeVisible();
+  await expect(page.locator(".lm-draft-box a[href^='/publish']")).toHaveCount(0);
+  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("button", { name: "确认删除" }).click();
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+  expect(network.requests.slice(before).map(url => new URL(url).pathname).filter(path =>
+    /^\/api\/(collections\/(posts|comments|follows|private_messages)\/|lemo\/(messages|author-posts|my-follows))/.test(path)
+  )).toEqual([]);
 });

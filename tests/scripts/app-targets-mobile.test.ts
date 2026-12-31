@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { androidConfig } from "../../apps/android-cn";
 import { guide } from "../../apps/pwa-cn/install";
@@ -61,4 +62,20 @@ it("国际包沿用原壳且仅信任国际站", () => {
     expect(() => androidConfig("production", url, "global")).toThrow();
   }
   expect(() => androidConfig("production", undefined, "other")).toThrow();
+});
+
+it("正式包只在手动触发时按目标站同步和打包，验签通过才产生升级清单", () => {
+  const workflow = readFileSync(".github/workflows/android-app.yml", "utf8");
+  const [checks, release] = workflow.split("  release-apk:");
+  expect(checks).toContain("options: [global, cn]");
+  expect(checks).toContain(":app:verifyReleaseConfig :app:testDebugUnitTest");
+  expect(release).toContain("github.event_name == 'workflow_dispatch' && github.event.inputs.build_release == 'true'");
+  expect(release).toContain("LEMO_APP_TARGET: ${{ inputs.release_target }}");
+  expect(release).not.toContain("LEMO_APP_URL:");
+  const verify = release.indexOf("apksigner");
+  const generate = release.indexOf("androidArtifact(");
+  expect(verify).toBeGreaterThan(0);
+  expect(generate).toBeGreaterThan(verify);
+  expect(release.slice(verify, generate)).toContain("if: env.LEMO_ANDROID_KEYSTORE_BASE64 != ''");
+  expect(release.indexOf("Upload release APK")).toBeGreaterThan(generate);
 });

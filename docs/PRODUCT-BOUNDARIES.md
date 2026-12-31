@@ -9,7 +9,7 @@
 | 命令 | 入口 | NEXT_PUBLIC_LEMO_EDITION |
 | --- | --- | --- |
 | `npm run build:web-cn` | [国内](../apps/web-cn/index.mjs) | cn |
-| `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | 共享账号为 1 时为 legacy，关闭时保留 international |
+| `npm run build:web-global` | [国际](../apps/web-global/index.mjs) | 配对使用共享账号和 PocketBase，选择 legacy。归档模式须显式指定 international |
 
 完整国际站使用 `NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1` 和 `NEXT_PUBLIC_LEMO_BACKEND=pocketbase`，并按原站配置两个 PB 地址和两站来源。配对的国内网页通过同一开关和 cn 标记进入工具模式，仅使用自己的 PocketBase，工具端 PB 显式设置 LEMO_SHARED_ACCOUNT=1 和 LEMO_EDITION=cn。
 
@@ -27,7 +27,7 @@
 
 ### 服务启动
 
-仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。完整站配对使用 [原站编排](../services/backend-global/compose.yml)，复用同一份网页与 PB，显式配对时拒绝启动旧社区。旧国际命令 `npm run community:serve` 复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
+仓库根目录下的 `npm run pb:serve` 和 `npm run pb:migrate` 继续针对本机 backend 目录。测试用 `PB_BINARY` 仅覆盖隔离实例的程序路径，不改变这两条开发命令的目标。完整站配对使用 [原站编排](../services/backend-global/compose.yml)，复用同一份网页与 PB，显式配对时拒绝启动旧社区。旧国际命令 `npm run community:serve` 要求 `LEMO_EDITION=international`，复用 [原社区启动配置](../international/README.md)，不加载国内账号库。这些启动命令不能代替隔离测试。两套 Docker 入口和工作目录保持原样。
 
 ## 改件模型直传
 

@@ -17,6 +17,7 @@ import {
   type NotificationItem, type NotificationPage, type NotificationFilter,
 } from "@/lib/api/notifications";
 import { pb, sessionUserId } from "@/lib/pocketbase";
+import { toolsOnly } from "@/lib/api/core/site-routing";
 import { internationalEdition } from "@/lib/config";
 import { observePublications, publicationVersion } from "@/lib/edition/session";
 import { timeAgo } from "@/lib/utils";
@@ -39,7 +40,7 @@ function NotificationFrame({ standalone, action, children }: {
 }) {
   return (
     <>
-      {standalone ? <TopBar title="消息通知" showBack backHref="/messages" className="lm-notify-header">{action}</TopBar> : null}
+      {standalone ? <TopBar title="消息通知" showBack backHref={toolsOnly ? "/" : "/messages"} className="lm-notify-header">{action}</TopBar> : null}
       <section className={standalone ? "lm-page lm-notify lm-notify--standalone" : "lm-notify"} aria-label="消息通知">
         {!standalone && action ? <div className="lm-notify__toolbar">{action}</div> : null}
         {children}
@@ -222,7 +223,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   return (
     <NotificationFrame standalone={standalone} action={action}>
       <CaseBadge />
-      <div className="lm-notify__filters" role="group" aria-label="通知分类">
+      {!toolsOnly && <div className="lm-notify__filters" role="group" aria-label="通知分类">
         {filters.map(({ key, label, Icon }) => (
           <button key={key} type="button" aria-pressed={key === filter} disabled={busy}
             onClick={() => {
@@ -233,7 +234,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
             <Icon size={22} aria-hidden /><span>{label}</span>
           </button>
         ))}
-      </div>
+      </div>}
       {page && <div className="lm-flow-row">
         <button aria-pressed={unreadOnly} onClick={() => setUnreadOnly(!unreadOnly)}>只看未读</button>
         {unreadRows.length > 0 && <span className="lm-meta" role="status">{unreadRows.length} 条未读</span>}

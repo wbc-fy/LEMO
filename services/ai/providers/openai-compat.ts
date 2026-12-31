@@ -44,6 +44,18 @@ export type OpenAICompatMessages = {
   transportInterrupted: string;
 };
 
+/** 兼容通道共用错误文案（面向用户，短句，不含供应商内部字段）。 */
+export const COMPAT_MESSAGES: OpenAICompatMessages = {
+  missingKey: "模型密钥未配置",
+  rateLimited: "模型服务繁忙，请稍后再试",
+  httpError: (status) => `模型服务异常（${status}）`,
+  aborted: "模型响应超时或已取消",
+  streamInterrupted: "模型服务异常（流中断）",
+  emptyStream: "模型流为空",
+  prematureEof: "模型流提前结束",
+  transportInterrupted: "模型服务异常（连接中断）",
+};
+
 export type OpenAICompatOptions = {
   /** 供错误信息与审计使用的供应商标识（不进入用户可见文本） */
   providerName: string;

@@ -26,6 +26,10 @@ function redeem(e) {
 // posts.kitId 和 comments.kitRecord 是本库外键。仅向公开目录核对 ID，
 // 不带令牌、用户、标题或图片。正式名称和图片始终由工具端提供。
 function withKit(e, id) {
+  if (e.collection.name === "comments" && id.startsWith("kit:")) {
+    require(__hooks + "/_siteCatalog.js").check(e.app,id);
+    return e.next();
+  }
   const { config } = require(__hooks + "/_sharedIdentity.js");
   if (!/^[a-z0-9]{15}$/.test(id)) throw new BadRequestError("型号编号无效");
   // 入口中间件已验来源和用户。记录事件只需要固定的签发端地址。
@@ -68,7 +72,9 @@ function authorize(e, raw) {
         (method === "GET" && path === "/api/collections/mod_parts/records")) return;
     throw new ForbiddenError();
   }
-  const collection = require(__hooks + "/_sitePermissions.js").partition(e, false);
+  const localKits = /^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(path);
+  if (localKits && (!raw || e.request.url.query().get("siteCatalog") !== "1")) throw new ForbiddenError();
+  const collection = localKits ? "kits" : require(__hooks + "/_sitePermissions.js").partition(e, false);
   const users = path.startsWith("/api/collections/") && collection === "users";
   if (path.startsWith("/api/batch") || path.startsWith("/api/realtime") || path.startsWith("/api/files/token") ||
       (path.startsWith("/api/collections/") && path.split("/")[4] !== "records") ||
@@ -109,6 +115,7 @@ function authorize(e, raw) {
         Object.keys(e.requestInfo().body).some(k => /password|email|tokenkey|verified/i.test(k))) throw Error();
   } catch { throw new UnauthorizedError("国际版登录已失效"); }
   if (users && method === "PATCH") throw new ForbiddenError("请在原站编辑账号资料");
+  if (localKits) require(__hooks + "/_siteCatalog.js").admin(e);
   if (readOnly) throw new ForbiddenError("社区停写中，仍可浏览和举报");
 }
 

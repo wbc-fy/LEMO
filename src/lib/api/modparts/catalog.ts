@@ -12,6 +12,7 @@ import {
   deriveAvatarCover,
   derivePhotoList,
   isIntentionalMock,
+  listAllRows,
   listRows,
   mockReturn,
   q,
@@ -617,14 +618,14 @@ export async function listDesignersPage(
   }
 }
 
-/** 机体库（小静态目录，admin 维护）：卡片适配回落拼名与续编机体多选消费 */
+/** 图鉴和导出读完整目录。预拼装卡片仅按已加载的适配编号补查。 */
 export async function getKits(): Promise<Kit[]> {
   const remote = await remoteBoot();
   if (remote) {
     try {
-      return parseRows(kitSchema, await listRows("kits", "", "created"));
-    } catch {
-      if (!demoLocal()) return [];
+      return parseRows(kitSchema, await listAllRows("kits", "", "created"));
+    } catch (err) {
+      if (!demoLocal()) throw err;
     }
   }
   return mockReturn(await localCatalog());

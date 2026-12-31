@@ -17,7 +17,9 @@ import { modPartCover } from "@/features/modparts/ModPartCard";
 import { deleteModPart, loadJobSummaries, loadMyModParts, setModPartStatus, type ModJobSummary } from "@/lib/api/modparts";
 import { featureFlags } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
-import { persistedUserId } from "@/lib/pocketbase";
+import { useAuth } from "@/features/auth/useAuth";
+import { toolsOnly } from "@/lib/api/core/site-routing";
+import { persistedUserId, sessionUserId } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 
 const statusLabels = {
@@ -35,7 +37,6 @@ const filters: { key: Filter; label: string }[] = [
   { key: "pending", label: statusLabels.pending },
   { key: "hidden", label: statusLabels.hidden },
 ];
-const uploadOpen = featureFlags.modPartsUpload;
 
 function fileLabel(part: ModPart, job?: ModJobSummary) {
   if (!part.glbKey) return part.effectPhotos.length ? "图文展示" : "暂无图片或 3D 模型";
@@ -47,6 +48,8 @@ function fileLabel(part: ModPart, job?: ModJobSummary) {
 }
 
 export default function MyPartsPage() {
+  const { ready, isLoggedIn, user } = useAuth();
+  const owner = !ready ? undefined : isLoggedIn ? sessionUserId() : null;
   return (
     <Suspense fallback={(
       <>
@@ -56,7 +59,8 @@ export default function MyPartsPage() {
         </section>
       </>
     )}>
-      <MySubmissions />
+      <MySubmissions key={owner ?? "guest"} owner={owner}
+        canManage={!toolsOnly || (!!owner && user?.id === owner && user.isAdmin === true)} />
     </Suspense>
   );
 }
@@ -90,14 +94,15 @@ function SubmissionMenu({ title, children }: { title: string; children: React.Re
   );
 }
 
-function MySubmissions() {
+function MySubmissions({ owner, canManage }: { owner?: string | null; canManage: boolean }) {
+  const uploadOpen = canManage && featureFlags.modPartsUpload;
   const router = useRouter();
   const statusParam = useSearchParams().get("status");
   const filter = filters.find(({ key }) => key === statusParam)?.key ?? "all";
   const { show: toast } = useToast();
   const [rows, setRows] = useState<ModPart[] | null>(null);
   const [jobs, setJobs] = useState<Record<string, ModJobSummary>>({});
-  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const loggedIn = owner === undefined ? null : !!owner;
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingJobs, setLoadingJobs] = useState(true);
@@ -107,15 +112,13 @@ function MySubmissions() {
   const [busy, setBusy] = useState("");
   const busyRef = useRef(false);
 
-  useEffect(() => setLoggedIn(Boolean(persistedUserId())), []);
-
   useEffect(() => {
     if (!loggedIn) return;
     let active = true;
     setLoading(true);
     setLoadingJobs(true);
     setError("");
-    void loadMyModParts().then((result) => {
+    void loadMyModParts(toolsOnly ? { all: true } : undefined).then((result) => {
       if (!active) return;
       if (result.data) setRows(result.data);
       else setError(result.error || "投稿加载失败，请重试。");
@@ -131,8 +134,10 @@ function MySubmissions() {
   }, [loggedIn, attempt]);
 
   async function changeWork(part: ModPart, action: "draft" | "published" | "delete") {
-    if (busyRef.current || loading) return;
+    if (busyRef.current || loading || (!canManage && action !== "delete")) return;
     if (action === "delete" && !await confirmAction("删除作品", "确定删除「" + part.title + "」吗？删除后不可恢复。")) return;
+    if (!owner || sessionUserId() !== owner || persistedUserId() !== owner || part.authorId !== owner)
+      return toast("账号已变化，请重新打开投稿列表。", "error");
     busyRef.current = true;
     setBusy(part.id + action);
     try {
@@ -210,7 +215,11 @@ function MySubmissions() {
               ))}
             </div>
             <SearchInput value={query} onChange={setQuery} placeholder="搜索我的作品" ariaLabel="搜索我的作品" />
-            {counts.pending > 0 && (filter === "pending" || filter === "all") && !error && (
+            {!canManage && all.length > 0 && <div className="lm-own-parts__notice">
+              <span className="lm-meta">可在更多操作中删除本人作品。若要申请下架并保留文件，请选择其他个人信息。</span>
+              <Link className="lm-btn lm-btn--soft" href="/me/privacy/rights">提交申请 ›</Link>
+            </div>}
+            {canManage && counts.pending > 0 && (filter === "pending" || filter === "all") && !error && (
               <div className="lm-own-parts__notice">
                 <span className="lm-meta">待审作品已收到，通过后公开，无需重复提交。</span>
                 <Button variant="soft" disabled={loading || !!busy} onClick={() => setAttempt((value) => value + 1)}>
@@ -235,11 +244,11 @@ function MySubmissions() {
                       <Cover cover={modPartCover(part)} height={64} artSize={26} className="lm-own-parts__cover" />
                       <div className="lm-own-parts__details">
                         {part.rightsReview==="match"&&<p className="lm-meta">文件待复核，请在版权中心查看通知。</p>}
-                        {status==="published"&&part.glbKey&&(!part.usageGrant||part.rightsReview==="legacy")&&<Link className="lm-product-link" href={editHref}>{part.rightsReview==="legacy"?"文件停发中，补签后请等待人工复核":"补充作品来源和用途授权"}</Link>}
+                        {canManage&&status==="published"&&part.glbKey&&(!part.usageGrant||part.rightsReview==="legacy")&&<Link className="lm-product-link" href={editHref}>{part.rightsReview==="legacy"?"文件停发中，补签后请等待人工复核":"补充作品来源和用途授权"}</Link>}
                         <h2>{mainHref ? <Link href={mainHref}>{part.title}</Link> : part.title}</h2>
                         <p><span className="lm-own-parts__status" data-status={status}>{statusLabels[status]}</span></p>
                         <p className="lm-meta">{fileLabel(part, job)}</p>
-                        {status === "draft" && <p className="lm-meta">发布后，公开图文可能由阿里云 AI 或人工审核。</p>}
+                        {canManage && status === "draft" && <p className="lm-meta">发布后，公开图文可能由阿里云 AI 或人工审核。</p>}
                         {status === "hidden" ? <p className="lm-meta">平台已下架，需运营复核。</p> : null}
                         {job?.status === "failed" ? <p className="lm-meta">{job.nextStep}</p> : null}
                       </div>
@@ -250,11 +259,11 @@ function MySubmissions() {
                         <SubmissionMenu title={part.title}>
                           <div className="lm-own-parts__options">
                             {uploadOpen && status === "published" ? <a href={editHref}>{part.glbKey ? "编辑作品" : "编辑 / 补传 3D"}</a> : null}
-                            {part.glbKey ? <a href={"/me/parts/" + id + "/place"}>编辑摆位</a> : null}
-                            {status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
+                            {canManage && part.glbKey ? <a href={"/me/parts/" + id + "/place"}>编辑摆位</a> : null}
+                            {canManage && status === "draft" && (part.glbKey || part.effectPhotos?.length) ? (
                               <Link href={editHref}>确认授权并上架</Link>
                             ) : null}
-                            {status === "published" || status === "pending" ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
+                            {canManage && (status === "published" || status === "pending") ? <button type="button" disabled={Boolean(busy) || loading} onClick={() => void changeWork(part, "draft")}>撤回为草稿</button> : null}
                             {part.glbKey && (!canPreviewModPart(part) || job?.status === "failed") ? (
                               <button type="button" disabled={loading || loadingJobs || Boolean(busy)} onClick={() => setAttempt((value) => value + 1)}>刷新加工状态</button>
                             ) : null}

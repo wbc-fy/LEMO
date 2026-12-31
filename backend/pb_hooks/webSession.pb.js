@@ -66,7 +66,20 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     if (term.length > 60 || !Number.isInteger(page) || page < 1 || page > 10000 ||
         (detail && !id) || (id && (!/^[a-z0-9]{15}$/.test(id) || page !== 1 || term))) throw new BadRequestError();
     const search = "name~{:term} || aliases~{:term} || brand~{:term} || productNo~{:term} || englishName~{:term}";
-    const rows = e.app.findRecordsByFilter("kits", "siteCatalog=true" +
+    const visible = require(__hooks + "/_siteCatalog.js").visible;
+    const batch = query.get("ids");
+    if (batch) {
+      const ids = batch.split(",");
+      if (id || term || detail || page !== 1 || ids.length > 20 || !ids.every(key => /^[a-z0-9]{15}$/.test(key)))
+        throw new BadRequestError();
+      const params = {};
+      const filter = ids.map((key,i) => { params["k"+i] = key; return "id={:k"+i+"}"; }).join(" || ");
+      const items = e.app.findRecordsByFilter("kits",visible+" && ("+filter+")","id",20,0,params)
+        .map(row => ({id:row.id,title:row.getString("name")}));
+      e.response.header().set("Cache-Control","no-store");
+      return e.json(200,{items,more:false});
+    }
+    const rows = e.app.findRecordsByFilter("kits", visible +
       (id ? " && id={:id}" : term ? " && (" + search + ")" : ""), "name,id", 21, (page-1)*20,
       id ? {id} : term ? {term} : {});
     e.response.header().set("Cache-Control","no-store");
@@ -82,7 +95,7 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     const brand = current.brand;
     const type = current.productType;
     const related = brand || type ? e.app.findRecordsByFilter("kits",
-      "siteCatalog=true && id!={:id} && " + (brand ? "brand={:brand}" : "productType={:type}"),
+      visible + " && id!={:id} && " + (brand ? "brand={:brand}" : "productType={:type}"),
       "name,id", 6, 0, brand ? {id,brand} : {id,type}).map(summary) : [];
     return e.json(200, {items, related, more:false});
   });

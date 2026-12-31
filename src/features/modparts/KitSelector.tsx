@@ -1,11 +1,15 @@
 "use client";
 
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { siteKit } from "@lemo/cabinet/links";
+import { siteKits } from "@/lib/api/cabinet/modTags";
 import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
 import { useKitCover } from "@/features/kits/KitCovers";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import Button from "@/components/ui/Button";
 import SearchInput from "@/components/ui/SearchInput";
 import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSliders } from "@/components/ui/Icons";
@@ -16,7 +20,7 @@ import { brandCatalog, brandResults, KIT_PAGE_SIZE, kitsByIds, matchesKit, searc
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
-const scopes = ["全部机体", "产品线", "我的展柜", "最近使用", "已选"] as const;
+const scopes = ["全部机体", "本站型号", "产品线", "我的展柜", "最近使用", "已选"] as const;
 
 function recentIds(key: string): string[] {
   try {
@@ -28,13 +32,17 @@ function recentIds(key: string): string[] {
 export function useKitRecords(ids: string[]) {
   const key = JSON.stringify([...new Set(ids.filter(Boolean))]);
   const [rows, setRows] = useState<Kit[]>([]);
+  const common = JSON.stringify(ids.filter(id => id && !siteKit(id)));
+  const loadSite = useCallback(() => kitsByIds((JSON.parse(key) as string[]).filter(siteKit)),[key]);
+  const current = useSiteCatalog(sharedAccount && ids.some(siteKit) ? loadSite : null);
   useEffect(() => {
     let active = true;
-    kitsByIds(JSON.parse(key)).then(result => { if (active) setRows(result); })
+    setRows([]);
+    if (common !== "[]") kitsByIds(JSON.parse(common)).then(result => { if (active) setRows(result); })
       .catch(() => { if (active) setRows([]); });
     return () => { active = false; };
-  }, [key]);
-  return rows;
+  }, [common]);
+  return current ? [...rows,...current] : rows;
 }
 
 interface Props {
@@ -112,6 +120,7 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const source = scope === "我的展柜" ? JSON.stringify([...owned]) :
     scope === "已选" ? JSON.stringify(draft.filter(id => !isFitScope(id))) : "";
+  const bySite = scope === "本站型号";
   const byLine = scope === "产品线";
   const lines = (byLine ? fitOptions : scope === "已选" ? draft.filter(isFitScope) : [])
     .filter(line => matchesScope(line, query.keyword) && matchesScope(line, query.brand));
@@ -129,6 +138,11 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
       try {
         const filters = brand ? { ...query, brand } : query;
         const result = await (async () => {
+          if (scope === "本站型号") {
+            const data = await siteKits({q:query.keyword,page});
+            return {items:data.items.map((row):Kit => ({id:row.id,name:row.title})),
+              total:(page-1)*20 + data.items.length + Number(data.more)};
+          }
           if (scope === "全部机体") {
             if (!line) return searchKits(filters, page);
             if (catalog.current?.brand !== brand) {
@@ -184,13 +198,13 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
       <div className="lm-kit-tools">
         <SearchInput ariaLabel={category ? "搜索具体型号" : "搜索机体"} placeholder={byLine ? "搜索品牌、产品线或样式" : "搜索名称、型号或别名"} value={query.keyword}
           onChange={text => change({ keyword: text.slice(0, 60) })} />
-        {!byLine && <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
+        {!byLine && !bySite && <button className="lm-kit-refine" type="button" aria-expanded={expanded} aria-label="筛选条件"
           onClick={() => setExpanded(v => !v)}>
           <IconSliders size={18} />筛选{count > 0 && <b>{count}</b>}
         </button>}
       </div>
-      {!byLine && <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />}
-      {!byLine && expanded && (
+      {!byLine && !bySite && <ScanCode found={keyword => { setScope("全部机体"); change({ ...blank, keyword }); }} />}
+      {!byLine && !bySite && expanded && (
         <div className="lm-kit-facets">
           {!brand && <label>品牌<input className="lm-input" aria-label="品牌" placeholder="不限" maxLength={40} value={query.brand} onChange={e => change({ brand: e.target.value })} /></label>}
           <label>等级<ChoiceMenu label="等级" value={query.grade}
@@ -200,13 +214,13 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
         </div>
       )}
       {(!category || expanded || scope !== "全部机体") && <div className="lm-discovery__tabs">
-        {scopes.filter(s => (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
+        {scopes.filter(s => (s !== "本站型号" || sharedAccount && multiple && allowLines) && (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
           <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
-            aria-pressed={scope === s} onClick={() => { if (s === "产品线") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
-            {allowLines && multiple ? ({ "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}
+            aria-pressed={scope === s} onClick={() => { if (s === "产品线" || s === "本站型号") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
+            {allowLines && multiple ? ({ "本站型号": "本站", "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}
       </div>}
       <div className="lm-kit-status" role="status">
-        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
+        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : bySite ? "已加载 " + rows.length + " 款" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
         {filtered && <button type="button" className="lm-kit-reset" onClick={() => change(blank)}>重置筛选</button>}
       </div>
       <div className="lm-kit-results" key={JSON.stringify([scope, query])}>
@@ -250,7 +264,7 @@ export function Picker({ onPickKit, library, category, allowLines, value, onChan
               <Link href={"/kits?request=" + encodeURIComponent(query.keyword)} target="_blank" rel="noopener">申请收录新机体 <IconChevronRight size={15} /></Link>}
           </div>
         )}
-        {state === "ready" && page * KIT_PAGE_SIZE < total &&
+        {state === "ready" && page * (bySite ? 20 : KIT_PAGE_SIZE) < total &&
           <Button block variant="soft" type="button" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
       </div>
       {multiple && <div className="lm-filter-sheet__actions">

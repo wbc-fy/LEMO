@@ -1,4 +1,6 @@
-import { createKitSearch } from "@lemo/model-library/search";
+import type { Kit } from "@/lib/types";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { createKitSearch, scopedKits } from "@lemo/model-library/search";
 import { businessApi } from "@/lib/edition/business";
 import { catalogUrl, unpackCatalog } from "../../kitCatalog";
 import { timeoutSignal } from "@/lib/timeoutSignal";
@@ -17,7 +19,7 @@ import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 
 export const {
-  kitTitles, kitFilter, libraryCandidates, searchKits, readKitBatch, kitsByIds, brandCatalog,
+  kitTitles, kitFilter, libraryCandidates, searchKits, readKitBatch, kitsByIds:sharedKits, brandCatalog,
   filterBrandKits, brandResults, watchedKits,
 } = createKitSearch({
   client: () => sharedAccount ? toolPb() : pb(),
@@ -31,3 +33,13 @@ export const {
   q: value => q(value), remoteBoot: () => remoteBoot(), rk: () => rk(),
   parseKits: rows => parseRows(kitSchema, rows), localCatalog,
 });
+
+// 按来源拆批后按原序还原。服务端无本人授权，只能展示普通目录。
+export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedKits>[1]):Promise<Kit[]> {
+  if (!ids.some(siteKit)) return sharedKits(ids,options);
+  return scopedKits(ids, siteKit, keys => sharedKits(keys,options),
+    sharedAccount && typeof window !== "undefined" ? async keys => {
+      const { siteKitBatch } = await import("../cabinet/modTags");
+      return (await siteKitBatch(keys.filter(siteLink))).map(row => ({id:row.id,name:row.title}));
+    } : undefined);
+}

@@ -118,7 +118,9 @@ CI 使用 `LEMO_ANDROID_KEYSTORE_BASE64`（base64 后的 keystore）解码到临
 
 ## 版本检测与反馈
 
-App 启动首屏完成后后台读取 `/app-version.json`（5s 超时、64KB 上限、仅 HTTPS）。
+手动签名构建选择 release_target，global 和 cn 沿用同一版本号序列。工作流验证签名与版本后将 APK 和清单放在同一制品中，没有站点上传步骤。未发布时国际清单保持 available 为 false。更新时先核对安装包再更新对应清单，避免指向不可用版本。
+
+App 启动首屏完成后后台读取当前目标站清单，国内为 `/app-version.json`，国际为 `/app-version-global.json`（5s 超时、64KB 上限、仅 HTTPS）。
 `latestVersionCode` 大于当前 `BuildConfig.VERSION_CODE` 时弹原生对话框：
 
 - 去下载：只打开 `当前目标站 HTTPS 地址` 的 `updateUrl`；

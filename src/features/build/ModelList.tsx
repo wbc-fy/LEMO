@@ -1,6 +1,6 @@
 "use client";
 
-import { restoreListScroll } from "@/lib/restoreListScroll";
+import { restoreListScroll, trackListScroll } from "@/lib/restoreListScroll";
 
 /**
  * 预拼装列表（指南 29 /build 改造；旧 M0-c 改件并入语义仍由 ?lib=改件 兼容）
@@ -23,6 +23,7 @@ import { IconGrid, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import dynamic from "next/dynamic";
 import ModelCard from "@/features/build/ModelCard";
+import { useKitRecords } from "@/features/modparts/KitSelector";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
 import {
   ALL,
@@ -41,7 +42,7 @@ import type { FilterState } from "@/features/build/filter";
 import { useModelFavorites } from "@/features/build/favorites";
 import { loadAllSessions, listModPartsPage, getModPartPublic } from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
-import type { BuildModelSummary, BuildSessionState, Kit, ModPart } from "@/lib/types";
+import type { BuildModelSummary, BuildSessionState, ModPart } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 
@@ -54,8 +55,6 @@ const ModPartExperience = dynamic(() => import("@/features/modparts/ModPartExper
 
 interface ModelListProps {
   models: BuildModelSummary[];
-  /** 机体库（小静态目录，RSC 直传）：卡片适配回落拼名用 */
-  kits: Kit[];
 }
 
 /** B3 返回保持：筛选态+已加载页+滚动位进 sessionStorage（详情页返回可继续浏览）。
@@ -103,7 +102,7 @@ const CATEGORY_ITEMS = buildConfig.categories
   .filter((c) => c !== ALL)
   .map((c) => ({ key: c, label: c }));
 
-export default function ModelList({ models, kits }: ModelListProps) {
+export default function ModelList({ models }: ModelListProps) {
   /* 改件域总开关（flag=false → 页面回到纯型号形态，改件模块整块不存在） */
   const [modPartsOn, setModPartsOn] = useState(false);
   /* M2-a 改件体验浮层：列表页内全屏支架形态（信标口径在 ModPartExperience 头注）。
@@ -204,14 +203,7 @@ export default function ModelList({ models, kits }: ModelListProps) {
      归零事件本身也会进监听器：点链接那一刻冻结（navPending），导航期 scroll 事件不收。 */
   const scrollRef = useRef(0);
   const navPending = useRef(false);
-  useEffect(() => {
-    const onScroll = () => {
-      if (navPending.current) return;
-      scrollRef.current = window.scrollY;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  useEffect(() => trackListScroll(scrollRef, navPending), []);
   useEffect(() => {
     navPending.current = false;
     let cancelRestore: (() => void) | undefined;
@@ -342,6 +334,7 @@ export default function ModelList({ models, kits }: ModelListProps) {
   /* 改件：B3 服务端筛选已生效（关键词/品类下推 PB），本层只决定"出不出"；
      品牌/看过/收藏模块内不出改件 */
   const filteredParts = modPartsOn && partsVisible(f) ? pItems : [];
+  const kits = useKitRecords(filteredParts.flatMap(part => part.fitText ? [] : part.kitIds));
 
   /* chip 恒显示模块名（细分档不顶替库名，11-03 第七轮定稿）；筛选位由面板高亮承载 */
   const panelLib = f.view === PARTS ? PARTS : f.view === BRAND ? BRAND : null;

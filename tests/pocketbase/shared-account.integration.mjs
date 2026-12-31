@@ -1,3 +1,4 @@
+import { verifySiteCatalog } from "./site-catalog.integration.mjs";
 import { verifySharedProfile } from "./shared-profile.integration.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -189,7 +190,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
       method:"POST", headers:{ "Content-Type":"application/json", "X-Lemo-Green":worker },
       body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(10000),
     });
-    await verifySharedProfile({a,b,cn,cnDb,full,here,green,origin});
+    await verifySharedProfile({a,b,cn,cnDb,full,here,there,green,origin});
     const exhibit = await cn.superuser.create("owned_models",{
       isPublic:true,ownerId:a.original,legacyId:"local_exhibit",modelName:"仅保留在工具端",status:"display",
       addedAt:new Date().toISOString(),cover:{gradient:["#123456","#234567"]},
@@ -282,6 +283,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await here(patrol,a.token,{})).status,403);
     assert.equal((await manage({})).status,403);
     localDb.prepare("UPDATE users SET isAdmin=1 WHERE id=?").run(b.id);
+    await verifySiteCatalog({here,origin,a,b,cn,full,localDb});
     const initial = await manage({});
     assert.equal(initial.status,200);
     const note = "合成数据审核";

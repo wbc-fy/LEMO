@@ -301,3 +301,19 @@ export function createKitSearch({
     filterBrandKits, brandResults, watchedKits,
   };
 }
+
+/** 请求前分组，不允许专属编号进入共享批次。跨来源同号保留两行，失败不跨库补齐。 */
+export async function scopedKits(
+  ids:string[], isLocal:(id:string)=>boolean,
+  shared:(keys:string[])=>Promise<Kit[]>, local?:(keys:string[])=>Promise<Kit[]>,
+) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  const current = unique.filter(isLocal);
+  const common = unique.filter(id=>!isLocal(id));
+  const rows = common.length ? await shared(common) : [];
+  const index = new Map(rows.filter(row=>!isLocal(row.id)).map(row=>[row.id,row]));
+  if (local && current.length) {
+    for (const row of await local(current)) if (isLocal(row.id)) index.set(row.id,row);
+  }
+  return unique.flatMap(id=>index.get(id) ?? []);
+}

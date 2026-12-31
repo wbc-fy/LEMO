@@ -98,4 +98,43 @@ describe("S1 Provider 调用预算", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(providerBudgetState()).toMatchObject({ used: 1, blocked: 1 });
   });
+
+  it("智谱复用传输层时仍按模型设置思考参数，回落不携带图片、JSON 格式或缓存统计", async () => {
+    setBudget("2");
+    process.env.LEMO_AI_API_KEY = "test-key";
+    process.env.LEMO_AI_BASE_URL = "https://example.invalid/api/";
+    process.env.LEMO_AI_MODEL = "glm-4.7-flash";
+    process.env.LEMO_AI_FALLBACK_MODEL = "glm-4-flash-250414";
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
+      .mockResolvedValue(new Response(
+        'data: {"usage":{"prompt_tokens":2,"completion_tokens":1,"prompt_cache_hit_tokens":2}}\n\ndata: [DONE]\n\n',
+      ));
+    const events = [];
+    for await (const event of zhipuProvider.complete({
+      json: true,
+      tools: [],
+      messages: [
+        { role: "user", content: "问题", image: "data:image/jpeg;base64,dGVzdA==" },
+        { role: "tool", content: "工具结果", toolCallId: "call-1" },
+      ],
+    }, new AbortController().signal)) events.push(event);
+    const bodies = fetchSpy.mock.calls.map(([url, init]) => {
+      expect(url).toBe("https://example.invalid/api/chat/completions");
+      const body = JSON.parse(String(init?.body));
+      expect(body).not.toHaveProperty("response_format");
+      expect(body.messages).toEqual([
+        { role: "user", content: "问题" },
+        { role: "tool", content: "工具结果", tool_call_id: "call-1" },
+      ]);
+      return body;
+    });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ model: "glm-4.7-flash", thinking: { type: "disabled" } });
+    expect(bodies[1].model).toBe("glm-4-flash-250414");
+    expect(bodies[1]).not.toHaveProperty("thinking");
+    expect(events[0]).toEqual({ kind: "usage", input: 2, output: 1 });
+    expect(events.at(-1)).toEqual({ kind: "finish" });
+    expect(providerBudgetState()).toMatchObject({ used: 2, remaining: 0 });
+  });
 });

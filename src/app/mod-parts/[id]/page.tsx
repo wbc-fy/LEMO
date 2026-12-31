@@ -25,6 +25,8 @@ import TopBar from "@/components/ui/TopBar";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { tagHref } from "@/lib/siteTags";
+import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
+import { siteKit } from "@lemo/cabinet/links";
 import { KitEntries } from "@/features/modparts/KitMarket";
 import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
@@ -85,6 +87,7 @@ export default async function ModPartDetailPage({ params }: Props) {
   const hasModel = !part.rightsPaused && canPreviewModPart(part);
   const buyLink = (part.buyUrl ?? "").trim();
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
+  const siteRefs = sharedAccount ? part.kitIds.filter(siteKit) : [];
   const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
   return (
@@ -136,7 +139,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         </div>
 
         {/* ④ 3D 体验入口 + 适配机体入口（概念图里的两行） */}
-        {hasModel || linkedKits.length || part.fitScopes?.length || part.fitText || buyLink ? (
+        {hasModel || siteRefs.length || linkedKits.length || part.fitScopes?.length || part.fitText || buyLink ? (
           <div className="lm-work__entries">
             {hasModel ? (
               <Part3DEntry
@@ -146,6 +149,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 poster={part.effectPhotos[0]?.url}
               />
             ) : null}
+            {siteRefs.length > 0 && <CollectionTagLinks model={{id:part.id,modPartIds:siteRefs}} />}
             {linkedKits.length || part.fitScopes?.length || part.fitText ? <KitEntries kits={linkedKits} fitScopes={part.fitScopes} fitText={part.fitText} /> : null}
             {buyLink ? (
               <PartBuyEntry

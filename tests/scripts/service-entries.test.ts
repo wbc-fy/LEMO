@@ -38,6 +38,17 @@ it("国际入口复用原创建函数与命令行校验，无效端口在监听�
   expect(productScope([file]).targets).toEqual(productScope(["international/archive/start.mjs"]).targets);
 }, 20000);
 
+it("未指定归档模式时拒绝旧入口，显式选择后保留原持久化检查", () => {
+  for (const mode of ["","legacy","cn","international"]) {
+    const result = spawnSync(process.execPath, [resolve("services/backend-global/index.mjs")], {
+      cwd:tmpdir(), env:{NODE_ENV:"test",LEMO_EDITION:mode,SystemRoot:process.env.SystemRoot},
+      windowsHide:true, encoding:"utf8", timeout:15000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(mode === "international" ? "请指定社区数据库" : "旧社区仅供归档联验");
+  }
+},20000);
+
 it("服务端入口与原接口保持一致的联验范围", () => {
   for (const [path, previous] of [
     ["services/backend-cn/index.mjs", "backend/entrypoint.sh"],

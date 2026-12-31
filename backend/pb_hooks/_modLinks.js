@@ -16,6 +16,7 @@ function create(e) {
   if (e.auth && !e.auth.isSuperuser()) {
     checkPart(e, e.record.getString("partId"), "只能给自己的改件挂适配机体", true);
   }
+  require(__hooks + "/_siteCatalog.js").part(e);
   require(__hooks + "/_patrol.js").review(e.app, e.record, "mod_part_kits", false);
   e.next();
 }
@@ -25,6 +26,7 @@ function update(e) {
     const ids = [e.record.getString("partId"), e.record.original().getString("partId")];
     for (const id of ids) checkPart(e, id, "只能迁移自己改件之间的适配机体链接", true);
   }
+  require(__hooks + "/_siteCatalog.js").part(e);
   require(__hooks + "/_patrol.js").review(e.app, e.record, "mod_part_kits", true);
   e.next();
 }
