@@ -4,6 +4,16 @@
   "private": true,
   "exports": {
     "./stickers": "./stickers.ts",
-    "./tapLines": "./tapLines.ts"
+    "./tapLines": "./tapLines.ts",
+    "./kaomoji": "./kaomoji.ts",
+    "./level": "./level.ts",
+    "./memory": "./memory.ts",
+    "./store": "./store.ts",
+    "./conversation": "./conversation.ts",
+    "./entry": "./entry.ts",
+    "./progress": "./progress.ts"
+  },
+  "peerDependencies": {
+    "zustand": "^5.0.15"
   }
 }

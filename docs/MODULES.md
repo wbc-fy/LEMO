@@ -15,7 +15,7 @@
 
 ### 网页数据读写
 
-页面负责编排交互、取消和本机草稿。PocketBase 的集合读写和业务请求集中到 [业务接口](../src/lib/api/)，例如[图集](../src/lib/api/cabinet/albums.ts)、[云端日志](../src/lib/api/cabinet/journal.ts)、[行情](../src/lib/api/kits/prices.ts)和[巡查](../src/lib/api/admin/patrol.ts)。会话监听和实时订阅仍跟随组件生命周期。新增功能先查[分层检查](../tests/lib/feature-boundaries.test.ts)，涉及跨账号或重试再查[展柜回归](../tests/lib/cabinet-access.test.ts)。
+页面负责编排交互、取消和本机草稿。PocketBase 的集合读写和业务请求集中到 [业务接口](../src/lib/api/)，例如[图集](../src/lib/api/cabinet/albums.ts)、[云端日志](../src/lib/api/cabinet/journal.ts)、[行情](../src/lib/api/kits/prices.ts)和[巡查](../apps/admin/api/patrol.ts)。会话监听和实时订阅仍跟随组件生命周期。新增功能先查[分层检查](../tests/lib/feature-boundaries.test.ts)，涉及跨账号或重试再查[展柜回归](../tests/lib/cabinet-access.test.ts)。
 
 ## 账号与客户端
 
@@ -67,7 +67,7 @@
 | [api-client](../packages/api-client/) | 行记录处理、请求选项、超时信号、双站路径与集合归属 | PocketBase 客户端、网络请求和错误处理 |
 | [community](../packages/community/) | 帖子分页、评论编号与楼层分组、私信游标、分页和时间线合并 | 会话校验、屏蔽关系、消息读取与界面更新 |
 
-三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。
+三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。[后台加载器](../src/features/admin/AdminLoader.tsx)和[原有准入入口](../src/lib/api/admin/overview.ts)转发到同一份实现。
 
 ### 四个核心业务的调用边界
 
@@ -88,22 +88,22 @@
 
 ## 两端共享的计算模块
 
-两站继续通过旧入口调用共享包。应用保留完整业务类型、状态和配置。改动后核对[工作区消费与构建边界](../tests/lib/workspace-boundaries.test.ts)。
+两站继续通过旧入口调用共享包。页面负责组装组件和注入站点配置，涉及当前账号的客户端在请求时读取。改动后核对[工作区消费与构建边界](../tests/lib/workspace-boundaries.test.ts)。
 
 | 工作区 | 共享范围 | 应用仍负责 |
 | --- | --- | --- |
-| [viewer-3d](../packages/viewer-3d/) | 零件尺寸、平铺布局和可见性 | 网格、相机、渲染和资源 |
+| [viewer-3d](../packages/viewer-3d/) | 模型解码、网格、视口与相机、分件检视、改色和配色存档 | 画布与面板、资产 URL、读取权限和原存储键 |
 | [assembly](../packages/assembly/) | 拼装步骤分组、顺序及校验 | 进度、存档与恢复 |
 | [cabinet](../packages/cabinet/) | 浏览筛选、公开标签、实物与虚拟藏品及收藏集的查询条件和稳定排序 | 身份、状态文案和数据写入 |
 | [mod-parts](../packages/mod-parts/) | 摆位限制、角度与单位换算、发现排序、加工摘要与预览资格 | 编辑、保存、加工与播放 |
 | [ui](../packages/ui/) | 抽屉手势判定 | 触摸事件、动效与无障碍 |
-| [mascot](../packages/mascot/) | 台词轮换、防重复、小乐表情清单与标记 | 等级配置、原文案与交互 |
+| [mascot](../packages/mascot/) | 台词、表情、等级、记忆、桌宠与会话状态、历史及流式收发 | 桌宠与对话界面、当前账号、凭证和展柜授权 |
 
 ## 资料库与搜索
 
-根目录执行 `npm ci` 会链接私有工作区 `@lemo/model-library`，开放 `/kitPrices`、`/kitMarketBars` 和 `/kitTitles`。Docker 依赖层同步复制工作区清单，Next 直接编译源码。新增公开入口时同步检查包清单、[反向依赖](CI.md#价格模块的反向依赖)及两端构建。
+根目录执行 `npm ci` 会链接私有工作区 `@lemo/model-library`，[检索与目录](../packages/model-library/search.ts)、[匹配](../packages/model-library/kitMatching.ts)、[推荐](../packages/model-library/kitRecommendations.ts)、报价、标签和补录共用原实现。[应用接口](../src/lib/api/kits/)注入词表、校验器、图片处理和按当前账号选择的工具客户端。Docker 依赖层同步复制工作区清单，Next 直接编译源码。新增公开入口时同步检查包清单、[反向依赖](CI.md#价格模块的反向依赖)及两端构建。
 
-模型列表、搜索和服务端索引通过 `src/lib/kitTitles.ts` 转发到[中文标题匹配](../packages/model-library/kitTitles.ts)。只在编号、原名、品牌、来源匹配时补译。词表、快照获取和缓存仍在原模块。见[调用链与兼容测试](../tests/lib/model-titles.test.ts)。
+模型列表、搜索和服务端索引通过 `src/lib/kitTitles.ts` 转发到[中文标题匹配](../packages/model-library/kitTitles.ts)。只在编号、原名、品牌、来源匹配时补译。词表和模拟快照留在应用，目录和标题的短缓存跟随检索实例。见[调用链与兼容测试](../tests/lib/model-titles.test.ts)。
 
 两端价格与行情图的唯一实现位于 [model-library](../packages/model-library/)。原 `src/lib/kitPrices.ts` 和 `kitMarketBars.ts` 只转出接口。时间分桶、平台价格和趋势改这里，接口取数、页面和报价采集仍留在各自模块。见[依赖测试](../tests/lib/model-library.test.ts)与[网页构建](PRODUCT-BOUNDARIES.md#网页构建与模型库)。
 
@@ -130,7 +130,9 @@
 
 ## 小乐与工具
 
-- [对话](../src/features/agent/) → [对话路由](../src/app/api/agent/chat/route.ts) → [问题与证据](../src/lib/agent/chat/evidence.ts) → [模型与工具调度](../src/lib/agent/)。[工具箱](../src/features/toolbox/)和[工具页面](../src/app/tools/)复用[工具计算](../src/lib/tools/)。[站内检索](../src/lib/knowledge/)按配置接入知识服务与精排。[流式引用](../src/lib/agent/chat/citations.ts)只展示实际使用的来源，[用量结算](../src/lib/agent/chat/usage.ts)完成后才结束事件流。
+[会话](../packages/mascot/conversation.ts)和[等级](../packages/mascot/progress.ts)分别隔离会话请求与进度回包。[原站适配](../src/features/agent/agentStore.ts)负责绑定当前身份、展柜与进入上下文。服务端[模型适配](../services/ai/providers/)和[工具注册](../services/ai/registry.ts)仅通过原服务端入口使用。核对[跨模块回归](../tests/lib/module-reuse.test.ts)。
+
+- [对话](../src/features/agent/) → [对话路由](../src/app/api/agent/chat/route.ts) → [问题与证据](../services/ai/chat/evidence.ts) → [模型与工具调度](../services/ai/)。[工具箱](../src/features/toolbox/)和[工具页面](../src/app/tools/)复用[工具计算](../src/lib/tools/)。[站内检索](../src/lib/knowledge/)按配置接入知识服务与精排。[流式引用](../services/ai/chat/citations.ts)只展示实际使用的来源，[用量结算](../src/lib/agent/chat/usage.ts)完成后才结束事件流。
 - [历史](../src/app/api/agent/history/)按会话查消息，[桌宠](../src/features/mascot/)与[偏好和记忆](../src/app/api/agent/state/)按本人读取。[额度钩子](../backend/pb_hooks/agent.pb.js)按请求预留、结算。删除对话与用量核对分别处理。
 - [引用](../tests/e2e/specs/agent-citations.spec.ts)重开时仍须有权查看。[检索降级](../tests/lib/knowledge-route-integration.test.ts)与[用量幂等](../tests/hooks/agent-usage.test.ts)用隔离数据验证，避免向真实模型发起请求。
 
@@ -138,7 +140,7 @@
 
 - [版权复核与违规记录](../backend/pb_hooks/_rightsCases.js)使用[文件加工](../worker/index.mjs)的指纹，见[通知入口](../src/features/copyright/CaseBadge.tsx)、[版权规则](../src/app/copyright/rules/page.tsx)和[专项验收](../tests/pocketbase/copyright-p1.integration.mjs)。
 - [作品授权](../src/features/copyright/)与[版权通知、申辩和处置](../src/app/copyright/page.tsx)通过[版权钩子](../backend/pb_hooks/_copyright.js)处理，参见[处置步骤](COPYRIGHT.md)。
-- [运营后台](../src/features/admin/)先查当前管理员身份。[用户与敏感词](../src/lib/api/admin/users.ts)、[巡查](../src/lib/api/admin/moderation.ts)、[内容维护](../src/lib/api/admin/content.ts)、[举报](../src/features/reports/)和[处置](../src/lib/api/admin/governance.ts)分工。论坛笔记查 `posts`，图文作品查 `mod_parts`。核对[权限保护](../tests/hooks/guard.test.ts)、[待审列表](../tests/e2e/specs/part-review.spec.ts)和[审计](../tests/hooks/reportsaudit.test.ts)。
+- [运营后台](../apps/admin/)先查当前管理员身份。[用户与敏感词](../apps/admin/api/users.ts)、[巡查](../apps/admin/api/moderation.ts)、[内容维护](../apps/admin/api/content.ts)、[举报](../src/features/reports/)和[处置](../apps/admin/api/governance.ts)分工。论坛笔记查 `posts`，图文作品查 `mod_parts`。核对[权限保护](../tests/hooks/guard.test.ts)、[待审列表](../tests/e2e/specs/part-review.spec.ts)和[审计](../tests/hooks/reportsaudit.test.ts)。
 - [官方机构](../src/features/official/)经[机构接口](../src/lib/api/orgs.ts)维护 `orgs` 和认领申请。验收时对照申请人、管理员和访客，申请期间不能获得已认证机构的权限。
 - [自动化接口](../src/app/api/admin/automation/route.ts) → [宿主机套接字](../scripts/ops/lemo-automation.socket) → [任务控制程序](../scripts/ops/automation.py)。[后台回归](../tests/e2e/specs/automation.spec.ts)核对确认后才提交、缺失指标可识别。受理后还要查任务日志及产物，[运维测试](../scripts/ops/test_automation.py)用隔离环境执行。
 

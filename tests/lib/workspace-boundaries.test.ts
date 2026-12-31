@@ -39,6 +39,16 @@ it("两个镜像在安装前均有全部工作区清单，国际解码器只放�
     expect(Object.keys(exports).length).toBeGreaterThan(0);
     for (const dest of Object.values<string>(exports)) {
       const path = pkg + "/" + dest.slice(2);
+      if (/^packages\/(?:viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
+        expect(workspaceFiles.has(path), path).toBe(false);
+        expect(plan([path]).full, path).toBe(true);
+        const scope = productScope([path]);
+        expect(scope.unknown, path).toEqual([]);
+        expect(scope.targets, path).toEqual(expect.arrayContaining(["web-cn", "web-global", "android-global", "android-cn", "pwa-cn"]));
+        if (pkg.endsWith("viewer-3d")) expect(scope.targets).toContain("worker");
+        if (pkg.endsWith("mascot")) expect(scope.targets).toContain("community");
+        continue;
+      }
       if (["packages/auth", "packages/api-client", "packages/community"].includes(pkg)) {
         expect(workspaceFiles.has(path), path).toBe(false);
         expect(productScope([path]).targets).toContain("community");

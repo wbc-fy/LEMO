@@ -21,28 +21,28 @@ vi.mock("@/components/ui/TopBar", () => ({
 }));
 
 // 只替换面板的数据消费者，实际运行两个入口的守卫与队列装配。
-vi.mock("@/features/admin/AdminHome", () => ({
+vi.mock("../../apps/admin/AdminHome", () => ({
   default: ({ onOpen }: { onOpen: (target: string) => void }) =>
     <button onClick={() => onOpen("overdue")}>台账</button>,
 }));
-vi.mock("@/features/admin/ReportsPanel", () => ({
+vi.mock("../../apps/admin/ReportsPanel", () => ({
   default: ({ overdueOnly }: { overdueOnly: boolean }) => <input aria-label="举报列表" defaultValue={overdueOnly ? "超时" : ""} />,
 }));
 vi.mock("@/features/reports/SafetyTickets", () => ({ SafetyReview: () => "工单面板" }));
 vi.mock("@/features/reports/PrivacyRequests", () => ({ default: () => null }));
 vi.mock("@/features/youth/Youth", () => ({ GuardianReview: () => null }));
-vi.mock("@/features/admin/AnnouncementsPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/ContentPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/JobsPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/OpsPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/AutomationPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/OrgsPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/ShopsPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/OverviewPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/PatrolPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/RecyclePanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/UsersPanel", () => ({ default: () => null }));
-vi.mock("@/features/admin/WordsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/AnnouncementsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/ContentPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/JobsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/OpsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/AutomationPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/OrgsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/ShopsPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/OverviewPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/PatrolPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/RecyclePanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/UsersPanel", () => ({ default: () => null }));
+vi.mock("../../apps/admin/WordsPanel", () => ({ default: () => null }));
 
 beforeEach(() => {
   session.id = "first";

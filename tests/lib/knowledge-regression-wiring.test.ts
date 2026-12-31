@@ -25,14 +25,14 @@ vi.mock("@/lib/agent/auth", () => ({
 }));
 vi.mock("@/lib/agent/quota", () => ({ consumeQuota: mocks.consume, reportUsage: mocks.report }));
 vi.mock("@/lib/agent/orchestrator", () => ({ runAgent: mocks.run }));
-vi.mock("@/lib/agent/providers/zhipu", () => ({ zhipuProvider: {} }));
-vi.mock("@/lib/agent/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
-vi.mock("@/lib/agent/style", () => ({
+vi.mock("../../services/ai/providers/zhipu", () => ({ zhipuProvider: {} }));
+vi.mock("../../services/ai/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
+vi.mock("../../services/ai/style", () => ({
   createReplyStyler: () => ({ push: (t: string) => t, finish: () => "" }),
   stripEmoji: (s: string) => s,
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
-vi.mock("@/lib/agent/context", () => ({
+vi.mock("../../services/ai/context", () => ({
   CHAR_BUDGET: 8000,
   buildContextMessages: (history: unknown, message: string, opts: unknown) => {
     mocks.buildContext(history, message, opts);

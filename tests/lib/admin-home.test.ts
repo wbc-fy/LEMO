@@ -9,7 +9,7 @@ import {
   formatMetric,
   isMetricAlert,
   panelTitle,
-} from "../../src/features/admin/adminHomeModel";
+} from "../../apps/admin/adminHomeModel";
 
 describe("指标格式", () => {
   it("未知值显示「—」，0 就是 0（不拿 0 冒充未知）", () => {

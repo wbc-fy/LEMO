@@ -1,18 +1,11 @@
+import { createKitRequests } from "@lemo/model-library/requests";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { pb, toolPb, toolOwner } from "@/lib/pocketbase";
 
-export type Suggestion = { id: string; title: string };
-
-export function submitKitRequest(ownerId: string, title: string) {
-  return (sharedAccount ? toolPb() : pb()).collection("kit_requests").create({ ownerId: sharedAccount ? toolOwner(ownerId) : ownerId, title, status: "pending" });
-}
-
-export function listKitRequests() {
-  return (sharedAccount ? toolPb() : pb()).collection("kit_requests").getList<Suggestion>(1, 30, {
-    filter: 'status="pending"', fields: "id,title",
-  });
-}
-
-export function reviewKitRequest(id: string, status: "accepted" | "rejected") {
-  return (sharedAccount ? toolPb() : pb()).collection("kit_requests").update(id, { status });
-}
+export type { Suggestion } from "@lemo/model-library/requests";
+export const {
+  submitKitRequest, listKitRequests, reviewKitRequest,
+} = createKitRequests(
+  () => sharedAccount ? toolPb() : pb(),
+  id => sharedAccount ? toolOwner(id) : id,
+);

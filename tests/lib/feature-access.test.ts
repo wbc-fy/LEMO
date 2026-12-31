@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
-import { requestCompliance, requestDuty } from "@/lib/api/admin/patrol";
+import { requestCompliance, requestDuty } from "../../apps/admin/api/patrol";
 import { requestLoginCode, requestPasswordReset, resetPassword } from "@/lib/api/sms";
 import { listKitQuotes, submitQuoteReview } from "@/lib/api/kits/prices";
 import { changeDeviceChannels, getDeviceChannels } from "@/lib/api/push";
