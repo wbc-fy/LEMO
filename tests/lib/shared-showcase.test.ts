@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
-import { PublicQueue } from "@/features/admin/PublicQueue";
+import { PublicQueue } from "../../apps/admin/PublicQueue";
 
 const fake = vi.hoisted(() => ({ list: vi.fn(), flags: vi.fn(), token: "tool-credential", request: vi.fn() }));
 vi.mock("@/lib/api/core/site-routing", () => ({ sharedAccount: true }));
@@ -15,9 +15,9 @@ vi.mock("@/lib/pocketbase", () => ({
 }));
 vi.mock("@/lib/edition/business", () => ({ businessApi: (path: string) => "https://tools.invalid" + path }));
 vi.mock("@/components/ui/ActionDialog", () => ({ confirmAction: async () => true }));
-vi.mock("@/features/admin/shared", () => ({ errText: () => "失败" }));
-vi.mock("@/features/admin/MediaReview", () => ({ MediaReview: () => null }));
-vi.mock("@/lib/api/admin/patrol", () => ({
+vi.mock("../../apps/admin/shared", () => ({ errText: () => "失败" }));
+vi.mock("../../apps/admin/MediaReview", () => ({ MediaReview: () => null }));
+vi.mock("../../apps/admin/api/patrol", () => ({
   publicQueue: async () => ({ items: [{ kind: "owned_models", id: "row", updated: "now", data: {}, files: [], cloud: "a".repeat(28) }] }),
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });

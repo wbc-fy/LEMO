@@ -32,7 +32,7 @@ async function collect(gen: AsyncGenerator<AgentEvent>): Promise<AgentEvent[]> {
 
 describe("接线后的边界", () => {
   it("编排器不引用知识模块（生成与工具链路保持独立）", () => {
-    const source = readFileSync("src/lib/agent/orchestrator.ts", "utf8");
+    const source = readFileSync("services/ai/orchestrator.ts", "utf8");
     expect(source).not.toMatch(/lib\/knowledge|knowledge\/client|knowledge\/turn/);
   });
 

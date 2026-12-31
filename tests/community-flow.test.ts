@@ -39,14 +39,14 @@ describe("发现页排序", () => {
 const { getOne, getList, moderatePost } = vi.hoisted(() => ({
   getOne: vi.fn(), getList: vi.fn(), moderatePost: vi.fn(),
 }));
-vi.mock("@/lib/api/admin/moderation", () => ({ moderatePost }));
+vi.mock("../apps/admin/api/moderation", () => ({ moderatePost }));
 vi.mock("@/lib/pocketbase", () => ({ pb: () => ({ collection: () => ({ getList, getOne }) }) }));
-vi.mock("@/lib/api/admin/shared", () => ({ requireRemote: async () => undefined }));
+vi.mock("../apps/admin/api/shared", () => ({ requireRemote: async () => undefined }));
 vi.mock("@/lib/api/reports", () => ({ withReportContextLinks: (rows: unknown[]) => rows }));
 vi.mock("@/lib/api/core", () => ({ q: JSON.stringify, rk: () => null, rowByLegacyId: async () => ({ id: "row" }) }));
 
 it("审核队列从服务端读取指定页，筛选条件同时生效，并拒绝将损坏行显示为空队列", async () => {
-  const { reportQueue } = await import("../src/lib/api/admin/governance");
+  const { reportQueue } = await import("../apps/admin/api/governance");
   getList.mockResolvedValueOnce({ items: [], totalPages: 9, totalItems: 201 });
   const page = await reportQueue({ page: 9, status: "pending", oldest: true, kind: "comment", reason: "abuse" });
   expect(getList).toHaveBeenCalledWith(9, 25, expect.objectContaining({
@@ -58,7 +58,7 @@ it("审核队列从服务端读取指定页，筛选条件同时生效，并拒�
 });
 
 it("已结案的举报不能再次执行删除，作者仅看到标准原因", async () => {
-  const { deleteReportTarget } = await import("../src/lib/api/admin/governance");
+  const { deleteReportTarget } = await import("../apps/admin/api/governance");
   const target = { id: "report", targetId: "post-id", targetKind: "post", postId: "post-id",
     status: "pending", reporterId: "peer", reason: "ad", detail: "举报人私人线索" } as const;
   getOne.mockResolvedValueOnce({ ...target, status: "rejected" });

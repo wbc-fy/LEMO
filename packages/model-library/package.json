@@ -5,6 +5,17 @@
   "exports": {
     "./kitTitles": "./kitTitles.ts",
     "./kitPrices": "./kitPrices.ts",
-    "./kitMarketBars": "./kitMarketBars.ts"
+    "./kitMarketBars": "./kitMarketBars.ts",
+    "./kitCatalog": "./kitCatalog.ts",
+    "./kitDiscovery": "./kitDiscovery.ts",
+    "./kitMatching": "./kitMatching.ts",
+    "./kitProduct": "./kitProduct.ts",
+    "./kitQuery": "./kitQuery.ts",
+    "./kitRecommendations": "./kitRecommendations.ts",
+    "./kitText": "./kitText.ts",
+    "./prices": "./prices.ts",
+    "./requests": "./requests.ts",
+    "./tags": "./tags.ts",
+    "./search": "./search.ts"
   }
 }

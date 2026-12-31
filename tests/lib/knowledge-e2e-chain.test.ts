@@ -37,7 +37,7 @@ vi.mock("@/lib/agent/auth", () => ({
   }),
 }));
 vi.mock("@/lib/agent/quota", () => ({ consumeQuota: mocks.consume, reportUsage: mocks.report }));
-vi.mock("@/lib/agent/providers/zhipu", () => ({
+vi.mock("../../services/ai/providers/zhipu", () => ({
   zhipuProvider: {
     async *complete(request: { messages: unknown[] }) {
       mocks.provider.messages = request.messages;

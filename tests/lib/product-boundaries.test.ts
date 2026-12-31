@@ -42,13 +42,13 @@ function violations(starts: string[], read = (name: string) => readFileSync(reso
   const problems: string[] = [];
   for (const [name, chain] of paths) {
     const publicQuery = chain[0] === query;
-    if (publicQuery ? name !== query && queryForbidden.test(name) : forbidden.test(name)) {
+    if (publicQuery ? name !== query && name !== "../packages/model-library/kitQuery.ts" && queryForbidden.test(name) : forbidden.test(name)) {
       problems.push(chain.join(" → "));
       continue;
     }
     const file = resolve(SRC, name);
     for (const spec of dependencies(file, read(name), publicQuery)) {
-      if (!spec.startsWith(".") && !spec.startsWith("@/")) {
+      if (!spec.startsWith(".") && !spec.startsWith("@/") && !spec.startsWith("@lemo/")) {
         // 公开查询只用本地纯函数和 zod，传输与凭证交给调用方。
         if (publicQuery && spec !== "zod") problems.push([...chain, spec].join(" → "));
         continue;
@@ -127,6 +127,15 @@ it("国际图文查询复用检索词，不依赖页面、写入、私有预览�
   const client = "lib/edition/publication-client.ts";
   expect(dependencies(client, readFileSync(resolve(SRC, client), "utf8"), true).sort())
     .toEqual(["./publication-query", "./session", "zod"]);
+});
+
+it("跨工作区继续检查查询词包，禁止引入其他读写模块", () => {
+  const module = "../packages/model-library/kitQuery.ts";
+  const problems = violations([query], name => name === query
+    ? 'import "@lemo/model-library/kitQuery";'
+    : 'import "@/lib/pocketbase"; import("@lemo/model-library/prices");');
+  expect(problems.sort()).toEqual(["../packages/model-library/prices.ts", "lib/pocketbase.ts"]
+    .map(file => [query, module, file].join(" → ")).sort());
 });
 
 it("查询经共享词表间接加载私有依赖也会被拦截", () => {

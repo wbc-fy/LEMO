@@ -27,16 +27,16 @@ vi.mock("@/lib/agent/auth", () => ({
 
 vi.mock("@/lib/agent/quota", () => ({ consumeQuota: mocks.consume, reportUsage: mocks.report }));
 vi.mock("@/lib/agent/orchestrator", () => ({ runAgent: mocks.run }));
-vi.mock("@/lib/agent/providers/zhipu", () => ({ zhipuProvider: {} }));
-vi.mock("@/lib/agent/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
-vi.mock("@/lib/agent/style", () => ({
+vi.mock("../../services/ai/providers/zhipu", () => ({ zhipuProvider: {} }));
+vi.mock("../../services/ai/providers/types", () => ({ ProviderError: class ProviderError extends Error {} }));
+vi.mock("../../services/ai/style", () => ({
   createReplyStyler: () => ({ push: (t: string) => t, pending: () => "", finish: () => "" }),
   stripEmoji: (s: string) => s,
 }));
 vi.mock("@/lib/agent/level", () => ({ expGain: () => 5 }));
 
 // 上下文：记录调用参数，返回可断言的 messages
-vi.mock("@/lib/agent/context", () => ({
+vi.mock("../../services/ai/context", () => ({
   CHAR_BUDGET: 8000,
   buildContextMessages: (history: unknown, message: string, opts: unknown) => {
     mocks.buildContext(history, message, opts);
@@ -429,11 +429,11 @@ it("推荐经模型主动筛选，模型指定并实际引用的档案决定卡�
   const items=[hg,{...hg,id:"bandai002304001",name:"HG 扎古",priceJpy:""}];
   vi.stubGlobal("fetch",vi.fn(async()=>Response.json({items,totalItems:items.length})));
   vi.stubEnv("LEMO_AI_PROVIDER","deepseek");
-  const deepseek=await import("@/lib/agent/providers/deepseek");
+  const deepseek=await import("../../services/ai/providers/deepseek");
   const mock=vi.spyOn(deepseek,"createDeepSeekProvider").mockReturnValue({
     async *complete(){yield {kind:"text",text:"PICK=S2\n我首选 HG 扎古 [S2]，对比自由 [S1]，无效 [S8]"}}
   });
-  mocks.run.mockImplementationOnce(async function*({publicTools,provider}: {publicTools: import("@/lib/agent/registry").RegisteredTool[];provider:import("@/lib/agent/providers/types").AgentProvider}) {
+  mocks.run.mockImplementationOnce(async function*({publicTools,provider}: {publicTools: import("@/lib/agent/registry").RegisteredTool[];provider:import("../../services/ai/providers/types").AgentProvider}) {
     for (const [name,args] of [["search_models",{groups:[{grade:"HG"}]}],["compare_models",{keys:["K1","K2"],online:false,recommend:true}]] as const) {
       yield {type:"tool_start",name};
       yield {type:"tool_result",name,result:await publicTools.find(t=>t.name===name)!.run(args)};
@@ -468,7 +468,7 @@ it("联网单款走真实编排和 SSE，只把已核对的模型库档案发为
       ? { results: [{ title: "万代 HG 扎古", url: "https://example.org/product" }] }
       : { items: [kit], totalItems: 1 },
   )));
-  const deepseek = await import("@/lib/agent/providers/deepseek");
+  const deepseek = await import("../../services/ai/providers/deepseek");
   const replies = [
     { query: "入门拼装模型" },
     { source: 1, brand: kit.brand, name: kit.name },
@@ -508,7 +508,7 @@ it("讨论搜索经过真实工具循环和 SSE，网摘不生成站内卡片，
     {title:"关节实测",url:"https://example.org/details?private=1",snippet:"个别反馈偏紧"},
   ]}));
   vi.stubGlobal("fetch", search);
-  const deepseek = await import("@/lib/agent/providers/deepseek");
+  const deepseek = await import("../../services/ai/providers/deepseek");
   const replies = [JSON.stringify({action:"search_web",args:{query:"万代 自由 MG 关节 评测"}}), "PICK=NONE\n有玩家反馈偏紧〔网1〕"];
   const mock = vi.spyOn(deepseek, "createDeepSeekProvider").mockReturnValue({
     async *complete() {
@@ -552,7 +552,7 @@ it("识图和展柜按登录身份一次性注入，偏好跨轮使用，原图�
   const sharp=(await import("sharp")).default;
   const original=await sharp({create:{width:80,height:80,channels:3,background:"red"}}).withMetadata().jpeg().toBuffer();
   const image="data:image/jpeg;base64,"+original.toString("base64");
-  const deepseek=await import("@/lib/agent/providers/deepseek");
+  const deepseek=await import("../../services/ai/providers/deepseek");
   const {toWire}=await import("@/lib/agent/providers/openai-compat");
   const payloads:string[]=[];
   const spy=vi.spyOn(deepseek,"createDeepSeekProvider").mockReturnValue({

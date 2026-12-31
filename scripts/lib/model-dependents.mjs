@@ -28,8 +28,25 @@ export function loadCompiler(ci = false) {
   }
 }
 
-// 这些读写模块仍走全量。跨包只允许指定的类型契约，运行时代码限于同包已导出的实现。
+// 这些读写模块仍走全量。跨包只允许指定的类型契约，运行时只认列出的同包导出和前端依赖。
 const contracts = new Map([
+  ["packages/model-library/search.ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/records",
+    "./kitCatalog", "./kitTitles", "./kitDiscovery", "./kitQuery"]],
+  ["packages/viewer-3d/PartMesh.tsx", ["@lemo/api-client/domain", "./partGeometry", "./partVisibility"]],
+  ["packages/mascot/conversation.ts", ["pocketbase", "./progress", "./entry"]],
+  ["packages/mascot/progress.ts", ["pocketbase"]],
+  ["packages/model-library/prices.ts", ["pocketbase", "./kitPrices", "./kitMarketBars"]],
+  ["packages/model-library/requests.ts", ["pocketbase"]],
+  ["packages/model-library/tags.ts", ["pocketbase"]],
+  ["packages/mascot/memory.ts", ["pocketbase"]],
+  ["packages/viewer-3d/realAssets.ts", ["@lemo/api-client/domain"]],
+  ["packages/viewer-3d/labelBridge.ts", ["react"]],
+  ["packages/model-library/kitProduct.ts", ["@lemo/api-client/domain"]],
+  ["packages/model-library/kitText.ts", ["@lemo/api-client/domain"]],
+  ["packages/model-library/kitCatalog.ts", ["@lemo/api-client/domain", "./kitTitles", "./kitDiscovery"]],
+  ["packages/model-library/kitMatching.ts", ["@lemo/api-client/domain", "./kitQuery", "./kitText"]],
+  ["packages/model-library/kitDiscovery.ts", ["@lemo/api-client/domain", "./kitQuery", "./kitText", "./kitMatching"]],
+  ["packages/model-library/kitRecommendations.ts", ["@lemo/api-client/domain", "./kitDiscovery"]],
   ["packages/api-client/domain.ts", ["./note-art"]],
   ["packages/api-client/media.ts", ["./records", "./domain"]],
   ["packages/auth/site-client.ts", ["pocketbase", "@lemo/api-client/site-routing", "./site-session"]],
@@ -45,9 +62,27 @@ const contracts = new Map([
   ]),
 ]);
 const implementations = new Map([
-  ["packages/community/publishing.ts", "./post-media"],
-  ["packages/mod-parts/authoring.ts", "./model-upload"],
-  ["packages/mod-parts/catalog.ts", "./links"],
+  ["packages/model-library/search.ts", ["./kitMatching"]],
+  ["packages/mascot/conversation.ts", ["zustand", "./kaomoji", "./memory"]],
+  ["packages/mascot/progress.ts", ["./level"]],
+  ["packages/viewer-3d/PartMesh.tsx", ["react", "three", "@react-three/fiber", "@react-three/drei",
+    "./workbenchStore", "./labelBridge", "./realAssets"]],
+  ["packages/community/publishing.ts", ["./post-media"]],
+  ["packages/mod-parts/authoring.ts", ["./model-upload"]],
+  ["packages/mod-parts/catalog.ts", ["./links"]],
+  ["packages/model-library/kitMatching.ts", ["./kitProduct"]],
+  ["packages/model-library/kitDiscovery.ts", ["./kitProduct"]],
+  ["packages/mascot/store.ts", ["zustand"]],
+  ["packages/viewer-3d/workbenchStore.ts", ["zustand"]],
+  ["packages/viewer-3d/partColors.ts", ["zustand"]],
+  ["packages/viewer-3d/parts.ts", ["three"]],
+  ["packages/viewer-3d/labelBridge.ts", ["three"]],
+  ["packages/viewer-3d/realAssets.ts", ["react", "three", "@react-three/drei"]],
+  ...["SceneFit", "ViewportModeRig"].map(name => [
+    "packages/viewer-3d/" + name + ".tsx", ["react", "three", "@react-three/fiber", "./workbenchStore"],
+  ]),
+  ["packages/viewer-3d/glbScene.tsx", ["react", "three", "@react-three/fiber",
+    ...["DRACO", "GLTF", "STL"].map(name => "three/examples/jsm/loaders/" + name + "Loader.js")]],
 ]);
 
 // 只跟踪仓库内可静态解析的业务代码和 Vitest。npm ci 前也能解析工作区的公开子路径。
@@ -96,7 +131,7 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
         const name = spec.text;
         const internal = file.startsWith("packages/");
         const contract = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly && contracts.get(file)?.includes(name);
-        const implementation = ts.isImportDeclaration(node) && implementations.get(file) === name;
+        const implementation = ts.isImportDeclaration(node) && implementations.get(file)?.includes(name);
         const pure = workspaceFiles.has(file) && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
           /^\.\/(?:[\w-]+\/)*[\w-]+(?:\.[jt]sx?)?$/.test(name);
         if (internal && (!owners.has(file) || !(contract || implementation || pure))) {
