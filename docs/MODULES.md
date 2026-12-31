@@ -53,6 +53,10 @@
 
 ## 服务入口
 
+- [管理端宿主接口](../apps/admin/host/)按控件、面板、表单、会话、记录、媒体和运营能力显式导出。面板直接调用 [本地管理 API](../apps/admin/api/)，通用类型从共享包取得，避免经网页总出口绕回后台。
+- [小乐服务](../services/ai/)维护知识证据、引用、计量和原始计算工具。网页在 [请求适配](../src/lib/agent/chat/request.ts) 和 [目录适配](../src/lib/agent/chat/catalog.ts) 注入站点与检索能力。旧入口转出同一实现，见[模块归属回归](../tests/lib/module-ownership.test.ts)。
+- [媒体额度](../backend/pb_hooks/_mediaquota.js)处理上传预留与结算，[用量读取](../backend/pb_hooks/_mediaInventory.js)共用归属和文件口径，[对账](../backend/pb_hooks/_mediaAudit.js)保留版本比较。小乐结算仍由原路由鉴权，[指标检查](../backend/pb_hooks/_agentMetrics.js)仅返回可保存的字段。
+
 | 范围 | 入口 | 保留的职责 |
 | --- | --- | --- |
 | 国内后端 | [backend-cn](../services/backend-cn/index.mjs) | 复用 backend 下的 PocketBase 可执行文件、迁移和钩子。版本取自 backend/Dockerfile，容器仍用原 entrypoint.sh |

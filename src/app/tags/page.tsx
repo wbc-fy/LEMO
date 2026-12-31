@@ -4,7 +4,7 @@ import TopBar from "@/components/ui/TopBar";
 import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 import TagResults from "./TagResults";
-import SiteKit, { PartModels } from "./SiteKit";
+import SiteKit, { FamilyResults, PartModels } from "./SiteKit";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { siteTag, tagHref, type SiteTag } from "@/lib/siteTags";
 import { isFitScope } from "@/lib/modPartFits";
@@ -59,6 +59,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
     : current[0] === "models" ? taggedModels(tag, index) : taggedParts(tag, index, loadMarket, info.kit);
   const pairedPart = sharedAccount && tag.kind === "part" && current[0] === "models";
   const result = pairedPart ? null : await load().catch(() => null);
+  const content = <TagResults result={result} index={index} base={base} kind={current[0]} label={current[1]} />;
   return <>
     <TopBar showBack title="站内标签" />
     <div className={"lm-page " + s.root}>
@@ -72,7 +73,8 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
           aria-current={name === current[0] ? "page" : undefined}>{label}</Link>)}
       </nav>
       {pairedPart ? <PartModels key={value + "/" + index} id={value} index={index} />
-        : <TagResults result={result} index={index} base={base} kind={current[0]} label={current[1]} />}
+        : sharedAccount && (tag.kind === "brand" || tag.kind === "line")
+          ? <FamilyResults tag={tag} index={index} current={current}>{content}</FamilyResults> : content}
     </div>
   </>;
 }

@@ -2,11 +2,10 @@
 
 /** B6/M3 人工认领核验：申请队列 → 批准（claimedBy 落位）/驳回；认证不收费（C3）。 */
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { getOrgs, listOrgClaims, setOrgClaimStatus, type OrgClaimRow } from "@/lib/api";
-import type { Organization } from "@/lib/types";
+import { Button, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
+import { getOrgs } from "./host/operations";
+import { listOrgClaims, setOrgClaimStatus, type OrgClaimRow } from "./api/index";
+import type { Organization } from "@lemo/api-client/domain";
 
 export default function OrgsPanel() {
   const [claims, setClaims] = useState<OrgClaimRow[] | null>(null);

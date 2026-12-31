@@ -1,4 +1,4 @@
-import { requestText } from "@/components/ui/ActionDialog";
+import { requestText } from "./host/controls";
 
 /**
  * 运营后台面板内部共享工具（批次7，仅 features/admin/ 内使用）。
@@ -31,4 +31,11 @@ export function askReason(action: string, title: string) {
     action, title: action, field: "处置原因",
     message: `「${title}」的作者会在通知和草稿箱里看到处置原因。`,
   });
+}
+
+export function loadedPage<T>(previous:{items:T[]} | null | undefined, page:number, next:{items:T[];totalItems:number;page:number}) {
+  return {
+    items:page === 1 ? next.items : [...(previous?.items ?? []), ...next.items],
+    totalItems:next.totalItems, page:next.page, loading:false, error:"",
+  };
 }

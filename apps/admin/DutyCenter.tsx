@@ -1,8 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { requestDuty as request } from "./api/patrol";
-import Button from "@/components/ui/Button";
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
+import { Button, ChoiceMenu } from "./host/controls";
 import type { AdminTarget } from "./adminHomeModel";
 import { errText } from "./shared";
 

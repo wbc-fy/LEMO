@@ -5,10 +5,11 @@ import { useCallback } from "react";
 import ThreadSection from "@/features/feed/ThreadSection";
 import TopBar from "@/components/ui/TopBar";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import ProductGallery from "@/features/kits/ProductGallery";
 import { SiteKitLinks } from "@/features/kits/SiteKitLinks";
 import { siteKitDetail } from "@/lib/api/cabinet/modTags";
 import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
-import { tagHref } from "@/lib/siteTags";
+import { tagHref, type SiteTag } from "@/lib/siteTags";
 import TagResults from "./TagResults";
 import s from "./page.module.css";
 
@@ -34,6 +35,8 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
           <h1>{kit.title}</h1>
           <p className="lm-meta">{[kit.brand, kit.productNo, kit.productType, kit.grade, kit.scale].filter(Boolean).join(" · ")}</p>
         </header>
+        {kit.photos.length > 0 && <ProductGallery kit={{...kit,id:kit.id.slice(4)}} />}
+        {kit.intro && <p>{kit.intro}</p>}
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
         <nav aria-label="标签内容" className={s.tabs}>
           {tabs.map(([name,label]) => <Link key={name} prefetch={false} replace href={tagHref("kit",reference)+"&tab="+name}
@@ -46,6 +49,17 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
       </> : <p role="status" className={s.empty}>{detail === undefined ? "正在加载型号…" : "该型号暂不可查看"}</p>}
     </div>
   </>;
+}
+
+// 仅浏览器持有配对凭据。游客保留原站公开结果，登录后整页重新聚合，两个来源统一分页。
+export function FamilyResults({ tag, index, current, children }: {
+  tag:SiteTag; index:number; current:readonly [string,string]; children:React.ReactNode;
+}) {
+  const load = useCallback(() => current[0] === "posts" ? taggedPosts(tag,index)
+    : current[0] === "parts" ? taggedParts(tag,index,() => import("@/features/modparts/MarketParts"))
+    : taggedModels(tag,index), [tag,index,current]);
+  const result = useSiteCatalog(load);
+  return result ? <TagResults result={result} index={index} base={tagHref(tag.kind,tag.value)} kind={current[0]} label={current[1]} /> : children;
 }
 
 export function PartModels({ id, index }: { id:string; index:number }) {

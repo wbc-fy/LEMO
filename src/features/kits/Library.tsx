@@ -33,6 +33,8 @@ import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
 import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { SiteKitLibrary } from "./SiteKitLinks";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 
@@ -353,6 +355,7 @@ export function Library({ request }: { request?: string }) {
         {grid ? <IconRows size={19}/> : <IconGrid size={19}/>}
       </button>
     </div>
+    {sharedAccount && !query.trend && <SiteKitLibrary query={query} />}
     <KitSearchTools library keyword={query.keyword} hints={state === "ready" ? hints : undefined}
       empty={state === "ready" && !total} literal={query.literal} onPick={word => search(word)}
       onLiteral={literal => { setTyping(false); setPage(1); setQuery({ ...query, literal }); }} />
@@ -361,7 +364,7 @@ export function Library({ request }: { request?: string }) {
     </p>}
     {!!priceWindow && <p className="lm-meta">按今日各平台最低参考价排序，暂无报价的型号排在最后</p>}
     {state==="error" && <p role="alert">暂时无法查询</p>}
-    {state==="ready" && !total && <p role="status">{query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
+    {state==="ready" && !total && <p role="status">{query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : sharedAccount ? "共享目录没有匹配的商品" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
     <div ref={list} className="lm-library-grid">{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}

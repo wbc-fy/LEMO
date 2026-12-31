@@ -1,15 +1,30 @@
 "use client";
 
-import CaseBadge from "@/features/copyright/CaseBadge";
+import { CaseBadge } from "./host/panels";
+import {
+  IconArchive,
+  IconBolt,
+  IconChevronRight,
+  IconEdit,
+  IconFileText,
+  IconFlag,
+  IconGallery,
+  IconGear,
+  IconGrid,
+  IconInbox,
+  IconLock,
+  IconMegaphone,
+  IconShield,
+  IconShop,
+  IconSliders,
+  IconTools,
+  IconUser,
+  IconUsers,
+  Button,
+} from "./host/controls";
+import { getAdminHomeMetrics } from "./api/index";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import {
-  IconArchive, IconBolt, IconChevronRight, IconEdit, IconFileText, IconFlag, IconGallery,
-  IconGear, IconGrid, IconInbox, IconLock, IconMegaphone, IconShield, IconShop, IconSliders,
-  IconTools, IconUser, IconUsers,
-} from "@/components/ui/Icons";
-import Button from "@/components/ui/Button";
-import { getAdminHomeMetrics } from "@/lib/api";
 import {
   ADMIN_SECTIONS, METRIC_CARDS, formatMetric, isMetricAlert, type AdminTarget,
 } from "./adminHomeModel";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ReviewImage from "@/components/ui/ReviewImage";
 import { listCover } from "@/lib/listCover";
 import dynamic from "next/dynamic";
 import { IconGallery } from "@/components/ui/Icons";
@@ -62,14 +63,14 @@ export default function ProductGallery({ kit, preview }: { kit: Kit; preview?: K
           }
         }}
         onClick={e => { if (!e.detail || performance.now() - lastSwipe.current > 250) setOpen(true); }}>
-        <img referrerPolicy="no-referrer" fetchPriority="high" decoding="async" src={main.urlLg} alt={kit.name} onError={() => setFailed(old => [...old,main.urlLg])} />
+        <ReviewImage referrerPolicy="no-referrer" fetchPriority="high" decoding="async" src={main.urlLg} alt={kit.name} onError={() => setFailed(old => [...old,main.urlLg])} />
         {mark && <small className="lm-kit-mark">{label}</small>}
         <span><IconGallery size={16} />{current+1} / {usable.length}</span>
       </button>
       {usable.length > 1 && <div ref={strip} className="lm-product-thumbs">
         {usable.map((p,i) => <button key={p.urlFull} type="button" aria-label={"查看第 " + (i+1) + " 张产品图"}
           aria-pressed={current === i} onClick={() => setIndex(i)}>
-          <img referrerPolicy="no-referrer" src={p.url} alt="" loading="lazy" />
+          <ReviewImage referrerPolicy="no-referrer" src={p.url} alt="" loading="lazy" />
         </button>)}
       </div>}
       {open && <Lightbox open onClose={() => setOpen(false)} images={usable.map(p => p.urlFull)}

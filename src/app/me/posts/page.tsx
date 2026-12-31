@@ -3,7 +3,8 @@ import { blankRights, declaration, Declaration } from "@/features/copyright/Decl
 
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRestorePosition } from "../useRestorePosition";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import { IconFileText, IconMore, IconPlus } from "@/components/ui/Icons";
@@ -93,15 +94,7 @@ function PostList({ authorId }: { authorId: string }) {
     return () => { active = false; };
   }, [authorId, attempt]);
 
-  useLayoutEffect(() => {
-    if (!posts || restoreTop.current === null) return;
-    const frame = requestAnimationFrame(() => {
-      if (restoreTop.current === null) return;
-      window.scrollTo({ top: restoreTop.current, behavior: "instant" });
-      restoreTop.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [posts]);
+  useRestorePosition(restoreTop, !posts);
 
   function rememberPosition() {
     try {

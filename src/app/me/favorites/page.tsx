@@ -2,7 +2,8 @@
 import { toolsOnly } from "@/lib/api/core/site-routing";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useRestorePosition } from "../useRestorePosition";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import NoteCard from "@/components/post/NoteCard";
 import Button from "@/components/ui/Button";
 import SearchInput from "@/components/ui/SearchInput";
@@ -113,15 +114,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
   const favoriteReadFailed = ownerId ? hasFavoriteReadFailure(ownerId) : false;
   const hasError = sources.some(({ source }) => source.error);
 
-  useLayoutEffect(() => {
-    if (loading || hasError || (notesSelected && favoriteReadFailed) || restoreTop.current === null) return;
-    const frame = requestAnimationFrame(() => {
-      if (restoreTop.current === null) return;
-      window.scrollTo({ top: restoreTop.current, behavior: "instant" });
-      restoreTop.current = null;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [loading, hasError, notesSelected, favoriteReadFailed]);
+  useRestorePosition(restoreTop, loading || hasError || (notesSelected && favoriteReadFailed));
 
   const partById = interactionItemsById(parts.data);
   const noteById = interactionItemsById(notes.data);

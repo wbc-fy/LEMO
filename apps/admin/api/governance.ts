@@ -1,12 +1,20 @@
-import { getById, listPage } from "@/lib/api/core/records";
-import type { DesignerShop, MessageContext, PrivateMessage, ReportRecord, ReportStatus } from "@/lib/types";
-import { reportReasonLabel } from "@/lib/config";
+import {
+  getById,
+  listPage,
+  listRows,
+  q,
+  rk,
+  rowByLegacyId,
+  parseRows,
+  reportSchema,
+  shopSchema,
+} from "../host/records";
+import { reportReasonLabel } from "../host/forms";
+import { pb } from "../host/session";
+import { withReportContextLinks } from "../host/operations";
+import type { DesignerShop, MessageContext, PrivateMessage, ReportRecord, ReportStatus } from "@lemo/api-client/domain";
 import { utcDayStart, waitingSince } from "./home";
 import { requireRemote } from "./shared";
-import { listRows, q, rk, rowByLegacyId } from "@/lib/api/core";
-import { parseRows, reportSchema, shopSchema } from "@/lib/schemas";
-import { pb } from "@/lib/pocketbase";
-import { withReportContextLinks } from "@/lib/api/reports";
 import { moderatePost } from "./moderation";
 
 /* ---------- 举报处理面板 ---------- */

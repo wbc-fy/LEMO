@@ -1,4 +1,4 @@
-import { pb, persistedUserId, sessionUserId } from "@/lib/pocketbase";
+import { pb, persistedUserId, sessionUserId } from "../host/session";
 
 const endpoint = "/api/lemo/patrol";
 

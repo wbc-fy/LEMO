@@ -5,11 +5,9 @@
  *  R-14：店主改过 url 的店铺会落 needsReview=true（消费端暂不渲染可点击外链），
  *  本面板是唯一核准通道（核准=清复核位）。 */
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { approveShopReview, listAllShops, setShopStatus } from "@/lib/api";
-import type { DesignerShop } from "@/lib/types";
+import { Button, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
+import { approveShopReview, listAllShops, setShopStatus } from "./api/index";
+import type { DesignerShop } from "@lemo/api-client/domain";
 
 export default function ShopsPanel() {
   const [shops, setShops] = useState<DesignerShop[] | null>(null);

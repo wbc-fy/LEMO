@@ -37,12 +37,7 @@ export const REAL_PROVIDER_HOSTS = ["open.bigmodel.cn", "bigmodel.cn", "api.open
 
 const PLACEHOLDER_KEY = /^(|x{4,}|<.*>|your[-_ ]?key|changeme|test|demo|placeholder)$/i;
 
-function readJsonl(file) {
-  return readFileSync(file, "utf8")
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line));
-}
+import { readJsonl } from "./lib/p2g-frozen.mjs";
 
 /** 解析逗号分隔列表。 */
 export function listOf(value) {

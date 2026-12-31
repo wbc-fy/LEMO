@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
-import { pb, sessionUserId, persistedUserId } from "@/lib/pocketbase";
+import { pb, sessionUserId, persistedUserId } from "./host/session";
+import { Button, ChoiceMenu } from "./host/controls";
 import { requestCompliance as request } from "./api/patrol";
-import Button from "@/components/ui/Button";
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
 
 const kinds = {
   users: "存量账号",

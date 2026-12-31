@@ -6,17 +6,12 @@
  * 提交走 PhotoEdit.reorder 纯重排路径（core.applyPhotoEdit）。
  * authorId/status 不动：身份钩子回滚改走者，处置走「稿件处置」页签。
  */
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
+import { ChoiceMenu, Button, CoverFocusPicker, useToast } from "./host/controls";
+import { MultiPhotoPicker, usePhotoEditState } from "./host/panels";
+import { adminEditModPartPhotos, adminUpdateModPart, type AdminModPartRow } from "./api/index";
+import { buildConfig, modPartLicenseMeta } from "./host/forms";
 import { useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import CoverFocusPicker from "@/components/ui/CoverFocusPicker";
-import { useToast } from "@/components/ui/Toast";
-import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
-import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
-import { adminEditModPartPhotos, adminUpdateModPart } from "@/lib/api";
-import type { AdminModPartRow } from "@/lib/api/admin";
-import { buildConfig, modPartLicenseMeta } from "@/lib/config";
-import type { ModPartLicense } from "@/lib/types";
+import type { ModPartLicense } from "@lemo/api-client/domain";
 import { errText } from "./shared";
 
 const CATEGORY_OPTIONS = buildConfig.categories.filter((c) => c !== "全部");

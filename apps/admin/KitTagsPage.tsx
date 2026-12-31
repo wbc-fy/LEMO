@@ -1,5 +1,5 @@
-import TopBar from "@/components/ui/TopBar";
-import TagDesk from "@/features/kitTags/TagDesk";
+import { TopBar } from "./host/controls";
+import { TagDesk } from "./host/panels";
 
 export default function KitTagsPage() {
   return (

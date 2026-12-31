@@ -1,20 +1,26 @@
-import type { BuildModelCms, Kit, KitGrade, ModelPhoto, ModPartLicense } from "@/lib/types";
-import { compressImageFile } from "@/lib/image";
-import { kitPhotoLimit } from "@/lib/config";
-import { requireRemote } from "./shared";
-import { buildModelCmsSchema, kitSchema, modPartRowSchema, parseRow, parseRows } from "@/lib/schemas";
+import type { BuildModelCms, Kit, KitGrade, ModelPhoto, ModPartLicense } from "@lemo/api-client/domain";
+import { compressImageFile } from "../host/media";
+import { kitPhotoLimit } from "../host/forms";
 import {
+  buildModelCmsSchema,
+  kitSchema,
+  modPartRowSchema,
+  parseRow,
+  parseRows,
   applyPhotoEdit,
   derivePhotoList,
   derivePhotoUrl,
   isUniqueConflict,
   rk,
   uploadPhoto,
-} from "@/lib/api/core";
-import type { PhotoEdit, Row } from "@/lib/api/core";
-import { getById, listAllRows, listRowsByIds } from "@/lib/api/core/records";
-import { sharedAccount } from "@/lib/api/core/site-routing";
-import { pb, toolPb, sessionUserId } from "@/lib/pocketbase";
+  type PhotoEdit,
+  type Row,
+  getById,
+  listAllRows,
+  listRowsByIds,
+} from "../host/records";
+import { sharedAccount, pb, toolPb, sessionUserId } from "../host/session";
+import { requireRemote } from "./shared";
 
 /* ---------- 内容编辑：机体索引 / 改件 / 预拼装型号（「内容」页签） ----------
    写权限服务端兜底：kits=isAdmin（迁移 1796400000）；mod_parts=本人||isAdmin
@@ -32,7 +38,7 @@ export async function listKitsAdmin(site = false): Promise<(Kit & { siteRetired?
   if (site && !sharedAccount) throw Error("本站目录不可用");
   const rows = site ? await listAllRows("kits", "siteCatalog=true", "name", true) : await listAllRows("kits", "", "name");
   checkDirectoryOwner(owner);
-  const parsed = parseRows(kitSchema, rows.map(row => ({ ...row, photos:site ? [] : derivePhotoList(row) })));
+  const parsed = parseRows(kitSchema, rows.map(row => ({ ...row, photos:derivePhotoList(row) })));
   if (!site) return parsed;
   const retired = new Set(rows.filter(row => row.siteRetired).map(row => row.id));
   return parsed.map(kit => ({...kit,siteRetired:retired.has(kit.id)}));
@@ -51,7 +57,7 @@ export interface KitInput extends Omit<Kit, "id" | "grade" | "imageUrl" | "photo
 /** 机体新增/编辑（id=null 新增）；同名 UNIQUE 撞车转可读错误 */
 export async function saveKit(id: string | null, input: KitInput, site = false): Promise<Kit> {
   const owner = await requireRemote();
-  if (site && (!sharedAccount || input.photoFiles)) throw Error("本站目录仅编辑型号资料");
+  if (site && !sharedAccount) throw Error("本站目录不可用");
   const client = sharedAccount && !site ? toolPb() : pb();
   const name = input.name.trim();
   if (!name) throw new Error("机体名称不能为空");
@@ -83,7 +89,8 @@ export async function saveKit(id: string | null, input: KitInput, site = false):
     if (input.photoFiles.length > kitPhotoLimit) throw new Error("产品图数量超限");
     if (input.photoFiles.length && !input.photoCredit?.trim()) throw new Error("请填写图片署名");
     const old = id && input.photoFiles.some(f => typeof f === "string")
-      ? derivePhotoList(await getById("kits", id)) : [];
+      ? derivePhotoList(site ? await client.collection("kits").getOne(id, { requestKey:rk(), query:{siteCatalog:"1"} })
+        : await getById("kits", id)) : [];
     const files: File[] = [];
     for (const item of input.photoFiles) {
       if (typeof item !== "string") {
@@ -92,9 +99,13 @@ export async function saveKit(id: string | null, input: KitInput, site = false):
       }
       const previous = old.find(p => p.filename === item);
       if (!previous) throw new Error("图库已变更，请刷新再编辑");
-      const res = await fetch(previous.urlFull);
-      if (!res.ok) throw new Error("原图读取失败，请重试");
-      const blob = await res.blob();
+      checkDirectoryOwner(owner);
+      const blob = site
+        ? await (await import("../host/media")).privatePictureBlob(previous.urlFull, AbortSignal.timeout(15000))
+        : await fetch(previous.urlFull).then(res => {
+          if (!res.ok) throw new Error("原图读取失败，请重试");
+          return res.blob();
+        });
       files.push(new File([blob], item, {type:blob.type}));
     }
     body.photo = files.length ? files : "";
@@ -102,12 +113,13 @@ export async function saveKit(id: string | null, input: KitInput, site = false):
   try {
     checkDirectoryOwner(owner);
     if (site) body.siteCatalog = true;
-    const options = {requestKey:rk(), ...(site ? {query:{siteCatalog:"1"}} : {})};
+    // multipart 会合并同名查询参数和布尔字段，端点标记不可与记录字段同名。
+    const options = {requestKey:rk(), ...(site ? {query:{siteDirectory:"1"}} : {})};
     const rec = id
       ? await client.collection("kits").update(id, body, options)
       : await client.collection("kits").create(body, options);
     checkDirectoryOwner(owner);
-    return parseRow(kitSchema, { ...rec, photos:site ? [] : derivePhotoList(rec) }) ?? { id: String(rec.id), name };
+    return parseRow(kitSchema, { ...rec, photos:derivePhotoList(rec) }) ?? { id: String(rec.id), name };
   } catch (err) {
     if (isUniqueConflict(err)) throw new Error("名称、同厂商品番或 JAN 条码已存在，请核对资料");
     throw err;

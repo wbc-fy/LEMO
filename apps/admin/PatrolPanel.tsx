@@ -17,14 +17,7 @@
  * PB 记录级 404 =「目标已不存在」→ 本地移除 + info toast（探针定型的拒绝语义：
  * record 级越权/不存在统一 404，非 403）。
  */
-import { confirmAction } from "@/components/ui/ActionDialog";
-import { PatrolControls } from "./PatrolControls";
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
+import { confirmAction, Button, ChipRow, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
 import {
   deleteAnyComment,
   listCommentsPaged,
@@ -34,9 +27,13 @@ import {
   type AdminCommentRow,
   type AdminPostRow,
   type PostFlag,
-} from "@/lib/api";
-import { timeAgo } from "@/lib/utils";
+} from "./api/index";
+import { timeAgo } from "./host/forms";
+import { PatrolControls } from "./PatrolControls";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { askReason, errText, isNotFound } from "./shared";
+import { loadedPage } from "./shared";
 
 const PER_PAGE = 20;
 
@@ -59,13 +56,7 @@ export default function PatrolPanel() {
     setPs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: true, error: "" }));
     try {
       const p = await listPostsPaged(page, PER_PAGE);
-      setPs((s) => ({
-        items: page === 1 ? p.items : [...(s?.items ?? []), ...p.items],
-        totalItems: p.totalItems,
-        page: p.page,
-        loading: false,
-        error: "",
-      }));
+      setPs((s) => loadedPage(s,page,p));
     } catch (err) {
       setPs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: false, error: errText(err) }));
     }
@@ -75,13 +66,7 @@ export default function PatrolPanel() {
     setCs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: true, error: "" }));
     try {
       const p = await listCommentsPaged(page, PER_PAGE);
-      setCs((s) => ({
-        items: page === 1 ? p.items : [...(s?.items ?? []), ...p.items],
-        totalItems: p.totalItems,
-        page: p.page,
-        loading: false,
-        error: "",
-      }));
+      setCs((s) => loadedPage(s,page,p));
     } catch (err) {
       setCs((s) => ({ items: s?.items ?? [], totalItems: s?.totalItems ?? 0, page: s?.page ?? 0, loading: false, error: errText(err) }));
     }

@@ -16,9 +16,9 @@ function albumTicket(session: string) {
 }
 
 // 仅限当前 PB 的文件端点，拒绝重定向。禁止将认证信息拼在图片 URL 中。
-export async function privatePicture(path: string, signal: AbortSignal) {
+export async function privatePictureBlob(path: string, signal: AbortSignal) {
   const reference = new URL(path, window.location.href);
-  const client = sharedAccount && pbSide(reference.pathname, "site") === "tools" ? toolPb() : pb();
+  const client = sharedAccount && pbSide(reference.pathname, "site", reference.searchParams.get("siteCatalog") === "1") === "tools" ? toolPb() : pb();
   const base = new URL(client.buildURL("/api/files/"), window.location.href);
   // 审核队列只传 PB 相对路径，已生成的完整文件地址仍须严格校验来源。
   const url = path.startsWith("/api/") ? new URL(client.buildURL(path)) : new URL(path, base);
@@ -50,7 +50,11 @@ export async function privatePicture(path: string, signal: AbortSignal) {
   const blob = await res.blob();
   signal.throwIfAborted();
   if (client.authStore.token !== session) throw Error("账号已切换");
-  const local = URL.createObjectURL(blob);
+  return blob;
+}
+
+export async function privatePicture(path: string, signal: AbortSignal) {
+  const local = URL.createObjectURL(await privatePictureBlob(path, signal));
   signal.addEventListener("abort", () => URL.revokeObjectURL(local), { once: true });
   return local;
 }

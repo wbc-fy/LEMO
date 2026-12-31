@@ -17,6 +17,7 @@
  *   （写穿成功后远程行与本地副本同 legacyId，dedupe 保留靠前者 = 旧 HomeTabs 语义）。
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
  */
+import { mergeById } from "@lemo/api-client/records";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { IconMore } from "@/components/ui/Icons";
@@ -62,15 +63,7 @@ interface PlazaFeedLoaderProps {
   localPosts: Post[];
 }
 
-/** 按 id 去重（保留靠前者；ForumFeedLoader 同款三行——mergeById 是 api 包内工具不泄入公开面） */
-function dedupeById(posts: Post[]): Post[] {
-  const seen = new Set<string>();
-  return posts.filter((p) => {
-    if (!p?.id || seen.has(p.id)) return false;
-    seen.add(p.id);
-    return true;
-  });
-}
+
 
 /** 错误 → 用户可读文案（ForumFeedLoader toErrText 同款） */
 function toErrText(err: unknown): string {
@@ -158,7 +151,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
     try {
       const next = await loadPage({ ...query, page: data.page + 1 });
       if (generation.current !== request) return;
-      setData({ ...next, batches: [...(data.batches ?? [data.items]), next.items], items: dedupeById([...data.items, ...next.items]) });
+      setData({ ...next, batches: [...(data.batches ?? [data.items]), next.items], items: mergeById(data.items, next.items) });
     } catch (err) {
       if (generation.current === request) setError(toErrText(err));
     } finally {

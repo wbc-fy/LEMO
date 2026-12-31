@@ -1,5 +1,5 @@
-import { remoteBoot } from "@/lib/api/core";
-import { sessionUserId } from "@/lib/pocketbase";
+import { remoteBoot } from "../host/records";
+import { sessionUserId } from "../host/session";
 
 /* ---------- 内部工具 ---------- */
 

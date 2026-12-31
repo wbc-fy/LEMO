@@ -13,16 +13,20 @@
  * addSensitiveWord 走 isUniqueConflict 幂等判定返回 false → toast info。
  * 添加成功后整表重拉（create 不回传新行 id，本地无法拼行；量小无碍）。
  */
-import { confirmAction } from "@/components/ui/ActionDialog";
+import {
+  confirmAction,
+  Button,
+  ChipRow,
+  IconTrash,
+  EmptyState,
+  ErrorBox,
+  SkeletonRows,
+  useToast,
+} from "./host/controls";
+import { addSensitiveWord, deleteSensitiveWord, listSensitiveWords } from "./api/index";
+import { reportReasonLabel, sensitiveWordCategories } from "./host/forms";
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
-import { IconTrash } from "@/components/ui/Icons";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { addSensitiveWord, deleteSensitiveWord, listSensitiveWords } from "@/lib/api";
-import { reportReasonLabel, sensitiveWordCategories } from "@/lib/config";
-import type { SensitiveWord, SensitiveWordCategory } from "@/lib/types";
+import type { SensitiveWord, SensitiveWordCategory } from "@lemo/api-client/domain";
 import { isNotFound, errText } from "./shared";
 
 /** 单词长度上限（UI 层约定；DB text 字段未设限，超长词无拦截意义） */

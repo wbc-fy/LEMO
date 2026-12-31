@@ -111,3 +111,33 @@ it.each([{kind:"brand",value:"小T"},{kind:"line",value:"小T · 铁啸"}] as co
     expect(f.page.mock.calls[0][2].filter).toContain("inferred");
     expect(f.page.mock.calls[0][2].filter).not.toContain("different");
   });
+
+it.each([{kind:"brand",value:"小T"},{kind:"line",value:"小T · 铁啸"}] as const)(
+  "本站关联型号按 $kind 归组，同号共享行不参与，直接标签不重复", async tag => {
+    const scoped = tagKey({kind:"kit",value:key});
+    f.index.mockResolvedValue([{id:"both",tags:[tagKey(tag),scoped]}, {id:"local",tags:[scoped]}, {id:"shared",kitId:id}]);
+    f.kits.mockResolvedValue({items:[{id,name:"同号共享",brand:"其他"}]});
+    f.send.mockResolvedValue({items:[{id,title:"铁啸",brand:"小T"}]});
+    expect((await taggedPosts(tag,1)).total).toBe(2);
+    expect(f.send.mock.calls[0][1].query).toEqual({ids:id});
+    expect(f.page.mock.calls[0][2].filter).toContain("local");
+    expect(f.page.mock.calls[0][2].filter).not.toContain("shared");
+    f.send.mockResolvedValue({items:[]});
+    expect((await taggedPosts(tag,1)).total).toBe(1);
+  });
+
+it("展品按已审关系补入品牌页，授权查询只认公开展品，先去重再排序分页",async () => {
+  const links = vi.fn().mockResolvedValue([
+    {ownedModelId:"first",siteRef:key},{ownedModelId:"second",siteRef:key},{ownedModelId:"second",siteRef:key},
+  ]);
+  f.tools.mockImplementation(name => name === "owned_model_parts" ? {getFullList:links} : {getFullList:f.index,getList:f.kits});
+  f.index.mockResolvedValue([{id:"first",brand:"小T",created:"2025"}]);
+  f.send.mockResolvedValue({items:[{id,title:"铁啸",brand:"小T"}]});
+  f.kits.mockResolvedValueOnce({items:[{id:"second",created:"2026"}]}).mockResolvedValueOnce({items:[]});
+  expect((await taggedModels({kind:"brand",value:"小T"},1)).total).toBe(2);
+  expect(links.mock.calls[0][0].filter).toContain('reviewKey="" && ownedModelId.isPublic=true');
+  expect(f.index.mock.calls[0][0].filter).not.toContain("siteRef");
+  const [extra, final] = f.kits.mock.calls;
+  expect(extra[2].filter).toContain('isPublic=true && reviewKey="" && (id="second")');
+  expect(final[2].filter).toContain('id="second" || id="first"');
+});

@@ -177,9 +177,22 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("button", {name:"本站型号"})).toBeVisible();
   await expect(page.getByRole("button", {name:/移除仅本站联验型号/})).toHaveCount(0);
   // 使用已有搜索和标签页。私人关联、未入目录型号均不进入公开反查。
+  await page.goto(full + "/kits");
+  await expect(page.locator('section[aria-label="本站型号"]')).toContainText("仅本站联验型号");
+  await expect(page.locator('section[aria-label="本站型号"]')).not.toContainText("联验隐藏机体");
   await page.goto(full + "/search?q=" + encodeURIComponent("仅本站联验型号"));
   await page.locator('section[aria-label="本站型号"] a').filter({ hasText:"仅本站联验型号" }).click();
   await expect(page.locator("h1").filter({hasText:"仅本站联验型号"})).toBeVisible();
+  await expect.poll(() => page.locator('img[alt="仅本站联验型号"]').first().evaluate((img:HTMLImageElement) =>
+    img.src.startsWith("blob:") && img.naturalWidth > 0)).toBe(true);
+  const viewport = page.viewportSize()!;
+  for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:844});
+    await expect(page.locator('img[alt="仅本站联验型号"]').first()).toBeVisible();
+    await expect(page.getByRole("link",{name:"发同款"})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  }
+  await page.setViewportSize(viewport);
   const examples = page.locator('[data-tag-results="models"]');
   await expect(examples.getByText("联验公开成品", {exact:true}).first()).toBeVisible();
   await expect(examples.getByText(itemName)).toHaveCount(0);
@@ -195,6 +208,12 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.locator("h1").filter({hasText:"联验配套机体"})).toBeVisible();
   const forbidden = await page.request.get(process.env.E2E_BASE_URL + siteTag.pathname + siteTag.search);
   expect(await forbidden.text()).not.toContain("仅本站联验型号");
+  const family = full + "/tags?type=brand&value=" + encodeURIComponent("联验厂");
+  await page.goto(family + "&tab=models");
+  await expect(examples.getByText("联验公开成品",{exact:true}).first()).toBeVisible();
+  await expect(examples.getByText(itemName)).toHaveCount(0);
+  await page.goto(family + "&tab=posts");
+  await expect(page.locator('[data-tag-results="posts"] strong').filter({hasText:"回环论坛模型讨论"})).toHaveCount(1);
   await page.goto(full + "/?tab=news");
   await expect(page.locator("#lm-panel-news")).toBeVisible();
   await tab("论坛").click();

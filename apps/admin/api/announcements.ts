@@ -1,9 +1,7 @@
-import type { Announcement } from "@/lib/types";
+import type { Announcement } from "@lemo/api-client/domain";
 import { requireRemote } from "./shared";
-import { listRows, remoteBoot, rk } from "@/lib/api/core";
-import { announcementSchema, parseRow, parseRows } from "@/lib/schemas";
-import { pb } from "@/lib/pocketbase";
-import type { Row } from "@/lib/api/core";
+import { listRows, remoteBoot, rk, announcementSchema, parseRow, parseRows, type Row } from "../host/records";
+import { pb } from "../host/session";
 
 /* ---------- 公告面板 + 首页弹窗公开读 ---------- */
 

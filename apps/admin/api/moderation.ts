@@ -1,10 +1,8 @@
-import { listPage } from "@/lib/api/core/records";
-import type { Row } from "@/lib/api/core";
+import { listPage, type Row, q, rk } from "../host/records";
+import { pb } from "../host/session";
 import type { AdminCommentRow, AdminPostRow, Paged } from "./types";
-import type { PostStatus } from "@/lib/types";
+import type { PostStatus } from "@lemo/api-client/domain";
 import { fmtPB, requireRemote } from "./shared";
-import { pb } from "@/lib/pocketbase";
-import { q, rk } from "@/lib/api/core";
 
 /* ---------- 内容巡查面板 ---------- */
 

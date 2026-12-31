@@ -6,25 +6,23 @@
  * 挂载即拉全量（后台面板教义）。写权限服务端兜底（kits/build_models=isAdmin，
  * mod_parts=本人||isAdmin），错误 toast 真因（管理端不静默）。
  */
-import ChoiceMenu from "@/components/ui/ChoiceMenu";
-import { kitInputSchema } from "@/lib/formSchemas";
-import MultiPhotoPicker from "@/features/cabinet/MultiPhotoPicker";
-import { usePhotoEditState } from "@/features/cabinet/usePhotoEditState";
-import { kitPhotoLimit, kitFields } from "@/lib/config";
-import SyncPanel from "@/features/kits/SyncPanel";
-import { KitFields, LibraryOperations } from "@/features/kits/KitAdmin";
+import { ChoiceMenu, Button, IconPlus, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
+import { kitInputSchema, kitPhotoLimit, kitFields, cn } from "./host/forms";
+import { MultiPhotoPicker, usePhotoEditState, SyncPanel, KitFields, LibraryOperations } from "./host/panels";
+import {
+  listBuildModelsAdmin,
+  listKitsAdmin,
+  listModPartsAdmin,
+  saveKit,
+  type AdminBuildModelRow,
+  type AdminModPartRow,
+  type KitInput,
+} from "./api/index";
+import { sharedAccount } from "./host/session";
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import { IconPlus } from "@/components/ui/Icons";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import { listBuildModelsAdmin, listKitsAdmin, listModPartsAdmin, saveKit } from "@/lib/api";
-import type { AdminBuildModelRow, AdminModPartRow, KitInput } from "@/lib/api/admin";
-import type { Kit, KitGrade } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import type { Kit, KitGrade } from "@lemo/api-client/domain";
 import BuildModelAdminEditor from "./BuildModelAdminEditor";
 import ModPartAdminEditor from "./ModPartAdminEditor";
-import { sharedAccount } from "@/lib/api/core/site-routing";
 import { setSiteRetired } from "./api/content";
 import { errText } from "./shared";
 
@@ -347,10 +345,10 @@ function KitEditor({ kit, site, onSaved, onClose }: { site:boolean; kit: Kit | n
         <textarea className="lm-textarea" value={intro} maxLength={300} onChange={(e) => setIntro(e.target.value)} />
       </label>
       <KitFields details={details} change={setDetails} />
-      {!site && <><MultiPhotoPicker entries={gallery.entries} coverKey={gallery.effectiveCoverKey()} presets={[]} presetIndex={0}
+      <MultiPhotoPicker entries={gallery.entries} coverKey={gallery.effectiveCoverKey()} presets={[]} presetIndex={0}
         maxFiles={kitPhotoLimit} label="产品图库 · 点选图片设为封面" showPresets={false} busy={saving}
         onAddFiles={gallery.addFiles} onRemove={gallery.removeEntry} onPickCover={gallery.moveFirst} onSelectPreset={() => undefined} />
-      <p className="lm-meta">只上传已获展示许可、署名和来源一致的图片。仅提供外部图源时，填写来源名称和页面即可。</p></>}
+      <p className="lm-meta">只上传已获展示许可、署名和来源一致的图片。仅提供外部图源时，填写来源名称和页面即可。</p>
       <div className="lm-row" style={{ gap: 8, justifyContent: "flex-end" }}>
         <Button variant="secondary" onClick={onClose}>取消</Button>
         <Button disabled={gallery.reading} loading={saving} onClick={() => void onSave()}>保存</Button>

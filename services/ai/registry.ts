@@ -1,9 +1,9 @@
 import "server-only";
 
 import { z } from "zod";
-import { calculatePaintRatio, paintInput } from "@/lib/tools/paint";
-import { calculateScale, scaleInput } from "@/lib/tools/scale";
-import { colorInput, convertColor } from "@/lib/tools/color";
+import { calculatePaintRatio, paintInput } from "./tools/paint";
+import { calculateScale, scaleInput } from "./tools/scale";
+import { colorInput, convertColor } from "./tools/color";
 import type { ToolDef } from "./providers/types";
 
 export type RegisteredTool = ToolDef & { available?: (remaining: number) => boolean; run: (args: unknown) => unknown };

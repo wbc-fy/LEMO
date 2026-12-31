@@ -1,6 +1,6 @@
-import { linkedModels } from "./cabinet/modTags";
+import { linkedModels, publicKitLinks, siteKitBatch } from "./cabinet/modTags";
 import { siteLink, siteKit } from "@lemo/cabinet/links";
-import { type SiteTag, tagKey } from "../siteTags";
+import { type SiteTag, readTagKey, tagKey } from "../siteTags";
 import { kitLines } from "../kitLines";
 import { kitFitScopes } from "../modPartFits";
 import { sharedAccount, toolsOnly } from "./core/site-routing";
@@ -47,21 +47,25 @@ function slice(items: Entry[], page: number): Results {
 // 不用标题关键词推断。先取索引，按创建顺序去重分页后再拉本页内容。
 async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page: number, fields: string) {
   const posts = collection === "posts";
-  const visible = posts ? 'status="published" && isAd=false' : 'legacyId!=""';
+  const delegated = !posts && sharedAccount && !!toolUserId();
+  const visible = posts ? 'status="published" && isAd=false'
+    : delegated ? 'legacyId!="" && isPublic=true && reviewKey=""' : 'legacyId!=""';
   const exact = posts ? element("tags", tagKey(tag)) : taggedModelsFilter(tag);
   const brand = tag.value.split(" · ")[0];
   // 国际库只保留共享型号的同号外键，品牌与产品线必须到共享库确认。
-  const byKit = sharedAccount && posts ? 'kitId!=""' : "kitId.brand=" + q(brand);
-  const index = (legacy: boolean) => (sharedAccount && !posts ? toolPublic() : pb()).collection(collection).getFullList<Row>({
+  const links = delegated ? await publicKitLinks() : [];
+  const byKit = sharedAccount && posts ? 'kitId!="" || tags~"乐模 型号/kit:"' : "kitId.brand=" + q(brand);
+  const source = !posts && sharedAccount ? (delegated ? toolPb() : toolPublic()) : pb();
+  const index = (legacy: boolean) => source.collection(collection).getFullList<Row>({
     filter: visible + " && (" + (legacy ? byKit : exact + " || " + byKit) + ")",
-    fields: "id,kitId," + (posts ? "tags" : "productLine"), sort: "-created,id", requestKey: rk(),
+    fields: "id,kitId," + (posts ? "tags" : "productLine,brand,created"), sort: "-created,id", requestKey: rk(),
   });
   const rows = await index(false).catch(error => {
     if (posts || error.status !== 400) throw error;
     return index(true);
   });
   const exactTag = tagKey(tag);
-  const direct = (row: Row) => posts ? Array.isArray(row.tags) && row.tags.includes(exactTag) : row.productLine === tag.value;
+  const direct = (row: Row) => posts ? Array.isArray(row.tags) && row.tags.includes(exactTag) : tag.kind === "brand" ? row.brand === tag.value : row.productLine === tag.value;
   const versions = [...new Set(rows.filter(row => row.kitId && !direct(row)).map(row => String(row.kitId)))];
   const related = new Set<string>();
   for (let i = 0; i < versions.length; i += 40) {
@@ -71,10 +75,41 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
     });
     for (const kit of batch.items) if (matchesFamily(tag, kit)) related.add(kit.id);
   }
-  const matches = rows.filter(row => direct(row) || related.has(String(row.kitId)));
+  const local = new Map<string,string[]>();
+  for (const {ownedModelId,siteRef} of links) {
+    const refs = local.get(ownedModelId) ?? [];
+    refs.push(siteRef);
+    local.set(ownedModelId,refs);
+  }
+  if (sharedAccount && posts) {
+    for (const row of rows) {
+      if (direct(row) || !Array.isArray(row.tags)) continue;
+      const keys = row.tags.flatMap(value => {
+        const ref = typeof value === "string" && readTagKey(value);
+        return ref && ref.kind === "kit" && siteKit(ref.value) ? [ref.value] : [];
+      });
+      if (keys.length) local.set(String(row.id),keys);
+    }
+  }
+  const family = await familySiteIds(tag,[...local.values()].flat());
+  const localMatch = (id:string) => local.get(id)?.some(key => family.has(key));
+  const matches = rows.filter(row => direct(row) || related.has(String(row.kitId)) || localMatch(String(row.id)));
+  if (links.length) {
+    // 先在授权关系表取公开展品 ID。只补查未按品牌命中的展品，不让匿名查询探测站外编号。
+    const known = new Set(matches.map(row => String(row.id)));
+    const extra = [...local.keys()].filter(id => !known.has(id) && localMatch(id));
+    for (let i = 0; i < extra.length; i += 40) {
+      const batch = await source.collection(collection).getList<Row>(1,40,{
+        filter: visible + " && (" + extra.slice(i,i+40).map(id => "id=" + q(id)).join(" || ") + ")",
+        fields:"id,created", requestKey:rk(), skipTotal:true,
+      });
+      matches.push(...batch.items);
+    }
+    if (extra.length) matches.sort((a,b) => String(b.created).localeCompare(String(a.created)) || String(a.id).localeCompare(String(b.id)));
+  }
   const selected = matches.slice((page - 1) * size, page * size);
   if (!selected.length) return { items: [] as Row[], totalItems: matches.length };
-  const result = await (sharedAccount && !posts ? toolPublic() : pb()).collection(collection).getList<Row>(1, size, {
+  const result = await source.collection(collection).getList<Row>(1, size, {
     filter: visible + " && (" + selected.map(row => "id=" + q(String(row.id))).join(" || ") + ")",
     fields, sort: "-created,id", requestKey: rk(), skipTotal: true,
   });
@@ -112,9 +147,9 @@ export async function taggedModels(tag: SiteTag, page: number): Promise<Results>
   }
   // 仅取公开展品页所需字段，私人备注、入手价和制作日志均不进入聚合页。
   const fields = "id,legacyId,collectionId,collectionName,ownerId,modelName,photo";
-  const client = scoped ? toolPb() : sharedAccount ? toolPublic() : pb();
+  const client = scoped || (sharedAccount && (tag.kind === "brand" || tag.kind === "line") && toolUserId()) ? toolPb() : sharedAccount ? toolPublic() : pb();
   const result = scoped ? await linkedModels(scoped, page, size, fields)
-    : tag.kind === "line" ? await linePage("owned_models", tag, page, fields)
+    : tag.kind === "line" || (sharedAccount && tag.kind === "brand") ? await linePage("owned_models", tag, page, fields)
     : await client.collection("owned_models").getList<Row>(page, size, {
       filter: 'legacyId!="" && ' + taggedModelsFilter(tag), sort: "-created,id", requestKey: rk(), fields,
     }).catch(error => {
@@ -164,7 +199,8 @@ async function familyParts(tag: SiteTag, page: number): Promise<Results> {
       filter: "brand=" + q(brand), requestKey: rk(),
       fields: tag.kind === "brand" ? "id,brand" : "id,name,brand,productNo,aliases,sourceUrl,grade,productType",
     });
-    const ids = new Set(kits.filter(k => matchesFamily(tag, k)).map(k => k.id));
+    const ids = await familySiteIds(tag,links.map(row => String(row.kitId)));
+    for (const kit of kits) if (matchesFamily(tag,kit)) ids.add(kit.id);
     for (const row of links) if (ids.has(String(row.kitId))) matches.add(String(row.partId));
   }
   // 链接表可能还有已下架作品。只交付公开记录，避免在分页总数中泄露草稿。
@@ -182,6 +218,13 @@ async function familyParts(tag: SiteTag, page: number): Promise<Results> {
   const parts = await getPublishedModPartsByIds(selected);
   parts.sort((a, b) => selected.indexOf(a.id) - selected.indexOf(b.id));
   return { items: parts.map(partEntry), total: published.length };
+}
+
+async function familySiteIds(tag:SiteTag, refs:string[]) {
+  const keys = [...new Set(refs.filter(key => siteKit(key) && siteLink(key)))];
+  if (!sharedAccount || !keys.length || !toolUserId()) return new Set<string>();
+  const rows = await siteKitBatch(keys);
+  return new Set(rows.filter(row => matchesFamily(tag,{...row,name:row.title})).map(row => row.id));
 }
 
 function matchesFamily(tag: SiteTag, kit: Kit) {

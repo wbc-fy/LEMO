@@ -3,9 +3,9 @@
 /** B7 运维观测页签：四类轻量观测最新快照 + 隔离恢复演练结果 + CDN 证书/回源。
  *  数据由服务器侧 scripts/observe.sh / recovery-drill.sh 落 ops_snapshots（凭据不出服务器）。 */
 import { useCallback, useEffect, useState } from "react";
-import { ErrorBox, SkeletonRows, EmptyState } from "@/components/ui/States";
-import { listOpsSnapshots, type OpsSnapshotRow } from "@/lib/api";
-import { timeAgo } from "@/lib/utils";
+import { ErrorBox, SkeletonRows, EmptyState } from "./host/controls";
+import { listOpsSnapshots, type OpsSnapshotRow } from "./api/index";
+import { timeAgo } from "./host/forms";
 
 export default function OpsPanel() {
   const [rows, setRows] = useState<OpsSnapshotRow[] | null>(null);

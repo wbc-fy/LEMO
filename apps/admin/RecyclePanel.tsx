@@ -14,24 +14,15 @@
  * 结构照 PatrolPanel：ChipRow 切队列 + 每队列独立分页状态（回切不重拉）+ 乐观移除 +
  * isNotFound 当"内容已不存在"优雅处理（404 语义见 shared.ts）+ 真分页「加载更多」。
  */
-import { confirmAction } from "@/components/ui/ActionDialog";
+import { confirmAction, Button, ChipRow, EmptyState, ErrorBox, SkeletonRows, useToast } from "./host/controls";
+import { listPostsByStatusPaged, moderatePost, purgePost, type AdminPostRow } from "./api/index";
+import { recycleRetentionDays, timeAgo } from "./host/forms";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import Button from "@/components/ui/Button";
-import ChipRow from "@/components/ui/Chips";
-import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
-import { useToast } from "@/components/ui/Toast";
-import {
-  listPostsByStatusPaged,
-  moderatePost,
-  purgePost,
-  type AdminPostRow,
-} from "@/lib/api";
-import { recycleRetentionDays } from "@/lib/config";
-import { timeAgo } from "@/lib/utils";
 import { MediaReview } from "./MediaReview";
 import { PartReviewQueue } from "./PartReviewQueue";
 import { errText, isNotFound } from "./shared";
+import { loadedPage } from "./shared";
 
 const PER_PAGE = 20;
 const DAY_MS = 86_400_000;
@@ -82,13 +73,7 @@ export default function RecyclePanel() {
     }));
     try {
       const p = await listPostsByStatusPaged(q, page, PER_PAGE);
-      apply((s) => ({
-        items: page === 1 ? p.items : [...(s?.items ?? []), ...p.items],
-        totalItems: p.totalItems,
-        page: p.page,
-        loading: false,
-        error: "",
-      }));
+      apply((s) => loadedPage(s,page,p));
     } catch (err) {
       apply((s) => ({
         items: s?.items ?? [],
