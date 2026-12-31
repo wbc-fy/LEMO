@@ -185,3 +185,16 @@ it("公开缩略图仅使用独立媒体凭证，网页只读索引", () => {
   Object.assign(config, { R2_MODS_AK: "a".repeat(32) });
   expect(check).toThrow();
 });
+
+it("配对网页只允许同源或独立的国际静态域，不能把公开媒体桶当成脚本来源", () => {
+  const { cn, global } = paired();
+  const check = (origin: string) => {
+    Object.assign(global.services.web.build.args, { NEXT_PUBLIC_ASSET_PREFIX: origin });
+    return checkProductBuild(cn, global);
+  };
+  for (const prefix of ["", "https://static.lemo67.net"]) expect(check(prefix).ok).toBe(true);
+  for (const prefix of ["https://static.lemo67.com", "https://media.lemo67.net", "http://static.lemo67.net",
+    "https://static.lemo67.net@other.invalid", "https://static.lemo67.net/other"]) {
+    expect(() => check(prefix)).toThrow();
+  }
+});

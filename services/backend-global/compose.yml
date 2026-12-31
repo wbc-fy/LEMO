@@ -53,6 +53,8 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_LEMO_EDITION: legacy
+        # 仅在专用域已验证当前构建、实测优于同源后显式打开。
+        NEXT_PUBLIC_ASSET_PREFIX: ${GLOBAL_STATIC_ORIGIN:-}
         NEXT_PUBLIC_LEMO_SHARED_ACCOUNT: "1"
         NEXT_PUBLIC_LEMO_BACKEND: pocketbase
         NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN: https://lemo67.com
