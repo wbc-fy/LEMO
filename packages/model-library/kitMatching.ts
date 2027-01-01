@@ -37,7 +37,7 @@ export function createKitMatching({
   }
 
   // 分隔字段，避免名称尾字与简介首字拼成一次命中。
-  function kitSearchText(kit: Kit, tags: string[] = []) {
+  function kitSearchText(kit: Kit & { searchTags?: string[] }, tags: string[] = kit.searchTags ?? []) {
     const title = displayKitTitle(kit);
     const lines = kitLines(kit).filter(line => line !== "其他系列");
     // 中文名常含间隔号、空格。只在单个标题内连写，不跨字段拼接。

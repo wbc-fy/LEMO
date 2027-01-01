@@ -16,9 +16,6 @@
  *   - 「更多」弹层开关（moreOpen）留在 Workbench 主文件；
  *   - selectedPart 派生依赖 zustand 视口态，留在消费方组件。
  *
- * 迁移纪律：以下所有 state/effect/操作函数均自 Workbench.tsx 语句
- *   逐字迁移，依赖数组、cleanup、toast 文案、confirm 文案零改动。
- *
  * M5-B 增量（按部位自由拼装，设计裁决 D2「orderedSteps 重排方案」）：
  *   不引入 per-runner 双进度——byPart 布局下维护一条"有效步骤序列"
  *   orderedSteps（已完成前缀 + 活跃部位 + 其余部位 + 总装恒最后），
@@ -29,6 +26,8 @@
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { nextVersion, sessionKeys } from "@lemo/assembly/sessions";
+import { refreshBuildSessions } from "@/lib/api/core/session";
 import { sessionUserId } from "@/lib/pocketbase";
 import { loadBuildSession, saveBuildSession, grantVirtualCollectible, currentOwnerId } from "@/lib/api";
 import { buildConfig } from "@/lib/config";
@@ -145,18 +144,29 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
 
   /* ---------- 核心状态机 ---------- */
   const [owner] = useState(sessionUserId);
-  const [stepIndex, setStepIndex] = useState(0);      // 已完成步骤数（装配快照由此派生）
-  const [playing, setPlaying] = useState(false);       // 快速模式自动播放
-  const [speed, setSpeed] = useState(1);               // 1×/2×/4×
-  const [mode, setMode] = useState<"quick" | "free">("quick");
-  /* M5-B：布局形态与步骤排列（正交于 mode；排列 null = 未初始化，
-     orderedSteps 派生时静默回落 steps，与断点恢复"未知值回落"同款防御） */
-  const [layout, setLayout] = useState<"linear" | "byPart">("linear");
-  const [byPartOrder, setByPartOrder] = useState<string[] | null>(null);
-  const [savedFlash, setSavedFlash] = useState(false); // "已保存"提示
-  const [granted, setGranted] = useState(false);       // 是否已写入虚拟收藏
-  const restoredRef = useRef(false);                   // 存档恢复完成后才允许写档
-  const saveSkipRef = useRef(true);                    // 跳过挂载后的首轮回写（此时恢复值尚未生效）
+  // 工作台按账号和型号重挂载。初始值和慢回包都走同一套归一化，包含主动清零的存档。
+  const readSnapshot = () => {
+    const saved = loadBuildSession(model.id);
+    const order = saved?.layout === "byPart" && isValidStepOrder(saved.stepOrder, steps) ? saved.stepOrder : null;
+    return {
+      updatedAt: saved?.updatedAt,
+      stepIndex: typeof saved?.stepIndex === "number" ? clamp(saved.stepIndex, 0, total) : 0,
+      speed: saved && buildConfig.speeds.includes(saved.speed as 1) ? saved.speed : 1,
+      mode: saved?.mode === "free" ? "free" as const : "quick" as const,
+      layout: order ? "byPart" as const : "linear" as const,
+      order,
+    };
+  };
+  const [initial] = useState(readSnapshot);
+  const snapshot = useRef(initial);
+  const [stepIndex, setStepIndex] = useState(initial.stepIndex);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(initial.speed);
+  const [mode, setMode] = useState(initial.mode);
+  const [layout, setLayout] = useState(initial.layout);
+  const [byPartOrder, setByPartOrder] = useState(initial.order);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [granted, setGranted] = useState(false);
 
   /* WebGL 可用性：挂载后检测（避免 SSR/水合不一致），不支持则回退 2D 色块层 */
   const [webglOk, setWebglOk] = useState(false);
@@ -195,48 +205,50 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
     return byPartOrder.map((id) => stepsById[id]);
   }, [layout, byPartOrder, steps, stepsById]);
 
-  /* ---------- 断点恢复：进入时读取本地存档 ---------- */
+  /* ---------- 断点恢复：本机初始化后仍接收当前账号的云端变化 ---------- */
   useEffect(() => {
-    try {
-      saveSkipRef.current = true;
-      const saved = loadBuildSession(model.id);
-      if (saved && typeof saved.stepIndex === "number" && saved.stepIndex > 0) {
-        setStepIndex(clamp(saved.stepIndex, 0, steps.length));
-        if (buildConfig.speeds.includes(saved.speed as 1)) setSpeed(saved.speed);
-        setMode(saved.mode === "free" ? "free" : "quick");
-        /* M5-B：byPart 布局恢复——stepOrder 必须是步骤 id 全排列才生效，
-           否则静默回落 linear（同上一行"未知 mode 回落 quick"先例；
-           旧档无 layout/stepOrder 字段同样走此回落，零迁移） */
-        if (saved.layout === "byPart" && isValidStepOrder(saved.stepOrder, steps)) {
-          setLayout("byPart");
-          setByPartOrder(saved.stepOrder); // 类型守卫已收窄为 string[]
-        } else {
-          setLayout("linear");
-          setByPartOrder(null);
-        }
-        toast.show(
-          saved.stepIndex >= steps.length && steps.length > 0
-            ? "已恢复存档：上次已完成拼装"
-            : `已恢复存档：第 ${Math.min(saved.stepIndex + 1, steps.length)} 步`,
-          "info"
-        );
-      }
-    } catch {
-      /* 存档损坏则从新开始，不打断体验 */
+    function notify(index: number) {
+      toast.show(index >= total && total > 0 ? "已恢复存档：上次已完成拼装"
+        : `已恢复存档：第 ${Math.min(index + 1, total)} 步`, "info");
     }
-    restoredRef.current = true;
+    function restore() {
+      if (owner !== sessionUserId()) return;
+      const next = readSnapshot();
+      if (!next.updatedAt || next.updatedAt === snapshot.current.updatedAt) return;
+      snapshot.current = next;
+      setPlaying(false);
+      setStepIndex(next.stepIndex);
+      setSpeed(next.speed);
+      setMode(next.mode);
+      setLayout(next.layout);
+      setByPartOrder(next.order);
+      setGranted(false);
+      notify(next.stepIndex);
+    }
+    if (initial.stepIndex > 0) notify(initial.stepIndex);
+    const file = sessionKeys(owner, buildConfig).file(model.id);
+    function onStorage(event: StorageEvent) {
+      if (event.key === file) restore();
+    }
+    window.addEventListener("lemo:build-sessions", restore);
+    window.addEventListener("storage", onStorage);
+    refreshBuildSessions();
+    return () => {
+      window.removeEventListener("lemo:build-sessions", restore);
+      window.removeEventListener("storage", onStorage);
+    };
+    // 工作台以账号和型号为 key，快照函数只使用这次挂载的模型。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.id]);
+  }, [owner, model.id]);
 
-  /* ---------- 自动保存（退出前自动保存 / 断点续拼） ----------
-     savedFlash 1200ms：「✓ 已保存」提示的闪现时长，够被瞥见又不干扰操作 */
+  /* 自动保存只响应编辑。恢复完成后即使 effect 再运行，也不能用当前时间重写旧档。 */
   useEffect(() => {
-    if (owner !== sessionUserId() || !restoredRef.current || total === 0) return;
-    // 首轮 effect 运行时断点恢复的状态尚未提交，先跳过一次，避免用初始值覆盖存档
-    if (saveSkipRef.current) {
-      saveSkipRef.current = false;
-      return;
-    }
+    if (owner !== sessionUserId() || total === 0) return;
+    const prev = snapshot.current;
+    if (stepIndex === prev.stepIndex && speed === prev.speed && mode === prev.mode &&
+        layout === prev.layout && byPartOrder === prev.order) return;
+    const updatedAt = nextVersion({ modelId: model.id, updatedAt: prev.updatedAt });
+    snapshot.current = { stepIndex, speed, mode, layout, order: byPartOrder, updatedAt };
     saveBuildSession({
       modelId: model.id,
       stepIndex,
@@ -247,7 +259,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
       layout,
       stepOrder: layout === "byPart" ? byPartOrder ?? undefined : undefined,
       completedAt: completed ? new Date().toISOString() : undefined,
-      updatedAt: new Date().toISOString(),
+      updatedAt,
     }, owner);
     setSavedFlash(true);
     const timer = setTimeout(() => setSavedFlash(false), 1200);

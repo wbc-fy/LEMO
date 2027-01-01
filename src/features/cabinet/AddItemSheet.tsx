@@ -162,11 +162,13 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const creationId = useRef("");
   const createdAt = useRef("");
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
+  const [incomplete, setIncomplete] = useState<{ saved: OwnedModel; retry: () => Promise<boolean> }>();
+  const [retrying, setRetrying] = useState(false);
   const originalLinks = useRef<string[]>([]);
   const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
   const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
-    useEditDraft({ open, localOnly, ownerId, editModel, photos, labels, tagsReady: tagStatus === "ready", isSubmitting, modelToForm, getValues, watch });
+    useEditDraft({ open, localOnly, ownerId, editModel, photos, labels, tagsReady: tagStatus === "ready", isSubmitting: isSubmitting || !!incomplete, modelToForm, getValues, watch });
   const [picking, setPicking] = useState(false);
   const tagTrigger = useRef<HTMLButtonElement>(null);
   const finishPicking = () => {
@@ -220,6 +222,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
      cover.url 有值 = 本地副本/mock 行 → local 展示项）；新建态恢复草稿（若有）。
      关闭时不销毁草稿（容错保留） */
   useEffect(() => {
+    setIncomplete(undefined);
+    setRetrying(false);
     if (!open) { creationId.current=""; createdAt.current=""; photos.reset(); return; }
     setPicking(false);
     setTagStatus("ready");
@@ -290,18 +294,34 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     return libraryImage ? { ...base, url: libraryImage } : base;
   }, [photos.touched, photos.entries.length, libraryImage, kitId, coverIndex, isEdit, editModel]);
 
-  /** 标签对账写关系表；失败不阻断主记录（编辑态可补，与效果图补传同纪律） */
-  const syncTags = async (legacyId: string, data: AddItemFormValues) => {
-    if (!modPartsOn || tagStatus !== "ready") return;
-    const ok = await syncOwnedModTags(legacyId, data.modPartIds ?? [], data.modNote ?? "", ownerId, editModel ? originalLinks.current : []);
-    if (!ok) toast.show("已保存，但改件标签没写上，可稍后编辑补", "error");
+  // 主记录已保存时只补关系。等待期间不得再提交主表、重新上传照片或重复创建藏品。
+  const syncTags = async (saved: OwnedModel, data: AddItemFormValues, session: typeof editSession.current) => {
+    if (!modPartsOn || tagStatus !== "ready" || (!isEdit && !data.modPartIds.length && !data.modNote)) return true;
+    if (editSession.current !== session) return false;
+    const baseline = editModel ? originalLinks.current : [];
+    const retry = () => syncOwnedModTags(saved.id, data.modPartIds, data.modNote, ownerId, baseline).catch(() => false);
+    const ok = await retry();
+    if (session !== editSession.current) return false;
+    if (!ok) {
+      if (!isEdit && !initialKit) draft.clearDraft();
+      setIncomplete({ saved, retry });
+    }
+    return ok;
   };
 
   /** 提交：busyRef 防连点重复入库；成功 = 清草稿 + 重置 + 通知父组件更新列表；
    *  失败 = 保留填写内容并以可重试 toast 反馈（规范 §04.2 错误态约束） */
   const onSubmit = handleSubmit(async (data) => {
     if (localOnly && (!localEdit || !editModel || !editSession.current.source)) return;
-    if (busyRef.current || loadingDraft || failedEdit || photos.reading) return;
+    if (incomplete || tagStatus === "loading" || busyRef.current || loadingDraft || failedEdit || photos.reading) return;
+    if (tagStatus === "error" && editModel && (editModel.kitId ?? "") !== (data.kitId ?? "")) {
+      toast.show("未能读取原型号关联，请重新打开后再更换型号", "error");
+      return;
+    }
+    if (data.modPartIds.some(siteKit) && !modPartsOn && !localOnly) {
+      toast.show("型号关联暂不可用，请稍后重试", "error");
+      return;
+    }
     busyRef.current = true;
     const session = editSession.current;
     let backup: EditDraft | null = null;
@@ -360,7 +380,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
         if (editSession.current !== session) return;
         setFailedEdit(null);
         saveLabels(saved.id);
-        await syncTags(saved.id, data);
+        if (!await syncTags(saved, data, session)) return;
         reset(ADD_ITEM_DEFAULT);
         photos.reset();
         const previewOnly = apiConfig.backend === "mock" && !previews.photos && entry?.kind === "new";
@@ -404,7 +424,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
           toast.show("已存本机，等待上传", "info");
           return;
         }
-        await syncTags(saved.id, data);
+        if (!await syncTags(saved, data, session)) return;
         if (entry && stage.current?.id === entry.key && saved.cover.url) remember(saved,stage.current.value);
         // 成功：清草稿、重置表单、通知父组件（用带 photos/cover.url 的返回值）
         if (!initialKit) draft.clearDraft();
@@ -451,6 +471,38 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
       busyRef.current = false;
     }
   });
+
+  if (incomplete) {
+    const finish = () => {
+      if (isEdit) onUpdated?.(incomplete.saved);
+      else onAdded(incomplete.saved);
+      onClose();
+    };
+    const retryLinks = async () => {
+      if (busyRef.current) return;
+      const session = editSession.current;
+      busyRef.current = true;
+      setRetrying(true);
+      try {
+        const ok = await incomplete.retry();
+        if (editSession.current !== session) return;
+        if (ok) {
+          toast.show("关联已保存");
+          finish();
+        } else toast.show("尚未确认关联，请联网重试或稍后编辑核对", "error");
+      } finally {
+        busyRef.current = false;
+        setRetrying(false);
+      }
+    };
+    return <Sheet open={open} title="藏品已保存" onClose={() => { if (!retrying) finish(); }}>
+      <div className={styles.fields}>
+        <p role="alert">型号、改件或备注尚未全部确认。重试只补充关联，不会重复入柜。关闭后请在藏品中重新核对。</p>
+        <Button onClick={retryLinks} disabled={retrying}>{retrying ? "正在核对…" : "重试保存关联"}</Button>
+        <Button variant="secondary" disabled={retrying} onClick={finish}>稍后编辑</Button>
+      </div>
+    </Sheet>;
+  }
 
   /* 状态选项复用展柜筛选元数据，但剔除"全部"——表单选的是单件确定状态 */
   const statusChips = cabinetStatusFilters.filter((f) => f.key !== "all");
@@ -530,7 +582,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
               </div>
             )}
             {modPartIds.some(id => id.startsWith("hidden")) && <p role="status" className="lm-meta">{unavailable}，可在模型库选择中移除或更换。</p>}
-            {tagStatus === "error" && <span role="status" className="lm-meta">原改件未加载，保存时会保留</span>}
+            {tagStatus === "error" && <span role="status" className="lm-meta">原型号和改件关联未加载，保存时会保留</span>}
             {errors.brand || errors.modPartIds || errors.marketPartIds || errors.productLine ?
               <span className="lm-field__error">{errors.brand?.message || errors.modPartIds?.message || "请检查标签"}</span> : null}
           </section>}
@@ -666,7 +718,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
       </div>
       {!picking && <footer className={styles.footer}>
         <span>{offlineSaved ? "草稿已存本机" : entry ? isPublic ? "原照可能公开" : "仅自己可见" : kitId ? libraryImage ? "使用模型库图片" : "可无图入柜" : isEdit ? "" : "文字自动存草稿"}</span>
-        <Button disabled={photos.reading || isSubmitting || loadingDraft || !!failedEdit} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
+        <Button disabled={photos.reading || isSubmitting || loadingDraft || !!failedEdit || tagStatus === "loading"} aria-busy={isSubmitting || undefined} onClick={onSubmit}>
           {isSubmitting ? "保存中…" : photos.reading ? photos.progress || "读取中…" : localOnly ? "存到本机" : (isEdit ? "保存修改" : "保存入库") + (photos.progress ? " · "+photos.progress : "")}
         </Button>
       </footer>}

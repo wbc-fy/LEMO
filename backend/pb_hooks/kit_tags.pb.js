@@ -22,14 +22,11 @@ routerAdd(
       )
         throw new ForbiddenError("无操作权限");
       const kit = tx.findRecordById("kits", b.kit);
-      const edition = $security.sha256(
-        JSON.stringify([
-          kit.id,
-          ...["name", "brand", "productNo", "version"].map((field) =>
-            kit.getString(field),
-          ),
-        ]),
-      );
+      const tags = require(__hooks + "/_kitTagEdition.js");
+      if (tags.paired()) {
+        if (e.request.url.query().get("siteCatalog") !== "1" || !kit.getBool("siteCatalog") || kit.getBool("siteRetired")) bad();
+      } else if (e.request.url.query().get("siteCatalog")) bad();
+      const edition = tags.key(kit);
       if (!edition || edition !== b.edition) bad();
       const make = (table, data) => {
         const row = new Record(tx.findCollectionByNameOrId(table));

@@ -46,6 +46,8 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.notEqual((await catalog(initial,a.tools)).status,200);
   assert.equal((await catalog("invalid")).status,400);
   assert.ok((await catalog()).body.items.some(row => row.id===id && row.brand==="测试" && !row.photo));
+  const withCover = async () => (await here("/api/lemo/site-kits?catalog=1&covers=1",a.token)).body.items.find(row=>row.id===id);
+  assert.deepEqual((await withCover()).photo,[name]);
   assert.equal((await preview(null)).status,403);
   assert.equal((await preview(a.token,saved.collectionId)).status,403);
   assert.equal((await preview(a.token,"kits","")).status,403);
@@ -55,6 +57,7 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.match(response.headers.get("cache-control") || "", /no-store/);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),image);
   localDb.prepare("INSERT INTO lemo_claims(id,kind,target,hold,created,updated) VALUES ('fixture','kits',?,'held',1,1)").run(id);
+  assert.equal((await withCover()).photo,undefined);
   assert.equal((await detail()).photo,undefined);
   assert.equal((await preview(a.token)).status,404);
   localDb.prepare("DELETE FROM lemo_claims WHERE id='fixture'").run();
@@ -108,7 +111,31 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.equal(message.body.postId,ref);
   const batch = "/api/lemo/site-kits?ids="+id+","+placeholder.id;
   assert.deepEqual((await here(batch,a.token)).body.items.map(item=>item.id),[id]);
+  const tagApi = "/api/lemo/kit-tags?siteCatalog=1";
+  const reviewedKit = "/api/lemo/site-kits?detail=1&tags=1&id=";
+  const snapshot = async () => (await here(reviewedKit+id,a.token)).body.items[0]?.review;
+  const version = await snapshot();
+  assert.match(version.edition,/^[a-f0-9]{64}$/);
+  assert.equal((await here(tagApi,null,{action:"submit"})).status,403);
+  assert.deepEqual((await here(reviewedKit+placeholder.id,a.token)).body.items,[]);
+  const reviewedCatalog = "/api/lemo/site-kits?catalog=1&tags=1";
+  const prior = (await here(reviewedCatalog,a.token)).body.revision;
+  const correction = {kit:id,edition:version.edition,head:"",action:"submit",
+    changes:[{tagId:"hair.white",scope:"default",polarity:"present"}]};
+  assert.equal((await here(tagApi,a.token,correction)).status,200);
+  const proposals = "/api/collections/kit_tag_proposals/records?siteCatalog=1";
+  assert.equal((await here(proposals,a.token)).status,403);
+  const proposal = (await here(proposals,b.token)).body.items.find(row=>row.kit===id);
+  const approval = {...correction,action:"approve",proposal:proposal.id};
+  assert.equal((await here(tagApi,a.token,approval)).status,403);
+  assert.equal((await here(tagApi,b.token,approval)).status,200);
+  assert.deepEqual(JSON.parse((await snapshot()).payload),correction.changes);
+  const current = (await here(reviewedCatalog+"&revision="+prior,a.token)).body;
+  assert.notEqual(current.revision,prior);
+  assert.deepEqual(JSON.parse(current.items.find(row=>row.id===id).review.payload),correction.changes);
   assert.equal((await edit(id,{siteRetired:true})).status,200);
+  assert.equal(await snapshot(),undefined);
+  assert.equal((await here(tagApi,a.token,correction)).status,400);
   assert.equal((await preview(a.token)).status,404);
   assert.equal((await sendQuote({item:"67890"})).status,400);
   assert.equal((await here(dealers,a.token)).status,400);

@@ -1,4 +1,4 @@
-import { quickBinding, siteKit } from "@lemo/cabinet/links";
+import { quickBinding, siteKit, validModelLinks } from "@lemo/cabinet/links";
 import { sharedAccount, toolsOnly } from "../core/site-routing";
 import { listModTagsByRow } from "./modTags";
 import { cabinetOwner } from "./identity";
@@ -70,6 +70,7 @@ export async function addOwnedModel(
   coverIndex = 0,
   requireServer = apiConfig.backend !== "mock"
 ): Promise<OwnedModel> {
+  if (!validModelLinks(item.kitId, [])) throw new CabinetConflict("请重新选择型号");
   if (item.isPublic) await requirePhone();
   if (photos?.length) await (await import("../../cabinetPhotos")).waitForDisplay(photos);
   if (!(await remoteBoot())) {
@@ -100,6 +101,7 @@ export async function saveOwnedModel(
   syncVisibility = false,
   onConfirmed?: (version: string, photos?: ModelPhoto[]) => void,
 ): Promise<OwnedModel> {
+  if (!validModelLinks(item.kitId, [])) throw new CabinetConflict("请重新选择型号");
   if (syncVisibility && item.isPublic) await requirePhone();
   if (!(await remoteBoot())) {
     if (apiConfig.backend !== "mock" || syncVisibility) throw Error("云端未确认修改，请联网重试");

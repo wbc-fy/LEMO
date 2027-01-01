@@ -1,4 +1,4 @@
-import { siteLink } from "@lemo/cabinet/links";
+import { siteLink, validModelLinks } from "@lemo/cabinet/links";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { addOwnedModel, syncOwnedModTags } from "@/lib/api/cabinet";
 import { remoteBoot } from "@/lib/api/core";
@@ -6,7 +6,7 @@ import { cabinetBridge } from "@/lib/nativeCabinet";
 import { canSync, localItem, mock, type Pending } from "./store";
 
 export function unmappedParts(job: Pending) {
-  return job.parts.some(id => !!sharedAccount !== siteLink(id));
+  return !validModelLinks(job.item.kitId, job.parts) || job.parts.some(id => !!sharedAccount !== siteLink(id));
 }
 
 // 普通联网新增先直传，原生多图和临时网络故障交给队列。明确拒绝与版本冲突直接上报。
@@ -31,7 +31,7 @@ export async function upload(job: Pending) {
   }
   // 未映射的改件不能在国内重放。沿用队列冲突分支保留原任务、照片和标签，不发成功回执。
   if (unmappedParts(job)) {
-    throw Object.assign(Error("改件尚未关联国内目录，已保留本机任务"), { status: 409 });
+    throw Object.assign(Error("型号或改件关联需要核对，已保留本机任务"), { status: 409 });
   }
   if (!await remoteBoot() || !canSync(item.ownerId)) throw Error();
   const saved = await addOwnedModel(item, files, coverIndex, true);

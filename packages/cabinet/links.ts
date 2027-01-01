@@ -10,6 +10,12 @@ export function selectSiteKit(ids: string[], id: string) {
   const parts = withoutKit(ids);
   return { kitId: "", modPartIds: id ? [...parts, id] : parts };
 }
+// 主表字段只接受原库编号。离线旧任务无法判断标题和图片来源时保留现场，不自动改写。
+export function validModelLinks(kitId: string | undefined, ids: readonly string[]) {
+  return !kitId?.includes(":") && ids.filter(kitReference).length + Number(!!kitId) <= 1 &&
+    ids.every(id => !kitReference(id) || siteLink(id) || retainedLink(id));
+}
+
 export const partCountOf = (ids: string[]) => withoutKit(ids).length;
 
 export function relationKey(row: { id: string; siteRef?: string; modPartId?: string }, paired: boolean) {

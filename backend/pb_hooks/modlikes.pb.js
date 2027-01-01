@@ -10,19 +10,7 @@
 onRecordCreateRequest((e) => {
   require(__hooks + "/_phoneGate.js").check(e.auth);
   require(__hooks + "/_patrol.js").guard(e.app, "reaction");
-  if (e.auth && !e.auth.isSuperuser()) {
-    e.record.set("ownerId", e.auth.id);
-    const partId = e.record.getString("partId");
-    const available = e.app.findRecordsByFilter(
-      "mod_parts",
-      "id={:p} && status='published'",
-      "",
-      1,
-      0,
-      { p: partId }
-    );
-    if (!available.length) throw new BadRequestError("这件作品已不可点赞");
-  }
+  require(__hooks + "/_partReaction.js").check(e, "点赞");
   e.next();
 }, "mod_part_likes");
 

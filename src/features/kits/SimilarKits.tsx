@@ -1,12 +1,17 @@
 "use client";
 import { businessApi } from "@/lib/edition/business";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiConfig } from "@/lib/config";
 import type { LookCard, LookMemory, LookResponse } from "@/lib/kitLooks";
+import { useSiteCatalog } from "./useSiteCatalog";
+import { siteKit } from "@lemo/cabinet/links";
+import { kitHref } from "@/lib/siteTags";
 import styles from "./similar.module.css";
 
 export function useSimilarKits(id?: string) {
+  const read = useCallback(async () => id ? (await import("./catalogLooks")).catalogLooks(id) : [], [id]);
+  const matches = useSiteCatalog(id && siteKit(id) ? read : null);
   const [data, set] = useState<{
     id: string;
     memory: LookMemory;
@@ -14,7 +19,7 @@ export function useSimilarKits(id?: string) {
   }>();
   useEffect(() => {
     set(undefined);
-    if (!id || apiConfig.backend === "mock") return;
+    if (!id || siteKit(id) || apiConfig.backend === "mock") return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     // 只查询正在展示的公开型号，绝不逐条回传历史。
@@ -50,12 +55,13 @@ export function useSimilarKits(id?: string) {
       controller.abort();
     };
   }, [id]);
+  if (id && siteKit(id)) return {id, items: matches ?? [], memory: undefined};
   return data?.id === id ? data : undefined;
 }
 function Match({ item }: { item: LookCard }) {
   const [failed, set] = useState(false);
   return (
-    <Link href={"/kits/" + item.id} prefetch={false} className={styles.card}>
+    <Link href={kitHref(item.id)} prefetch={false} className={styles.card}>
       <span className={styles.art}>
         {item.image && !failed ? (
           <img

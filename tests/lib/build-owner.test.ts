@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mergeSessions, recentSessions } from "@lemo/assembly/sessions";
+import { mergeSessions, nextVersion, recentSessions, sessionKeys } from "@lemo/assembly/sessions";
 import { getFavoriteModelIds, toggleFavoriteModel } from "@/features/build/favorites";
 import { openPartColors, usePartColors } from "@/features/build/partColors";
 import { grantVirtualCollectible, loadAllSessions, loadBuildSession, saveBuildSession } from "@/lib/api/build";
-import { upsertSession } from "@/lib/api/core/session";
+import { remoteBoot, upsertSession } from "@/lib/api/core/session";
 import { buildConfig, storageKeys } from "@/lib/config";
 import type { BuildSessionState, VirtualCollectible } from "@/lib/types";
 
 const sdk = vi.hoisted(() => ({
   owner: "alice" as string | null, paired: false, online: false,
-  find: vi.fn(), create: vi.fn(), update: vi.fn(),
+  list: vi.fn(), find: vi.fn(), create: vi.fn(), update: vi.fn(),
 }));
 vi.mock("@/lib/api/core/site-routing", () => ({
   get sharedAccount() { return sdk.paired; },
@@ -18,7 +18,7 @@ vi.mock("@/lib/api/core/site-routing", () => ({
 vi.mock("@/lib/pocketbase", () => {
   const client = () => ({ collection: () => ({
     getFirstListItem: sdk.find, update: sdk.update, create: sdk.create,
-    getList: async () => ({ items: [] }),
+    getList: sdk.list,
   }) });
   return {
     pb: client, toolPb: client, toolOwner: (id: string) => "tool-" + id,
@@ -36,11 +36,12 @@ const prize: VirtualCollectible = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  sdk.list.mockResolvedValue({ items: [] });
   store.clear();
   store.set("lemo.migrated.v1", "true");
   Object.assign(sdk, { owner: "alice", paired: false, online: false });
-  vi.stubGlobal("window", { dispatchEvent: vi.fn(), localStorage: {
+  vi.stubGlobal("window", { dispatchEvent: vi.fn(), addEventListener: vi.fn(), localStorage: {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
   } });
@@ -139,3 +140,151 @@ it("最近 20 条索引去重，已有独立文件不被云端覆盖", () => {
   expect(merged.index).toEqual(local);
   expect(merged.fresh).toEqual([progress]);
 });
+
+const older = { ...progress, updatedAt: "2027-01-01T12:00:00.000Z" };
+const newer = { ...older, stepIndex: 9, updatedAt: "2027-01-02T12:00:00.000Z" };
+const reset = { ...older, stepIndex: 0, updatedAt: "2027-01-03T12:00:00.000Z" };
+
+it("同型号以修改版本为准，允许主动清零，独立存档和待同步编辑不回退", () => {
+  expect(mergeSessions([older], [newer], () => older).index).toEqual([newer]);
+  expect(mergeSessions([newer], [reset], () => newer).index).toEqual([reset]);
+  expect(mergeSessions([], [newer], () => reset).fresh).toEqual([]);
+  expect(mergeSessions([older], [newer], () => older, new Set(["kit"])).fresh).toEqual([]);
+  expect(nextVersion({ modelId: "kit", updatedAt: "2099-01-01T00:00:00.000Z" })).toBe("2099-01-01T00:00:00.001Z");
+});
+
+it.each([false, true])("当前账号新档替换旧档，不产生回写，双站=%s", async paired => {
+  sdk.owner = "pull" + paired;
+  sdk.online = true;
+  sdk.paired = paired;
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  store.set(keys.index, JSON.stringify([older]));
+  store.set(keys.file("kit"), JSON.stringify(older));
+  sdk.list.mockResolvedValueOnce({ items: [{ ...newer, id: "remote" }] });
+  await remoteBoot(true);
+  await vi.waitFor(() => expect(loadBuildSession("kit")).toMatchObject(newer));
+  expect(loadAllSessions()).toMatchObject([newer]);
+  expect(sdk.update).not.toHaveBeenCalled();
+  expect(sdk.create).not.toHaveBeenCalled();
+});
+
+it("断网保存跨重启重试，遇到已更新的远端不重新覆盖", async () => {
+  sdk.owner = "conflict";
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  saveBuildSession(older);
+  await remoteBoot(true);
+  expect(store.get(keys.pending)).toBe('["kit"]');
+  sdk.online = true;
+  sdk.find.mockResolvedValueOnce({ ...newer, id: "remote" });
+  await remoteBoot(true);
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(loadBuildSession("kit")).toMatchObject(newer);
+  expect(JSON.parse(store.get(keys.file("kit") + ":conflict")!)).toEqual(older);
+  expect(sdk.update).not.toHaveBeenCalled();
+});
+
+it("首个写请求未完成时连续修改只补最新进度，重置也能同步", async () => {
+  sdk.owner = "sequence";
+  sdk.online = true;
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  const first = Promise.withResolvers<void>();
+  sdk.find.mockResolvedValue({ ...older, id: "row" });
+  sdk.update.mockReturnValueOnce(first.promise);
+  saveBuildSession(newer);
+  await vi.waitFor(() => expect(sdk.update).toHaveBeenCalledOnce());
+  saveBuildSession({ ...newer, updatedAt: "2027-01-02T16:00:00.000Z", stepIndex: 10 });
+  saveBuildSession(reset);
+  expect(sdk.update).toHaveBeenCalledOnce();
+  first.resolve();
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(sdk.update.mock.calls.map(([, row]) => row.stepIndex)).toEqual([9, 0]);
+});
+
+it("服务器阻止两个设备并发查重后较旧进度迟到，允许新版本重置", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync } = await import("node:fs");
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE build_sessions(updatedAt, stepIndex, speed, mode, layout, stepOrder, completedAt, skippedStepIds)");
+    const script = readFileSync("backend/pb_migrations/1800016000_build_session_order.js", "utf8");
+    const app = { db: () => ({ newQuery: (sql: string) => ({ execute: () => db.exec(sql) }) }) };
+    new Function("migrate", script)((up: (app: unknown) => void) => up(app));
+    db.prepare("INSERT INTO build_sessions(updatedAt, stepIndex) VALUES (?,?)").run(newer.updatedAt, 9);
+    const write = db.prepare("UPDATE build_sessions SET stepIndex = ?, updatedAt = ?");
+    expect(() => write.run(2, older.updatedAt)).toThrow("存档已变化");
+    expect(() => write.run(2, newer.updatedAt)).toThrow("存档已变化");
+    write.run(0, reset.updatedAt);
+    expect(db.prepare("SELECT stepIndex FROM build_sessions").get()).toMatchObject({ stepIndex: 0 });
+  } finally {
+    db.close();
+  }
+});
+
+it("恢复联网补传当前账号的离线档，查询失败时不当成还没有记录", async () => {
+  sdk.owner = "offline";
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  saveBuildSession(reset);
+  await remoteBoot(true);
+  expect(store.get(keys.pending)).toBe('["kit"]');
+  sdk.online = true;
+  sdk.find.mockRejectedValueOnce(new Error("查询失败"));
+  const onOnline = vi.mocked(window.addEventListener).mock.calls.find(([key]) => key === "online")?.[1] as () => void;
+  onOnline();
+  await vi.waitFor(() => expect(sdk.find).toHaveBeenCalledOnce());
+  expect(sdk.create).not.toHaveBeenCalled();
+  expect(store.get(keys.pending)).toBe('["kit"]');
+  sdk.find.mockResolvedValueOnce({ ...newer, id: "row" });
+  onOnline();
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining(reset));
+});
+
+it("同版本同内容仅确认丢失的回执，兼容缺省布局和空值", async () => {
+  sdk.owner = "ack";
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  saveBuildSession(newer);
+  await remoteBoot(true);
+  sdk.online = true;
+  sdk.find.mockResolvedValue({ ...newer, id: "row", layout: "linear", completedAt: "", stepOrder: [] });
+  await remoteBoot(true);
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(store.has(keys.file("kit") + ":conflict")).toBe(false);
+  expect(sdk.update).not.toHaveBeenCalled();
+});
+
+it.each([{ stepIndex: 0 }, { layout: "byPart", stepOrder: ["b", "a"] }])(
+  "两设备从未来版本同时离线编辑，切号及重启保留同版本不同内容 %j", async changes => {
+    const owner = "offline-" + Object.keys(changes)[0];
+    sdk.owner = owner;
+    sdk.paired = true;
+    const keys = sessionKeys(owner, buildConfig);
+    const local = { ...newer, updatedAt: nextVersion({ ...newer, updatedAt: "2099-01-01T00:00:00.000Z" }) };
+    const remote = { ...local, id: "row", ...changes };
+    saveBuildSession(local);
+    await remoteBoot(true);
+    sdk.online = true;
+    sdk.list.mockResolvedValue({ items: [remote] });
+    sdk.find.mockResolvedValue(remote);
+    await remoteBoot(true);
+    await vi.waitFor(() => expect(store.has(keys.file("kit") + ":conflict")).toBe(true));
+    expect(loadBuildSession("kit")).toEqual(local);
+    expect(store.get(keys.pending)).toBe('["kit"]');
+    sdk.owner = "other";
+    expect(loadBuildSession("kit")).toBeNull();
+    expect(store.has(sessionKeys(sdk.owner, buildConfig).pending)).toBe(false);
+    sdk.owner = owner;
+    vi.resetModules();
+    const restarted = await import("@/lib/api/core/session");
+    await restarted.remoteBoot(true);
+    await vi.waitFor(() => expect(sdk.find).toHaveBeenCalledTimes(2));
+    expect(loadBuildSession("kit")).toEqual(local);
+    expect(JSON.parse(store.get(keys.file("kit") + ":conflict")!)).toEqual(local);
+    expect(store.get(keys.pending)).toBe('["kit"]');
+    expect(sdk.update).not.toHaveBeenCalled();
+    expect(sdk.create).not.toHaveBeenCalled();
+    const edited = { ...local, stepIndex: 3, updatedAt: nextVersion(local) };
+    saveBuildSession(edited);
+    await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+    expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining({ ...edited, ownerId: "tool-" + owner }));
+  },
+);

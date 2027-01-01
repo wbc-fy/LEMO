@@ -5,6 +5,7 @@
  * grantVirtualCollectible 写 virtual_collectibles 表是既有的 cabinet 跨域耦合
  * （序列化器在 core，无循环）。
  */
+import { queueBuildSession } from "./core/session";
 import { recentSessions, sessionKeys } from "@lemo/assembly/sessions";
 import { currentOwnerId } from "./core/identity";
 import { buildConfig, storageKeys } from "../config";
@@ -21,7 +22,7 @@ import type {
   VirtualCollectible,
 } from "../types";
 import { storageGet, storageSet } from "../utils";
-import { mockClone, q, remoteBoot, rk, serializeVirtual, upsertSession, listRows, derivePhotoUrl } from "./core";
+import { mockClone, q, remoteBoot, rk, serializeVirtual, listRows, derivePhotoUrl } from "./core";
 import type { Row } from "./core";
 
 /* ---------- 3D 预拼装（几何=mock/Blender 管线；展示层=build_models CMS） ----------
@@ -109,14 +110,14 @@ export async function getAchievements(): Promise<Achievement[]> {
 /**
  * 保存拼装会话（退出前自动保存 + 断点恢复，规范 §06.2/§09.2）。
  * 本地优先：同步写 localStorage（读取方是同步的）；
- * 写穿：异步 upsert 到服务器，失败静默（换设备时可恢复最近一次成功同步的进度）。
+ * 同步：当前账号单独记录待提交型号，启动、联网与回到前台时重试。
  */
 export function saveBuildSession(state: BuildSessionState, owner = sessionUserId()): void {
   if (owner !== sessionUserId()) return;
   const keys = sessionKeys(owner, buildConfig);
-  storageSet(keys.file(state.modelId), state);
-  storageSet(keys.index, recentSessions(loadAllSessions(), state));
-  if (owner) void remoteBoot().then(ok => { if (ok) return upsertSession(state, owner); });
+  const stored = storageSet(keys.file(state.modelId), state);
+  if (stored) storageSet(keys.index, recentSessions(loadAllSessions(), state));
+  if (owner) queueBuildSession(owner, state, stored);
 }
 
 export function loadBuildSession(modelId: string): BuildSessionState | null {

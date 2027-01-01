@@ -1,6 +1,5 @@
 "use client";
 
-import { siteKit } from "@lemo/cabinet/links";
 import { kitHref } from "@/lib/siteTags";
 import Link from "next/link";
 import { useState } from "react";
@@ -62,7 +61,7 @@ export default function WatchList() {
       {wishes.length > 0 && <p>开启提醒后，首页会提示档期变化。已明确日期的型号，还会在发售前 7 天内和计划发售当天提示。</p>}
       {wishes.map(({ w, kit, plan }) => (
         <div key={w.id} className={s.wish}>
-          {kit && siteKit(kit.id) ? <Link href={kitHref(kit.id)} className="lm-list-item" prefetch={false}>{kit.name}</Link> : kit ? <Card showRelease={false} kit={kit} owned={owned.has(kit.id)} /> :
+          {kit ? <Card label={kit.name} showRelease={false} kit={kit} owned={owned.has(kit.id)} /> :
             <strong>{w.name}{!loading && !failed && !plan && " · 暂未收录"}</strong>}
           {plan && <div className={s.actions}>
             <a href={releaseLink(plan)} target="_blank" rel="noreferrer">厂商官网 ↗</a>

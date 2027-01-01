@@ -1,4 +1,4 @@
-import { kitReference, partCountOf } from "@lemo/cabinet/links";
+import { validModelLinks, partCountOf } from "@lemo/cabinet/links";
 /**
  * ============================================================
  * 乐模 LEMO —— 表单校验契约（M4：react-hook-form + zod）
@@ -54,8 +54,8 @@ export const addItemFormSchema = z.object({
    *  标签不落 owned_models 行，提交后由 syncOwnedModTags 对账写关系表。 */
   modPartIds: z.array(z.string()).max(collectionPartLimit + 1, "最多关联 20 件改件"),
   modNote: z.string().trim().max(200, "改件备注不超过 200 字"),
-}).refine(data => data.modPartIds.filter(kitReference).length + (data.kitId ? 1 : 0) <= 1,
-  { path: ["modPartIds"], message: "只能选择一个具体型号" })
+}).refine(data => validModelLinks(data.kitId, data.modPartIds),
+  { path: ["modPartIds"], message: "请重新选择一个有效的具体型号" })
   .refine(data => partCountOf(data.modPartIds) + (data.marketPartIds?.length ?? 0) <= collectionPartLimit,
   { path: ["modPartIds"], message: "最多关联 20 件改件" });
 export type AddItemFormValues = z.infer<typeof addItemFormSchema>;

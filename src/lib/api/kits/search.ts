@@ -40,6 +40,6 @@ export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedK
   return scopedKits(ids, siteKit, keys => sharedKits(keys,options),
     sharedAccount && typeof window !== "undefined" ? async keys => {
       const { siteKitBatch } = await import("../cabinet/modTags");
-      return (await siteKitBatch(keys.filter(siteLink))).map(row => ({...row,name:row.title}));
+      return (await siteKitBatch(keys.filter(siteLink), true)).map(row => ({...row,name:row.title}));
     } : undefined);
 }

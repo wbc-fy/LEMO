@@ -240,6 +240,19 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
   const siteTag = new URL(page.url());
   await expect(page.getByRole("group",{name:"查看同款内容"})).toBeVisible();
+  // 同一个纠错抽屉，原站工具库不接收本站提议。
+  await page.getByRole("button",{name:"补充或纠错"}).click();
+  const correction = page.getByRole("dialog");
+  await correction.getByLabel("查找标签").fill("白毛");
+  await correction.getByRole("button",{name:"白发",exact:true}).press("Enter");
+  await correction.getByRole("button",{name:"本体固有",exact:true}).click();
+  const sentTag = page.waitForResponse(r=>r.url().includes("/api/lemo/kit-tags") && r.request().method()==="POST");
+  await correction.getByRole("button",{name:"提交纠错"}).click();
+  const tagReceipt = await sentTag;
+  expect(tagReceipt.status()).toBe(200);
+  expect(new URL(tagReceipt.url()).origin).toBe(site);
+  expect(tagReceipt.request().postDataJSON()).toMatchObject({kit:"sitefixture0001",action:"submit"});
+  await expect(page.getByText(/已提交审核，感谢/)).toBeVisible();
   const quote = {kit:"kit:sitefixture0001",platform:"jd",kind:"stock",title:"联验整盒",shop:"合成报价店铺",
     item:"12345",sku:"",tmall:false,cents:15600,variant:"标准",ship:"",captured:Date.now()};
   await page.goto(siteTag.href.split("#")[0]+"#quote="+encodeURIComponent(JSON.stringify(quote)));

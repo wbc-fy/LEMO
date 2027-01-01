@@ -12,12 +12,9 @@
  * - 翻页用 state.page / totalPages 判断，失败保留已加载结果并给「重试」；
  * - 改件筛选无结果时筛选器仍然可见（否则用户无法改回）。
  */
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { firstGroup, searchIntent } from "@/lib/searchIntent";
-import { useKitCover } from "@/features/kits/KitCovers";
-import { listCover } from "@/lib/listCover";
-import type { Kit } from "@/lib/types";
-import { displayKitTitle } from "@/lib/kitText";
+import { KitHit } from "@/features/kits/KitHit";
 import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Button from "@/components/ui/Button";
@@ -157,30 +154,6 @@ function PartsGrid({ parts }: { parts: ModPart[] }) {
   );
 }
 
-function KitHit({ kit, priority, detail }: { kit: Kit; priority: boolean; detail?: string }) {
-  const preview = useKitCover(kit);
-  const original = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
-  const [failed, setFailed] = useState<string>();
-  const thumb = original && listCover(original);
-  const src = failed === thumb ? original : thumb;
-  const title = displayKitTitle(kit);
-  const credit = kit.photoCredit || preview?.site;
-  return <Link prefetch={false} href={`/kits/${encodeURIComponent(kit.id)}`}>
-    <span className="lm-search-page__kit-art">
-      {src && src !== failed ? <img alt="" width={88} height={88} src={src}
-        loading={priority ? "eager" : "lazy"} decoding="async" onError={() => setFailed(src)} />
-        : kit.brand || "暂无图片"}
-    </span>
-    <div>
-      <strong>{title}</strong>
-      {detail && <span>{detail}</span>}
-      <span>{[kit.brand, kit.grade !== "other" && kit.grade, kit.scale, kit.version,
-        kit.productNo && `品番 ${kit.productNo}`].filter(Boolean).join(" · ")}</span>
-      {credit && <span>图源 · {credit}</span>}
-    </div>
-  </Link>;
-}
-
 function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolean; onMore: () => void }) {
   const { filter } = searchIntent(kits.query);
   if (kits.error && !kits.page) return <GroupError what={filter?.budget ? "模型或今日报价" : "模型档案"} onRetry={kits.next} />;
@@ -217,6 +190,7 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
 
 export default function SearchResults({
   siteCount = 0,
+  catalogIncomplete = false,
   selectedKit,
   tab,
   query,
@@ -237,6 +211,7 @@ export default function SearchResults({
   onClear,
 }: {
   siteCount?: number;
+  catalogIncomplete?: boolean;
   selectedKit?: boolean;
   tab: SearchTab;
   query: string;
@@ -320,7 +295,7 @@ export default function SearchResults({
   );
 
   if ((tab === "all" || tab === "models") && searchIntent(query).filter) {
-    if (siteCount && kits.page && !kits.items.length && !kits.error) return null;
+    if ((siteCount || catalogIncomplete) && kits.page && !kits.items.length && !kits.error) return null;
     return <div className="lm-search-page__groups">
       <KitGroup kits={kits} preview={tab === "all"} onMore={() => onSeeMore("models")} />
     </div>;
@@ -478,7 +453,7 @@ export default function SearchResults({
             ))}
           </div>
         </section>
-      ) : !siteCount && kits.page && !kits.items.length ? (
+      ) : !catalogIncomplete && !kits.error && !siteCount && kits.page && !kits.items.length ? (
         <EmptyState text={`没有找到「${query}」相关模型`} />
       ) : null}
     </div>

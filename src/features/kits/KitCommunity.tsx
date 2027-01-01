@@ -1,6 +1,5 @@
 "use client";
 import { toolsOnly } from "@/lib/api/core/site-routing";
-import { siteKit } from "@lemo/cabinet/links";
 import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
@@ -21,10 +20,10 @@ const sections = toolsOnly ? allSections.filter(key => key === "适配改件") :
 type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
 const pageSize = 4;
 
-async function loadPage(kit: Kit, section: Section, page: number) {
+async function loadPage(kit: Kit, section: Section, page: number, perPage: number) {
   const kitId = kit.id;
   if (section === "适配改件") {
-    const result = await listModPartsPage({ kitId, currentKit: kit, page, perPage: pageSize, strict: true });
+    const result = await listModPartsPage({ kitId, currentKit: kit, page, perPage, strict: true });
     return {
       totalItems: result.totalItems,
       totalPages: result.totalPages,
@@ -36,7 +35,7 @@ async function loadPage(kit: Kit, section: Section, page: number) {
       })),
     };
   }
-  const result = await kitPosts(kitId, section === "制作教程", page, pageSize);
+  const result = await kitPosts(kitId, section === "制作教程", page, perPage);
   return {
     totalItems: result.totalItems,
     totalPages: result.totalPages,
@@ -58,15 +57,25 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
 
   useEffect(() => {
     let active = true;
-    loadPage(kit, section, page).then(result => {
+    // 页码变化时重新取得当前可见前缀，避免下架或插入引发偏移。大列表分批读取。
+    async function refresh() {
+      const limit = page * pageSize;
+      const batch = Math.min(limit, 100);
+      const unique = new Map<string, Entry>();
+      for (let n = 1; active; n++) {
+        const result = await loadPage(kit, section, n, batch);
+        if (!active) return;
+        for (const entry of result.entries) unique.set(entry.href, entry);
+        if (n >= result.totalPages || n * batch >= limit) {
+          setEntries([...unique.values()].slice(0, limit));
+          report(section, result.totalItems);
+          setMore(limit < result.totalItems);
+          break;
+        }
+      }
+    }
+    refresh().then(() => {
       if (!active) return;
-      setEntries(prev => {
-        const unique = new Map(prev.map(item => [item.href, item]));
-        result.entries.forEach(item => unique.set(item.href, item));
-        return [...unique.values()];
-      });
-      report(section, result.totalItems);
-      setMore(page < result.totalPages);
       setStatus("ready");
     }).catch(() => {
       if (!active) return;
@@ -127,7 +136,7 @@ export default function KitCommunity({ kit }: { kit: Kit }) {
   }, []);
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
-    <>{!siteKit(id) && <KitTags key={id} id={id} />}
+    <><KitTags key={id} id={id} />
     <section className="lm-product-panel lm-product-community" aria-label={toolsOnly ? "适配改件" : "同款交流"}>
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (

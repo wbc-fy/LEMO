@@ -28,6 +28,8 @@ export default function KitTags({ id }: { id: string }) {
   const [reason, explain] = useState("没有该特征");
   useEffect(() => {
     let active = true;
+    set(undefined);
+    say("");
     if (ready && isRemote)
       load({ id })
         .then((r) => {
@@ -39,7 +41,7 @@ export default function KitTags({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [id, ready, isRemote]);
+  }, [id, ready, isRemote, user?.id]);
   if (!row) return message ? <small role="status">{message}</small> : null;
   const tags = row.tags.filter(usable);
   const adding = !target || reason === "识别有误";
