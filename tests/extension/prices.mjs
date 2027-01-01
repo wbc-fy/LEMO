@@ -60,6 +60,21 @@ try {
     assert.ok(await pop.locator("form").isVisible(),await pop.locator("#status").innerText());
     assert.equal(await pop.inputValue("#shop"),"测试模型店");
     assert.equal(await pop.inputValue("#variant"),"标准版");
+    if(platform==="jd") {
+      const ref="kit:"+kit;
+      const href="https://lemo67.net/tags?type=kit&value="+encodeURIComponent(ref);
+      await pop.fill("#query",href+"&tab=prices");
+      await pop.selectOption("#kit",ref);
+      await pop.selectOption("#kind","stock");
+      await pop.click("button.primary");
+      await pop.locator("#link").waitFor({timeout:4000});
+      const link=await pop.inputValue("#link");
+      assert.equal(link.split("#")[0],href);
+      assert.equal(JSON.parse(decodeURIComponent(new URL(link).hash.slice(7))).kit,ref);
+      await pop.fill("#query",href+"&value="+kit);
+      assert.equal(await pop.locator("#link").isVisible(),false);
+      assert.equal(await pop.locator("#kit option").count(),1);
+    }
     await pop.fill("#query","自由");
     await pop.selectOption("#kit",kit);
     if(pre) {

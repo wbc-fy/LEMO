@@ -1,3 +1,4 @@
+import { validDates, invalidDates } from "../fixtures/metrics-dates";
 import { describe, expect, it } from "vitest";
 
 import { dateWindow, percentile, summarizeKnowledgeMetrics } from "../../scripts/knowledge-metrics-report.mjs";
@@ -92,31 +93,10 @@ describe("P2-F1 / R1 知识指标聚合", () => {
       ...base,
       concurrency: { ...base.concurrency, processStartedAt: value },
     });
-    for (const good of [
-      "2026-12-10T01:00:00Z",
-      "2026-12-10T01:00:00.123Z",
-      "2026-12-10T09:00:00+08:00",
-      "2028-02-29T00:00:00Z",
-      "2026-12-31T23:59:59-05:00",
-    ]) {
+    for (const good of validDates) {
       expect(sanitizeKnowledgeMetrics(withSince(good)), good).not.toBeNull();
     }
-    for (const bad of [
-      "2026-12-10T01:00:00", // 缺时区
-      "2026-12-10 01:00:00Z", // 空格分隔
-      "2026-13-10T01:00:00Z", // 13 月
-      "2026-02-30T01:00:00Z", // 2 月 30 日
-      "2027-02-29T01:00:00Z", // 非闰年 2 月 29
-      "2026-12-10T24:00:00Z", // 24 时
-      "2026-12-10T01:60:00Z", // 60 分
-      "2026-12-10T01:00:60Z", // 60 秒
-      "2026-12-10T01:00:00+24:00", // 时区越界
-      "2026-12-10T01:00:00.1234Z", // 小数秒超 3 位
-      "26-12-10T01:00:00Z", // 年份两位
-      "1969-12-31T23:59:59Z", // 年份过早
-      "2026-12-10T01:00:00Zx", // 尾部垃圾
-      "2026-12-10T01:00:00.Z", // 空小数秒
-    ]) {
+    for (const bad of invalidDates) {
       expect(sanitizeKnowledgeMetrics(withSince(bad)), bad).toBeNull();
     }
   });

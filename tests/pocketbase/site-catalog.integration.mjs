@@ -69,6 +69,26 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.ok(list.body.items.some(row=>row.id===id));
   assert.equal((await here(kits+"/"+id,a.token)).status,403);
   await cn.superuser.create("kits",{id,name:"同号共享机体"});
+  const reviews = "/api/collections/kit_quote_reviews/records";
+  const quote = {kit:id, ownerId:a.id, platform:"jd", kind:"stock", title:"整盒", variant:"标准",
+    shop:"本站报价店铺", item:"12345", cents:15600, status:"pending"};
+  const sendQuote = (patch={}) => here(reviews+"?siteCatalog=1",a.token,{...quote,...patch});
+  assert.equal((await here(reviews,a.token,quote)).status,403);
+  assert.equal((await here(reviews+"?siteCatalog=1",null,quote)).status,403);
+  assert.equal((await here(reviews+"?siteCatalog=1&expand=ownerId",a.token,quote)).status,403);
+  assert.equal((await here(reviews+"?siteCatalog=1",a.token)).status,403);
+  for (const patch of [{kit:placeholder.id},{ownerId:b.id},{status:"approved"}])
+    assert.ok([400,403,404].includes((await sendQuote(patch)).status));
+  const submitted=await sendQuote();
+  assert.equal(submitted.status,200,JSON.stringify(submitted.body));
+  assert.equal((await sendQuote()).status,400);
+  const dealers="/api/lemo/kit-dealers?siteCatalog=1&kit="+id;
+  assert.deepEqual((await here(dealers,a.token)).body.rows,[]);
+  await full.superuser.update("kit_quote_reviews",submitted.body.id,{status:"approved"});
+  assert.equal((await here(dealers,a.token)).body.rows[0].referenceCents,quote.cents);
+  assert.deepEqual(await cn.superuser.list("kit_quote_reviews","kit='"+id+"'"),[]);
+  const pending=await sendQuote({item:"56789"});
+  assert.equal(pending.status,200);
   const posts = "/api/collections/posts/records";
   const tags = ["乐模 型号/"+ref];
   const create = (legacyId,extra={}) => here(posts,a.token,{legacyId,authorId:a.id,title:"关联测试",kind:"text",status:"draft",tags,...extra});
@@ -90,6 +110,10 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.deepEqual((await here(batch,a.token)).body.items.map(item=>item.id),[id]);
   assert.equal((await edit(id,{siteRetired:true})).status,200);
   assert.equal((await preview(a.token)).status,404);
+  assert.equal((await sendQuote({item:"67890"})).status,400);
+  assert.equal((await here(dealers,a.token)).status,400);
+  assert.equal((await full.superuser.tryUpdate("kit_quote_reviews",pending.body.id,{status:"approved"})).status,400);
+  await full.superuser.update("kit_quote_reviews",pending.body.id,{status:"rejected"});
   const retired = (await catalog(edited.revision)).body;
   assert.notEqual(retired.revision,edited.revision);
   assert.ok(!retired.items.some(row => row.id===id));

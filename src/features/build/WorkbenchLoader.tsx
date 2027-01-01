@@ -6,6 +6,7 @@
  *   普通页面不背负 3D 相关体积；
  * - 加载期间展示进度提示与"取消/返回"选项（规范 §04.2 加载状态）。
  */
+import { useBuildOwner } from "./favorites";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
@@ -47,5 +48,6 @@ export function WorkbenchLoading() {
 }
 
 export default function WorkbenchLoader({ model }: { model: BuildModelDetail }) {
-  return <Workbench model={model} />;
+  const owner = useBuildOwner();
+  return <Workbench key={JSON.stringify([owner, model.id])} model={model} />;
 }

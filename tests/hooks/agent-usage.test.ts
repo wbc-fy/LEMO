@@ -1,3 +1,4 @@
+import { validDates, invalidDates } from "../fixtures/metrics-dates";
 import { describe, expect, it } from "vitest";
 
 import { authOf, loadHook, makeApp, makeRouteEvent, MockRecord } from "./_harness";
@@ -401,9 +402,7 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
       timings: { firstTokenMs: 0, knowledgeTurnMs: 0, totalMs: 40 },
     };
     const variants: Record<string, unknown>[] = [
-      /* ISO 完整格式：缺时区 / 月份越界 / 非法日历日 / 尾部垃圾 */
-      { ...valid, concurrency: { ...valid.concurrency, processStartedAt: "2026-12-10T01:00:00" } },
-      { ...valid, concurrency: { ...valid.concurrency, processStartedAt: "2026-13-10T01:00:00Z" } },
+      ...invalidDates.map(processStartedAt => ({ ...valid, concurrency: { ...valid.concurrency, processStartedAt } })),
       { ...valid, concurrency: { ...valid.concurrency, maxActiveSince: "2026-02-30T01:00:00Z" } },
       { ...valid, concurrency: { ...valid.concurrency, maxActiveSince: "2026-12-10T01:00:00Zx" } },
       /* 检索状态语义：started 但健康未通过 / 注入多于候选 / 0 项却记字符 */
@@ -428,7 +427,7 @@ describe("小乐额度账本 · tokens 幂等结算", () => {
       expect(claim?.params.km).toBeNull();
     }
     /* 合法：带 +08:00 时区的 started 与 skipped 都应落库 */
-    for (const knowledgeMetrics of [valid, skipped]) {
+    for (const knowledgeMetrics of [valid, skipped, ...validDates.map(processStartedAt => ({ ...valid, concurrency: { ...valid.concurrency, processStartedAt } }))]) {
       const { app, res } = await settle({ input: 1, output: 1, knowledgeMetrics });
       expect(res.status).toBe(200);
       const claim = app.queries.find((q) => q.sql.includes("SET state = 'settled'"));

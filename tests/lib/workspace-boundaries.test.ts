@@ -56,6 +56,14 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
         expect(productScope([path]).targets).toContain("community");
         continue;
       }
+      if (path === "packages/assembly/sessions.ts") {
+        expect(workspaceFiles.has(path)).toBe(false);
+        expect(plan([path]).full).toBe(true);
+        const scope = productScope([path]);
+        expect(scope.unknown).toEqual([]);
+        expect(scope.targets).toEqual(expect.arrayContaining(["web-cn","web-global","android-cn","android-global","pwa-cn"]));
+        continue;
+      }
       if (["packages/cabinet/owner-record.ts", "packages/mod-parts/catalog.ts",
         "packages/cabinet/repository.ts", "packages/cabinet/identity.ts", "packages/mod-parts/authoring.ts",
         "packages/cabinet/filters.ts", "packages/cabinet/journal.ts", "packages/cabinet/offline.ts",

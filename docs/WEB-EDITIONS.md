@@ -1,5 +1,11 @@
 # 乐模国际版和国内版
 
+## 配对构建与专属报价
+
+正式国内目标须配置 `NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN=https://lemo67.net`。工具站普通用户不可增改店铺，保留本人删除接口和管理员治理。预拼装旧设备存档无归属时原位保留，不自动并入当前账号。
+
+国际站可指定独立的 `GLOBAL_PRICE_DIR`。仅放本站允许公开的采价资料，网页和 PB 只读挂载。默认使用空的本地 prices 目录，未指定变量不启用 PB 文件读取。热门名单缺失时提示不可用，不启动采集任务。扩展可用本站型号链接生成核对链接，在已授权的国际页打开，确认后按原流程送审。跨日需重新采集。共享型号沿用原流程。
+
 ## 共用账号的原站部署
 
 国内和国际构建均指定 `NEXT_PUBLIC_LEMO_BACKEND=pocketbase` 及 `NEXT_PUBLIC_LEMO_SHARED_ACCOUNT=1`，分别使用 `build:web-cn` 和 `build:web-global`。国内服务设置 `LEMO_EDITION=cn`，完整站服务设置 `LEMO_EDITION=legacy`，各自显式启用 `LEMO_SHARED_ACCOUNT=1`。站点来源和两个 PB 地址仍按隔离部署配置。国际构建缺少配对参数会停止。独立论坛与对应构建已移除，指定旧值 international 会报错。

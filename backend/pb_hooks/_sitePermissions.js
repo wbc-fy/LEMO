@@ -28,7 +28,7 @@ function partition(e, tools) {
     catch { throw new ForbiddenError(); }
     if (!tools && collection[1] === "collections" && e.request.url.query().get("expand"))
       throw new ForbiddenError();
-    if (tools && name === "kits" && (e.request.url.query().get("siteCatalog") || e.request.url.query().get("siteDirectory"))) throw new ForbiddenError();
+    if (tools && (name === "kits" || name === "kit_quote_reviews") && (e.request.url.query().get("siteCatalog") || e.request.url.query().get("siteDirectory"))) throw new ForbiddenError();
     if (name === "users") {
       if (tools && !read) {
         // 只允许编辑委托票本人公开资料。继续经过原 users 规则、敏感词、文件审核与配额。

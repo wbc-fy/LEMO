@@ -1,5 +1,9 @@
 # LEMO 模块地图
 
+## 跨端复用入口
+
+[预拼装存档](../packages/assembly/sessions.ts) 管本机分键和合并，[展柜关系](../packages/cabinet/links.ts) 管快捷添加和完整编辑，[改件排序](../packages/mod-parts/sort.ts) 供用户与设计师共用。[本站目录](../src/features/kits/siteListing.ts) 组合原型号库匹配、推荐和报价。配对回归见[浏览器](../tests/e2e/specs/shared-account.spec.ts)和[双库](../tests/pocketbase/shared-account.integration.mjs)。
+
 从用户正在做的事出发，先找负责保存结果的模块，再沿依赖定位故障。下表的测试链接指向验收用例，具体版本的通过情况查对应 PR 和 [成果日志](../CHANGELOG.md)。
 
 | 用户遇到的问题 | 从哪里开始 | 先核对什么 |

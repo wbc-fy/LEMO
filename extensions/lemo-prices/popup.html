@@ -11,7 +11,7 @@
 <p id="status" role="status">正在读取当前商品…</p>
 <form hidden>
   <p id="product"></p>
-  <label>对应模型<input id="query" placeholder="按名称、品番或模型档案链接查找" autocomplete="off" maxlength="150"></label>
+  <label>对应模型<input id="query" placeholder="名称、品番、档案链接或 kit: 编号" autocomplete="off" maxlength="150"></label>
   <select id="kit" aria-label="选择乐模档案" required><option value="">请先搜索并选择模型</option></select>
   <p id="selected"></p>
   <div class="pair">
@@ -29,6 +29,9 @@
   <label id="shipRow" hidden>预计出货（店铺未公布请留空）<input id="ship" maxlength="32" placeholder="例如 2027 年 3 月下旬"></label>
   <p>请核对所选版本。排除配件、券后价、会员价和起售价。拼多多请核实普通拼单价。</p>
   <button class="primary" type="submit">去乐模核对并提交</button>
+  <label hidden id="reviewLink">复制链接，粘贴到已登录的国际站标签页核对
+    <textarea id="link" readonly rows="3"></textarea>
+  </label>
   <button id="save" type="button">导出本地报价</button>
   <p id="error" role="alert"></p>
 </form>

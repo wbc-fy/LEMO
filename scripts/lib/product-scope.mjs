@@ -18,6 +18,7 @@ const rules = [
   [/^(?:src\/lib\/server\/r2\.ts|services\/backend-global\/(?:media|backup)(?:\.compose\.yml|\.mjs))$/, targets, "存储及配对站运行时权限须联验"],
   [/^(?:services\/backend-global\/compose\.yml|scripts\/(?:deploy|lib\/edition-build|check-edition-compat)\.mjs)$/, targets, "双站构建参数与运行时分区共同核对"],
   [/^(?:packages\/(?:auth|cabinet|community|mod-parts)\/package\.json|src\/lib\/(?:formSchemas|server\/shared-entry)\.ts)$/, targets, "核心包导出与跨站接收端影响各端授权或构建"],
+  [/^packages\/assembly\/(?:package\.json|sessions\.ts)$/, targets, "预拼装进度和虚拟收藏需核对登录归属及本地恢复"],
   [/^packages\/cabinet\/(?:filters|journal|offline|photo-upload|links|identity|repository|owner-record)\.ts$/, targets, "展柜读写、同步及媒体涉及可见性与账号归属"],
   [/^(?:packages\/mod-parts\/(?:jobs|sort|availability|job-client|model-upload|links|authoring|catalog)|src\/lib\/modPartAvailability)\.ts$/, [...pages, "worker"], "改件发现、排序和可预览状态需核对加工服务"],
   [/^(?:services\/backend-global\/static\.caddy|scripts\/ops\/prepare-global-static\.mjs)$/, ["web-global", "android-global"], "国际网页与原生壳静态资源交付"],

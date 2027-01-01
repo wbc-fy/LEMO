@@ -39,6 +39,7 @@ import {
   partsVisible,
 } from "@/features/build/filter";
 import type { FilterState } from "@/features/build/filter";
+import { sessionUserId } from "@/lib/pocketbase";
 import { useModelFavorites } from "@/features/build/favorites";
 import { loadAllSessions, listModPartsPage, getModPartPublic } from "@/lib/api";
 import { buildConfig, featureFlags } from "@/lib/config";
@@ -121,8 +122,9 @@ export default function ModelList({ models }: ModelListProps) {
   } as FilterState);
 
   const [keyword, setKeyword] = useState("");
-  const [sessions, setSessions] = useState<BuildSessionState[]>([]);
-  const { favorites, isFavorite, toggle } = useModelFavorites();
+  const [saved, setSessions] = useState<{ owner: string | null; rows: BuildSessionState[] }>();
+  const { owner, favorites, isFavorite, toggle } = useModelFavorites();
+  const sessions = saved?.owner === owner ? saved.rows : undefined;
 
   /* B3 服务端分页：筛选/排序/列投影下推 PB，本组件只持已加载页（跨页去重靠 id）。
      seq 防竞态：快切筛选/关键词时旧响应不回写。 */
@@ -244,11 +246,11 @@ export default function ModelList({ models }: ModelListProps) {
 
   /* 挂载后读取本地进度存档（服务端渲染阶段无 localStorage） */
   useEffect(() => {
-    const refresh = () => setSessions(loadAllSessions());
+    const refresh = () => { if (owner === sessionUserId()) setSessions({ owner, rows: loadAllSessions() }); };
     refresh();
     window.addEventListener("lemo:build-sessions", refresh);
     return () => window.removeEventListener("lemo:build-sessions", refresh);
-  }, []);
+  }, [owner]);
 
   /* 深链 ?cat=<品类>&lib=改件 挂载时读 URL（2026-11-14 ISR 化后 HTML 是共享缓存，
      服务端不再读 searchParams）。两段 dispatch 顺序不可换：pick-category 有

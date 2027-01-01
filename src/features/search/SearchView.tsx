@@ -37,7 +37,7 @@ import type { SearchUserState, SearchNoteState, SearchPartState } from "@/featur
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
-import { SiteKitSearch } from "@/features/kits/SiteKitLinks";
+import { useSiteSearch, SiteResults } from "@/features/kits/SiteKitLinks";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
@@ -459,7 +459,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
         ? "搜索中"
         : state.error && !state.items.length ? "暂不可用" : String(state.total),
     }));
-  const kitLabel = kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
+  const site = useSiteSearch(sharedAccount && visible("models") && !composing && input.trim() === query ? query : "",literal,intent.filter);
+  const siteCount = site?.items.length ?? 0;
+  const kitLabel = siteCount ? "模型" : kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
 
   return (
     <>
@@ -533,7 +535,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               {visible("models") ? (
                 <span className="lm-search-page__summary-item">
                   <span className="lm-search-page__summary-sep" aria-hidden>·</span>
-                  {kitLabel} <b>{kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</b>
+                  {kitLabel} <b>{kits.page ? kits.total + siteCount : siteCount || (kits.error ? "暂不可用" : "搜索中")}</b>
                 </span>
               ) : null}
               {visible("models") && filteredModels.length > 0 ? (
@@ -551,7 +553,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
               }} />}
             {visible("models") && !intent.filter && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
-              empty={!!kits.page && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
+              empty={!!kits.page && !siteCount && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             {(visible("models") || visible("parts")) && <PartTarget target={target} modelsOnly={tab === "models"}
               onPick={id => {
@@ -559,9 +561,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
                 if (tab === "models") setTab("parts");
               }} />}
-            {sharedAccount && visible("models") && !composing && input.trim() === query &&
-              <SiteKitSearch key={query} keyword={query} filter={intent.filter} />}
+            {site && <SiteResults key={query+":"+literal} {...site} />}
             <SearchResults
+              siteCount={siteCount}
               selectedKit={!!kitId}
               tab={tab}
               query={query}

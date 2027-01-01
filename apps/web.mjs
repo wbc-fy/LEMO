@@ -20,7 +20,7 @@ export function verifyPairedTarget(env) {
       env.NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN !== "https://lemo67.com"))
     throw Error("国际站配对配置不完整");
   if (host === "https://api.lemo67.com" && (edition === "cn" || paired || env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN) &&
-      (edition !== "cn" || !paired || api !== "pocketbase"))
+      (edition !== "cn" || !paired || api !== "pocketbase" || env.NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN !== "https://lemo67.net"))
     throw Error("国内工具站配对配置不完整");
 }
 

@@ -1,3 +1,6 @@
+import { quickBinding, siteKit } from "@lemo/cabinet/links";
+import { sharedAccount, toolsOnly } from "../core/site-routing";
+import { listModTagsByRow } from "./modTags";
 import { cabinetOwner } from "./identity";
 import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig } from "../../config";
@@ -26,17 +29,29 @@ import {
   saveDemoModel,
   removeLocalModel,
 } from "./local";
-import { isVersionConflict, checkReceipt, createRecord, updateRecord, removeRemoteModel } from "./repository";
+import { addTag, isVersionConflict, checkReceipt, createRecord, updateRecord, removeRemoteModel } from "./repository";
 import { editAlbum, finishNewAlbum } from "./photos";
 
 /** 单独修改关联，避免用旧副本覆盖另一台设备的照片和备注。 */
 export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pick<OwnedModel, "brand" | "productLine">): Promise<OwnedModel> {
   if (currentOwnerId() !== item.ownerId) throw new Error("请重新登录后再试");
+  const scoped = siteKit(kitId);
+  if (scoped && !sharedAccount) throw Error("无效的型号关联");
   if (await remoteBoot()) {
     const row = await ownerRecord("owned_models", item.ownerId, item.id);
     checkOwner(item.ownerId);
     checkVersion(row, item.baseUpdated);
     if (row) {
+      if ((sharedAccount || toolsOnly || kitId.includes(":")) && kitId) {
+        const links = await listModTagsByRow(row.id, true);
+        checkOwner(item.ownerId);
+        const plan = quickBinding(kitId, sharedAccount, row.kitId, links.map(t => t.modPartId));
+        if (plan !== "catalog") {
+          if (plan === "add") await addTag(item.ownerId, row.id, { siteRef: kitId });
+          checkOwner(item.ownerId);
+          return item;
+        }
+      }
       const updated = await updateRecord("owned_models", row.id, { ...tags, kitId }, item.baseUpdated);
       checkReceipt(item, updated);
       if (String(updated.kitId || "") !== kitId) throw new Error("关联保存失败");
@@ -44,6 +59,7 @@ export async function bindCabinetKit(item: OwnedModel, kitId: string, tags?: Pic
     }
     if (!demoLocal()) throw new Error("请先同步藏品");
   } else if (item.baseUpdated || apiConfig.backend !== "mock") throw new Error("请联网后关联");
+  if (scoped) throw Error("请先同步藏品");
   return saveLocalBinding({ ...item, ...tags, kitId });
 }
 

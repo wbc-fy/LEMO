@@ -1,5 +1,3 @@
-import { pb, sessionUserId } from "../../pocketbase";
-import { isUniqueConflict, rk } from "../core";
 import { partInteractions } from "./interactions";
 
 /**
@@ -12,7 +10,7 @@ import { partInteractions } from "./interactions";
  * 写入面：ownerId 由服务端钩子（pb_hooks/modfavorites.pb.js）按登录身份覆盖，
  * 这里传的值只是占位；作品不可收藏时服务端 400。
  */
-const { owner, find: findFavorite, load } = partInteractions("mod_part_favorites");
+const { owner, find: findFavorite, load, set } = partInteractions("mod_part_favorites");
 
 export async function loadMyModPartFavorites(expectedOwnerId: string) {
   const { ids, items } = await load(expectedOwnerId);
@@ -24,24 +22,5 @@ export async function isModPartFavorite(partId: string, expectedOwnerId?: string
 }
 
 export async function setModPartFavorite(partId: string, favorite: boolean, expectedOwnerId?: string) {
-  const ownerId = await owner(expectedOwnerId);
-  const collection = pb().collection("mod_part_favorites");
-  if (favorite) {
-    try {
-      await collection.create({ ownerId, partId }, { requestKey: rk() });
-    } catch (error) {
-      // 唯一索引撞车 = 已经收藏过，直接当成功（重复点击/多端同时点）
-      if (!isUniqueConflict(error)) throw error;
-    }
-    return;
-  }
-  const existing = await findFavorite(ownerId, partId);
-  if (sessionUserId() !== ownerId) throw new Error("登录状态已变更，请重试");
-  if (!existing) return;
-  try {
-    await collection.delete(existing.id, { requestKey: rk() });
-  } catch (error) {
-    // 已不存在（另一端刚删）= 目标状态达成
-    if ((error as { status?: number })?.status !== 404) throw error;
-  }
+  await set(partId, favorite, expectedOwnerId);
 }

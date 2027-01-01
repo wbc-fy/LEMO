@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { siteKit } from "@lemo/cabinet/links";
 import { z } from "zod";
 import { submitQuoteReview } from "@/lib/api/kits/prices";
 import { isUniqueConflict } from "@/lib/api/core";
@@ -11,7 +12,7 @@ import { useAuth } from "@/features/auth/useAuth";
 const labels = { stock: "整盒现货", deposit: "预订定金", balance: "预订尾款", total: "预订全款" };
 const number = z.string().regex(/^[1-9]\d{0,19}$/);
 const quote = z.object({
-  kit: z.string().regex(/^[a-z0-9]{15}$/), platform: z.enum(["taobao","jd","pinduoduo"]),
+  kit: z.string().regex(/^(?:kit:)?[a-z0-9]{15}$/), platform: z.enum(["taobao","jd","pinduoduo"]),
   title: z.string().trim().min(1).max(180), shop: z.string().trim().min(1).max(80),
   variant: z.string().trim().min(1).max(100), sku: z.union([number,z.literal("")]),
   item: number, tmall: z.boolean(), cents: z.number().int().min(1).max(99999999),
@@ -26,27 +27,31 @@ function fresh(d: Draft) {
 
 export default function QuoteReview({ id, name }: { id: string; name: string }) {
   const { user, ready, isRemote } = useAuth();
-  const [draft,setDraft] = useState<Draft>();
+  const local = siteKit(id);
+  const account = local ? user?.id : undefined;
+  const [pending,setDraft] = useState<(Draft & { account?: string })>();
+  const draft = pending?.kit === id && pending.account === account ? pending : undefined;
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const key = "lemo.quote."+id;
   useEffect(()=>{
     const read = () => {
-      if (!location.hash.startsWith("#quote=")) return;
+      if (!location.hash.startsWith("#quote=") || (local && !account)) return;
       setDraft(undefined);
       try {
         const raw = location.hash==="#quote=resume" ? sessionStorage.getItem(key) :
           decodeURIComponent(location.hash.slice(7,12007));
         const d = quote.parse(JSON.parse(raw || ""));
         if (d.kit!==id || !fresh(d)) throw Error();
-        setDraft(d);
+        if (local) history.replaceState(history.state,"",location.pathname+location.search);
+        setDraft({...d,account});
         setMessage("");
       } catch { setMessage("报价已过期或字段不完整，请回商品页重新采集。"); }
     };
     read();
     window.addEventListener("hashchange",read);
     return ()=>window.removeEventListener("hashchange",read);
-  },[id,key]);
+  },[id,key,account,local]);
 
   function clear() {
     setDraft(undefined);
@@ -59,7 +64,8 @@ export default function QuoteReview({ id, name }: { id: string; name: string }) 
     if (!fresh(draft)) { clear(); setMessage("报价已跨日，请重新采集。"); return; }
     setBusy(true);
     try {
-      await submitQuoteReview(user.id, draft);
+      const { account: expected, ...quote } = draft;
+      await submitQuoteReview(expected ?? user.id, quote);
       clear();
       setMessage("已提交审核。只有审核通过的整盒现货价会计入走势。");
     } catch (error) {
@@ -79,7 +85,7 @@ export default function QuoteReview({ id, name }: { id: string; name: string }) 
       <p>请确认是同一版本。审核通过后会公开店铺、商品链接、规格、金额和出货信息。</p>
       <div>
         <button className="lm-btn lm-btn--soft" disabled={busy} onClick={()=>{clear();setMessage("");}}>取消</button>
-        {ready && isRemote && !user ?
+        {!local && ready && isRemote && !user ?
           <Link className="lm-btn lm-btn--primary" href={"/login?returnTo="+encodeURIComponent("/kits/"+id+"#quote=resume")}
             onClick={()=>sessionStorage.setItem(key,JSON.stringify(draft))}>登录后核对</Link> :
           <button className="lm-btn lm-btn--primary" disabled={busy || !ready || !user || !isRemote} onClick={submit}>

@@ -29,6 +29,7 @@
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
+import { sessionUserId } from "@/lib/pocketbase";
 import { loadBuildSession, saveBuildSession, grantVirtualCollectible, currentOwnerId } from "@/lib/api";
 import { buildConfig } from "@/lib/config";
 import type { AssemblyStep, BuildModelDetail, Part, Runner } from "@/lib/types";
@@ -143,6 +144,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
   const total = steps.length;
 
   /* ---------- 核心状态机 ---------- */
+  const [owner] = useState(sessionUserId);
   const [stepIndex, setStepIndex] = useState(0);      // 已完成步骤数（装配快照由此派生）
   const [playing, setPlaying] = useState(false);       // 快速模式自动播放
   const [speed, setSpeed] = useState(1);               // 1×/2×/4×
@@ -196,6 +198,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
   /* ---------- 断点恢复：进入时读取本地存档 ---------- */
   useEffect(() => {
     try {
+      saveSkipRef.current = true;
       const saved = loadBuildSession(model.id);
       if (saved && typeof saved.stepIndex === "number" && saved.stepIndex > 0) {
         setStepIndex(clamp(saved.stepIndex, 0, steps.length));
@@ -228,7 +231,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
   /* ---------- 自动保存（退出前自动保存 / 断点续拼） ----------
      savedFlash 1200ms：「✓ 已保存」提示的闪现时长，够被瞥见又不干扰操作 */
   useEffect(() => {
-    if (!restoredRef.current || total === 0) return;
+    if (owner !== sessionUserId() || !restoredRef.current || total === 0) return;
     // 首轮 effect 运行时断点恢复的状态尚未提交，先跳过一次，避免用初始值覆盖存档
     if (saveSkipRef.current) {
       saveSkipRef.current = false;
@@ -245,11 +248,11 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
       stepOrder: layout === "byPart" ? byPartOrder ?? undefined : undefined,
       completedAt: completed ? new Date().toISOString() : undefined,
       updatedAt: new Date().toISOString(),
-    });
+    }, owner);
     setSavedFlash(true);
     const timer = setTimeout(() => setSavedFlash(false), 1200);
     return () => clearTimeout(timer);
-  }, [stepIndex, speed, mode, model.id, total, completed, layout, byPartOrder]);
+  }, [owner, stepIndex, speed, mode, model.id, total, completed, layout, byPartOrder]);
 
   /* ---------- 快速模式自动播放：按速度档位步进 ----------
      Math.max(400,…) 为防御性下限：当前最快档 2600/4=650ms 不会触及，
@@ -461,6 +464,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
      M2：grantVirtualCollectible 为异步（本地写入 + PocketBase 写穿）。
      幂等语义：granted 已置位则仅提示不重复写；失败时 toast 携带重试回调 */
   const grantCollectible = async () => {
+    if (owner !== sessionUserId()) return;
     if (granted) {
       toast.show("已收入展柜虚拟分区，无需重复添加", "info");
       return;
@@ -475,6 +479,7 @@ export default function useBuildSession(model: BuildModelDetail): BuildSessionAp
       cover: model.cover,
       achievementIds: earnedAchievements.map((a) => a.id),
     });
+    if (owner !== sessionUserId()) return;
     if (ok) {
       setGranted(true);
       toast.show("已加入数字展柜 · 虚拟收藏分区 ✦");

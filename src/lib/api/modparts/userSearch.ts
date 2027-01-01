@@ -1,11 +1,11 @@
-import { deriveAvatarCover, isIntentionalMock, remoteBoot, rk, type Row } from "../core";
+import { isIntentionalMock, remoteBoot, rk, type Row } from "../core";
 import { mockModParts } from "../../mock/modparts";
 import { mockUsers } from "../../mock/users";
 import { pb } from "../../pocketbase";
 import { rankMatches } from "../../searchRank";
 import type { ModPart } from "../../types";
 import {
-  mapPartRow, matchDesignerKeyword, pickRepresentative,
+  sortDesigners, publicAuthor, matchDesignerKeyword, pickRepresentative,
   type DesignerSort, type ModPartDesigner,
 } from "./catalog";
 
@@ -61,13 +61,6 @@ async function queryUsersServer(opts: {
 
 /** 服务端行 → UserEntry（users 行 + codes；作品走 mapPartRow 统一映射） */
 function toUserEntry(row: UserQueryRow): UserEntry {
-  const user = row.user ?? undefined;
-  const authorById = new Map<string, Row>(user ? [[String(user.id), user]] : []);
-  const works = (row.works ?? [])
-    .filter(raw => raw.status === "published" && raw.authorId === row.id)
-    .map((raw) => mapPartRow(raw, new Map(), authorById))
-    .filter((part): part is ModPart => Boolean(part?.id));
-  const handle = String(user?.handle ?? "");
   const codes = Array.isArray(row.codes)
     ? row.codes.map(String)
     : String(row.codes ?? "")
@@ -77,15 +70,10 @@ function toUserEntry(row: UserQueryRow): UserEntry {
   /* certified 独立列是权威位；codes 里缺它时补上（防 group_concat 顺序/缺列退化） */
   if (row.certified && !codes.includes("certified")) codes.unshift("certified");
   return {
-    id: String(row.id),
-    handle,
-    name: String(user?.name ?? "") || handle || "用户",
-    bio: String(user?.bio ?? ""),
-    avatar: user ? deriveAvatarCover(user) : undefined,
-    official: Boolean(row.official),
-    worksCount: Number(row.worksCount || 0),
-    lastWorkAt: String(row.lastWorkAt || ""),
-    works: pickRepresentative(works),
+    ...publicAuthor({
+      ...row,
+      works: (row.works ?? []).filter(raw => raw.status === "published" && raw.authorId === row.id),
+    }, "用户"),
     codes,
   };
 }
@@ -94,26 +82,7 @@ function toUserEntry(row: UserQueryRow): UserEntry {
 export function sortUsers<
   T extends { official?: boolean; codes?: string[]; worksCount: number; lastWorkAt?: string; name: string }
 >(list: T[], sort: DesignerSort): T[] {
-  const certified = (entry: T) => (entry.codes?.includes("certified") ? 1 : 0);
-  const copy = [...list];
-  if (sort === "latest") {
-    return copy.sort(
-      (a, b) =>
-        (b.lastWorkAt ?? "").localeCompare(a.lastWorkAt ?? "") ||
-        b.worksCount - a.worksCount ||
-        a.name.localeCompare(b.name)
-    );
-  }
-  if (sort === "works") {
-    return copy.sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name));
-  }
-  return copy.sort(
-    (a, b) =>
-      certified(b) - certified(a) ||
-      Number(Boolean(b.official)) - Number(Boolean(a.official)) ||
-      b.worksCount - a.worksCount ||
-      a.name.localeCompare(b.name)
-  );
+  return sortDesigners(list, sort, entry => Number(!!entry.codes?.includes("certified")));
 }
 
 /**

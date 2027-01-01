@@ -34,16 +34,13 @@ import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/l
 import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { SiteKitLibrary } from "./SiteKitLinks";
+import { defaultBrowse } from "./siteListing";
+import { useSiteLibrary, SiteResults, readTrends } from "./SiteKitLinks";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 
 const noRows: Kit[] = [];
 const blank = { literal: false, trend: false, sort: "" as LibrarySort, line:"", productType: "", keyword: "", grade: "", brand: "", scale: "" };
-
-function defaultBrowse(q: typeof blank) {
-  return !q.trend && !q.keyword && !q.brand && !q.grade && !q.line && !q.scale && !q.productType && !q.sort;
-}
 
 let lastLibrary: (KitPosition & { order?: string[]; owner: string; seed: number; generation: number; query: typeof blank; page: number; grid: boolean }) | undefined;
 
@@ -86,6 +83,8 @@ export function Library({ request }: { request?: string }) {
   const restore = useRef<KitPosition | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(blank);
+  const {sorted:site,trendMissing} = useSiteLibrary({query,watch,owned,seed,enabled:sharedAccount && !!owner});
+  const siteCount = site?.items.length ?? 0;
   const [hints, setHints] = useState<KitHints>();
   const [typing, setTyping] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -186,11 +185,8 @@ export function Library({ request }: { request?: string }) {
     let active = true;
     availableTrends.current = [];
     const timer = window.setTimeout(() => controller.abort(), 15000);
-    fetch(businessApi("/api/kits/trends"), { signal: controller.signal })
-      .then(async res => {
-        if (!res.ok) throw Error();
-        const ids: string[] = await res.json();
-        if (!Array.isArray(ids) || !ids.every(id=>typeof id==="string" && /^[a-z0-9]{15}$/.test(id))) throw Error();
+    readTrends(businessApi("/api/kits/trends"),controller.signal)
+      .then(ids => {
         if (active && !controller.signal.aborted) {
           availableTrends.current = ids;
           setTrends(old=>old && old.join()===ids.join() ? old : ids);
@@ -350,21 +346,22 @@ export function Library({ request }: { request?: string }) {
       <button type="button" className={"lm-chip" + (query.trend ? " lm-chip--active" : "")}
         aria-pressed={!!query.trend} onClick={toggleTrend}>热门趋势</button>
       {showGrade && grades}
-      <span role="status" className="lm-catalog-count">{state==="loading" ? "查询中…" : total ? "共 "+total+" 款" : ""}</span>
+      <span role="status" className="lm-catalog-count">{state==="loading" ? "查询中…" : total + siteCount ? "共 "+(total+siteCount)+" 款" : ""}</span>
       <button className="lm-icon-btn lm-catalog-toggle" type="button" aria-label={grid?"切换到列表":"切换到图鉴"} onClick={()=>setGrid(!grid)}>
         {grid ? <IconRows size={19}/> : <IconGrid size={19}/>}
       </button>
     </div>
-    {sharedAccount && !query.trend && <SiteKitLibrary query={query} />}
+    {trendMissing && <p role="status">本站热门趋势暂不可用</p>}
+    {site && <SiteResults key={JSON.stringify(query)} {...site} />}
     <KitSearchTools library keyword={query.keyword} hints={state === "ready" ? hints : undefined}
-      empty={state === "ready" && !total} literal={query.literal} onPick={word => search(word)}
+      empty={state === "ready" && !total && !siteCount} literal={query.literal} onPick={word => search(word)}
       onLiteral={literal => { setTyping(false); setPage(1); setQuery({ ...query, literal }); }} />
     {state === "ready" && total > 0 && kind !== "exact" && <p className="lm-meta" role="status">
-      {kind === "similar" ? "没有完全匹配的模型，以下是相近型号" : "没有相关型号，试试这些模型"}
+      {siteCount > 0 && "共享目录 · "}{kind === "similar" ? "没有完全匹配的模型，以下是相近型号" : "没有相关型号，试试这些模型"}
     </p>}
     {!!priceWindow && <p className="lm-meta">按今日各平台最低参考价排序，暂无报价的型号排在最后</p>}
     {state==="error" && <p role="alert">暂时无法查询</p>}
-    {state==="ready" && !total && <p role="status">{query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : sharedAccount ? "共享目录没有匹配的商品" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
+    {state==="ready" && !total && !siteCount && <p role="status">{sharedAccount ? "共享目录没有匹配的商品" : query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
     <div ref={list} className="lm-library-grid">{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}

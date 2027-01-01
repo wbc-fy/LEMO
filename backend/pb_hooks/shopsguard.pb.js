@@ -26,6 +26,8 @@
 
 onRecordUpdateRequest(
   (e) => {
+    if (require(__hooks + "/_edition.js").toolsOnly() && !e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin"))
+      throw new ForbiddenError("工具站未开放店铺编辑");
     const record = e.record;
     const original = record.original();
     /* R-14：只对「url 真被改动」的请求做协议校验与复核位流转。trim 后比较，
@@ -91,6 +93,8 @@ onRecordUpdateRequest(
 
 onRecordCreateRequest(
   (e) => {
+    if (require(__hooks + "/_edition.js").toolsOnly() && !e.auth?.isSuperuser() && !e.auth?.getBool("isAdmin"))
+      throw new ForbiddenError("工具站未开放店铺编辑");
     /* R-14：create 恒校验 url（不区分角色——脏链不该再新入库） */
     const record = e.record;
     const urlNow = (record.getString("url") || "").trim();

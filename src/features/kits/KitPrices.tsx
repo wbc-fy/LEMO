@@ -26,9 +26,9 @@ export function usePriceWindow() {
   return stamp;
 }
 
-async function readOrder() {
+export async function readOrder(read = listDayQuotes) {
   const now = currentHour();
-  const quotes = await listDayQuotes(now);
+  const quotes = await read(now);
   const amounts: Record<string, number> = {};
   const labels: Record<string, string> = {};
   for (const [id, { cents, market }] of Object.entries(dailyLowest(quotes, now))) {
