@@ -24,7 +24,10 @@ it("展柜、模型库和国内账号与站点帖子、改件、互动、订阅�
   }
   for (const side of ["tools", "site"] as const) expect(collectionSide("users", side)).toBe(side);
   for (const side of ["tools", "site"] as const) expect(pbSide("/api/lemo/self-flags", side)).toBe(side);
-  expect(nextSide("/api/search/kits?q=abc")).toBe("tools");
+  expect(pbSide("/api/collections/kit_requests/records")).toBe("site");
+  expect(nextSide("/api/kit-tags?q=abc")).toBe("site");
+  expect(nextSide("/api/search/kits?q=abc")).toBe("site");
+  expect(nextSide("/api/search/kits?catalog=1")).toBe("site");
   expect(nextSide("/api/cabinet/photos?id=abc")).toBe("tools");
   for (const action of ["job-status", "play-url", "upload-ticket"]) expect(nextSide("/api/mod-parts/" + action)).toBe("site");
 });

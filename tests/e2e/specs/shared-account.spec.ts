@@ -9,9 +9,16 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   const site = process.env.E2E_SITE_PB!;
   const tools = process.env.E2E_PB_URL!;
   const wrong: string[] = [];
+  let checkingSearch = false;
   const successes = new Set<string>();
   page.on("request", req => {
     const url = new URL(req.url());
+    if (checkingSearch && (url.origin === tools || url.origin === process.env.E2E_BASE_URL)) {
+      const content = [url.searchParams.toString(), req.headers().referer, req.postData()].join(" ");
+      if (url.pathname.startsWith("/api/search/") ||
+          ["仅本站联验型号","联验厂"].some(word => content.includes(word) || content.includes(encodeURIComponent(word))))
+        wrong.push("完整站检索内容误入共享端 " + url.pathname);
+    }
     if (url.origin === tools && (url.pathname.includes("/agent_memories/") ||
         url.pathname.includes("/kit_quote_reviews/") ||
         (url.pathname.includes("/owned_models/") && req.method() === "PATCH" && req.postData()?.includes("kit:sitefixture")) ||
@@ -187,11 +194,15 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await page.getByRole("button", {name:/^(拍照入柜|入柜)$/}).first().click();
   await page.locator("#item-name").fill(itemName);
   await picker.click();
+  checkingSearch = true;
+  await page.getByLabel("搜索具体型号",{exact:true}).fill("仅本站联验型号");
+  await expect(page.locator(".lm-kit-result").filter({hasText:"仅本站联验型号"})).toBeVisible();
   await page.getByRole("button", {name:"本站型号"}).click();
   await page.getByRole("button", {name:"仅本站联验型号"}).click();
   await page.getByRole("button", {name:"改件",exact:true}).click();
   await page.getByRole("button", {name:/仅本站联验改件/}).click();
   await complete.click();
+  checkingSearch = false;
   const relation = tools + "/api/collections/owned_model_parts/records";
   const added = page.waitForResponse(r => r.url().startsWith(relation) && r.request().method() === "POST");
   await page.getByRole("button", {name:"保存入库",exact:true}).click();
@@ -229,6 +240,7 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("link",{name:"#仅本站联验型号",exact:true})).toBeVisible();
   await expect(page.getByRole("link",{name:"#仅本站联验改件",exact:true})).toBeVisible();
   // 使用已有搜索和标签页。私人关联、未入目录型号均不进入公开反查。
+  checkingSearch = true;
   await page.goto(full + "/kits");
   // 默认推荐按个人偏好混排，不能假定任意型号必在首屏。按厂商核对完整可见集合。
   await expect(page.locator(".lm-catalog-count")).toContainText("共");
@@ -247,6 +259,8 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.locator("h1").filter({hasText:"仅本站联验型号"})).toBeVisible();
   await expect.poll(() => page.locator('img[alt="仅本站联验型号"]').first().evaluate((img:HTMLImageElement) =>
     img.src.startsWith("blob:") && img.naturalWidth > 0)).toBe(true);
+  checkingSearch = false;
+  expect(wrong).toEqual([]);
   const followBrand = page.getByRole("button",{name:"追踪联验厂",exact:true});
   await followBrand.click();
   await expect(page.getByRole("button",{name:"取消追踪联验厂",exact:true})).toBeVisible();

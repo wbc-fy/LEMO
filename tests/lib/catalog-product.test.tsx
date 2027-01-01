@@ -3,8 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-libr
 import { afterEach, expect, it, vi } from "vitest";
 import { useCatalogState } from "@/features/kits/useSiteCatalog";
 import { useWatchUpdates } from "@/features/kits/useKitWatch";
-import { catalogLooks } from "@/features/kits/catalogLooks";
-import { defineTag } from "@/lib/kitTags/model";
+import { catalogSuggestions } from "@/features/kits/catalogLooks";
 import { Card } from "@/features/kits/KitCard";
 import { KitHit } from "@/features/kits/KitHit";
 
@@ -75,20 +74,19 @@ it("未加载、服务失败、重试后空结果和撤权分别处理，过期�
   expect(result.current.value).toBeNull();
 });
 
-it("相似推荐复用两类核验特征与品牌排除，不查询共享图库或使用裸编号", async ()=>{
-  const payload=JSON.stringify(["白发","红瞳"].map(label=>({tagId:defineTag(label).tagId,scope:"intrinsic",polarity:"present"})));
-  const rows=["甲厂","乙厂","甲厂"].map((brand,i)=>({
-    brand,id:"sitefixture000"+(i+1),title:"样本"+i,review:{edition:"a",head:"b",payload},productType:"机娘",
-  }));
-  const get = vi.fn(async(url:URL,init:RequestInit)=>{
-    expect(url.origin).toBe("https://catalog.invalid");
-    expect(init.headers).toEqual({Authorization:"owner"});
-    return Response.json({items:url.searchParams.has("id")?rows.slice(0,1):rows,more:false});
+it("相似推荐两种来源都走本站，受限候选再次验权并保持混排顺序", async ()=>{
+  const bare=id.slice(4);
+  const get = vi.fn(async(url:string,init:RequestInit)=>{
+    expect(url.startsWith("/api/kits/similar?id=")).toBe(true);
+    expect(init.headers).toEqual({Authorization:"Bearer owner"});
+    const source=decodeURIComponent(url.split("=")[1]);
+    return Response.json({id:source,items:source===id?[{id:bare}]:[{id},{id:"sitefixture0002"}]});
   });
   vi.stubGlobal("fetch",get);
-  expect(await catalogLooks(id.slice(4))).toEqual([]);
-  expect(get).not.toHaveBeenCalled();
-  expect((await catalogLooks(id)).map(row=>row.id)).toEqual(["kit:sitefixture0002"]);
+  site.readKits.mockResolvedValueOnce([kit]);
+  expect((await catalogSuggestions(bare)).items.map(row=>row.id)).toEqual([id,"sitefixture0002"]);
+  expect(site.readKits).toHaveBeenCalledWith([id]);
+  expect((await catalogSuggestions(id)).items.map(row=>row.id)).toEqual([bare]);
   expect(get).toHaveBeenCalledTimes(2);
 });
 

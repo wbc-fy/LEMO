@@ -33,6 +33,15 @@
   white-space: nowrap;
   max-width: 40vw;
 }
+.topbar > button {
+  flex: none;
+  white-space: nowrap;
+  min-height: var(--lemo-touch-min);
+}
+.recover,
+.savedTip {
+  margin-inline-start: auto;
+}
 .savedTip {
   font-size: 12px;
   color: var(--lemo-success);

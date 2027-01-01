@@ -118,7 +118,8 @@ async function writeSession(state: BuildSessionState, account: string): Promise<
       if (version(cloud.data) === version(state)) {
         if (sameSession(cloud.data, state)) return true;
         // 保留本机活动档及待同步标记，重启仍从这里继续。下次编辑再生成新版本。
-        storageSet(keys.file(state.modelId) + ":conflict", state);
+        if (storageSet(keys.file(state.modelId) + ":conflict", state))
+          window.dispatchEvent(new Event("lemo:build-sessions"));
         return false;
       }
       // 保留最近一份未上传的冲突快照，不能在设备时钟偏差时直接丢掉用户操作。
@@ -153,13 +154,15 @@ function pendingIds(key: string) {
   return new Set<string>(Array.isArray(ids) ? ids.filter(id => typeof id === "string" && id.length > 0) : []);
 }
 
-export function queueBuildSession(owner: string, state: BuildSessionState, stored: boolean) {
+export function queueBuildSession(owner: string, state: BuildSessionState, stored: boolean, requireQueue = false) {
   const { pending } = sessionKeys(owner, buildConfig);
   const queued = stored && storageSet(pending, [...pendingIds(pending).add(state.modelId)]);
+  if (requireQueue && !queued) return false;
   // 隐私模式或本机配额耗尽时仍保留原有的联网直传机会。
   void remoteBoot().then(ok => {
     if (ok) return queued ? flushSession(owner, state.modelId) : upsertSession(state, owner);
   });
+  return queued;
 }
 
 function flushSession(owner: string, modelId: string) {

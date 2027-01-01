@@ -1,6 +1,6 @@
 // 先由 PB 解析真实集合，避免 records 和 files 改用内部集合编号后越界。
 const toolCollections = new Set([
-  "kits", "kit_prices", "kit_quote_reviews", "kit_requests", "kit_tag_audits", "kit_tag_proposals",
+  "kits", "kit_prices", "kit_quote_reviews", "kit_tag_audits", "kit_tag_proposals",
   "kit_tag_definitions", "kit_tag_decisions",
   "build_models", "build_sessions", "cabinet_stages", "collection_sets", "owned_albums",
   "owned_model_parts", "owned_models", "virtual_collectibles",

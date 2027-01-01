@@ -19,9 +19,15 @@ export function similarity(a: Vector, b: Vector) {
   return dot / (a.norm * b.norm);
 }
 
-async function encode(input: { text: string } | { image: string; discover: true }, signal: AbortSignal) {
+export function clipPort() {
   const port = Number(process.env.LEMO_CLIP_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+  return port;
+}
+
+async function encode(input: { text: string } | { image: string; discover: true }, signal: AbortSignal) {
+  const port = clipPort();
+  if (!port) return;
   try {
     const res = await fetch("http://127.0.0.1:" + port + "/encode", {
       method: "POST",

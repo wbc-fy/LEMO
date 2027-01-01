@@ -296,7 +296,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     localDb.prepare("UPDATE users SET isAdmin=1 WHERE id=?").run(b.id);
     const {verifyConfirmation} = await import("./paired-confirmation.integration.mjs");
     await verifyConfirmation({here,there,origin,a,b,cn,cnDb,localDb});
-    await verifySiteCatalog({here,origin,a,b,cn,full,localDb});
+    await verifySiteCatalog({here,there,origin,a,b,cn,full,localDb});
     const initial = await manage({});
     assert.equal(initial.status,200);
     const note = "合成数据审核";

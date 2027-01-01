@@ -1,6 +1,6 @@
-import { quickBinding, siteKit, validModelLinks, type KitChange } from "@lemo/cabinet/links";
+import { kitReference, quickBinding, siteKit, validModelLinks, type KitChange } from "@lemo/cabinet/links";
 import { sharedAccount, toolsOnly } from "../core/site-routing";
-import { listModTagsByRow, siteKitBatch } from "./modTags";
+import { listModTagsByRow, siteKitBatch, type OwnedModTag } from "./modTags";
 import { cabinetOwner } from "./identity";
 import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig } from "../../config";
@@ -99,7 +99,7 @@ export async function saveOwnedModel(
   edit?: PhotoEdit | null,
   coverIndex?: number | null,
   syncVisibility = false,
-  onConfirmed?: (version: string, photos?: ModelPhoto[]) => void,
+  onConfirmed?: (version: string, photos?: ModelPhoto[], kits?: OwnedModTag[]) => void,
   kitChange?: KitChange,
 ): Promise<OwnedModel> {
   if (!validModelLinks(item.kitId, [])) throw new CabinetConflict("请重新选择型号");
@@ -142,7 +142,22 @@ export async function saveOwnedModel(
   }
   if (edit && (edit.add.length || edit.remove.length)) {
     // 文字成功、照片请求中断时，仅允许使用本次写入的回执继续，绝不采纳未知的新版本。
-    onConfirmed?.(String(row.updated));
+    let confirmedKits: OwnedModTag[] | undefined;
+    if (kitChange) {
+      // 主记录及型号已在同一事务提交。只接收此次提交的目标，不能把并发新增的改件纳入解除基线。
+      const links = await listModTagsByRow(String(row.id), true).catch(() => {
+        throw new CabinetConflict("文字已保存，未能确认型号关联，请刷新后核对");
+      });
+      checkOwner(item.ownerId);
+      confirmedKits = links.filter(link => kitReference(link.modPartId));
+      const expected = kitChange.keep || kitChange.next;
+      if (confirmedKits.length !== Number(!!expected) ||
+          (kitChange.keep && confirmedKits[0].id !== kitChange.keep) ||
+          (kitChange.next && confirmedKits[0].modPartId !== kitChange.next))
+        throw new CabinetConflict("型号关联已变化，请刷新后核对");
+    }
+    if (confirmedKits) onConfirmed?.(String(row.updated), undefined, confirmedKits);
+    else onConfirmed?.(String(row.updated));
     try {
       const { receipt, cover } = await editAlbum("owned_models", item, row, edit, coverIndex, onConfirmed);
       return patchLocalModel(savedModel({ ...item, cover }, receipt));

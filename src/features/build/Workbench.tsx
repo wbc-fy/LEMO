@@ -122,8 +122,8 @@ export default function Workbench({ model }: WorkbenchProps) {
     <div className={styles.wrap}>
       {/* ============ 顶部栏：返回 / 模型名 / 保存状态 / 更多 ============ */}
       <WorkbenchTopbar
-        modelName={model.name}
-        integrity={model.integrity}
+        model={model}
+        onPause={() => { if (playing) togglePlaying(); }}
         savedFlash={savedFlash}
         onBack={() => router.push("/build")}
         onOpenSource={() => setMoreOpen(true)}

@@ -11,6 +11,7 @@ type SearchTools = Pick<ReturnType<typeof createKitDiscovery>, "kitHints" | "sel
   & Pick<ReturnType<typeof createKitMatching>, "kitSearchText" | "kitMatcher" | "orderKits">
   & Pick<ReturnType<typeof createKitQuery>, "kitGroups"> & {
     client: () => PocketBase;
+    publicCatalogClient?: () => PocketBase;
     backend: () => string;
     businessApi: (path: string) => string;
     catalogUrl: string;
@@ -33,7 +34,7 @@ type SearchTools = Pick<ReturnType<typeof createKitDiscovery>, "kitHints" | "sel
 
 // 公开目录和标题的短缓存属于当前站点实例。每次读库才取客户端，避免固定登录态。
 export function createKitSearch({
-  client, backend, businessApi, catalogUrl, timeoutSignal, unpackCatalog, withKitTitle,
+  client, publicCatalogClient, backend, businessApi, catalogUrl, timeoutSignal, unpackCatalog, withKitTitle,
   kitHints, selectKits, rankSearchKits, kitSearchText, lineCounts, kitLines, pbGroups,
   kitGroups, kitMatcher, orderKits, derivePhotoList, derivePhotoUrl, isIntentionalMock,
   q, remoteBoot, rk, parseKits, localCatalog,
@@ -76,7 +77,7 @@ export function createKitSearch({
 
   type SearchPage = { hints?: KitHints; items: Kit[]; total: number; kind?: MatchKind };
   // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
-  type LibraryPage = { titles?: CatalogTitles; bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
+  type LibraryPage = { scores?: Record<string,number>; titles?: CatalogTitles; bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
   async function requestIndex(query: KitQuery, page: number, view: "summary" | "library", signal?: AbortSignal) {
     // 兼容没有 AbortSignal.any 的 WebView。用户换词和索引超时走不同的回退路径。
@@ -87,7 +88,7 @@ export function createKitSearch({
     const timer = setTimeout(cancel, 6000);
     try {
       const response = await fetch(businessApi("/api/search/kits"), {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", redirect: "error", mode: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...query, page, view }), signal: controller.signal,
       });
       if (!response.ok) throw Error("模型索引不可用");
@@ -136,12 +137,31 @@ export function createKitSearch({
     return task;
   }
 
+  // 跨站只允许固定的匿名目录读取。索引故障、筛选和订阅都在本站匹配，不能回退到跨站条件查询。
+  let snapshot: { until: number; data: Promise<Kit[]> } | undefined;
+  function publicRows() {
+    if (!publicCatalogClient) throw Error("未配置共享目录");
+    if (snapshot && snapshot.until > Date.now()) return snapshot.data;
+    const data = Promise.all([publicCatalogClient().collection("kits").getFullList({
+      fields: ["id","sourceUrl","releaseDate","collectionId","collectionName","photo","photoCredit","photoSourceUrl",...fields].join(","),
+      sort: "name,id", requestKey: rk(),
+    }), kitTitles()]).then(([rows,titles]) => parseKits(rows.map(row => row.photo
+      ? {...row, imageUrl: derivePhotoUrl(row,"640x0")} : row)).map(kit => withKitTitle(kit,titles)));
+    if (typeof window !== "undefined") {
+      snapshot = {until: Date.now()+30_000, data};
+      data.catch(() => { if (snapshot?.data === data) snapshot = undefined; });
+    }
+    return data;
+  }
+
   // 精确筛选后再排序。显式演示或未配置索引的自建站仍可用文字资料浏览。
   async function libraryCandidates(query: KitQuery & { trend: boolean }, trends?: string[] | null): Promise<LibraryPage> {
     if (backend() !== "mock") {
+      if (publicCatalogClient && query.trend) return catalogCandidates(await publicRows(),query,trends);
       try {
         return await libraryIndex(query);
       } catch {
+        if (publicCatalogClient) return catalogCandidates(await publicRows(),query,trends);
         if (!(await remoteBoot())) throw Error("资料库暂不可用");
       }
     }
@@ -158,25 +178,30 @@ export function createKitSearch({
     if (query.trend && !allowed) throw Error("热门趋势暂不可用");
     const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
     const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
-    const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal);
+    const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal, undefined, true);
     const { rows, kind } = result;
-    return { hints: query.keyword ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+    orderKits(rows, query);
+    return { scores:result.scores, hints: query.keyword && !/^\d{13}$/.test(query.keyword) ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
   }
 
   async function searchKits(query: KitQuery, page: number, signal?: AbortSignal): Promise<SearchPage> {
     // 搜索页一次往返返回可展示的公开摘要，跳过健康探针、译名和详情的串行等待。
-    if (query.catalog && query.keyword && backend() !== "mock" && !/^\d{13}$/.test(query.keyword)) {
+    const shared = !!publicCatalogClient && backend() !== "mock";
+    if (shared && !query.catalog) query = {...query, literal:true};
+    if (shared || (query.catalog && query.keyword && backend() !== "mock" && !/^\d{13}$/.test(query.keyword))) {
       try {
         const result = await requestIndex(query, page, "summary", signal);
         if (Array.isArray(result.items) && Number.isSafeInteger(result.total)) return result;
       } catch (error) {
         if (signal?.aborted) throw error;
-        // 兼容旧服务和未配置索引的部署，沿用 PB 文字检索。
+        // 兼容旧服务和未配置索引的部署。
       }
     }
     if (signal?.aborted) throw new Error("搜索已取消");
-    if (query.catalog && query.keyword && !/^\d{13}$/.test(query.keyword) && backend() === "mock") {
-      const result = await libraryCandidates({ ...query, trend: false });
+    if (shared || (query.catalog && query.keyword && !/^\d{13}$/.test(query.keyword) && backend() === "mock")) {
+      const result = shared ? catalogCandidates(await publicRows(), {...query, trend:false})
+        : await libraryCandidates({ ...query, trend: false });
+      if (signal?.aborted) throw new Error("搜索已取消");
       return { items: (result.catalogRows ?? []).slice((page-1)*KIT_PAGE_SIZE, page*KIT_PAGE_SIZE),
         kind: result.kind, hints: result.hints, total: result.facets.length };
     }
@@ -257,6 +282,7 @@ export function createKitSearch({
 
   // 选厂后只取该厂商的检索字段。先按全量索引分类，再为当前页加载图片及详情。
   async function brandCatalog(brand:string) {
+    if (publicCatalogClient) return {brand,kits:(await publicRows()).filter(k=>k.brand===brand),local:false};
     const local=!(await remoteBoot());
     if (local && !isIntentionalMock()) throw new Error("机体库暂不可用");
     const kits=local
@@ -283,6 +309,7 @@ export function createKitSearch({
   // 追踪厂商仅拉取索引字段。一次读取多个厂商，不为每款模型请求详情。
   async function watchedKits(brands: string[], ids: string[]): Promise<Kit[]> {
     if (!brands.length && !ids.length) return [];
+    if (publicCatalogClient) return (await publicRows()).filter(k => ids.includes(k.id) || brands.includes(k.brand ?? ""));
     if (!(await remoteBoot())) {
       if (!isIntentionalMock()) throw new Error("资料库暂不可用");
       return (await localCatalog(true)).filter(k => ids.includes(k.id) || (k.sourceUrl && brands.includes(k.brand ?? "")));

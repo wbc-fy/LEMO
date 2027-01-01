@@ -21,13 +21,16 @@ type Link = { id: string; modPartId: string };
 
 // 完整编辑中的型号替换随主记录一起提交。旧关联只能用读取时的行号确认，不能
 // 根据提交时的最新关系推断解除意图。单条显式解除继续用原 DELETE ?unlink=行号。
-export function kitChangeForEdit(rows: readonly Link[], kitId: string | undefined, selected: readonly string[]): KitChange | undefined {
+export function kitChangeForEdit(rows: readonly Link[], kitId: string | undefined, selected: readonly string[], verifyCurrent = false): KitChange | undefined {
   if (!validModelLinks(kitId, selected)) throw Error("请重新选择型号");
   const previous = rows.filter(link => kitReference(link.modPartId));
   const target = selected.find(kitReference);
   const kept = previous.find(link => link.modPartId === target);
-  if (previous.length <= 1 && (kept || (!target && !kitId))) return;
-  if (!target && !previous.length) return;
+  // 照片或封面重试需核对刚确认的行号，即便型号未再变化。不能让另一个设备的替换被旧表单覆盖。
+  if (!verifyCurrent) {
+    if (previous.length <= 1 && (kept || (!target && !kitId))) return;
+    if (!target && !previous.length) return;
+  }
   if (target && !kept && !siteKit(target)) throw Error("关联已变化，请刷新");
   return { expected: previous.map(link => link.id), next: kept ? "" : target ?? "", keep: kept?.id ?? "" };
 }

@@ -5,7 +5,6 @@ import { SimilarKits, useSimilarKits } from "@/features/kits/SimilarKits";
 
 const auth = vi.hoisted(()=>({token:"lweb_test",change:()=>{}}));
 vi.mock("@/lib/api/core/site-routing",()=>({sharedAccount:true}));
-vi.mock("@/lib/kitTags/catalog",()=>({readSiteSnapshots:async()=>[{images:["仅当前账号可用"]}]}));
 vi.mock("@/lib/pocketbase",()=>({
   sessionUserId:()=>auth.token || null,
   pb:()=>({authStore:{token:auth.token,onChange(fn:()=>void){auth.change=fn;return ()=>{};}}}),

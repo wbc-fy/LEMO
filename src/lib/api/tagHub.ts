@@ -57,7 +57,7 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
   const byKit = sharedAccount && posts ? 'kitId!="" || tags~"乐模 型号/kit:"' : "kitId.brand=" + q(brand);
   const source = !posts && sharedAccount ? (delegated ? toolPb() : toolPublic()) : pb();
   const index = (legacy: boolean) => source.collection(collection).getFullList<Row>({
-    filter: visible + " && (" + (legacy ? byKit : exact + " || " + byKit) + ")",
+    filter: sharedAccount && !posts ? visible : visible + " && (" + (legacy ? byKit : exact + " || " + byKit) + ")",
     fields: "id,kitId," + (posts ? "tags" : "productLine,brand,created"), sort: "-created,id", requestKey: rk(),
   });
   const rows = await index(false).catch(error => {
@@ -66,7 +66,7 @@ async function linePage(collection: "posts" | "owned_models", tag: SiteTag, page
   });
   const exactTag = tagKey(tag);
   const direct = (row: Row) => posts ? Array.isArray(row.tags) && row.tags.includes(exactTag) : tag.kind === "brand" ? row.brand === tag.value : row.productLine === tag.value;
-  const versions = [...new Set(rows.filter(row => row.kitId && !direct(row)).map(row => String(row.kitId)))];
+  const versions = [...new Set(rows.filter(row => row.kitId && !siteKit(String(row.kitId)) && !direct(row)).map(row => String(row.kitId)))];
   const related = new Set<string>();
   for (let i = 0; i < versions.length; i += 40) {
     const batch = await (sharedAccount ? toolPb() : pb()).collection("kits").getList<Kit>(1, 40, {
@@ -196,7 +196,7 @@ async function familyParts(tag: SiteTag, page: number): Promise<Results> {
   if (links.length) {
     const brand = tag.value.split(" · ")[0];
     const kits = await (sharedAccount ? toolPb() : pb()).collection("kits").getFullList<Kit>({
-      filter: "brand=" + q(brand), requestKey: rk(),
+      filter: sharedAccount ? undefined : "brand=" + q(brand), requestKey: rk(),
       fields: tag.kind === "brand" ? "id,brand" : "id,name,brand,productNo,aliases,sourceUrl,grade,productType",
     });
     const ids = await familySiteIds(tag,links.map(row => String(row.kitId)));

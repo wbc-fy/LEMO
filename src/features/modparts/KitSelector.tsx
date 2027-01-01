@@ -16,7 +16,7 @@ import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSlid
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
 import { kitLines } from "@/lib/kitLines";
-import { brandCatalog, brandResults, filterBrandKits, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/kits/search";
+import { combinedCandidates, brandCatalog, brandResults, filterBrandKits, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/kits/search";
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
@@ -138,20 +138,32 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
   }, [scope, recentKey, source, canReadSite]);
   const readHistory = useCallback(() => kitsByIds(history), [history]);
   const authenticated = canReadSite && (bySite || history.some(siteKit));
-  const catalogState = useCatalogState(authenticated ? bySite ? readCatalog : readHistory : null);
+  const mixed = canReadSite && scope === "全部机体";
+  const catalogState = useCatalogState(mixed || bySite && canReadSite ? readCatalog : authenticated ? readHistory : null);
+  const site = mixed ? catalogState.value : undefined;
+  const [partial, setPartial] = useState(false);
+  const incomplete = mixed && (catalogState.failed || partial);
+  const lastSite = useRef<Kit[] | null | undefined>(undefined);
   const filteredRows = useMemo(() => {
     const list = catalogState.value ?? [];
     const filters = { ...query, brand:brand || query.brand, line };
     return bySite ? filterBrandKits(list, filters)
       : matchHistory(list, filters, line);
   }, [catalogState.value, brand, query, line, bySite]);
-  const rows = authenticated ? filteredRows.slice(0, page * KIT_PAGE_SIZE) : loadedRows;
+  const rows = authenticated ? filteredRows.slice(0, page * KIT_PAGE_SIZE)
+    : loadedRows.filter(row => !siteKit(row.id) || site?.includes(row));
   const total = authenticated ? filteredRows.length : loadedTotal;
-  const state = !authenticated ? loadState : catalogState.loading ? "loading" : catalogState.value ? "ready" : "error";
+  const state = mixed && catalogState.loading ? "loading" : !authenticated ? loadState : catalogState.loading ? "loading" : catalogState.value ? "ready" : "error";
   const lines = (byLine ? fitOptions : scope === "已选" ? draft.filter(isFitScope) : [])
     .filter(line => matchesScope(line, query.keyword) && matchesScope(line, query.brand));
   useEffect(() => {
     let active = true;
+    setPartial(false);
+    if (mixed && lastSite.current !== site) {
+      lastSite.current = site;
+      setRows([]);
+      if (page !== 1) { setPage(1); return; }
+    }
     if (authenticated || scope === "产品线") {
       setRows([]);
       setTotal(0);
@@ -165,6 +177,14 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
         const filters = brand ? { ...query, brand } : query;
         const result = await (async () => {
           if (scope === "全部机体") {
+            if (mixed) {
+              const { filteredPage } = await import("@/lib/api/kits/budget");
+              const catalog = await combinedCandidates({ ...filters, line, trend:false }, site ?? []);
+              if (!active) return {items:[], total:0};
+              const next = await filteredPage({ ids:catalog.facets.map(row => row.id), partial:catalog.partial }, page, site ?? []);
+              if (active) setPartial(!!next.snapshot.partial);
+              return next;
+            }
             if (!line) return searchKits(filters, page);
             if (catalog.current?.brand !== brand) {
               const data = await brandCatalog(brand);
@@ -187,7 +207,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
       } catch { if (active) setState("error"); }
     }, page === 1 ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [scope, query, page, history, retry, library, brand, line, authenticated]);
+  }, [scope, query, page, history, retry, library, brand, line, authenticated, mixed, site]);
 
   function change(patch: Partial<typeof blank>) {
     setPage(1);
@@ -240,7 +260,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
             {allowLines && multiple ? ({ "本站型号": "本站", "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}
       </div>}
       <div className="lm-kit-status" role="status">
-        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
+        <span>{state === "loading" ? "查询中…" : state === "error" ? "机体库暂时无法加载" : incomplete ? "部分结果" : "共 " + (total + lines.length) + (lines.length ? " 项" : " 款")}</span>
         {filtered && <button type="button" className="lm-kit-reset" onClick={() => change(blank)}>重置筛选</button>}
       </div>
       <div className="lm-kit-results" key={JSON.stringify([scope, query])}>
@@ -276,7 +296,12 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
           );
         })}
         {state === "error" && <Button variant="soft" block type="button" onClick={authenticated ? catalogState.retry : () => setRetry(n => n + 1)}>重试</Button>}
-        {state === "ready" && !total && !lines.length && (
+        {incomplete && state === "ready" && <Button variant="soft" block type="button" onClick={() => {
+          setPage(1);
+          if (catalogState.failed) catalogState.retry();
+          setRetry(n => n + 1);
+        }}>部分型号未加载，重试</Button>}
+        {!incomplete && state === "ready" && !total && !lines.length && (
           <div className="lm-kit-empty">
             <IconSearch size={28} />
             <p>{byLine ? "没有匹配的产品线或样式" : filtered ? "没有匹配的机体" : scope === "我的展柜" ? "还没有关联机体的藏品" : scope === "最近使用" ? "还没有选择记录" : scope === "已选" ? "暂无已选机体" : "资料库暂无机体"}</p>

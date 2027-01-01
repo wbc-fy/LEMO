@@ -3,8 +3,10 @@ import sharp from "sharp";
 import { POST } from "@/app/api/search/discover/route";
 import { GET } from "@/app/api/kits/similar/route";
 import { defineTag, resolveTags } from "@/lib/kitTags/model";
+import { similarCatalog } from "@/lib/siteDiscovery.server";
+import { decodeVector } from "@/lib/knowledge/clip";
 import { kitSearchText } from "@/lib/kitMatching";
-import { nextSide } from "@lemo/api-client/site-routing";
+import { collectionSide, nextSide, pbSide } from "@lemo/api-client/site-routing";
 import { discover } from "@/lib/api/kits/discover";
 
 const state = vi.hoisted(()=>({ token:"lweb_owner", paired:true, shared:vi.fn(), kits:vi.fn() }));
@@ -50,6 +52,13 @@ beforeEach(()=>{
   vi.stubEnv("LEMO_CLIP_PORT","");
 });
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
+
+it("标签管理和收录留在本站，PB 标签接口仍依目录权限路由",()=>{
+  expect(nextSide("/api/kit-tags?q=test")).toBe("site");
+  expect(collectionSide("kit_requests")).toBe("site");
+  expect(pbSide("/api/lemo/kit-tags")).toBe("tools");
+  expect(pbSide("/api/lemo/kit-tags",undefined,true)).toBe("site");
+});
 
 it("国际站图片和描述只提交本站，并拒绝同账号换票前的迟到响应",async()=>{
   expect(nextSide("/api/search/discover")).toBe("site");
@@ -151,4 +160,82 @@ it("冷图按请求限额加载并校验图库版本，撤图后不沿用中途�
   vi.stubGlobal("fetch",get);
   expect((await request(blue)).status).toBe(503);
   expect(count).toBe(18);
+});
+
+it("连续十八张坏图不会挡住后续图片，恢复的旧图仍能参与匹配",async()=>{
+  const many=Array.from({length:19},(_,i)=>({...rows[0],id:String(i).padStart(15,"0"),photo:["retry.jpeg"]}));
+  const green=await picture("green");
+  let count=0;
+  vi.stubGlobal("fetch",async(url:string)=>{
+    if (url.includes("site-kits?")) return Response.json({items:many,more:false,revision:"v1"});
+    if (++count<=18) return new Response(null,{status:404});
+    if (count===19) expect(url).toContain("/"+many[18].id+"/");
+    return new Response(new Uint8Array(green),{headers:{"content-type":"image/jpeg"}});
+  });
+  expect((await request(green)).status).toBe(503);
+  expect(count).toBe(18);
+  const result=await (await request(green)).json();
+  expect(result.partial).toBe(true);
+  expect(count).toBe(36);
+  expect(result.hits.some((hit:{id:string})=>hit.id==="kit:"+many[0].id)).toBe(true);
+  expect((await (await request(green)).json()).partial).toBeUndefined();
+  expect(count).toBe(37);
+});
+
+it("仅授权图库可用时，语义检索能用本机向量找到无文字特征的型号，撤图即失效",async()=>{
+  vi.stubEnv("LEMO_CLIP_PORT","18436");
+  const green=await picture("green");
+  let photo=["semantic.jpeg"];
+  const calls:string[]=[];
+  vi.stubGlobal("fetch",async(url:string,init:RequestInit)=>{
+    if(url==="http://127.0.0.1:18436/encode") {
+      expect(init.redirect).toBe("error");
+      expect(init.headers).toEqual({"Content-Type":"application/json"});
+      const data=JSON.parse(String(init.body));
+      calls.push(data.image?"image":data.text);
+      return Response.json({model:"36e679e65c2a2fead755ae21162091293ad37834",vector:Buffer.alloc(512,1).toString("base64")});
+    }
+    expect(new URL(url).origin).toBe("https://pb.site.invalid");
+    expect(init.headers).toEqual(authorized);
+    if (url.includes("site-kits?")) return Response.json({items:[{...rows[1],photo}],more:false,revision:"v1"});
+    return new Response(new Uint8Array(green),{headers:{"content-type":"image/jpeg"}});
+  });
+  const result=await (await request("白发")).json();
+  expect(result.hits).toContainEqual({id:"kit:"+rows[1].id,reasons:["图文相似"]});
+  expect(calls).toEqual(["image","白发"]);
+  photo=[];
+  const hidden=await (await request("白发")).json();
+  expect(hidden.hits.map((h:{id:string})=>h.id)).toEqual([id]);
+});
+
+it("同编号的两站型号按两类核验特征双向推荐，同厂排除，撤权不污染共享快照",async()=>{
+  const payload=JSON.stringify(["白发","红瞳"].map(label=>({tagId:defineTag(label).tagId,scope:"intrinsic",polarity:"present"})));
+  const review={edition:"a",head:"b",payload};
+  const tags=resolveTags(id,"a",[],{kit:id,...review});
+  const shared=new Map([[id,{id,name:"共享机娘",kind:"机娘",brand:"乙厂",key:"a",files:[],tags}]]);
+  state.shared.mockResolvedValue({entries:[],looks:shared});
+  const visible=rows.slice(0,2).map(row=>({...row,photo:[],review}));
+  const api=vi.fn(async()=>Response.json({items:visible,more:false,revision:"a"}));
+  vi.stubGlobal("fetch",api);
+  const similar=async(source:string)=> (await GET(new Request("https://site.invalid/api/kits/similar?id="+encodeURIComponent(source),{headers:authorized}))).json();
+  const fromShared=await similar(id);
+  expect(fromShared.items.map((row:{id:string})=>row.id)).toEqual(["kit:"+id]);
+  const fromSite=await similar("kit:"+id);
+  expect(fromSite.items.map((row:{id:string})=>row.id)).toContain(id);
+  api.mockResolvedValueOnce(new Response(null,{status:403}));
+  expect(await similar(id)).toMatchObject({items:[],partial:true});
+  expect(shared.size).toBe(1);
+});
+
+it("公开档案只有向量时仍能匹配本站图库，异构特征不能当作同一张图",()=>{
+  const local="kit:"+id;
+  const other="kit:"+rows[1].id;
+  const vector=decodeVector(Buffer.alloc(512,1).toString("base64"))!;
+  const looks=new Map([id,local,other].map((key,i)=>[key,{
+    id:key,key,name:"机娘",kind:"机娘",brand:rows[i].brand,files:[key],tags:resolveTags(key,"a",[]),
+  }]));
+  const catalog={index:{entries:[],looks},partial:undefined,
+    bank:new Map([[id,vector],[local,vector]]),grids:new Map([[other,Buffer.alloc(192,0)]])};
+  expect(similarCatalog(id,catalog).map(hit=>hit.id)).toEqual([local]);
+  expect(similarCatalog(local,catalog).map(hit=>hit.id)).toEqual([id]);
 });

@@ -47,9 +47,9 @@ export function describeFeatures(entry: Appearance): LookFeature {
 }
 
 const minimum = 0.78;
-function compare<T>(a: LookFeature<T>, b: LookFeature<T>, similarity?: (a:T,b:T) => number) {
-  const visual = !!(similarity && a.vector && b.vector);
-  const cosine = visual ? similarity!(a.vector!, b.vector!) : 0;
+function compare<T>(a: LookFeature<T>, b: LookFeature<T>, similarity?: (a:T,b:T) => number | undefined) {
+  const cosine = a.vector && b.vector ? similarity?.(a.vector, b.vector) : undefined;
+  const visual = cosine !== undefined;
   // AI 线索不能跨越图片门槛，缺图时只允许两个不同类别的共同人工结论。
   if (visual && cosine < minimum) return;
   const shared = new Map<string, string>();
@@ -79,7 +79,7 @@ function compare<T>(a: LookFeature<T>, b: LookFeature<T>, similarity?: (a:T,b:T)
     : 0.32 + 0.08 * verified.length;
   return { strength, verified, visual };
 }
-export function rankLooks<T>(source: LookFeature<T>, pool: Iterable<LookFeature<T>>, similarity?: (a:T,b:T) => number) {
+export function rankLooks<T>(source: LookFeature<T>, pool: Iterable<LookFeature<T>>, similarity?: (a:T,b:T) => number | undefined) {
   const hits: LookCard[] = [];
   const a = source.entry;
   if (!source.vector && source.signals.size < 2) return hits;

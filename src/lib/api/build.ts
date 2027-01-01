@@ -6,14 +6,14 @@
  * （序列化器在 core，无循环）。
  */
 import { queueBuildSession } from "./core/session";
-import { recentSessions, sessionKeys } from "@lemo/assembly/sessions";
+import { nextVersion, recentSessions, sessionKeys, version } from "@lemo/assembly/sessions";
 import { currentOwnerId } from "./core/identity";
 import { buildConfig, storageKeys } from "../config";
 import { findBuildModel, mockBuildModels } from "../mock/builds";
 import { mockAchievements } from "../mock/cabinet";
 import { sharedAccount } from "./core/site-routing";
 import { pb, sessionUserId, toolOwner, toolPb } from "../pocketbase";
-import { buildModelCmsSchema, parseRow } from "../schemas";
+import { buildModelCmsSchema, buildSessionSchema, parseRow } from "../schemas";
 import type {
   Achievement,
   BuildModelDetail,
@@ -21,7 +21,7 @@ import type {
   BuildSessionState,
   VirtualCollectible,
 } from "../types";
-import { storageGet, storageSet } from "../utils";
+import { storageGet, storageRemove, storageSet } from "../utils";
 import { mockClone, q, remoteBoot, rk, serializeVirtual, listRows, derivePhotoUrl } from "./core";
 import type { Row } from "./core";
 
@@ -118,6 +118,48 @@ export function saveBuildSession(state: BuildSessionState, owner = sessionUserId
   const stored = storageSet(keys.file(state.modelId), state);
   if (stored) storageSet(keys.index, recentSessions(loadAllSessions(), state));
   if (owner) queueBuildSession(owner, state, stored);
+}
+
+export interface BuildConflict {
+  owner: string;
+  active: BuildSessionState;
+  copy: BuildSessionState;
+}
+
+export function readBuildConflict(owner: string | null, modelId: string, total: number): BuildConflict | null {
+  if (!owner || owner !== sessionUserId()) return null;
+  const file = sessionKeys(owner, buildConfig).file(modelId);
+  function read(key: string) {
+    const parsed = buildSessionSchema.safeParse(storageGet(key, null));
+    if (!parsed.success) return null;
+    const state = parsed.data;
+    return state.modelId === modelId && Number.isFinite(version(state)) &&
+      Number.isInteger(state.stepIndex) && state.stepIndex >= 0 && state.stepIndex <= total ? state : null;
+  }
+  const copy = read(file + ":conflict");
+  const active = copy && read(file);
+  return copy && active ? { owner, active, copy } : null;
+}
+
+/** 只恢复本人刚核对过的这对存档。活动档与待同步标记均落盘后才清理冲突副本。 */
+export function restoreBuildConflict(expected: BuildConflict, total: number) {
+  const { owner, copy: { modelId } } = expected;
+  const current = readBuildConflict(owner, modelId, total);
+  if (!current || JSON.stringify(current) !== JSON.stringify(expected))
+    throw Error("账号或存档已变化，请重新核对");
+  const { active, copy } = current;
+  const state = { ...copy, updatedAt: nextVersion(version(active) >= version(copy) ? active : copy) };
+  const keys = sessionKeys(owner, buildConfig);
+  const file = keys.file(modelId);
+  const index = recentSessions(loadAllSessions(), state);
+  if (!storageSet(file, state)) throw Error("未能保存进度，请检查设备存储空间");
+  if (!queueBuildSession(owner, state, true, true)) {
+    storageSet(file, active);
+    throw Error("未能保存待同步记录，请检查设备存储空间");
+  }
+  storageSet(keys.index, index);
+  storageRemove(file + ":conflict");
+  window.dispatchEvent(new Event("lemo:build-sessions"));
 }
 
 export function loadBuildSession(modelId: string): BuildSessionState | null {

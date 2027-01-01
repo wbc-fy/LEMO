@@ -32,11 +32,12 @@ export async function listKitQuotes(id:string,today:number,range:"recent"|"archi
 }
 export async function listQuotesForKits(ids:string[],now:number) {
   const specific = ids.filter(siteKit).map(localId);
+  const shared = ids.filter(id => !siteKit(id));
   const [rows, extra] = await Promise.all([
-    common.listQuotesForKits(ids.filter(id=>!siteKit(id)),now),
-    specific.length ? local.listQuotesForKits(specific,now) : [],
+    shared.length ? Promise.resolve().then(() => common.listQuotesForKits(shared,now)).catch(() => null) : [],
+    specific.length ? Promise.resolve().then(() => local.listQuotesForKits(specific,now)).catch(() => null) : [],
   ]);
-  return [...rows,...scoped(extra)];
+  return { quotes: [...(rows ?? []), ...scoped(extra ?? [])], partial: !rows || !extra };
 }
 export const submitQuoteReview:typeof common.submitQuoteReview = async (owner,draft) => {
   if (siteKit(draft.kit)) {

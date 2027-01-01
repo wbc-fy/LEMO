@@ -40,3 +40,11 @@ it("品牌关注仅提醒新出现的授权型号，确认后不重复提醒",()
   expect(watchUpdates(acknowledge(watch,first),rows,"2026-03-01").fresh).toEqual([]);
   expect(watchUpdates(watch,[common],"2026-03-01").fresh).toEqual([]);
 });
+
+it("同级匹配用统一分数，精确名称优先于另一目录的部分匹配",()=>{
+  const query = {...opts,keyword:"银河龙"};
+  const exact = {...local,name:query.keyword};
+  const weak = {...common,name:"银河龙扩展组件"};
+  const result = mergeCandidates(catalogCandidates([weak],query),catalogCandidates([exact],query));
+  expect(result.facets.map(row=>row.id)).toEqual([exact.id,weak.id]);
+});

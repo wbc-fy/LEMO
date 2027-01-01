@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 
-export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
+export async function verifySiteCatalog({here,there,origin,a,b,cn,full,localDb}) {
+  const requests = "/api/collections/kit_requests/records";
+  const draft = {ownerId:a.id,title:"仅完整站可见的检索内容",status:"pending"};
+  const submittedRequest = await here(requests,a.token,draft);
+  assert.equal(submittedRequest.status,200);
+  assert.equal((await there(requests,a.tools,{...draft,ownerId:a.original})).status,403);
+  assert.deepEqual(await cn.superuser.list("kit_requests",""),[]);
+  assert.equal((await here(requests,a.token)).body.items.length,0);
+  assert.equal((await here(requests,b.token)).body.items[0].title,draft.title);
+  assert.equal((await here(requests+"/"+submittedRequest.body.id,b.token,{status:"accepted"},origin,"PATCH")).status,200);
   const kits = "/api/collections/kits/records";
   const fields = {name:"国际站录入",brand:"测试",siteCatalog:true};
   const edit = (id,body) => here(kits+"/"+id+"?siteCatalog=1",b.token,body,origin,"PATCH");

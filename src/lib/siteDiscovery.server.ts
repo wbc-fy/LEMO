@@ -7,11 +7,13 @@ import { kitSearchText } from "./kitMatching";
 import { resolveTags, usable, type Decision } from "./kitTags/model";
 import { accessory, category } from "./knowledge/appearanceKind";
 import { indexKit } from "./kitData/search.server";
-import { imageVector, similarity, type Vector } from "./knowledge/clip";
+import { kitIndex } from "./kitIndex.server";
+import { gridIndex } from "./searchDiscovery.server";
+import { clipPort, pictureBank, imageVector, similarity, type Vector } from "./knowledge/clip";
 import { visualSignature } from "./visualSignature.mjs";
 import { compareGrid, photoIdentity, splitConflictingScales } from "./photoRank.server";
-import { representative } from "./kitLooks.server";
-import { describeFeatures, rankLooks, type Appearance } from "./kitLookRanking";
+import { describeLook } from "./kitLooks.server";
+import { rankLooks, type Appearance } from "./kitLookRanking";
 import type { Candidate } from "./kitDiscovery";
 
 type Row = { id:string; title:string; photo?:string[]; review?:Omit<Decision,"kit"> };
@@ -23,6 +25,9 @@ type SearchIndex = {
 
 // 仅在完整站进程短存特征，不保存图片、凭证、描述或用户查询。每次读取前重新验票、核对在架集合及版权状态。
 const pictures = new Map<string, {value:Picture; expires:number}>();
+// 仅记录失败文件的摘要及尝试顺序。未尝试的图先走，失败的轮流重试，避免坏图占满每轮预算。
+const failed = new Map<string,number>();
+let sequence = 0;
 async function fingerprint(url:string, init:RequestInit, signal:AbortSignal):Promise<Picture> {
   const res = await fetch(url, {...init, signal});
   const limit = 3 * 1024 * 1024;
@@ -45,7 +50,8 @@ async function fingerprint(url:string, init:RequestInit, signal:AbortSignal):Pro
   return {grid,vector:encoded?.vector};
 }
 
-export async function discoveryCatalog(request:Request, images:boolean, source?:string):Promise<SearchIndex | undefined> {
+async function discoveryCatalog(request:Request, mode:"images" | "semantic" | "text", source?:string):Promise<SearchIndex | undefined> {
+  const images = mode !== "text";
   const routes = configuredRoutes();
   const authorization = request.headers.get("authorization") || "";
   if (!routes || !authorization) return;
@@ -76,7 +82,7 @@ export async function discoveryCatalog(request:Request, images:boolean, source?:
     const files:string[] = [];
     if (images) for (const [view,photo] of (row.photo ?? []).slice(0,9).entries()) {
       if (!/^[\w-][\w.-]{0,254}$/.test(photo)) continue;
-      const key = "site:"+hash(JSON.stringify([base,id,photo,row.review.edition]));
+      const key = "site:"+hash(JSON.stringify([base,id,photo,row.review.edition,clipPort()]));
       files.push(key);
       queue.push({id,key,view,url:base+"/api/files/kits/"+row.id+"/"+photo+"?siteCatalog=1&thumb=640x0"});
     }
@@ -84,9 +90,9 @@ export async function discoveryCatalog(request:Request, images:boolean, source?:
       identity:files.length ? photoIdentity(kit) : undefined,tags,key:tags.revision});
   }
   splitConflictingScales(result.looks);
-  if (source && !result.looks.has(source)) return result;
+  if (source?.startsWith("kit:") && !result.looks.has(source)) return result;
   // 冷启动先取各款首图，一轮最多 18 张缩略图、三个并发。重试时继续未完成的视角。
-  queue.sort((a,b)=>a.view-b.view || Number(b.id===source)-Number(a.id===source));
+  queue.sort((a,b)=>(failed.get(a.key) ?? 0)-(failed.get(b.key) ?? 0) || a.view-b.view || Number(b.id===source)-Number(a.id===source));
   const budget = AbortSignal.any([signal,AbortSignal.timeout(6500)]);
   let next = 0, cold = 0;
   async function worker() {
@@ -98,13 +104,23 @@ export async function discoveryCatalog(request:Request, images:boolean, source?:
         cold++;
         try {
           item = await fingerprint(url,init,budget);
+          failed.delete(key);
           if (pictures.size >= 4096) pictures.delete(pictures.keys().next().value!);
-          pictures.set(key,{value:item,expires:Date.now()+300000});
-        } catch { /* 跳过撤图与损坏的图片，保留当前授权的文字资料 */ }
+          // 编码服务短暂异常时保留网格，稍后允许重新编码。
+          const ttl = clipPort() && !item.vector ? 30000 : 300000;
+          pictures.set(key,{value:item,expires:Date.now()+ttl});
+        } catch {
+          if (!signal.aborted) {
+            failed.delete(key);
+            if (failed.size >= 4096) failed.delete(failed.keys().next().value!);
+            failed.set(key,++sequence);
+          }
+        }
       }
       if (!item) { result.partial = true; continue; }
       result.grids.set(key,item.grid);
       if (item.vector) result.bank.set(key,item.vector);
+      else if (mode === "semantic") result.partial=true;
     }
   }
   await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
@@ -117,16 +133,41 @@ export async function discoveryCatalog(request:Request, images:boolean, source?:
   return result;
 }
 
-export function similarCatalog(id:string, catalog:SearchIndex) {
-  const features = [...catalog.looks.values()].map(entry=>{
-    const grids = entry.files.flatMap(file => catalog.grids.get(file) ?? []);
-    const vector = representative(entry.files.flatMap(file=>catalog.bank.get(file) ?? []));
-    return {...describeFeatures(entry),vector:grids.length ? {grids,vector} : undefined};
+// 公开档案仍由原索引匿名加载。本站索引只在本次请求内合入，绝不修改公共索引及向量库。
+export async function discoveryIndex(request:Request, image:boolean, encode:boolean, source?:string) {
+  let partial = false;
+  const unavailable = () => { partial=true; return undefined; };
+  const [original,site,bank,grids] = await Promise.all([
+    Promise.resolve(kitIndex()).catch(unavailable),
+    discoveryCatalog(request,image ? "images" : encode && clipPort() ? "semantic" : "text",source).catch(unavailable),
+    encode ? pictureBank().catch(()=>undefined) : undefined,
+    image ? gridIndex().catch(()=>undefined) : undefined,
+  ]);
+  if (!original && !site) throw Error("目录无法读取");
+  const index = site ? {
+    entries:[...(original?.entries ?? []),...site.entries],
+    looks:new Map([...(original?.looks ?? []),...site.looks]),
+  } : original!;
+  return {
+    index,
+    bank:site?.bank.size ? new Map([...(bank ?? []),...site.bank]) : bank,
+    grids:site?.grids.size ? new Map([...(grids ?? []),...site.grids]) : grids,
+    partial:partial || site?.partial || undefined,
+  };
+}
+
+export function similarCatalog(id:string, catalog:Awaited<ReturnType<typeof discoveryIndex>>) {
+  const features = [...catalog.index.looks.values()].map(entry=>{
+    const grids = entry.files.flatMap(file => catalog.grids?.get(file) ?? []);
+    const look = describeLook(entry,catalog.bank);
+    const vector = look.vector;
+    return {...look,vector:grids.length || vector ? {grids,vector} : undefined};
   });
   const current = features.find(feature=>feature.entry.id===id);
   if (!current) return [];
   return rankLooks(current,features,(a,b)=>{
     if (a.vector && b.vector) return similarity(a.vector,b.vector);
+    if (!a.grids.length || !b.grids.length) return;
     // 使用原以图识模的 36 点色差阈值，转换至跨品牌相似度区间。
     const distance = Math.min(...a.grids.flatMap(left=>b.grids.map(right=>compareGrid(left,right).distance)));
     return 1 - distance * (1 - 0.78) / 36;
