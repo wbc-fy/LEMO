@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listModPartsPage: vi.fn(),
+  searchKits: vi.fn(async () => ({ items: [], total: 0 })),
   searchPostsPaged: vi.fn(),
   searchUsersPage: vi.fn(),
   remember: vi.fn(),
@@ -24,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/api/kits/search", () => ({
   KIT_PAGE_SIZE: 30,
-  searchKits: async () => ({ items: [], total: 0 }),
+  searchKits: mocks.searchKits,
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -129,6 +130,10 @@ vi.mock("@/features/search/SearchResults", () => ({
       createElement("button", { type: "button", onClick: props.onRetryUsers }, "retry-users"),
       createElement("button", { type: "button", onClick: props.onLoadMoreUsers }, "more-users"),
     ),
+}));
+
+vi.mock("@/features/search/VisualSearch", () => ({
+  default: ({ keyword }: { keyword?: string }) => createElement("output", null, keyword),
 }));
 
 const SearchView = (await import("../../src/features/search/SearchView")).default;
@@ -238,6 +243,7 @@ beforeEach(() => {
     });
   });
   mocks.remember.mockReset();
+  mocks.searchKits.mockClear();
 });
 
 afterEach(async () => {
@@ -250,6 +256,22 @@ afterEach(async () => {
 });
 
 describe("SearchView 异步生命周期", () => {
+  it("语义描述不触发普通检索、联想或配件查询，不写入普通历史", async () => {
+    renderView();
+    fireEvent.click(screen.getByRole("button", { name: "语义检索" }));
+    await typeQuery("RX782水贴");
+    await act(async () => { vi.advanceTimersByTime(500); });
+    fireEvent.submit(screen.getByTestId("search-input").closest("form")!);
+    await flush();
+    expect(screen.queryByRole("group", { name: "搜索建议" })).toBeNull();
+    expect(mocks.searchKits).not.toHaveBeenCalled();
+    expect(mocks.listModPartsPage).not.toHaveBeenCalled();
+    expect(mocks.searchUsersPage).not.toHaveBeenCalled();
+    expect(mocks.searchPostsPaged).not.toHaveBeenCalled();
+    expect(mocks.remember).not.toHaveBeenCalled();
+    expect(window.location.search).not.toContain("RX782");
+  });
+
   it("清空搜索词：在途响应不得把结果写回空搜索页", async () => {
     const partsPending = deferred<PartRes>();
     const notesPending = deferred<NoteRes>();

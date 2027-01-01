@@ -189,7 +189,6 @@ function KitGroup({ kits, preview, onMore }: { kits: KitResults; preview: boolea
 }
 
 export default function SearchResults({
-  siteCount = 0,
   catalogIncomplete = false,
   selectedKit,
   tab,
@@ -210,7 +209,6 @@ export default function SearchResults({
   onRetryUsers,
   onClear,
 }: {
-  siteCount?: number;
   catalogIncomplete?: boolean;
   selectedKit?: boolean;
   tab: SearchTab;
@@ -295,7 +293,7 @@ export default function SearchResults({
   );
 
   if ((tab === "all" || tab === "models") && searchIntent(query).filter) {
-    if ((siteCount || catalogIncomplete) && kits.page && !kits.items.length && !kits.error) return null;
+    if (catalogIncomplete && kits.page && !kits.items.length && !kits.error) return null;
     return <div className="lm-search-page__groups">
       <KitGroup kits={kits} preview={tab === "all"} onMore={() => onSeeMore("models")} />
     </div>;
@@ -453,7 +451,7 @@ export default function SearchResults({
             ))}
           </div>
         </section>
-      ) : !catalogIncomplete && !kits.error && !siteCount && kits.page && !kits.items.length ? (
+      ) : !catalogIncomplete && !kits.error && kits.page && !kits.items.length ? (
         <EmptyState text={`没有找到「${query}」相关模型`} />
       ) : null}
     </div>

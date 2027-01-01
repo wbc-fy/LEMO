@@ -40,11 +40,11 @@ import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/features/modparts/ModPartCard";
 import { PartInstances, PairedInstances } from "@/features/modparts/PartInstances";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
-import { domesticEdition, featureFlags, modPartLicenseMeta } from "@/lib/config";
+import { apiConfig, domesticEdition, featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { PartBuyButton, PartBuyEntry } from "@/features/modparts/PartBuyEntry";
 
@@ -81,7 +81,7 @@ export default async function ModPartDetailPage({ params }: Props) {
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
-    sharedAccount ? [] : getModPartInstances(part.id),
+    sharedAccount ? [] : getModPartInstances(part.id, apiConfig.backend !== "mock").catch(() => null),
   ]);
 
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
@@ -130,7 +130,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
-          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>查看相关帖子和藏品 →</Link>
+          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>{toolsOnly ? "查看相关藏品" : "查看相关帖子和藏品"} →</Link>
           <div className="lm-work-info">
             {part.category && <span>{part.category}</span>}
             <span>{hasModel ? "3D 体验" : "图文展示"}</span>
@@ -166,7 +166,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ⑤ 授权档 / 店铺 / 装机实例：都在「作品本身」之后 */}
         <ClaimLink kind="mod_parts" target={part.id}/>
         <Link className="lm-product-link" href="/copyright/rules#download">改件使用许可</Link>
-        {hasModel || part.rightsPaused || shops.length || instances.length || sharedAccount ? (
+        {hasModel || part.rightsPaused || shops.length || !instances || instances.length || sharedAccount ? (
           <div className="lm-work__extras lm-col lm-col--loose">
             {hasModel || part.rightsPaused ? (
               <section className="lm-work__section lm-work__license" aria-label="授权档">
@@ -187,7 +187,8 @@ export default async function ModPartDetailPage({ params }: Props) {
                 <ModPartShops partId={part.id} shops={shops} />
               </div>
             ) : null}
-            {sharedAccount ? <PairedInstances id={part.id} /> : <PartInstances instances={instances} />}
+            {sharedAccount ? <PairedInstances id={part.id} /> : instances ? <PartInstances instances={instances} /> :
+              <p role="alert">玩家装机实例暂不可用 <a className="lm-product-link" href={"/mod-parts/"+encodeURIComponent(part.id)}>重试</a></p>}
           </div>
         ) : null}
 

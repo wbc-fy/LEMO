@@ -9,6 +9,8 @@ function cabinetWrite(e, table) {
   if (!e.auth || e.auth.isSuperuser()) return () => e.next();
   const info = e.requestInfo();
   const base = String((info.body || {}).expectedUpdatedAt || (info.query || {}).expectedUpdatedAt || "");
+  const change = table === "owned_models" && info.body?.kitChange;
+  if (change && !base) throw cabinetConflict();
   if (!base) return () => e.next();
   if (base !== e.record.original().getString("updated")) throw cabinetConflict();
   return () => {
@@ -20,6 +22,7 @@ function cabinetWrite(e, table) {
         const lock = tx.db().newQuery("UPDATE " + table + " SET updated=updated WHERE id={:id} AND updated={:base}")
           .bind({ id: e.record.id, base }).execute();
         if (!lock.rowsAffected()) throw cabinetConflict();
+        if (change) require(__hooks + "/_cabinetKit.js").replace(tx, e, change, cabinetConflict);
         e.next();
       });
     } finally {

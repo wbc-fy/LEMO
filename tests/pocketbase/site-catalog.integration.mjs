@@ -20,12 +20,15 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   form.set("@jsonPayload", JSON.stringify({siteCatalog:true}));
   form.set("photoCredit", "测试图");
   form.set("photo", new Blob([image], {type:"image/png"}), "fixture.png");
+  form.append("photo", new Blob([image], {type:"image/png"}), "second.png");
   const upload = token => fetch(full.baseUrl+kits+"/"+id+"?siteDirectory=1",{method:"PATCH",body:form,headers:{Origin:origin,Authorization:token}});
   assert.equal((await upload(a.token)).status,403);
   const sent = await upload(b.token);
   const saved = await sent.json();
   assert.equal(sent.status,200,JSON.stringify(saved));
   const name = saved.photo[0];
+  assert.equal(saved.photo.length,2);
+  form.set("photo", new Blob([image], {type:"image/png"}), "fixture.png");
   form.set("@jsonPayload",JSON.stringify({siteCatalog:true,name:"图文同存"}));
   const createWithImage = await fetch(full.baseUrl+kits+"?siteDirectory=1",{
     method:"POST",body:form,headers:{Origin:origin,Authorization:b.token},
@@ -38,7 +41,7 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
     headers:{Origin:origin,...(token ? {Authorization:token} : {})},redirect:"error"
   });
   const detail = async () => (await here("/api/lemo/site-kits?id="+id+"&detail=1",a.token)).body.items[0];
-  assert.deepEqual((await detail()).photo,[name]);
+  assert.deepEqual((await detail()).photo,saved.photo);
   const catalog = (revision="",token=a.token) => here("/api/lemo/site-kits?catalog=1&revision="+revision,token);
   const initial = (await catalog()).body.revision;
   assert.match(initial,/^[a-f0-9]{64}$/);
@@ -47,7 +50,9 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.equal((await catalog("invalid")).status,400);
   assert.ok((await catalog()).body.items.some(row => row.id===id && row.brand==="测试" && !row.photo));
   const withCover = async () => (await here("/api/lemo/site-kits?catalog=1&covers=1",a.token)).body.items.find(row=>row.id===id);
+  const withViews = async () => (await here("/api/lemo/site-kits?catalog=1&covers=1&views=1&tags=1",a.token)).body.items.find(row=>row.id===id);
   assert.deepEqual((await withCover()).photo,[name]);
+  assert.deepEqual((await withViews()).photo,saved.photo);
   assert.equal((await preview(null)).status,403);
   assert.equal((await preview(a.token,saved.collectionId)).status,403);
   assert.equal((await preview(a.token,"kits","")).status,403);
@@ -58,6 +63,7 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),image);
   localDb.prepare("INSERT INTO lemo_claims(id,kind,target,hold,created,updated) VALUES ('fixture','kits',?,'held',1,1)").run(id);
   assert.equal((await withCover()).photo,undefined);
+  assert.equal((await withViews()).photo,undefined);
   assert.equal((await detail()).photo,undefined);
   assert.equal((await preview(a.token)).status,404);
   localDb.prepare("DELETE FROM lemo_claims WHERE id='fixture'").run();

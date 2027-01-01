@@ -52,7 +52,10 @@ export async function listModTagsByLegacy(legacyId: string, strict = false, owne
 
 /** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
  *  失败返回 false，在线表单只重试关系，离线队列等所有关系确认再出队。 */
-export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string, owner = sessionUserId(), baseline?: readonly string[]): Promise<boolean> {
+export async function syncOwnedModTags(
+  legacyId: string, modPartIds: string[], note: string, owner = sessionUserId(),
+  baseline?: readonly string[], before?: readonly OwnedModTag[],
+): Promise<boolean> {
   if (modPartIds.some(id => !retainedLink(id) && !!sharedAccount !== siteLink(id))) return false;
   const remote = await remoteBoot();
   if (!remote) return false;
@@ -67,6 +70,11 @@ export async function syncOwnedModTags(legacyId: string, modPartIds: string[], n
     if (existing.some(link => kitReference(link.modPartId) && !modPartIds.includes(link.modPartId) &&
       !plan.remove.includes(link.id) && (row.kitId || modPartIds.some(kitReference)))) return false;
     const addedKit = plan.add.find(siteKit);
+    // 更换型号已在主记录事务中完成。对账不能退回先增后删，也不能重建刚被另一台设备移除的型号。
+    const currentKits = existing.filter(link => kitReference(link.modPartId));
+    if (addedKit && (before || currentKits.length)) return false;
+    if (before && currentKits.some(link => plan.remove.includes(link.id) &&
+      !before.some(old => old.id === link.id && old.modPartId === link.modPartId))) return false;
     if (addedKit && !(await siteKitBatch([addedKit])).some(kit => kit.id === addedKit)) return false;
     for (const id of plan.add) {
       await addTag(owner, row.id, siteLink(id) ? { siteRef:id } : { modPartId:id });
@@ -93,7 +101,7 @@ export interface ModPartInstance {
 
 const publicLinks = 'reviewKey="" && ownedModelId.isPublic=true && ownedModelId.reviewKey="" && ownedModelId.legacyId!=""';
 
-// 同一展品可关联多个型号。只取工具端已公开、审核通过的链接，在本站按来源解析。
+// 同一型号可关联多个展品。只取工具端已公开、审核通过的链接，在本站按来源解析。
 export async function publicKitLinks() {
   if (!sharedAccount || !toolUserId()) return [];
   return checkedRead(() => toolPb().collection("owned_model_parts").getFullList<{ownedModelId:string;siteRef:string}>({
@@ -131,11 +139,14 @@ async function instanceRows(partId: string) {
   return ids.length ? listPreview("owned_models", 50, { filter:ids.map(id => "id=" + q(id)).join(" || "), sort:"-created" }) : [];
 }
 
-export async function getModPartInstances(partId: string): Promise<ModPartInstance[]> {
+export async function getModPartInstances(partId: string, strict = false): Promise<ModPartInstance[]> {
   if (sharedAccount && !siteLink("part:" + partId)) return [];
   const remote = await remoteBoot();
-  // 无 mock 形态：标签是玩家真实行为数据，离线/演示期就是空，不垫假数据
-  if (!remote) return [];
+  // 详情页可区分加载失败与真实空结果。旧调用方保留离线容错。
+  if (!remote || (sharedAccount && !toolUserId())) {
+    if (strict) throw Error("关联展品暂时无法加载");
+    return [];
+  }
   try {
     const models = await instanceRows(partId);
     if (!models.length) return [];
@@ -157,7 +168,8 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
         ownerName: String(owner?.name ?? ""),
       };
     });
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }

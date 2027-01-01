@@ -30,7 +30,7 @@ export default function WatchList() {
     <section>
       <header className={s.head}><h2>新品追踪</h2><Link href="/kits/new">新品区 <IconChevronRight size={15}/></Link><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "管理厂商"} · {watch.brands.length}</button></header>
       <div className={s.brands} aria-label="追踪厂商" role="group">
-        {modelBrands.filter(brand => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && modelBrands.indexOf(brand) < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
+        {[...new Set([...modelBrands,...watch.brands.map(b=>b.name)])].filter(brand => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && modelBrands.indexOf(brand) < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
       </div>
       <p>追踪后，首页会提醒新收录的型号。清单与追踪仅保存在本机当前浏览器。</p>
     </section>

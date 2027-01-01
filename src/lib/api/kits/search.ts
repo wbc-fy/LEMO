@@ -1,3 +1,4 @@
+import type { KitQuery } from "../../kitMatching";
 import type { Kit } from "@/lib/types";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 import { createKitSearch, scopedKits } from "@lemo/model-library/search";
@@ -42,4 +43,40 @@ export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedK
       const { siteKitBatch } = await import("../cabinet/modTags");
       return (await siteKitBatch(keys.filter(siteLink), true)).map(row => ({...row,name:row.title}));
     } : undefined);
+}
+
+type Candidates = Awaited<ReturnType<typeof libraryCandidates>>;
+type Query = KitQuery & { trend: boolean };
+
+// 两个索引只交换公开查询条件。匹配等级优先于来源，同级按各自相关性名次交错，
+// 然后由上层对完整候选执行一次预算过滤、偏好排序和分页。
+export function mergeCandidates(common: Candidates, local: Candidates): Candidates {
+  const lines = new Map(common.lines);
+  for (const [line, count] of local.lines) lines.set(line, (lines.get(line) ?? 0) + count);
+  const rank = (page: Candidates) => !page.facets.length ? 0 :
+    page.kind === "exact" ? 3 : page.kind === "similar" ? 2 : 1;
+  const [first, second] = rank(common) >= rank(local) ? [common,local] : [local,common];
+  const same = rank(first) === rank(second);
+  const facets: Candidates["facets"] = [];
+  for (let i=0; i<Math.max(first.facets.length, same ? second.facets.length : 0); i++) {
+    if (first.facets[i]) facets.push(first.facets[i]);
+    if (same && second.facets[i]) facets.push(second.facets[i]);
+  }
+  const hints = first.hints && same && second.hints ? {
+    correction: first.hints.correction ?? second.hints.correction,
+    filters: [...new Set([...first.hints.filters,...second.hints.filters])],
+    related: [...new Set([...first.hints.related,...second.hints.related])].slice(0,4),
+  } : first.hints;
+  return { titles: common.titles, bank: common.bank, facets, lines: [...lines], kind:first.kind, hints };
+}
+
+export async function combinedCandidates(query: Query, site: Kit[], trends?: string[] | null,
+  publicPage?: ReturnType<typeof libraryCandidates>): Promise<Candidates & {partial?:boolean}> {
+  const visible = sharedAccount && typeof window !== "undefined" && pb().authStore.token
+    ? site.filter(k => siteKit(k.id) && siteLink(k.id)) : [];
+  const common = publicPage ?? libraryCandidates(query, trends?.filter(id => !siteKit(id)));
+  if (!visible.length) return common;
+  const local = catalogCandidates(visible, query, trends);
+  const result = await common.catch(() => null);
+  return result ? mergeCandidates(result,local) : {...local,partial:true};
 }

@@ -31,13 +31,14 @@ import { lookBoosts } from "@/lib/kitLooks";
 import { profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
-import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
+import { combinedCandidates, libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { defaultBrowse } from "./siteListing";
 import { CatalogStatus } from "./SiteKitLinks";
 import { useSiteLibrary, readTrends } from "./useSiteLibrary";
-import { SiteResults } from "./SiteResults";
+import { siteKit } from "@lemo/cabinet/links";
+import { scopedKits } from "@lemo/model-library/search";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 
@@ -85,9 +86,7 @@ export function Library({ request }: { request?: string }) {
   const restore = useRef<KitPosition | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(blank);
-  const {sorted:site,catalog,trendMissing} = useSiteLibrary({query,watch,owned,seed,enabled:sharedAccount && !!owner});
-  const incomplete = catalog.loading || catalog.failed || trendMissing;
-  const siteCount = site?.items.length ?? 0;
+  const [partial,setPartial] = useState(false);
   const [hints, setHints] = useState<KitHints>();
   const [typing, setTyping] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -108,11 +107,12 @@ export function Library({ request }: { request?: string }) {
   useKitExposure(list, rows, owner, seed, request === undefined && defaultBrowse(query) && state === "ready");
   // 同一浏览顺序先排全量轻量索引，后续只回读新增页的档案。
   const cache = useRef<{
+    source: unknown;
     query: typeof blank;
     trends?: string[] | null;
     retry: number;
     stamp: number;
-    task: Promise<{ titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
+    task: Promise<{ partial?:boolean; titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
   useLayoutEffect(() => {
     if (!owner) return;
@@ -213,14 +213,21 @@ export function Library({ request }: { request?: string }) {
       if (firstIndex.current === task) firstIndex.current = null;
     });
   }, [request]);
-  const filteredIds = query.trend ? trends : undefined;
   const priceWindow = pricing ? stamp : 0;
+  const catalog = useSiteLibrary(sharedAccount && !!owner && !owner.endsWith(".guest"),priceWindow,retry);
+  const source = catalog.value;
+  const siteRows = source?.rows ?? noRows;
+  const brands = [...new Set([...modelBrands,...siteRows.flatMap(k=>k.brand ? [k.brand] : [])])];
+  const trendMissing = query.trend && source?.trends === null;
+  const incomplete = catalog.loading || catalog.failed || trendMissing || partial;
+  const filteredIds = query.trend ? trends : undefined;
+  const visibleRows = rows.filter(k => !siteKit(k.id) || siteRows.includes(k));
   useEffect(() => {
     if (composing || !owner || (!query.sort && !query.keyword && !cabinetReady)) return;
     let active = true;
     const restoring = restore.current !== null;
     const previous = cache.current;
-    const refresh = !previous || previous.query !== query || previous.retry !== retry || previous.stamp !== priceWindow || previous.trends !== filteredIds;
+    const refresh = !previous || previous.source !== source || previous.query !== query || previous.retry !== retry || previous.stamp !== priceWindow || previous.trends !== filteredIds;
     const replace = refresh || restoring || page === 1;
     setState("loading");
     if (page === 1) setRows([]);
@@ -230,13 +237,21 @@ export function Library({ request }: { request?: string }) {
       firstIndex.current = null;
       const initial = defaultBrowse(query);
       const pinned = restoring && !query.sort && !query.keyword ? order.current : undefined;
-      const [result, prices] = await Promise.all([
-        (initial && early) || libraryCandidates(query, filteredIds), priceWindow ? loadPriceOrder(priceWindow) : undefined,
+      const [result, sharedPrices] = await Promise.all([
+        combinedCandidates(query, siteRows, query.trend ? [...(filteredIds ?? []),...(source?.trends ?? [])] : undefined,
+          query.trend && filteredIds === null ? Promise.reject(Error("共享热门趋势暂不可用")) :
+          sharedAccount && query.brand && !modelBrands.includes(query.brand)
+            ? Promise.resolve({facets:[],lines:[],kind:"exact"}) : initial && early ? early : undefined),
+        priceWindow ? loadPriceOrder(priceWindow) : undefined,
       ]);
+      const prices = sharedPrices && {
+        amounts: {...sharedPrices.amounts, ...source?.prices?.amounts},
+        labels: {...sharedPrices.labels, ...source?.prices?.labels},
+      };
       if (pinned && pinned.length === result.facets.length) {
         const current = new Set(result.facets.map(row => row.id));
         if (pinned.every(id => current.delete(id))) {
-          return { titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
+          return { partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
         }
       }
       const saving = generation === searchGeneration && savesSearches();
@@ -248,7 +263,7 @@ export function Library({ request }: { request?: string }) {
       // 热门名单晚到时只更新角标和筛选，不阻塞首屏、不重排已看的卡片。
       const facets = initial ? recommendKits(result.facets, {
         ...taste, now, visits, favorites: new Set(saving ? getFavoritedPostIds() : []),
-        trends: new Set(availableTrends.current),
+        trends: new Set([...availableTrends.current,...(source?.trends ?? [])]),
         previous: saving ? new Set(historySnapshot.current.first) : undefined,
         exposure: saving ? exposurePenalty(historySnapshot.current) : undefined,
       }) : query.keyword && !query.sort ? result.facets
@@ -259,20 +274,26 @@ export function Library({ request }: { request?: string }) {
         const available = new Set(ids);
         ids = pinned.filter(id => available.delete(id)).concat([...available]);
       }
-      return { titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
+      return { partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
       const generation = searchGeneration;
       if (query.trend && filteredIds === undefined) return;
-      if (query.trend && !filteredIds) throw Error("热门趋势暂不可用");
-      if (refresh || !cache.current) cache.current = { query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
-      const { ids, kind, lines, labels, hints, titles } = await cache.current.task;
+      if (query.trend && !filteredIds && !source?.trends?.length) throw Error("热门趋势暂不可用");
+      if (refresh || !cache.current) cache.current = { source, query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
+      const { ids, kind, lines, labels, hints, titles, partial } = await cache.current.task;
       if (!active) return;
       setLines(lines);
+      setPartial(!!partial);
       const pageIds = ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
       // 推荐顺序取决于本机偏好和随机种子。与机体资料并行取本页封面，不阻塞文字。
       warmKitCovers(pageIds.slice(-KIT_PAGE_SIZE));
-      const items = await libraryRows(pageIds, owner, generation, titles);
+      // 专属行仅从当前授权快照读取，不进入公开的翻页缓存或译名服务。
+      const items = await scopedKits(pageIds, siteKit, keys => libraryRows(keys, owner, generation, titles),
+        async keys => {
+          const selected = new Set(keys);
+          return siteRows.filter(k => selected.has(k.id));
+        });
       if (!active) return;
       order.current = !query.sort && !query.keyword ? ids : undefined;
       if (lastLibrary?.seed === seed.current) lastLibrary.order = order.current;
@@ -290,7 +311,7 @@ export function Library({ request }: { request?: string }) {
       load().catch(() => { if (active) setState("error"); });
     }, query.keyword && page === 1 ? 65 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [request, query, composing, page, retry, filteredIds, priceWindow, loadPriceOrder, owner, cabinetReady, watch, owned]);
+  }, [request, query, composing, page, retry, source, siteRows, filteredIds, priceWindow, loadPriceOrder, owner, cabinetReady, watch, owned]);
 
   function changeBrand(brand:string) {
     if (brand===query.brand) return;
@@ -318,7 +339,7 @@ export function Library({ request }: { request?: string }) {
         onSubmit={() => setTyping(false)} onChange={v => search(v, true)} />
       {typing && query.keyword && !composing && state === "ready" && !/^\d{13}$/.test(query.keyword) &&
         <SearchSuggest keyword={query.keyword} items={hints?.filters.map(term => query.keyword + " " + term) ?? []}
-          kits={rows} onPick={word => search(word)} />}
+          kits={visibleRows} onPick={word => search(word)} />}
     </div>}
     <div className="lm-catalog-actions">
       <ScanCode found={keyword => { cache.current=null; setLines([]); setPage(1); setQuery({ ...blank, trend:query.trend, keyword }); }} />
@@ -328,7 +349,7 @@ export function Library({ request }: { request?: string }) {
     </div>
     <div className="lm-library-controls">
       <ChoiceMenu compact label="厂商" value={query.brand} active={!!query.brand}
-        options={[{value:"",label:"全部厂商"},...modelBrands]}
+        options={[{value:"",label:"全部厂商"},...brands]}
         onChange={changeBrand} />
       {query.brand ? <ChoiceMenu compact key={query.brand} label="产品线" value={query.line} active={!!query.line}
         options={[{value:"",label:"全部产品线"},...lines.map(([value,count])=>({value,label:value,count}))]}
@@ -349,25 +370,25 @@ export function Library({ request }: { request?: string }) {
       <button type="button" className={"lm-chip" + (query.trend ? " lm-chip--active" : "")}
         aria-pressed={!!query.trend} onClick={toggleTrend}>热门趋势</button>
       {showGrade && grades}
-      <span role="status" className="lm-catalog-count">{state==="loading" || catalog.loading ? "查询中…" : incomplete ? "部分资料暂不可用" : total + siteCount ? "共 "+(total+siteCount)+" 款" : ""}</span>
+      <span role="status" className="lm-catalog-count">{state==="loading" || catalog.loading ? "查询中…" : incomplete ? "部分资料暂不可用" : total ? "共 "+total+" 款" : ""}</span>
       <button className="lm-icon-btn lm-catalog-toggle" type="button" aria-label={grid?"切换到列表":"切换到图鉴"} onClick={()=>setGrid(!grid)}>
         {grid ? <IconRows size={19}/> : <IconGrid size={19}/>}
       </button>
     </div>
     <CatalogStatus state={catalog} />
-    {trendMissing && <p role="status">本站热门趋势暂不可用</p>}
-    {site && <SiteResults key={JSON.stringify(query)} owned={owned} query={query} {...site} />}
+    {trendMissing && <p role="status">本站热门趋势暂不可用 <Button variant="soft" onClick={catalog.retry}>重试</Button></p>}
+    {partial && <p role="alert">共享目录暂不可用 <Button variant="soft" onClick={() => setRetry(n=>n+1)}>重试</Button></p>}
     <KitSearchTools library keyword={query.keyword} hints={state === "ready" ? hints : undefined}
-      empty={state === "ready" && !incomplete && !total && !siteCount} literal={query.literal} onPick={word => search(word)}
+      empty={state === "ready" && !incomplete && !total} literal={query.literal} onPick={word => search(word)}
       onLiteral={literal => { setTyping(false); setPage(1); setQuery({ ...query, literal }); }} />
     {state === "ready" && total > 0 && kind !== "exact" && <p className="lm-meta" role="status">
-      {siteCount > 0 && "共享目录 · "}{kind === "similar" ? "没有完全匹配的模型，以下是相近型号" : "没有相关型号，试试这些模型"}
+      {kind === "similar" ? "没有完全匹配的模型，以下是相近型号" : "没有相关型号，试试这些模型"}
     </p>}
     {!!priceWindow && <p className="lm-meta">按今日各平台最低参考价排序，暂无报价的型号排在最后</p>}
     {state==="error" && <p role="alert">暂时无法查询</p>}
-    {state==="ready" && !incomplete && !total && !siteCount && <p role="status">{sharedAccount ? "共享目录没有匹配的商品" : query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
+    {state==="ready" && !incomplete && !total && <p role="status">{query.trend ? "没有符合条件的热门模型，试试取消「热门趋势」筛选" : "没有匹配的商品，试试其他名称或申请收录"}</p>}
     {state === "loading" && !rows.length && <div className="lm-library-grid" aria-hidden>{[1,2,3,4].map(i=><div className="lm-catalog-loading" key={i}/>)}</div>}
-    <div ref={list} className="lm-library-grid">{rows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={trends?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    <div ref={list} className="lm-library-grid">{visibleRows.map((k,i) => <Card dateOrder={query.sort==="new" || query.sort==="old"} trend={(siteKit(k.id) ? source?.trends : trends)?.includes(k.id)} quote={prices[k.id]} priority={i < 4} key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     {state === "error" && <Button variant="soft" onClick={() => setRetry(n => n + 1)}>重试</Button>}
     {state === "ready" && total > page * KIT_PAGE_SIZE && <Button block variant="soft" onClick={() => setPage(p => p + 1)}>加载更多</Button>}
     {suggest !== undefined && <RequestKit initial={suggest} close={() => setSuggest(undefined)} />}

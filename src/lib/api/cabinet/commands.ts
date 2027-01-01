@@ -1,6 +1,6 @@
-import { quickBinding, siteKit, validModelLinks } from "@lemo/cabinet/links";
+import { quickBinding, siteKit, validModelLinks, type KitChange } from "@lemo/cabinet/links";
 import { sharedAccount, toolsOnly } from "../core/site-routing";
-import { listModTagsByRow } from "./modTags";
+import { listModTagsByRow, siteKitBatch } from "./modTags";
 import { cabinetOwner } from "./identity";
 import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig } from "../../config";
@@ -100,6 +100,7 @@ export async function saveOwnedModel(
   coverIndex?: number | null,
   syncVisibility = false,
   onConfirmed?: (version: string, photos?: ModelPhoto[]) => void,
+  kitChange?: KitChange,
 ): Promise<OwnedModel> {
   if (!validModelLinks(item.kitId, [])) throw new CabinetConflict("请重新选择型号");
   if (syncVisibility && item.isPublic) await requirePhone();
@@ -119,6 +120,13 @@ export async function saveOwnedModel(
     checkOwner(item.ownerId);
     checkVersion(existing, item.baseUpdated);
     const data = serializeOwnedModel(item);
+    if (kitChange) {
+      if (!existing || !item.baseUpdated) throw new CabinetConflict("请刷新后核对型号");
+      if (kitChange.next && (!sharedAccount || !(await siteKitBatch([kitChange.next])).some(row => row.id === kitChange.next)))
+        throw new CabinetConflict("型号已下架或关联不可用");
+      checkOwner(item.ownerId);
+      data.kitChange = kitChange;
+    }
     // 新图可能失败，收到相册回执前保留原来的封面。
     if (existing && edit?.add.length) delete data.cover;
     if (existing) delete data.legacyId;

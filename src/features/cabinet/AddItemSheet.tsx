@@ -37,14 +37,14 @@ import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags } from "@/lib/collectionTags";
-import { partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
+import { kitChangeForEdit, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
 import { addOrQueue } from "./offline";
 import { finishEditDraft, restoreValues, type EditDraft } from "./editDraft";
 import { useEditDraft } from "./useEditDraft";
-import { listModTagsByLegacy, saveOwnedModel, syncOwnedModTags } from "@/lib/api";
+import { listModTagsByLegacy, saveOwnedModel, syncOwnedModTags, type OwnedModTag } from "@/lib/api";
 import { welcomeLine } from "@/features/mascot/collectionLines";
 import { useMascotStore } from "@/features/mascot/mascotStore";
 import { apiConfig, cabinetStatusFilters, featureFlags, storageKeys, uploadConfig } from "@/lib/config";
@@ -164,7 +164,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const busyRef = useRef(false); // 防重复提交（异步保存期间）
   const [incomplete, setIncomplete] = useState<{ saved: OwnedModel; retry: () => Promise<boolean> }>();
   const [retrying, setRetrying] = useState(false);
-  const originalLinks = useRef<string[]>([]);
+  const originalLinks = useRef<OwnedModTag[]>([]);
   const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
   const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
@@ -242,8 +242,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
         setTagStatus("loading");
         listModTagsByLegacy(editModel.id, true, ownerId).then((tags) => {
           if (!active) return;
-          originalLinks.current = tags.map(t => t.modPartId).filter(Boolean);
-          setValue("modPartIds", originalLinks.current);
+          originalLinks.current = tags;
+          setValue("modPartIds", tags.map(t => t.modPartId).filter(Boolean));
           setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
           setTagStatus("ready");
         }).catch(() => { if (active) setTagStatus("error"); });
@@ -298,8 +298,9 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const syncTags = async (saved: OwnedModel, data: AddItemFormValues, session: typeof editSession.current) => {
     if (!modPartsOn || tagStatus !== "ready" || (!isEdit && !data.modPartIds.length && !data.modNote)) return true;
     if (editSession.current !== session) return false;
-    const baseline = editModel ? originalLinks.current : [];
-    const retry = () => syncOwnedModTags(saved.id, data.modPartIds, data.modNote, ownerId, baseline).catch(() => false);
+    const before = editModel ? originalLinks.current : undefined;
+    const baseline = before?.map(t => t.modPartId).filter(Boolean) ?? [];
+    const retry = () => syncOwnedModTags(saved.id, data.modPartIds, data.modNote, ownerId, baseline, before).catch(() => false);
     const ok = await retry();
     if (session !== editSession.current) return false;
     if (!ok) {
@@ -373,7 +374,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
           apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic, (version, list) => {
             session.base = version;
             confirmedPhotos = list;
-          });
+          }, modPartsOn && tagStatus === "ready" ? kitChangeForEdit(originalLinks.current, updated.kitId, data.modPartIds) : undefined);
         if (localEdit) await finishEditDraft(editKey, session.id).catch(() => {
           toast.show("云端已保存，本机草稿清理失败", "info");
         });

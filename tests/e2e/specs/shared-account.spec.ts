@@ -61,11 +61,25 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     const [a, b] = await Promise.all([local, original]);
     expect(a.status()).toBe(200);
     expect(b.status()).toBe(200);
-    const { record, subject } = await a.json();
+    const { record, subject, token } = await a.json();
     const shared = await b.json();
     expect(shared.subject).toBe(subject);
     expect(shared.record.id).toBe(user.id);
     if (user === state.accounts.alice) {
+      // 图片和描述只交给当前完整站，使用本次签发的站点票据。
+      const jpeg = await (await import("sharp")).default({
+        create:{width:32,height:32,channels:3,background:"#000"},
+      }).jpeg().toBuffer();
+      for (const data of [{text:"仅本站联验型号"},jpeg]) {
+        const response = await page.request.post(full + "/api/search/discover", {
+          headers: {Origin:full,Authorization:"Bearer "+token,
+            "Content-Type":Buffer.isBuffer(data) ? "image/jpeg" : "application/json"},
+          data, maxRedirects:0,
+        });
+        expect(response.status()).toBe(200);
+        const result = await response.json();
+        expect(result.hits).toEqual(expect.arrayContaining([expect.objectContaining({id:"kit:sitefixture0001"})]));
+      }
       // 用刚签发的工具票建立一条公开样本，不写底层库或跳过权限、审核。
       const create = async (name: string, data: Record<string,unknown>) => {
         const res = await page.request.post(tools + "/api/collections/" + name + "/records", {
@@ -216,16 +230,26 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("link",{name:"#仅本站联验改件",exact:true})).toBeVisible();
   // 使用已有搜索和标签页。私人关联、未入目录型号均不进入公开反查。
   await page.goto(full + "/kits");
-  await expect(page.locator('section[aria-label="本站型号"]')).toContainText("仅本站联验型号");
-  await expect(page.locator('section[aria-label="本站型号"]')).not.toContainText("联验隐藏机体");
-  const scopedSearch = page.locator('section[aria-label="本站型号"]');
+  // 默认推荐按个人偏好混排，不能假定任意型号必在首屏。按厂商核对完整可见集合。
+  await expect(page.locator(".lm-catalog-count")).toContainText("共");
+  await page.getByRole("button",{name:"厂商，全部厂商"}).click();
+  await page.getByRole("menuitemradio",{name:"联验厂",exact:true}).click();
+  await expect(page.locator(".lm-library-card")).toHaveCount(2);
+  await expect(page.locator(".lm-catalog-count")).toHaveText("共 2 款");
+  await expect(page.locator('.lm-library-grid:not([aria-hidden])')).toContainText("仅本站联验型号");
+  await expect(page.locator('.lm-library-grid:not([aria-hidden])')).not.toContainText("联验隐藏机体");
+  await expect(page.locator(".lm-library-grid:not([aria-hidden])")).toHaveCount(1);
+  const scopedSearch = page.locator(".lm-search-page__kits a").filter({hasText:"仅本站联验型号"});
   await page.goto(full+"/search?q="+encodeURIComponent("仅本站联验型号 200元以内"));
   await expect(scopedSearch).toContainText("168.00");
   await page.goto(full + "/search?q=" + encodeURIComponent("仅本站联验型号"));
-  await page.locator('section[aria-label="本站型号"] a').filter({ hasText:"仅本站联验型号" }).click();
+  await scopedSearch.click();
   await expect(page.locator("h1").filter({hasText:"仅本站联验型号"})).toBeVisible();
   await expect.poll(() => page.locator('img[alt="仅本站联验型号"]').first().evaluate((img:HTMLImageElement) =>
     img.src.startsWith("blob:") && img.naturalWidth > 0)).toBe(true);
+  const followBrand = page.getByRole("button",{name:"追踪联验厂",exact:true});
+  await followBrand.click();
+  await expect(page.getByRole("button",{name:"取消追踪联验厂",exact:true})).toBeVisible();
   const viewport = page.viewportSize()!;
   for (const width of [390,1280]) {
     await page.setViewportSize({width,height:844});

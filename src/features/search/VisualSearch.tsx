@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb } from "@/lib/pocketbase";
 import { discover } from "@/lib/api/kits/discover";
 import { KitHit } from "./SearchResults";
 
@@ -75,9 +77,17 @@ function Results({ source }: { source: string | Blob }) {
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    setResult(undefined);
+    setError("");
     const controller = new AbortController();
+    const stop = sharedAccount ? pb().authStore.onChange(() => {
+      controller.abort();
+      setResult(undefined);
+      setError("登录状态已变化，请重新搜索");
+    }) : undefined;
     const { signal } = controller;
     const timeout = setTimeout(() => {
+      if (signal.aborted) return;
       controller.abort();
       setError("搜索超时，请重试");
     }, 20000);
@@ -86,7 +96,7 @@ function Results({ source }: { source: string | Blob }) {
     }).catch((e: Error) => {
       if (!signal.aborted) setError(e.message || "搜索失败");
     }).finally(() => clearTimeout(timeout));
-    return () => { controller.abort(); clearTimeout(timeout); };
+    return () => { stop?.(); controller.abort(); clearTimeout(timeout); };
   }, [source, attempt]);
   if (error) return <>
     <p role="alert">{error}</p>
@@ -95,7 +105,8 @@ function Results({ source }: { source: string | Blob }) {
   if (!result) return <p role="status">正在匹配公开模型档案…</p>;
   return <>
     {result.mode !== "text" && <p>{result.mode === "grid" ? "仅按构图与配色匹配" : "按外观相似度匹配"}，请核对具体型号和版本。</p>}
-    {!result.items.length && <p role="status">暂无相近模型，试试换一张图或减少描述条件。</p>}
+    {result.partial && <p role="status">部分型号暂时无法匹配，<Button variant="soft" onClick={() => retry(n=>n+1)}>重试</Button></p>}
+    {!result.partial && !result.items.length && <p role="status">暂无相近模型，试试换一张图或减少描述条件。</p>}
     <div className="lm-search-page__kits">
       {result.items.map(({ kit, reasons }, i) => <KitHit key={kit.id} kit={kit} priority={i < 4} detail={reasons.join(" · ")} />)}
     </div>
