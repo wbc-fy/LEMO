@@ -16,7 +16,7 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     if (checkingSearch && (url.origin === tools || url.origin === process.env.E2E_BASE_URL)) {
       const content = [url.searchParams.toString(), req.headers().referer, req.postData()].join(" ");
       if (url.pathname.startsWith("/api/search/") ||
-          ["仅本站联验型号","联验厂"].some(word => content.includes(word) || content.includes(encodeURIComponent(word))))
+          ["仅本站联验型号","联验厂","展柜检索仅限本站"].some(word => content.includes(word) || content.includes(encodeURIComponent(word))))
         wrong.push("完整站检索内容误入共享端 " + url.pathname);
     }
     if (url.origin === tools && (url.pathname.includes("/agent_memories/") ||
@@ -196,7 +196,10 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await picker.click();
   checkingSearch = true;
   await page.getByLabel("搜索具体型号",{exact:true}).fill("仅本站联验型号");
-  await expect(page.locator(".lm-kit-result").filter({hasText:"仅本站联验型号"})).toBeVisible();
+  const option = page.locator(".lm-kit-result").filter({hasText:"仅本站联验型号"});
+  await expect(option).toBeVisible();
+  await expect.poll(() => option.locator("img").evaluateAll(nodes =>
+    nodes.some(img => img instanceof HTMLImageElement && img.src.startsWith("blob:") && img.naturalWidth > 0))).toBe(true);
   await page.getByRole("button", {name:"本站型号"}).click();
   await page.getByRole("button", {name:"仅本站联验型号"}).click();
   await page.getByRole("button", {name:"改件",exact:true}).click();
@@ -277,7 +280,9 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(examples.getByText(itemName)).toHaveCount(0);
   await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
   const siteTag = new URL(page.url());
-  await expect(page.getByRole("group",{name:"查看同款内容"})).toBeVisible();
+  const related = page.getByRole("navigation",{name:"标签内容"});
+  await expect(related).toHaveCount(1);
+  await expect(page.getByRole("group",{name:"查看同款内容"})).toHaveCount(0);
   // 同一个纠错抽屉，原站工具库不接收本站提议。
   await page.getByRole("button",{name:"补充或纠错"}).click();
   const correction = page.getByRole("dialog");
@@ -320,7 +325,14 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.locator("#item-name")).toHaveValue("");
   await expect(page.getByLabel("模型标签")).toContainText("#本站型号");
   await page.goto(siteTag.href);
-  const related = page.getByRole("navigation",{name:"标签内容"});
+  for (const [label,section] of [["作品","玩家作品"],["教程","制作教程"]]) {
+    const link = related.getByRole("link",{name:label,exact:true});
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current","page");
+    await expect(page.getByRole("heading",{name:"关联"+label})).toBeVisible();
+    await expect(page.getByText("正在加载"+section+"…")).toHaveCount(0);
+    await expect(page.getByText(section+"暂时无法加载")).toHaveCount(0);
+  }
   await related.getByRole("link",{name:"改件"}).click();
   await expect(related.getByRole("link",{name:"改件"})).toHaveAttribute("aria-current","page");
   await related.getByRole("link",{name:"帖子"}).click();
@@ -396,6 +408,17 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await logout(page);
   const second = await enter(state.accounts.tagReviewer);
   expect(second.id).not.toBe(first.id);
+  // 查看另一位用户的公开展柜，关键词只参与本站过滤。
+  await page.goto(full + "/u/" + first.handle + "/cabinet");
+  await page.getByRole("button",{name:"搜索藏品",exact:true}).click();
+  checkingSearch = true;
+  const shelfSearch = page.getByRole("searchbox",{name:"搜索藏品"});
+  await shelfSearch.fill("展柜检索仅限本站");
+  await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
+  await shelfSearch.fill("联验公开成品");
+  await expect(page.getByRole("button",{name:"藏品 联验公开成品",exact:true}).first()).toBeVisible();
+  checkingSearch = false;
+  expect(wrong).toEqual([]);
   await expect((await memory()).locator("textarea")).toHaveValue("");
   await expect(page.getByText("LEMO号：" + first.handle)).toHaveCount(0);
   await page.goto(full + "/cabinet");

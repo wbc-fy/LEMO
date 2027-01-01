@@ -6,7 +6,7 @@ import { useState } from "react";
 import { IconBell, IconChevronRight } from "@/components/ui/Icons";
 import { formatPlan, releaseLink } from "@/lib/kitReleases";
 import { acknowledge, releaseDays, releaseLabel } from "@/lib/kitWatch";
-import { modelBrands } from "@/lib/modelBrands.mjs";
+import { useBrandOptions } from "./useBrandOptions";
 import { useCabinetKits } from "@/features/modparts/KitMarket";
 import { Card } from "./KitCard";
 import { FollowBrand } from "./WatchActions";
@@ -14,10 +14,11 @@ import { useWatchUpdates } from "./useKitWatch";
 import s from "./watch.module.css";
 
 export default function WatchList() {
-  const state = useWatchUpdates();
+  const [expanded, setExpanded] = useState(false);
+  const state = useWatchUpdates(expanded);
+  const options = useBrandOptions(expanded, state.siteRows);
   const { watch, updates, key, day, loading, failed, retry, save, toggle } = state;
   const owned = useCabinetKits();
-  const [expanded, setExpanded] = useState(false);
   const [limit, setLimit] = useState(8);
   const { fresh, alerts, index, plans, changes } = updates;
   const wishes = watch.wishes.map(w => {
@@ -30,7 +31,7 @@ export default function WatchList() {
     <section>
       <header className={s.head}><h2>新品追踪</h2><Link href="/kits/new">新品区 <IconChevronRight size={15}/></Link><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "管理厂商"} · {watch.brands.length}</button></header>
       <div className={s.brands} aria-label="追踪厂商" role="group">
-        {[...new Set([...modelBrands,...watch.brands.map(b=>b.name)])].filter(brand => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && modelBrands.indexOf(brand) < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
+        {[...new Set([...options,...watch.brands.map(b=>b.name)])].filter((brand,i) => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && i < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
       </div>
       <p>追踪后，首页会提醒新收录的型号。清单与追踪仅保存在本机当前浏览器。</p>
     </section>

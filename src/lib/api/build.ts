@@ -5,6 +5,7 @@
  * grantVirtualCollectible 写 virtual_collectibles 表是既有的 cabinet 跨域耦合
  * （序列化器在 core，无循环）。
  */
+import { isValidStepOrder } from "@lemo/assembly/assemblyPlan";
 import { queueBuildSession } from "./core/session";
 import { nextVersion, recentSessions, sessionKeys, version } from "@lemo/assembly/sessions";
 import { currentOwnerId } from "./core/identity";
@@ -142,12 +143,14 @@ export function readBuildConflict(owner: string | null, modelId: string, total: 
 }
 
 /** 只恢复本人刚核对过的这对存档。活动档与待同步标记均落盘后才清理冲突副本。 */
-export function restoreBuildConflict(expected: BuildConflict, total: number) {
+export function restoreBuildConflict(expected: BuildConflict, steps: { id: string }[]) {
   const { owner, copy: { modelId } } = expected;
-  const current = readBuildConflict(owner, modelId, total);
+  const current = readBuildConflict(owner, modelId, steps.length);
   if (!current || JSON.stringify(current) !== JSON.stringify(expected))
     throw Error("账号或存档已变化，请重新核对");
   const { active, copy } = current;
+  if (copy.layout === "byPart" && !isValidStepOrder(copy.stepOrder, steps))
+    throw Error("副本的步骤与当前模型不兼容，已保留副本和当前进度");
   const state = { ...copy, updatedAt: nextVersion(version(active) >= version(copy) ? active : copy) };
   const keys = sessionKeys(owner, buildConfig);
   const file = keys.file(modelId);

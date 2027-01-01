@@ -76,18 +76,19 @@ export async function prepareSearch(
 
 export async function filteredPage<T extends Pick<FilteredSearch,"ids"|"partial"|"kind"|"hints">>(
   snapshot: T, page: number, site: Kit[] = [],
+  read = (keys:string[]) => kitsByIds(keys, { titles: "page" }), replace = page === 1,
 ) {
-  const ids = snapshot.ids.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
+  const ids = snapshot.ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
   // 本站目录已包含可展示卡片，复用当前授权快照，翻页时仅补读共享行。
   const shared = ids.filter(id => !siteKit(id));
-  const rows = shared.length ? await kitsByIds(shared, { titles: "page" }).catch(error => {
+  const rows = shared.length ? await read(shared).catch(error => {
     // 首屏共享明细失败时仍可显示本站匹配。续页失败由上层保留已加载结果并重试。
-    if (page !== 1 || !site.length || !snapshot.ids.some(siteKit)) throw error;
+    if (!replace || !site.length || !snapshot.ids.some(siteKit)) throw error;
     return null;
   }) : [];
   const available = rows ? snapshot : { ...snapshot, ids: snapshot.ids.filter(siteKit), partial: true };
-  const shown = rows ? ids : available.ids.slice(0, KIT_PAGE_SIZE);
-  const byId = new Map([...(rows ?? []), ...site].map(row => [row.id, row]));
+  const shown = rows ? ids : available.ids.slice(0, page * KIT_PAGE_SIZE);
+  const byId = new Map([...(rows ?? []).filter(k => !siteKit(k.id)), ...site.filter(k => siteKit(k.id))].map(row => [row.id, row]));
   const items = shown.flatMap(id => byId.get(id) ?? []);
   return { items, total: available.ids.length, kind: available.kind ?? "exact", hints: available.hints, snapshot: available };
 }

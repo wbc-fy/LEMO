@@ -59,7 +59,12 @@ it("旧服务或缺列的目录回退 POST，搜索、走势及显式筛选不�
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json(page))
     .mockResolvedValueOnce(new Response(null, { status: 405 }));
   vi.stubGlobal("fetch", fetch);
+  const now = vi.spyOn(Date,"now").mockReturnValue(1000);
   expect(await libraryCandidates(blank)).toEqual(page);
+  expect(await libraryCandidates({ ...blank, literal: false })).toEqual(page);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  // 同一个空目录在有效期内共用，过期后再核对旧格式 GET 回退。
+  now.mockReturnValue(32000);
   expect(await libraryCandidates({ ...blank, literal: false })).toEqual(page);
   await libraryCandidates({ ...blank, trend: true });
   await libraryCandidates({ ...blank, keyword: "白毛" });

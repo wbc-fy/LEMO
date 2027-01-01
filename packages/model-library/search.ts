@@ -126,7 +126,7 @@ export function createKitSearch({
 
   function libraryIndex({ sort, ...filters }: KitQuery & { trend: boolean; sort?: string }) {
     const reuse = typeof window !== "undefined" && !filters.keyword && !filters.trend;
-    const key = JSON.stringify(filters);
+    const key = Object.values(filters).some(Boolean) ? JSON.stringify(filters) : "";
     if (reuse && recentIndex?.key === key && Date.now() < recentIndex.until) return recentIndex.task;
 
     const task = requestLibrary(filters);
@@ -166,7 +166,7 @@ export function createKitSearch({
       }
     }
     const local = backend() === "mock";
-    const list = local ? (await localCatalog()).filter(kit => kit.sourceUrl)
+    const list = local ? (await localCatalog()).filter(kit => query.catalog === false || kit.sourceUrl)
       : parseKits(await client().collection("kits").getFullList({
         fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
       }));
@@ -176,7 +176,7 @@ export function createKitSearch({
   function catalogCandidates(list:Kit[], query:KitQuery & {trend:boolean}, trends?:string[] | null) {
     const allowed = query.trend && trends ? new Set(trends) : null;
     if (query.trend && !allowed) throw Error("热门趋势暂不可用");
-    const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
+    const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (query.catalog === false || !query.brand || kit.brand === query.brand));
     const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
     const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal, undefined, true);
     const { rows, kind } = result;
@@ -337,14 +337,27 @@ export function createKitSearch({
 export async function scopedKits(
   ids:string[], isLocal:(id:string)=>boolean,
   shared:(keys:string[])=>Promise<Kit[]>, local?:(keys:string[])=>Promise<Kit[]>,
+  onPartial?:() => void,
 ) {
   const unique = [...new Set(ids.filter(Boolean))];
   const current = unique.filter(isLocal);
   const common = unique.filter(id=>!isLocal(id));
-  const rows = common.length ? await shared(common) : [];
-  const index = new Map(rows.filter(row=>!isLocal(row.id)).map(row=>[row.id,row]));
-  if (local && current.length) {
-    for (const row of await local(current)) if (isLocal(row.id)) index.set(row.id,row);
+  // 写入校验默认要求每个来源读取成功。仅明确处理部分失败的展示端可以保留另一侧。
+  const index = new Map<string,Kit>();
+  async function read(keys:string[], load:(ids:string[])=>Promise<Kit[]>, site:boolean) {
+    for (const row of await load(keys)) if (isLocal(row.id) === site) index.set(row.id,row);
+  }
+  const tasks:Promise<void>[] = [];
+  if (common.length) tasks.push(read(common,shared,false));
+  if (local && current.length) tasks.push(read(current,local,true));
+  if (!onPartial || tasks.length < 2) await Promise.all(tasks);
+  else {
+    const results = await Promise.allSettled(tasks);
+    const failure = results.find(item => item.status === "rejected");
+    if (failure) {
+      if (results.every(item => item.status === "rejected")) throw failure.reason;
+      onPartial();
+    }
   }
   return unique.flatMap(id=>index.get(id) ?? []);
 }

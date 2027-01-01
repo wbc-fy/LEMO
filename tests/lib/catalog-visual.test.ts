@@ -239,3 +239,16 @@ it("公开档案只有向量时仍能匹配本站图库，异构特征不能当�
   expect(similarCatalog(id,catalog).map(hit=>hit.id)).toEqual([local]);
   expect(similarCatalog(local,catalog).map(hit=>hit.id)).toEqual([id]);
 });
+
+it("图像匹配后单侧详情失败，保留匹配理由并明确可重试",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({mode:"image",hits:[
+    {id,reasons:["甲"]},{id:"kit:"+id,reasons:["乙"]},
+  ]})));
+  state.kits.mockImplementationOnce(async (_keys,options)=>{
+    options.onPartial();
+    return [{id:"kit:"+id,name:"本站"}];
+  });
+  expect(await discover(new Blob(["图"]),new AbortController().signal)).toEqual({
+    mode:"image",partial:true,items:[{kit:{id:"kit:"+id,name:"本站"},reasons:["乙"]}],
+  });
+});

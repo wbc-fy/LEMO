@@ -175,7 +175,7 @@ function KitDirectory({site}:{site:boolean}) {
         新增机体
       </Button>
       {!site && <details className="lm-publish__detail"><summary>厂商与自动采集</summary><SyncPanel /></details>}
-      {!site && list && <LibraryOperations list={list} refresh={load} />}
+      {list && <LibraryOperations list={list} refresh={load} site={site} />}
       {creating ? (
         <KitEditor site={site}
           kit={null}

@@ -6,6 +6,7 @@ import { siteKit } from "@lemo/cabinet/links";
 import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
 import { useKitCover } from "@/features/kits/KitCovers";
+import ReviewImage from "@/components/ui/ReviewImage";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "@/features/kits/ScanCode";
 import Link from "next/link";
@@ -16,7 +17,7 @@ import { IconBuild, IconCheck, IconChevronRight, IconClose, IconSearch, IconSlid
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
 import { kitLines } from "@/lib/kitLines";
-import { combinedCandidates, brandCatalog, brandResults, filterBrandKits, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/kits/search";
+import { combinedCandidates, filterBrandKits, KIT_PAGE_SIZE, kitsByIds, matchesKit, searchKits } from "@/lib/api/kits/search";
 import type { Kit } from "@/lib/types";
 
 const blank = { keyword: "", grade: "", brand: "", scale: "" };
@@ -68,9 +69,9 @@ interface Props {
 function LibraryImage({ kit }: { kit: Kit }) {
   const preview = useKitCover(kit);
   const src = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
-  const [broken, setBroken] = useState(false);
-  return src && !broken
-    ? <img className="lm-kit-grade" src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
+  const [broken, setBroken] = useState<string>();
+  return src && broken !== src
+    ? <ReviewImage className="lm-kit-grade" src={src} alt="" loading="lazy" onError={() => setBroken(src)} />
     : <span className="lm-kit-grade">暂无图</span>;
 }
 
@@ -114,7 +115,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
   const { user } = useAuth();
   const brand = category?.brand ?? "";
   const line = category?.line ?? "";
-  const catalog = useRef<Awaited<ReturnType<typeof brandCatalog>> | null>(null);
+  const snapshot = useRef<{ids:string[]; partial?:boolean} | null>(null);
   const recentKey = "lemo.kit.recents." + (user?.id ?? "guest");
   const [scope, setScope] = useState<typeof scopes[number]>(fixedScope ?? (allowLines && isFitScope(value[0]) ? "产品线" : "全部机体"));
   const [draft, setDraft] = useState(value);
@@ -134,68 +135,84 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
   const [readCatalog] = useState(createSiteCatalogReader);
   const history = useMemo(() => {
     const ids: string[] = scope === "最近使用" ? recentIds(recentKey) : source ? JSON.parse(source) : [];
-    return canReadSite ? ids : ids.filter(id => !siteKit(id));
+    return [...new Set(canReadSite ? ids : ids.filter(id => !siteKit(id)))];
   }, [scope, recentKey, source, canReadSite]);
-  const readHistory = useCallback(() => kitsByIds(history), [history]);
-  const authenticated = canReadSite && (bySite || history.some(siteKit));
+  const readHistory = useCallback(() => kitsByIds(history.filter(siteKit)), [history]);
+  const personal = history.some(siteKit);
+  const historyView = !bySite && !byLine && scope !== "全部机体";
   const mixed = canReadSite && scope === "全部机体";
-  const catalogState = useCatalogState(mixed || bySite && canReadSite ? readCatalog : authenticated ? readHistory : null);
+  const catalogState = useCatalogState(mixed || bySite && canReadSite ? readCatalog : personal ? readHistory : null);
   const site = mixed ? catalogState.value : undefined;
   const [partial, setPartial] = useState(false);
-  const incomplete = mixed && (catalogState.failed || partial);
+  const incomplete = (mixed || historyView) && (catalogState.failed || partial);
   const lastSite = useRef<Kit[] | null | undefined>(undefined);
+  // 最近使用、展柜、已选按原始顺序合并。任一侧失败不隐藏成功侧，授权改变立即撤掉旧记录。
   const filteredRows = useMemo(() => {
     const list = catalogState.value ?? [];
     const filters = { ...query, brand:brand || query.brand, line };
-    return bySite ? filterBrandKits(list, filters)
-      : matchHistory(list, filters, line);
-  }, [catalogState.value, brand, query, line, bySite]);
-  const rows = authenticated ? filteredRows.slice(0, page * KIT_PAGE_SIZE)
+    if (bySite) return filterBrandKits(list, filters);
+    if (!historyView) return [];
+    const byId = new Map([...loadedRows.filter(k=>!siteKit(k.id)), ...list.filter(k=>siteKit(k.id))].map(k=>[k.id,k]));
+    return matchHistory(history.flatMap(id => byId.get(id) ?? []), filters, line);
+  }, [catalogState.value, brand, query, line, bySite, historyView, history, loadedRows]);
+  const rows = bySite || historyView ? filteredRows.slice(0, page * KIT_PAGE_SIZE)
     : loadedRows.filter(row => !siteKit(row.id) || site?.includes(row));
-  const total = authenticated ? filteredRows.length : loadedTotal;
-  const state = mixed && catalogState.loading ? "loading" : !authenticated ? loadState : catalogState.loading ? "loading" : catalogState.value ? "ready" : "error";
+  const total = bySite || historyView ? filteredRows.length : loadedTotal;
+  const state = catalogState.loading ? "loading" : bySite ? catalogState.value ? "ready" : "error" : loadState;
   const lines = (byLine ? fitOptions : scope === "已选" ? draft.filter(isFitScope) : [])
     .filter(line => matchesScope(line, query.keyword) && matchesScope(line, query.brand));
   useEffect(() => {
+    if (!historyView) return;
     let active = true;
+    const keys = history.filter(id => !siteKit(id));
     setPartial(false);
+    setRows([]);
+    if (!keys.length) { setState("ready"); return; }
+    setState("loading");
+    kitsByIds(keys).then(rows => {
+      if (active) { setRows(rows); setState("ready"); }
+    }).catch(() => {
+      if (active) { setPartial(personal); setState(personal ? "ready" : "error"); }
+    });
+    return () => { active = false; };
+  }, [historyView, history, personal, retry]);
+
+  useEffect(() => {
+    if (historyView) return;
+    let active = true;
+    if (page === 1) {
+      setPartial(false);
+      snapshot.current = null;
+      setRows([]);
+    }
     if (mixed && lastSite.current !== site) {
       lastSite.current = site;
-      setRows([]);
       if (page !== 1) { setPage(1); return; }
     }
-    if (authenticated || scope === "产品线") {
-      setRows([]);
+    if (bySite || scope === "产品线") {
       setTotal(0);
       setState("ready");
       return;
     }
     setState("loading");
-    if (page === 1) setRows([]);
     const timer = setTimeout(async () => {
       try {
         const filters = brand ? { ...query, brand } : query;
         const result = await (async () => {
-          if (scope === "全部机体") {
-            if (mixed) {
-              const { filteredPage } = await import("@/lib/api/kits/budget");
-              const catalog = await combinedCandidates({ ...filters, line, trend:false }, site ?? []);
-              if (!active) return {items:[], total:0};
-              const next = await filteredPage({ ids:catalog.facets.map(row => row.id), partial:catalog.partial }, page, site ?? []);
-              if (active) setPartial(!!next.snapshot.partial);
-              return next;
-            }
-            if (!line) return searchKits(filters, page);
-            if (catalog.current?.brand !== brand) {
-              const data = await brandCatalog(brand);
-              if (!active) return { items: [], total: 0 };
-              catalog.current = data;
-            }
-            const hits = brandResults(catalog.current.kits, { ...filters, line }, page);
-            return { items: await kitsByIds(hits.items.map(k => k.id)), total: hits.total };
+          // 单库无产品线条件时保留原分页和无来源的演示机体。
+          if (!mixed && !line) return searchKits(filters, page);
+          const { filteredPage } = await import("@/lib/api/kits/budget");
+          if (!snapshot.current) {
+            const catalog = await combinedCandidates({ ...filters, line, trend:false, literal:true, catalog:!!brand }, site ?? []);
+            if (!active) return {items:[], total:0};
+            snapshot.current = { ids:[...new Set(catalog.facets.map(row => row.id))], partial:catalog.partial };
           }
-          const matches = matchHistory(await kitsByIds(history), filters, line);
-          return { items: matches.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE), total: matches.length };
+          const next = await filteredPage(snapshot.current, page, site ?? []);
+          if (active) {
+            snapshot.current = next.snapshot;
+            setPartial(!!next.snapshot.partial);
+          }
+          return next;
         })();
         if (!active) return;
         const items = library && !query.keyword
@@ -207,7 +224,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
       } catch { if (active) setState("error"); }
     }, page === 1 ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [scope, query, page, history, retry, library, brand, line, authenticated, mixed, site]);
+  }, [scope, query, page, historyView, retry, library, brand, line, bySite, mixed, site]);
 
   function change(patch: Partial<typeof blank>) {
     setPage(1);
@@ -295,7 +312,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
             </button>
           );
         })}
-        {state === "error" && <Button variant="soft" block type="button" onClick={authenticated ? catalogState.retry : () => setRetry(n => n + 1)}>重试</Button>}
+        {state === "error" && <Button variant="soft" block type="button" onClick={bySite ? catalogState.retry : () => setRetry(n => n + 1)}>重试</Button>}
         {incomplete && state === "ready" && <Button variant="soft" block type="button" onClick={() => {
           setPage(1);
           if (catalogState.failed) catalogState.retry();

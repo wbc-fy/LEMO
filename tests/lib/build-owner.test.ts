@@ -301,15 +301,15 @@ it("仅本人可恢复冲突副本，新版本越过未来时钟且离线重启�
   expect(preview.copy).toEqual(older);
   sdk.owner = "other";
   expect(readBuildConflict("repair", "kit", 10)).toBeNull();
-  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  expect(() => restoreBuildConflict(preview, steps)).toThrow("账号或存档已变化");
   sdk.owner = "repair";
   store.set(key, JSON.stringify(newer));
-  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  expect(() => restoreBuildConflict(preview, steps)).toThrow("账号或存档已变化");
   store.set(key, JSON.stringify(active));
   store.set(key + ":conflict", JSON.stringify(reset));
-  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  expect(() => restoreBuildConflict(preview, steps)).toThrow("账号或存档已变化");
   store.set(key + ":conflict", JSON.stringify(older));
-  restoreBuildConflict(preview, 10);
+  restoreBuildConflict(preview, steps);
   const restored = { ...older, updatedAt: nextVersion(active) };
   expect(loadBuildSession("kit")).toEqual(restored);
   expect(loadAllSessions()).toEqual([restored]);
@@ -335,6 +335,28 @@ it("待同步清单写入失败不得消耗冲突副本或覆盖活动档", () =
     if (key === keys.pending) throw Error("full");
     store.set(key, value);
   };
-  expect(() => restoreBuildConflict(preview, 10)).toThrow("待同步");
+  expect(() => restoreBuildConflict(preview, steps)).toThrow("待同步");
   expect(readBuildConflict("alice", "kit", 10)).toEqual(preview);
+});
+
+const steps = Array.from({length:10},(_,i)=>({id:String(i)}));
+
+it.each([["0","0"],["1","old"]])("旧模型包的部位排列不能覆盖当前存档 %s %s", (a,b) => {
+  const key = sessionKeys("alice", buildConfig).file("kit");
+  const copy = {...older,layout:"byPart",stepOrder:[a,b,...steps.slice(2).map(step=>step.id)]};
+  store.set(key,JSON.stringify(newer));
+  store.set(key+":conflict",JSON.stringify(copy));
+  const preview = readBuildConflict("alice","kit",steps.length)!;
+  expect(() => restoreBuildConflict(preview,steps)).toThrow("不兼容");
+  expect(readBuildConflict("alice","kit",steps.length)).toEqual(preview);
+});
+
+it("当前模型包内的合法部位重排可以恢复", () => {
+  const key = sessionKeys("alice", buildConfig).file("kit");
+  const copy = {...older,layout:"byPart",stepOrder:steps.map(step=>step.id).reverse()};
+  store.set(key,JSON.stringify(newer));
+  store.set(key+":conflict",JSON.stringify(copy));
+  restoreBuildConflict(readBuildConflict("alice","kit",steps.length)!,steps);
+  expect(loadBuildSession("kit")).toMatchObject({layout:"byPart",stepOrder:copy.stepOrder});
+  expect(store.has(key+":conflict")).toBe(false);
 });

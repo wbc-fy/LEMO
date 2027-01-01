@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import TopBar from "@/components/ui/TopBar";
 import { useCatalogState, useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { KitDetail } from "@/features/kits/KitDetail";
 import { CatalogStatus } from "@/features/kits/SiteKitLinks";
-import { siteVersions } from "@/features/kits/siteListing";
-import { createSiteCatalogReader, siteKitDetail } from "@/lib/api/cabinet/modTags";
+import { KitPostList } from "@/features/kits/KitCommunity";
+import { siteKitDetail } from "@/lib/api/cabinet/modTags";
 import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
 import { kitUrl } from "@/lib/kitMarket";
 import { tagHref, type SiteTag } from "@/lib/siteTags";
@@ -16,31 +16,22 @@ import s from "./page.module.css";
 
 // 服务端没有浏览器的双站凭据。只有授权目录确认后才查询展柜关系，不能拿裸 ID 读共享资料。
 export default function SiteKit({ reference, index, current, tabs }: { reference:string; index:number; current:readonly [string,string]; tabs:readonly (readonly [string,string])[] }) {
-  const [catalog] = useState(createSiteCatalogReader);
+  const section = current[0] === "works" ? "玩家作品" : current[0] === "tutorials" ? "制作教程" : undefined;
   const load = useCallback(async () => {
     const detail = await siteKitDetail(reference);
     if (!detail) return null;
     const tag = {kind:"kit",value:reference} as const;
-    const result = await (current[0] === "posts" ? taggedPosts(tag,index)
+    const result = section ? null : await (current[0] === "posts" ? taggedPosts(tag,index)
       : current[0] === "parts" ? taggedParts(tag,index,() => import("@/features/modparts/MarketParts"))
       : taggedModels(tag,index)).catch(() => null);
     return { ...detail, result };
-  }, [reference, index, current]);
+  }, [reference, index, current, section]);
   const state = useCatalogState(load);
   const detail = state.value;
   const kit = detail?.kit;
-  const readVersions = useCallback(async () => {
-    if (!detail) return;
-    const rows = await catalog();
-    const index = new Map(rows.map(row => [row.id,row]));
-    const records = (items: {id:string}[]) => items.flatMap(row => index.get(row.id) ?? []);
-    const { siblings, related } = siteVersions(detail.kit,rows,detail.related);
-    return { versions:records(siblings), related:records(related) };
-  }, [catalog, detail]);
-  const editions = useCatalogState(detail ? readVersions : null);
   return <>
     <TopBar showBack title="本站型号" />
-    {kit && detail ? <KitDetail key={reference} id={reference} initial={kit} {...editions.value}>
+    {kit && detail ? <KitDetail key={reference} id={reference} initial={kit} related={detail.related}>
       <section className={s.root}>
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={kitUrl(reference)}>查看适配改件</Link>
@@ -49,8 +40,8 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
             aria-current={name===current[0] ? "page" : undefined}>{label}</Link>)}
         </nav>
         <h2 className="lm-section-title">关联{current[1]}</h2>
-        <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind={current[0]} label={current[1]} />
-        {editions.failed && <CatalogStatus state={editions} />}
+        {section ? <KitPostList kit={kit} section={section} /> :
+          <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind={current[0]} label={current[1]} />}
       </section>
     </KitDetail> : <div className={"lm-page " + s.root}>
       {state.loading || state.failed ? <CatalogStatus state={state} /> :

@@ -8,9 +8,10 @@ import { readBuildConflict, restoreBuildConflict, type BuildConflict } from "@/l
 import { useBuildOwner } from "./favorites";
 import styles from "./workbench.module.css";
 
-type Props = { modelId: string; total: number; onPause: () => void; children: ReactNode };
+type Props = { modelId: string; steps: { id:string }[]; onPause: () => void; children: ReactNode };
 
-export default function BuildRecovery({ modelId, total, onPause, children }: Props) {
+export default function BuildRecovery({ modelId, steps, onPause, children }: Props) {
+  const total = steps.length;
   const owner = useBuildOwner();
   const toast = useToast();
   const [available, setAvailable] = useState(false);
@@ -46,7 +47,7 @@ export default function BuildRecovery({ modelId, total, onPause, children }: Pro
           onConfirm={() => {
             setPrompt(null);
             try {
-              restoreBuildConflict(prompt, total);
+              restoreBuildConflict(prompt, steps);
             } catch (error) {
               toast.show(error instanceof Error ? error.message : "未能恢复进度", "error");
             }
