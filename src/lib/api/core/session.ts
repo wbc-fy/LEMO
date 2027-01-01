@@ -74,6 +74,17 @@ export async function upsertSession(state: BuildSessionState, account: string): 
   await writeSession(state, account);
 }
 
+// 同一版本可能由两台离线设备分别生成。仅持久化字段一致才是回执丢失。
+function sameSession(a: BuildSessionState | null, b: BuildSessionState) {
+  return !!a && a.modelId === b.modelId &&
+    (a.updatedAt === b.updatedAt || (Number.isFinite(version(a)) && version(a) === version(b))) &&
+    a.stepIndex === b.stepIndex && a.speed === b.speed && a.mode === b.mode &&
+    (a.layout || "linear") === (b.layout || "linear") &&
+    (a.completedAt || "") === (b.completedAt || "") &&
+    JSON.stringify(a.stepOrder ?? []) === JSON.stringify(b.stepOrder ?? []) &&
+    JSON.stringify(a.skippedStepIds ?? []) === JSON.stringify(b.skippedStepIds ?? []);
+}
+
 async function writeSession(state: BuildSessionState, account: string): Promise<boolean> {
   try {
     if (!account || sessionUserId() !== account) return false;
@@ -103,18 +114,23 @@ async function writeSession(state: BuildSessionState, account: string): Promise<
       // 对端先提交，或者上一次请求成功但回包丢失。只替换仍对应本次提交的本机档。
       const keys = sessionKeys(account, buildConfig);
       const current = storageGet<BuildSessionState | null>(keys.file(state.modelId), null);
-      if (current?.updatedAt === state.updatedAt) {
-        // 保留最近一份未上传的冲突快照，不能在设备时钟偏差时直接丢掉用户操作。
-        const file = keys.file(state.modelId);
-        if (version(cloud.data) > version(state) && !storageSet(file + ":conflict", state)) return false;
-        if (!storageSet(file, cloud.data)) return false;
-        const index = storageGet<BuildSessionState[]>(keys.index, []);
-        storageSet(keys.index, recentSessions(index, cloud.data));
-        const pending = pendingIds(keys.pending);
-        pending.delete(state.modelId);
-        storageSet(keys.pending, [...pending]);
-        window.dispatchEvent(new Event("lemo:build-sessions"));
+      if (!sameSession(current, state)) return false;
+      if (version(cloud.data) === version(state)) {
+        if (sameSession(cloud.data, state)) return true;
+        // 保留本机活动档及待同步标记，重启仍从这里继续。下次编辑再生成新版本。
+        storageSet(keys.file(state.modelId) + ":conflict", state);
+        return false;
       }
+      // 保留最近一份未上传的冲突快照，不能在设备时钟偏差时直接丢掉用户操作。
+      const file = keys.file(state.modelId);
+      if (!storageSet(file + ":conflict", state)) return false;
+      if (!storageSet(file, cloud.data)) return false;
+      const index = storageGet<BuildSessionState[]>(keys.index, []);
+      storageSet(keys.index, recentSessions(index, cloud.data));
+      const pending = pendingIds(keys.pending);
+      pending.delete(state.modelId);
+      storageSet(keys.pending, [...pending]);
+      window.dispatchEvent(new Event("lemo:build-sessions"));
       return true;
     }
     await client.update(existing.id, data);
@@ -157,7 +173,7 @@ function flushSession(owner: string, modelId: string) {
       if (!state || state.modelId !== modelId) return;
       const saved = await writeSession(state, owner);
       if (sessionUserId() !== owner) return;
-      if (storageGet<BuildSessionState | null>(key, null)?.updatedAt !== state.updatedAt) continue;
+      if (!sameSession(storageGet<BuildSessionState | null>(key, null), state)) continue;
       if (!saved) return;
       const pending = pendingIds(keys.pending);
       pending.delete(modelId);

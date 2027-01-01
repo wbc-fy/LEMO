@@ -238,3 +238,53 @@ it("恢复联网补传当前账号的离线档，查询失败时不当成还没�
   await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
   expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining(reset));
 });
+
+it("同版本同内容仅确认丢失的回执，兼容缺省布局和空值", async () => {
+  sdk.owner = "ack";
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  saveBuildSession(newer);
+  await remoteBoot(true);
+  sdk.online = true;
+  sdk.find.mockResolvedValue({ ...newer, id: "row", layout: "linear", completedAt: "", stepOrder: [] });
+  await remoteBoot(true);
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(store.has(keys.file("kit") + ":conflict")).toBe(false);
+  expect(sdk.update).not.toHaveBeenCalled();
+});
+
+it.each([{ stepIndex: 0 }, { layout: "byPart", stepOrder: ["b", "a"] }])(
+  "两设备从未来版本同时离线编辑，切号及重启保留同版本不同内容 %j", async changes => {
+    const owner = "offline-" + Object.keys(changes)[0];
+    sdk.owner = owner;
+    sdk.paired = true;
+    const keys = sessionKeys(owner, buildConfig);
+    const local = { ...newer, updatedAt: nextVersion({ ...newer, updatedAt: "2099-01-01T00:00:00.000Z" }) };
+    const remote = { ...local, id: "row", ...changes };
+    saveBuildSession(local);
+    await remoteBoot(true);
+    sdk.online = true;
+    sdk.list.mockResolvedValue({ items: [remote] });
+    sdk.find.mockResolvedValue(remote);
+    await remoteBoot(true);
+    await vi.waitFor(() => expect(store.has(keys.file("kit") + ":conflict")).toBe(true));
+    expect(loadBuildSession("kit")).toEqual(local);
+    expect(store.get(keys.pending)).toBe('["kit"]');
+    sdk.owner = "other";
+    expect(loadBuildSession("kit")).toBeNull();
+    expect(store.has(sessionKeys(sdk.owner, buildConfig).pending)).toBe(false);
+    sdk.owner = owner;
+    vi.resetModules();
+    const restarted = await import("@/lib/api/core/session");
+    await restarted.remoteBoot(true);
+    await vi.waitFor(() => expect(sdk.find).toHaveBeenCalledTimes(2));
+    expect(loadBuildSession("kit")).toEqual(local);
+    expect(JSON.parse(store.get(keys.file("kit") + ":conflict")!)).toEqual(local);
+    expect(store.get(keys.pending)).toBe('["kit"]');
+    expect(sdk.update).not.toHaveBeenCalled();
+    expect(sdk.create).not.toHaveBeenCalled();
+    const edited = { ...local, stepIndex: 3, updatedAt: nextVersion(local) };
+    saveBuildSession(edited);
+    await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+    expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining({ ...edited, ownerId: "tool-" + owner }));
+  },
+);
