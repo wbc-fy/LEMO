@@ -35,7 +35,9 @@ import { libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { defaultBrowse } from "./siteListing";
-import { useSiteLibrary, CatalogStatus, SiteResults, readTrends } from "./SiteKitLinks";
+import { CatalogStatus } from "./SiteKitLinks";
+import { useSiteLibrary, readTrends } from "./useSiteLibrary";
+import { SiteResults } from "./SiteResults";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 

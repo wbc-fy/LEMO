@@ -37,7 +37,7 @@ import type { SearchUserState, SearchNoteState, SearchPartState } from "@/featur
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
-import { useSiteSearch, CatalogStatus, SiteResults } from "@/features/kits/SiteKitLinks";
+import { useSiteSearch, CatalogStatus } from "@/features/kits/SiteKitLinks";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
@@ -53,6 +53,9 @@ import { searchUsersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
 import type { BuildModelSummary, Post } from "@/lib/types";
 
 // 空搜索页只展示历史和发现工具。输入关键词后再加载各类结果卡片，取数仍由本页并行发起。
+const SiteResults = dynamic(() => import("@/features/kits/SiteResults").then(m => m.SiteResults), {
+  loading: () => <p role="status">正在加载本站型号…</p>,
+});
 const SearchResults = dynamic(() => import("./SearchResults"), {
   loading: () => <p role="status">正在加载搜索结果…</p>,
 });
@@ -564,7 +567,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 if (tab === "models") setTab("parts");
               }} />}
             <CatalogStatus state={catalog} />
-            {site && <SiteResults key={query+":"+literal} {...site} />}
+            {site && siteCount > 0 && <SiteResults key={query+":"+literal} {...site} />}
             <SearchResults
               siteCount={siteCount}
               catalogIncomplete={incomplete}
