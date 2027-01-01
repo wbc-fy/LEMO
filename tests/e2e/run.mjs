@@ -177,7 +177,11 @@ async function main() {
         sample.set(key,value);
       sample.set("photo",new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")],{type:"image/png"}),"gallery.png");
       await site.superuser.create("kits",sample);
-      await site.superuser.create("kit_prices", {kit:"sitefixture0001",hour:Math.floor(Date.now()/3600000),jd:16800});
+      // 双站构建可能跨北京时间零点。预置相邻两小时，行情逻辑会忽略尚未到达的小时。
+      const quoteHour = Math.floor(Date.now()/3600000);
+      for (const hour of [quoteHour, quoteHour + 1]) {
+        await site.superuser.create("kit_prices", {kit:"sitefixture0001",hour,jd:16800});
+      }
       await site.superuser.create("kits", {name:"联验配套机体", brand:"联验厂",siteCatalog:true});
       await site.superuser.create("kits", {name:"联验隐藏机体", brand:"联验厂"});
       await site.superuser.create("posts", {
