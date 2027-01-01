@@ -13,7 +13,7 @@ import { useKitExposure } from "./useKitExposure";
 import { usePriceOrder, useLatestPrices, usePriceWindow } from "./KitPrices";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import ScanCode from "./ScanCode";
-import { modelBrands } from "@/lib/modelBrands.mjs";
+import { brandOptions } from "./useBrandOptions";
 import { warmKitCovers } from "./KitCovers";
 import Link from "next/link";
 import { restoreKitPosition, type KitPosition } from "./kitPosition";
@@ -38,7 +38,7 @@ import { defaultBrowse } from "./siteListing";
 import { CatalogStatus } from "./SiteKitLinks";
 import { useSiteLibrary, readTrends } from "./useSiteLibrary";
 import { siteKit } from "@lemo/cabinet/links";
-import { scopedKits } from "@lemo/model-library/search";
+import { filteredPage } from "@/lib/api/kits/budget";
 import { Card } from "./KitCard";
 import { libraryRows } from "./libraryRows";
 
@@ -115,7 +115,7 @@ export function Library({ request }: { request?: string }) {
     trends?: string[] | null;
     retry: number;
     stamp: number;
-    task: Promise<{ orderFailed:boolean; partial?:boolean; titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
+    task: Promise<{ publicBrands:string[]; orderFailed:boolean; partial?:boolean; titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
   useLayoutEffect(() => {
     if (!owner) return;
@@ -220,7 +220,8 @@ export function Library({ request }: { request?: string }) {
   const catalog = useSiteLibrary(sharedAccount && !!owner && !owner.endsWith(".guest"),priceWindow,retry);
   const source = catalog.value;
   const siteRows = source?.rows ?? noRows;
-  const brands = [...new Set([...modelBrands,...siteRows.flatMap(k=>k.brand ? [k.brand] : [])])];
+  const [publicBrands,setPublicBrands] = useState<string[]>([]);
+  const brands = brandOptions(publicBrands,siteRows);
   const trendMissing = query.trend && source?.trends === null;
   const incomplete = catalog.loading || catalog.failed || trendMissing || partial;
   const filteredIds = query.trend ? trends : undefined;
@@ -243,10 +244,11 @@ export function Library({ request }: { request?: string }) {
       const [result, sharedPrices] = await Promise.all([
         combinedCandidates(query, siteRows, query.trend ? [...(filteredIds ?? []),...(source?.trends ?? [])] : undefined,
           query.trend && filteredIds === null ? Promise.reject(Error("共享热门趋势暂不可用")) :
-          sharedAccount && query.brand && !modelBrands.includes(query.brand)
-            ? Promise.resolve({facets:[],lines:[],kind:"exact"}) : initial && early ? early : undefined),
+          initial && early ? early : undefined),
         priceWindow ? loadPriceOrder(priceWindow).catch(() => null) : undefined,
       ]);
+      // 热门页和恢复浏览也只用当前查询，避免为菜单再拉一次全目录。
+      const publicBrands = [...new Set(result.facets.flatMap(row => !siteKit(row.id) && row.brand ? [row.brand] : []))];
       const prices = !priceWindow ? undefined : {
         amounts: {...sharedPrices?.amounts, ...source?.prices?.amounts},
         labels: {...sharedPrices?.labels, ...source?.prices?.labels},
@@ -254,7 +256,7 @@ export function Library({ request }: { request?: string }) {
       if (pinned && pinned.length === result.facets.length) {
         const current = new Set(result.facets.map(row => row.id));
         if (pinned.every(id => current.delete(id))) {
-          return { orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
+          return { publicBrands, orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
         }
       }
       const saving = generation === searchGeneration && savesSearches();
@@ -277,28 +279,29 @@ export function Library({ request }: { request?: string }) {
         const available = new Set(ids);
         ids = pinned.filter(id => available.delete(id)).concat([...available]);
       }
-      return { orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
+      return { publicBrands, orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
       const generation = searchGeneration;
       if (query.trend && filteredIds === undefined) return;
       if (query.trend && !filteredIds && !source?.trends?.length) throw Error("热门趋势暂不可用");
       if (refresh || !cache.current) cache.current = { source, query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
-      const { ids, kind, lines, labels, hints, titles, partial, orderFailed } = await cache.current.task;
+      const prepared = await cache.current.task;
+      const { kind, lines, labels, hints, titles, orderFailed } = prepared;
       if (!active) return;
+      setPublicBrands(previous => defaultBrowse(query) && !prepared.partial
+        ? prepared.publicBrands : [...new Set([...previous, ...prepared.publicBrands])]);
       setLines(lines);
       setOrderFailed(orderFailed);
-      setPartial(!!partial);
-      const pageIds = ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
-      // 推荐顺序取决于本机偏好和随机种子。与机体资料并行取本页封面，不阻塞文字。
-      warmKitCovers(pageIds.slice(-KIT_PAGE_SIZE));
-      // 专属行仅从当前授权快照读取，不进入公开的翻页缓存或译名服务。
-      const items = await scopedKits(pageIds, siteKit, keys => libraryRows(keys, owner, generation, titles),
-        async keys => {
-          const selected = new Set(keys);
-          return siteRows.filter(k => selected.has(k.id));
-        });
+      const pageIds = prepared.ids.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
+      warmKitCovers(pageIds.filter(id => !siteKit(id)));
+      const { items, snapshot } = await filteredPage(prepared, page, siteRows,
+        keys => libraryRows(keys, owner, generation, titles), replace);
       if (!active) return;
+      // 首屏或恢复失败后，后续页必须继续使用降级后的同一份顺序，直到用户重试。
+      if (snapshot !== prepared && cache.current) cache.current.task = Promise.resolve(snapshot);
+      const { ids } = snapshot;
+      setPartial(!!snapshot.partial);
       order.current = !query.sort && !query.keyword ? ids : undefined;
       if (lastLibrary?.seed === seed.current) lastLibrary.order = order.current;
       if (request === undefined && defaultBrowse(query) && replace && !restoring && items.length) {

@@ -40,7 +40,7 @@ export default function WorkbenchTopbar({
       </button>
       <span className={styles.topbarTitle}>{model.name}</span>
       <IntegrityBadge integrity={model.integrity} />
-      <BuildRecovery modelId={model.id} total={model.steps?.length ?? 0} onPause={onPause}>
+      <BuildRecovery modelId={model.id} steps={model.steps ?? []} onPause={onPause}>
         <span className={styles.savedTip} style={{ opacity: savedFlash ? 1 : 0 }} aria-live="polite">
           ✓ 已保存
         </span>

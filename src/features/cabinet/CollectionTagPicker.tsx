@@ -160,7 +160,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       {browseKits ? (
         <KitPicker key={extraKits ? "site" : "library"} library={!!library}
           fixedScope={extraKits ? "本站型号" : library ? undefined : "全部机体"}
-          owned={library?.owned ?? new Set()} category={extraKits ? undefined : { brand, line: line ?? "" }}
+          owned={library?.owned ?? new Set()} category={extraKits && !brand && !line ? undefined : { brand, line: line ?? "" }}
           includeSiteHistory={sharedAccount && allowParts}
           value={kitId && !extraKits ? [kitId] : modPartIds.filter(siteKit)}
           onPickKit={pickKit}

@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { IconBell, IconChevronRight, IconHeart } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { siteKit } from "@lemo/cabinet/links";
-import { modelBrands } from "@/lib/modelBrands.mjs";
 import type { Kit } from "@/lib/types";
 import { wishFor } from "@/lib/kitWatch";
 import { releaseKey } from "@/lib/kitReleases";
@@ -50,7 +48,7 @@ export function WishButton({ kit }: { kit: Kit }) {
     <button type="button" disabled={!key} aria-pressed={wished} onClick={() => toggle(kit,item)}>
       <IconHeart size={18} filled={wished} />{wished ? "已加入" : "想买"}
     </button>
-    {kit.brand && (modelBrands.includes(kit.brand) || siteKit(kit.id)) && <FollowBrand detail key={key} brand={kit.brand} state={state} />}
+    {kit.brand && <FollowBrand detail key={key} brand={kit.brand} state={state} />}
     <Link aria-label="想买清单" href="/kits/watch">清单 <IconChevronRight size={14} /></Link>
   </div>;
 }

@@ -98,3 +98,19 @@ it("机体组合词在授权目录准确匹配后按独立编号关联配件，�
   expect(source.combined).toHaveBeenCalledWith(expect.objectContaining({ keyword: "RX-78-2", literal: true }), site);
   expect(source.hydrate).not.toHaveBeenCalled();
 });
+
+it("图鉴恢复多页遇到共享详情失败，后续按已展示的授权快照续页",async()=>{
+  const { filteredPage } = await import("@/lib/api/kits/budget");
+  const rows = Array.from({length:6},(_,i)=>({...local,id:"kit:sitefixture000"+i}));
+  const snapshot = { ids:[shared.id,...rows.map(k=>k.id)], partial:false };
+  const load = vi.fn(async ():Promise<Kit[]> => { throw Error("共享明细失败"); });
+  const initial = await filteredPage(snapshot,2,rows,load,true);
+  expect(initial.items).toEqual(rows.slice(0,4));
+  expect(initial.snapshot.partial).toBe(true);
+  expect(initial.total).toBe(6);
+  const next = await filteredPage(initial.snapshot,3,rows,load);
+  expect([...initial.items,...next.items]).toEqual(rows);
+  expect(load).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledWith([shared.id]);
+  expect(snapshot.ids[0]).toBe(shared.id);
+});

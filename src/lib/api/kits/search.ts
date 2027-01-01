@@ -37,13 +37,13 @@ export const {
 });
 
 // 按来源拆批后按原序还原。服务端无本人授权，只能展示普通目录。
-export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedKits>[1]):Promise<Kit[]> {
+export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedKits>[1] & {onPartial?:()=>void}):Promise<Kit[]> {
   if (!ids.some(siteKit)) return sharedKits(ids,options);
   return scopedKits(ids, siteKit, keys => sharedKits(keys,options),
     sharedAccount && typeof window !== "undefined" ? async keys => {
       const { siteKitBatch } = await import("../cabinet/modTags");
       return (await siteKitBatch(keys.filter(siteLink), true)).map(row => ({...row,name:row.title}));
-    } : undefined);
+    } : undefined, options?.onPartial);
 }
 
 type Candidates = Awaited<ReturnType<typeof libraryCandidates>>;

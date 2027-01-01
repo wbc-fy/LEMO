@@ -24,12 +24,13 @@ export async function discover(source: string | Blob, signal: AbortSignal) {
     !text && response.status === 503 ? "图片索引暂不可用，请尝试按描述找模型" : "暂时无法搜索，请重试");
   const { hits, mode, partial }: Answer = await response.json();
   check();
-  const kits = await kitsByIds(hits.map(h => h.id), { titles: "page" });
+  let incomplete = !!partial;
+  const kits = await kitsByIds(hits.map(h => h.id), { titles: "page", onPartial: () => { incomplete = true; } });
   check();
   const rows = new Map(kits.map(kit => [kit.id, kit]));
   const items = hits.flatMap(h => {
     const kit = rows.get(h.id);
     return kit ? [{ kit, reasons: h.reasons }] : [];
   });
-  return { items, mode, partial };
+  return { items, mode, partial: incomplete };
 }

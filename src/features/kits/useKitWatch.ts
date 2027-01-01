@@ -6,7 +6,6 @@ import { useToast } from "@/components/ui/Toast";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { siteKit } from "@lemo/cabinet/links";
 import { useCatalogState } from "./useSiteCatalog";
-import { modelBrands } from "@/lib/modelBrands.mjs";
 import { kitsByIds, watchedKits } from "@/lib/api/kits/search";
 import { releaseFeed } from "@/lib/api/kits/releases";
 import { releaseKey, type Release } from "@/lib/kitReleases";
@@ -22,7 +21,7 @@ function subscribe(refresh: () => void) {
   };
 }
 
-// 品牌基线与后续提醒都按同一授权范围读取。只有公开厂商名参与共享查询。
+// 品牌基线与后续提醒都按同一授权范围读取。配对模式下共享目录匿名拉取，厂商条件只在本机匹配。
 export async function watchedSiteRows(brands: string[], ids: string[]) {
   if (!brands.length) return kitsByIds(ids);
   const { createSiteCatalogReader } = await import("@/lib/api/cabinet/modTags");
@@ -32,7 +31,7 @@ export async function watchedSiteRows(brands: string[], ids: string[]) {
 
 export async function followedIds(brand: string, signedIn: boolean) {
   const [common, local] = await Promise.all([
-    modelBrands.includes(brand) ? watchedKits([brand], []) : [],
+    watchedKits([brand], []),
     sharedAccount && signedIn ? watchedSiteRows([brand], []) : [],
   ]);
   return [...common, ...local].map(k => k.id);
@@ -96,7 +95,7 @@ export function useReleases(active=true) {
   return {entries,failed,retry:()=>setTick(n=>n+1)};
 }
 
-export function useWatchUpdates() {
+export function useWatchUpdates(expanded = false) {
   const state = useKitWatch();
   const { key, watch } = state;
   const feed=useReleases(watch.wishes.length>0);
@@ -104,12 +103,16 @@ export function useWatchUpdates() {
   const localIds = watch.wishes.map(w=>w.id).filter(siteKit);
   const brands = watch.brands.map(b=>b.name);
   const local = JSON.stringify({brands,ids:localIds});
-  const readLocal = useCallback(() => {
+  const readLocal = useCallback(async () => {
+    if (expanded) {
+      const { createSiteCatalogReader } = await import("@/lib/api/cabinet/modTags");
+      return createSiteCatalogReader()();
+    }
     const {brands,ids} = JSON.parse(local);
     return watchedSiteRows(brands,ids);
-  }, [local]);
-  const catalog = useCatalogState(!sharedAccount || (!localIds.length && (!brands.length || key.endsWith(".guest"))) ? null : readLocal);
-  const query = JSON.stringify([brands.filter(b=>modelBrands.includes(b)), watch.wishes.flatMap(w =>
+  }, [local, expanded, key]);
+  const catalog = useCatalogState(!sharedAccount || !key || key.endsWith(".guest") || (!expanded && !localIds.length && !brands.length) ? null : readLocal);
+  const query = JSON.stringify([brands, watch.wishes.flatMap(w =>
     siteKit(w.id) ? [] : w.id===w.release ? related.get(w.id) ?? [] : [w.id])]);
   const identity = JSON.stringify([key, query]);
   const empty = !watch.brands.length && !watch.wishes.length;
@@ -136,6 +139,6 @@ export function useWatchUpdates() {
   }, [key, empty, identity, query, tick, day]);
   const current = data?.identity === identity ? data : undefined;
   const updates = useMemo(() => watchUpdates(watch, [...(current?.rows ?? []), ...(catalog.value ?? [])], day, feed.entries), [watch, current, catalog.value, day, feed.entries]);
-  return { ...state, updates, day, retry: () => { setTick(t => t + 1); feed.retry(); catalog.retry(); }, failed: catalog.failed || catalog.status === "unauthorized" || current?.failed || feed.failed,
+  return { ...state, updates, day, siteRows: catalog.value ?? [], retry: () => { setTick(t => t + 1); feed.retry(); catalog.retry(); }, failed: catalog.failed || catalog.status === "unauthorized" || current?.failed || feed.failed,
     loading: catalog.loading || !key || (!current && !empty) || (!!watch.wishes.length && !feed.entries && !feed.failed) };
 }

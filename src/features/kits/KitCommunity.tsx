@@ -49,7 +49,7 @@ async function loadPage(kit: Kit, section: Section, page: number, perPage: numbe
   };
 }
 
-function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit; section: Section; report: (section: Section, count: number) => void }) {
+function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit; section: Section; report?: (section: Section, count: number) => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -65,7 +65,7 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
         (page, size) => loadPage(kit, section, page, size), () => active);
       if (!active || !result) return;
       setEntries(result.entries);
-      report(section, result.total);
+      report?.(section, result.total);
       setMore(limit < result.total);
     }
     refresh().then(() => {
@@ -73,7 +73,7 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
       setStatus("ready");
     }).catch(() => {
       if (!active) return;
-      if (page === 1) report(section, -1);
+      if (page === 1) report?.(section, -1);
       setStatus("failed");
     });
     return () => { active = false; };
@@ -115,14 +115,22 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
         setStatus("loading");
         setPage(n => n + 1);
       }}>加载更多</button>}
-      {parts ? <Link className="lm-product-link" href={kitUrl(id)}>去改件市场 <IconChevronRight size={15} /></Link> :
-        <Link className="lm-product-link" href={"/publish?kit=" + encodeURIComponent(id)}><IconShare size={16} />分享作品</Link>}
+      {report && (parts ? <Link className="lm-product-link" href={kitUrl(id)}>去改件市场 <IconChevronRight size={15} /></Link> :
+        <Link className="lm-product-link" href={"/publish?kit=" + encodeURIComponent(id)}><IconShare size={16} />分享作品</Link>)}
     </div>
   </>;
 }
 
-export default function KitCommunity({ kit }: { kit: Kit }) {
-  const id = kit.id;
+export function KitPostList({kit,section}:{kit:Kit;section:"玩家作品"|"制作教程"}) {
+  return <Results key={kit.id+section} kit={kit} section={section} visible />;
+}
+
+// 详情带分页标签导航时只加载当前标签，不再并行渲染另一份同款列表。
+export default function KitCommunity({ kit, children }: { kit: Kit; children?: React.ReactNode }) {
+  return <><KitTags key={kit.id} id={kit.id} />{children ?? <CommunityPanel kit={kit} />}</>;
+}
+
+function CommunityPanel({kit}:{kit:Kit}) {
   const [selected, setSection] = useState<Section>();
   const [counts, setCounts] = useState<Partial<Record<Section, number>>>({});
   const report = useCallback((key: Section, count: number) => {
@@ -130,7 +138,6 @@ export default function KitCommunity({ kit }: { kit: Kit }) {
   }, []);
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
-    <><KitTags key={id} id={id} />
     <section className="lm-product-panel lm-product-community" aria-label={toolsOnly ? "适配改件" : "同款交流"}>
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (
@@ -143,6 +150,6 @@ export default function KitCommunity({ kit }: { kit: Kit }) {
       {sections.map(label => (
         <Results key={label} kit={kit} section={label} report={report} visible={section === label} />
       ))}
-    </section></>
+    </section>
   );
 }

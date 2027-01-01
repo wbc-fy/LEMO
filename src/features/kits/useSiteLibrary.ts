@@ -25,7 +25,10 @@ export function useSiteLibrary(enabled: boolean, priceWindow: number, retry: num
       if (!rows.length) return {rows, trends: [] as string[], prices: undefined};
       const [prices,trends] = await Promise.all([
         priceWindow ? readOrder(listSiteDayQuotes).catch(() => null) : undefined,
-        readTrends("/api/kits/trends",timeoutSignal(6000)).then(ids=>ids.map(id=>"kit:"+id)).catch(()=>null),
+        readTrends("/api/kits/trends",timeoutSignal(6000)).then(ids => {
+          const visible = new Set(rows.map(row => row.id));
+          return ids.map(id=>"kit:"+id).filter(id=>visible.has(id));
+        }).catch(()=>null),
       ]);
       return {rows,prices,trends};
     }

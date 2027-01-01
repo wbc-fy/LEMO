@@ -47,6 +47,6 @@ it("热门只取已授权交集，绝不以同号共享条目填补，默认浏�
 
 it("同机体版本与相关款去重，无机体编号时不会把其他空号归为同款",()=>{
   const links = rows.map(k=>({id:k.id,title:k.name}));
-  expect(siteVersions(a,rows,links)).toEqual({siblings:[links[0]],related:[links[1]]});
-  expect(siteVersions(c,rows,links).siblings).toEqual([]);
+  expect(siteVersions(a,rows,[...links,...links,{id:"hidden"}])).toEqual({variants:[b],others:[c]});
+  expect(siteVersions(c,rows,links).variants).toEqual([]);
 });

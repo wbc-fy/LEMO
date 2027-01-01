@@ -45,8 +45,9 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   const index = typeof page === "string" && /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1;
   if (type === "kit" && siteKit(value)) {
     if (!sharedAccount || !siteLink(value)) notFound();
-    const current = tabs.find(([name]) => name === tab) ?? tabs[1];
-    return <SiteKit key={value + "/" + index + current[0]} reference={value} index={index} current={current} tabs={tabs} />;
+    const kitTabs = [...tabs, ["works","作品"], ["tutorials","教程"]] as const;
+    const current = kitTabs.find(([name]) => name === tab) ?? tabs[1];
+    return <SiteKit key={value + "/" + index + current[0]} reference={value} index={index} current={current} tabs={kitTabs} />;
   }
   const tag = siteTag(type, value);
   if (!tag) notFound();

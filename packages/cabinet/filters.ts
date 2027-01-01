@@ -2,9 +2,9 @@ import type { CabinetSortDir } from "@lemo/api-client/domain";
 export type { CabinetSortDir };
 
 /**
- * R-10 后续：公开展柜分页的查询条件——搜索 / 状态筛选 / 排序**一律下推服务端**。
+ * 公开展柜分页条件。同站由服务端过滤，跨站只使用排序白名单，筛选在本机遍历分页结果。
  *
- * 为什么必须下推：分页后客户端只握有当前页，`filteredModels` 在页内过滤会出现
+ * 为什么必须覆盖全柜：分页后客户端只握有当前页，`filteredModels` 在页内过滤会出现
  * 「搜第 3 页的藏品搜不到、排序只在页内排」的假结果。改成服务端 filter + sort
  * 后，「加载更多」续的是同一组条件下的下一页，语义与未分页时一致。
  *
@@ -27,6 +27,17 @@ export type CabinetPageQuery = {
 
 /** 状态筛选白名单：只有这四个值能进 filter（脏值/注入串一律忽略，等同不筛选） */
 const CABINET_STATUS_VALUES = new Set<string>(["display", "reserved", "stash", "done"]);
+
+/** 旧的单选状态与多选条件同时生效。无效状态和同站查询一样忽略。 */
+export function modelFilters(query: CabinetPageQuery) {
+  const status = query.status?.trim();
+  return {
+    status: status && CABINET_STATUS_VALUES.has(status) ? status : undefined,
+    statuses: query.statuses?.filter(value => CABINET_STATUS_VALUES.has(value)) ?? [],
+    brands: query.brands ?? [],
+    tags: query.tags ?? [],
+  };
+}
 
 /** 排序白名单的一档：key → 升/降两种 PB sort（`id` 作次键保证分页全序，
  *  否则同时间/同价位行在页间可能重复或漏项）。 */
@@ -82,14 +93,12 @@ export function cabinetQueries(q: (value: string) => string) {
    *  仅向本人序列化），拼进公开路径 filter 等于把私密备注变成"关键词探测"信道。 */
   function ownedModelFilter(ownerId: string, query: CabinetPageQuery, legacy = false): string {
     const parts = [`ownerId=${q(ownerId)}`];
-    const status = (query.status ?? "").trim();
-    if (status && status !== "all" && CABINET_STATUS_VALUES.has(status)) {
-      parts.push(`status=${q(status)}`);
-    }
+    const { status, statuses, brands, tags } = modelFilters(query);
+    if (status) parts.push(`status=${q(status)}`);
     const groups = [
-      query.statuses?.filter(value => CABINET_STATUS_VALUES.has(value)).map(value => `status=${q(value)}`),
-      query.brands?.map(value => `brand=${q(value)}`),
-      query.tags?.map(value => `modelName~${q(value)} || craftNote~${q(value)}` + (legacy ? "" : ` || productLine~${q(value)}`)),
+      statuses.map(value => `status=${q(value)}`),
+      brands.map(value => `brand=${q(value)}`),
+      tags.map(value => `modelName~${q(value)} || craftNote~${q(value)}` + (legacy ? "" : ` || productLine~${q(value)}`)),
     ];
     for (const group of groups) if (group?.length) parts.push("(" + group.join(" || ") + ")");
     const kw = (query.q ?? "").trim();

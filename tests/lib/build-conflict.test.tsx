@@ -19,7 +19,7 @@ it("重开工作台后本人可选择取消或确认，切号和旧弹窗不能�
   const root = createRoot(host);
   const pause = vi.fn();
   const render = () => act(async () => {
-    root.render(<BuildRecovery key={api.owner} modelId="kit" total={10} onPause={pause}>已保存</BuildRecovery>);
+    root.render(<BuildRecovery key={api.owner} modelId="kit" steps={Array.from({length:10},(_,i)=>({id:String(i)}))} onPause={pause}>已保存</BuildRecovery>);
   });
   const click = (name: string) => act(async () => {
     Array.from(host.querySelectorAll("button")).find(button => button.textContent === name)!.click();

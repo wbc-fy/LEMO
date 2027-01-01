@@ -30,3 +30,16 @@ it("批量读取只把普通编号送往共享目录，同号不替用，撤回�
   expect(await scopedKits([ref],siteKit,common)).toEqual([]);
   expect(common).not.toHaveBeenCalled();
 });
+it("分组明细默认严格，主动处理失败时只保留成功侧并维持来源",async()=>{
+  const failed = async () => { throw Error("读取失败"); };
+  const local = {id:ref,name:"本站"};
+  const shared = {id,name:"共享"};
+  const available = async () => [local,shared];
+  const partial = vi.fn();
+  await expect(scopedKits([id,ref],siteKit,available,failed)).rejects.toThrow("读取失败");
+  expect(await scopedKits([id,ref],siteKit,failed,available,partial)).toEqual([local]);
+  expect(await scopedKits([id,ref],siteKit,available,failed,partial)).toEqual([shared]);
+  await expect(scopedKits([id,ref],siteKit,failed,failed,partial)).rejects.toThrow("读取失败");
+  await expect(scopedKits([ref],siteKit,available,failed,partial)).rejects.toThrow("读取失败");
+  expect(partial).toHaveBeenCalledTimes(2);
+});

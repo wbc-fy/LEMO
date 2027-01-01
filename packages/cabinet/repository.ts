@@ -55,29 +55,36 @@ export function createCabinetRepository({
     return cabinetClient().collection(table).update<Row>(rowId, cabinetData(data), versionOptions(base));
   }
 
+  // 跨站仓库只允许排序枚举进入查询构造器，关键词、品牌、标签和状态均留在本机。
+  function remoteQuery(query: CabinetPageQuery): CabinetPageQuery {
+    return sharedAccount() ? { sortKey: query.sortKey, sortDir: query.sortDir } : query;
+  }
+
   function modelPage(ownerId: string, page: number, perPage: number, query: CabinetPageQuery, legacy: boolean, publicOnly = false) {
     // 公开链接的 ownerId 已由国内公开 handle 解析，不能被当前查看者的站点身份重新解释。
     if (sharedAccount() && publicOnly) {
-      const options = ownedQuery(ownerId, query, legacy);
+      const options = ownedQuery(ownerId, remoteQuery(query), legacy);
       options.filter += ' && isPublic=true && reviewKey=""';
       return listPage("owned_models", page, perPage, options, cabinetPublic());
     }
     // 浏览器查看其他玩家的展柜时必须使用匿名客户端。
     const client = sharedAccount() ? reader(ownerId) : typeof window === "undefined" || sessionUserId() === ownerId ? cabinetClient() : cabinetPublic();
-    return checkedRead(() => listPage("owned_models", page, perPage, ownedQuery(readOwner(ownerId), query, legacy), client));
+    return checkedRead(() => listPage("owned_models", page, perPage, ownedQuery(readOwner(ownerId), remoteQuery(query), legacy), client));
   }
 
   function virtualPage(ownerId: string, page: number, perPage: number, query: CabinetPageQuery, publicOnly = false) {
     if (sharedAccount() && publicOnly) {
-      const options = virtualQuery(ownerId, query);
+      const options = virtualQuery(ownerId, remoteQuery(query));
       options.filter += ' && isPublic=true && reviewKey=""';
       return listPage("virtual_collectibles", page, perPage, options, cabinetPublic());
     }
-    return checkedRead(() => listPage("virtual_collectibles", page, perPage, virtualQuery(readOwner(ownerId), query), sharedAccount() ? reader(ownerId) : undefined));
+    return checkedRead(() => listPage("virtual_collectibles", page, perPage, virtualQuery(readOwner(ownerId), remoteQuery(query)), sharedAccount() ? reader(ownerId) : undefined));
   }
 
   function setPage(handle: string, page: number, perPage: number, query: CabinetPageQuery) {
-    return checkedRead(() => listPage("collection_sets", page, perPage, setQuery(handle, query), sharedAccount() ? cabinetPublic() : undefined));
+    const options = setQuery(handle, remoteQuery(query));
+    if (sharedAccount()) options.filter += ' && reviewKey=""';
+    return checkedRead(() => listPage("collection_sets", page, perPage, options, sharedAccount() ? cabinetPublic() : undefined));
   }
 
   /** 供全柜合并及离线副本使用。分页与部分投影有各自的入口。 */
@@ -133,8 +140,10 @@ export function createCabinetRepository({
   /** 仅当公开展柜跨页且打开筛选时读取候选项，不拉取图片和私密字段。 */
   async function getCabinetFacets(ownerId: string) {
     await remoteBoot();
-    return reader(ownerId).collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "productLine" | "craftNote" | "status">>({
-      filter: `ownerId=${q(readOwner(ownerId))}`,
+    // 跨页筛选面板仅用于公开展柜。公开编号与查看者站点编号重合时也不得借用本人身份。
+    const client = sharedAccount() ? cabinetPublic() : reader(ownerId);
+    return client.collection("owned_models").getFullList<Pick<OwnedModel, "modelName" | "brand" | "productLine" | "craftNote" | "status">>({
+      filter: sharedAccount() ? `ownerId=${q(ownerId)} && isPublic=true && reviewKey=""` : `ownerId=${q(readOwner(ownerId))}`,
       fields: "id,modelName,brand,productLine,craftNote,status",
       requestKey: rk(),
     });

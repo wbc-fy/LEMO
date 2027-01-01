@@ -21,7 +21,7 @@ import { kitSchema } from "@/lib/schemas";
 const field = z.string().max(120);
 const schema = z.object({
   keyword: z.string().trim().max(160), page: z.number().int().min(1).max(10000),
-  brand: field, grade: field, scale: field, line: field.optional(), productType: field.optional(),
+  catalog: z.boolean().optional(), brand: field, grade: field, scale: field, line: field.optional(), productType: field.optional(),
   view: z.enum(["summary", "library"]).optional(), trend: z.boolean().optional(), literal: z.boolean().optional(),
   machineCode: field.optional(), newest: z.boolean().optional(),
 });
@@ -80,7 +80,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
     const key = hash(JSON.stringify([query, !!view]));
     let matches = trends ? undefined : results.get(key);
     const brandRows = query.brand || trends ? entries.filter(({kit}) =>
-      (!query.brand || kit.brand === query.brand) && (!trends || trends.has(kit.id))) : entries;
+      (query.catalog === false || !query.brand || kit.brand === query.brand) && (!trends || trends.has(kit.id))) : entries;
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
