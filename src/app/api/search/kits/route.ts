@@ -1,3 +1,4 @@
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { packCatalog } from "@/lib/kitCatalog";
 import { recordKitDemand } from "@/lib/kitDemand.server";
 import { pictureStamp } from "@/lib/knowledge/clip";
@@ -30,7 +31,7 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
   if (!ids.length) return [];
   const params = new URLSearchParams({
     filter: ids.map(id => 'id="' + id + '"').join(" || "), skipTotal: "1", perPage: String(ids.length),
-    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,photo,photoCredit,collectionId,collectionName",
+    fields: "id,name,brand,sourceUrl,grade,scale,machineCode,productNo,version,aliases,englishName,jan,extraBarcodes,productType,releaseDate,photo,photoCredit,collectionId,collectionName",
   });
   const [response, covers] = await Promise.all([fetch(publicBase() + "/api/collections/kits/records?" + params, {
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
@@ -43,10 +44,12 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
   return ids.flatMap(id => {
     const row = rows.get(id);
     if (!row) return [];
-    const { name, brand, grade, scale, machineCode, productNo, version, localizedName } = withKitTitle(row, live);
+    const { name, brand, grade, scale, machineCode, productNo, version, localizedName,
+      aliases, englishName, jan, extraBarcodes, productType, releaseDate } = withKitTitle(row, live);
     const uploaded = derivePhotoUrl(row, "640x0");
     const cover = uploaded ? undefined : coverForKit(row, covers[id]);
     return [{ id, name, brand, grade, scale, machineCode, productNo, version, localizedName,
+      aliases, englishName, jan, extraBarcodes, productType, releaseDate,
       imageUrl: uploaded || cover?.image, photoCredit: uploaded ? row.photoCredit : cover?.site }];
   });
 }
@@ -66,7 +69,7 @@ export function GET(request: Request) {
 const packed = new WeakMap<Awaited<ReturnType<typeof kitIndex>>, { bank: string; body: string }>();
 
 async function search({ view, trend, page, ...query }: z.infer<typeof schema>, catalog = false) {
-  if (!query.keyword && view !== "library") return new Response(null, { status: 400 });
+  if (!query.keyword && !view) return new Response(null, { status: 400 });
   try {
     if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
       return new Response(null, { status: 400 });
@@ -81,7 +84,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
-      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword));
+      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword), sharedAccount);
       orderKits(matches.rows, query);
       if (!trends) {
         if (results.size >= 32) results.delete(results.keys().next().value!);
@@ -89,7 +92,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
       }
     }
     const { rows, kind } = matches;
-    if (view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
+    if (!sharedAccount && view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
         !query.line && !query.scale && !query.productType && !query.machineCode && query.keyword) {
       recordKitDemand(query.keyword, !rows.length || kind === "similar");
     }
@@ -114,7 +117,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
         packed.set(index, { bank, body });
         return new Response(body, { headers });
       }
-      return Response.json({ facets, bank, kind, hints, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+      return Response.json({ facets, bank, kind, hints, scores:matches.scores, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
     }
     const start = (page - 1) * KIT_PAGE_SIZE;
     const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);

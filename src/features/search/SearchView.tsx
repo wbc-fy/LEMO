@@ -93,6 +93,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   // 每个词只加载打开过的分区。切回已浏览分区时保留分页和筛选。
   const [{ query, tab, tabs: opened }, setSearch] = useState({ query: "", tab: initialTab, tabs: [initialTab] });
   const [mode, setMode] = useState<DiscoveryMode>("");
+  // 语义描述不进入普通查询、联想、URL 或历史，切回时还原原词。
+  const [description, setDescription] = useState("");
+  const [semanticQuery, setSemanticQuery] = useState("");
   const tabs = mode ? [] : opened;
   const [literal, setLiteral] = useState(false);
   function setQuery(next: string) {
@@ -204,12 +207,16 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   /* 语义模式需对照整库特征，等短句输完再查询。 */
   useEffect(() => {
     if (composing) return;
+    if (mode === "text") {
+      const timer = setTimeout(() => setSemanticQuery(description.trim()), 360);
+      return () => clearTimeout(timer);
+    }
     const timer = setTimeout(() => {
       if (input.trim() !== query) setPartCategory("");
       setQuery(input.trim());
-    }, mode === "text" ? 360 : 65);
+    }, 65);
     return () => clearTimeout(timer);
-  }, [input, composing, query, mode]);
+  }, [input, composing, query, mode, description]);
 
   /* 提交后同步 URL（不新增历史栈：返回键应回上一页，而不是在搜索态里倒退） */
   useEffect(() => {
@@ -329,20 +336,20 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   function submit() {
     if (composing) return;
     if (mode !== "text") setMode("");
-    const next = input.trim();
-    if (!next) return;
-    if (next !== query) setPartCategory("");
-    setQuery(next);
-    if (mode !== "text") remember(next);
-    setSuggestOpen(false);
-    (document.activeElement as HTMLElement | null)?.blur();
+    const next = (mode === "text" ? description : input).trim();
+    if (next) pickHistory(next);
   }
 
   function pickHistory(word: string) {
-    setPartCategory("");
-    setInput(word);
-    setQuery(word);
-    if (mode !== "text") remember(word);
+    if (mode === "text") {
+      setDescription(word);
+      setSemanticQuery(word);
+    } else {
+      if (word !== query) setPartCategory("");
+      setInput(word);
+      setQuery(word);
+      remember(word);
+    }
     setSuggestOpen(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -498,10 +505,10 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           }}
         >
           <SearchInput
-            value={input}
+            value={mode === "text" ? description : input}
             onChange={(value) => {
-              setInput(value);
-              if (mode !== "text") setMode("");
+              if (mode === "text") setDescription(value);
+              else { setInput(value); setMode(""); }
               setSuggestOpen(mode !== "text");
             }}
             placeholder={mode === "text" ? "描述想找的模型，例如白毛猫耳机娘" : toolsOnly ? "搜索改件、模型" : "搜索改件、用户、笔记、模型"}
@@ -524,8 +531,15 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             kits={visible("models") && kits.query === input.trim() ? kits.items : []} onOpen={() => remember(input.trim())} />
         ) : null}
 
-        <DiscoveryTools mode={mode} onChange={next => { setSuggestOpen(false); setMode(next); }}
-          keyword={composing || input.trim() !== query ? "" : query} onPick={pickHistory} />
+        <DiscoveryTools mode={mode} onChange={next => {
+          setSuggestOpen(false);
+          if (next === "text") {
+            setDescription(input);
+            setSemanticQuery(input.trim() === query ? query : "");
+          }
+          setMode(next);
+        }}
+          keyword={composing || description.trim() !== semanticQuery ? "" : semanticQuery} onPick={pickHistory} />
         {mode ? null : !query ? (
           <SearchStart history={history} onPick={pickHistory} onRemove={remove} onClear={clear} />
         ) : (

@@ -15,7 +15,7 @@ import { kitSearchText, kitGroups, kitMatcher, orderKits } from "../../kitMatchi
 export { KIT_PAGE_SIZE, kitTerms, matchesKit, type KitQuery } from "../../kitMatching";
 import { derivePhotoList, derivePhotoUrl, isIntentionalMock, q, remoteBoot, rk } from "../core";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { pb, toolPb } from "../../pocketbase";
+import { pb, toolPb, toolPublic } from "../../pocketbase";
 import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 
@@ -24,6 +24,7 @@ export const {
   filterBrandKits, brandResults, watchedKits,
 } = createKitSearch({
   client: () => sharedAccount ? toolPb() : pb(),
+  publicCatalogClient: sharedAccount ? () => toolPublic() : undefined,
   backend: () => apiConfig.backend,
   businessApi, catalogUrl, timeoutSignal, unpackCatalog, withKitTitle,
   kitHints, selectKits, rankSearchKits, kitSearchText, lineCounts, kitLines, pbGroups,
@@ -48,7 +49,7 @@ export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedK
 type Candidates = Awaited<ReturnType<typeof libraryCandidates>>;
 type Query = KitQuery & { trend: boolean };
 
-// 两个索引只交换公开查询条件。匹配等级优先于来源，同级按各自相关性名次交错，
+// 两个目录均在本站匹配。先比较匹配等级和相关性分数，同分或旧索引没有分数时按名次交错，
 // 然后由上层对完整候选执行一次预算过滤、偏好排序和分页。
 export function mergeCandidates(common: Candidates, local: Candidates): Candidates {
   const lines = new Map(common.lines);
@@ -62,11 +63,16 @@ export function mergeCandidates(common: Candidates, local: Candidates): Candidat
     if (first.facets[i]) facets.push(first.facets[i]);
     if (same && second.facets[i]) facets.push(second.facets[i]);
   }
-  const hints = first.hints && same && second.hints ? {
-    correction: first.hints.correction ?? second.hints.correction,
-    filters: [...new Set([...first.hints.filters,...second.hints.filters])],
-    related: [...new Set([...first.hints.related,...second.hints.related])].slice(0,4),
-  } : first.hints;
+  if (same && common.scores && local.scores) {
+    const scores = {...common.scores, ...local.scores};
+    facets.sort((a,b) => scores[b.id] - scores[a.id]);
+  }
+  const [lead, other] = same && facets[0] && siteKit(facets[0].id) ? [local,common] : [first,second];
+  const hints = lead.hints && same && other.hints ? {
+    correction: lead.hints.correction ?? other.hints.correction,
+    filters: [...new Set([...lead.hints.filters,...other.hints.filters])],
+    related: [...new Set([...lead.hints.related,...other.hints.related])].slice(0,4),
+  } : lead.hints ?? (same ? other.hints : undefined);
   return { titles: common.titles, bank: common.bank, facets, lines: [...lines], kind:first.kind, hints };
 }
 

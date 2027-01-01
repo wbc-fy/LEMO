@@ -16,7 +16,7 @@ export const sortOptions = [
 ] as const;
 export type LibrarySort = typeof sortOptions[number]["value"];
 
-export type SearchMatch = { rows: Kit[]; kind: MatchKind; correction?: string };
+export type SearchMatch = { scores?: Record<string,number>; rows: Kit[]; kind: MatchKind; correction?: string };
 
 // 只展示当前候选实际具备的筛选项，点击后仍走同一查询链路。
 export type KitHints = { correction?: string; filters: string[]; related: string[] };
@@ -87,8 +87,13 @@ export function createKitDiscovery<W extends Watch = Watch>({
     return score;
   }
 
-  function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number): SearchMatch {
+  function selectKits(pool: Candidate[], keyword: string, suggest: boolean, visual?: (id: string) => number, withScores = false): SearchMatch {
     if (!keyword.trim()) return { rows: pool.map(row => row.kit), kind: "exact" };
+    function rankedRows(hits: {kit:Kit; score:number}[], kind:MatchKind): SearchMatch {
+      const match: SearchMatch = {rows:hits.map(hit => hit.kit), kind};
+      if (withScores) match.scores = Object.fromEntries(hits.map(hit => [hit.kit.id,hit.score]));
+      return match;
+    }
     const { groups, words, allowed, fullTitle } = kitConditions(keyword);
     const query = normalizeSearchTerm(normalizeCodes(keyword));
     const titles = new Set<Kit>();
@@ -111,12 +116,12 @@ export function createKitDiscovery<W extends Watch = Watch>({
     if (exact.length || !suggest || !words.length || groups.some(([term]) => /^\d{13}$/.test(term))) {
       const ranked = exact.map(({ kit }) => ({ kit, score: titles.has(kit) ? 9000 : relevance(kit, groups, query), tie: visual?.(kit.id) ?? 0 }));
       ranked.sort((a, b) => b.score - a.score || b.tie - a.tie);
-      return { rows: ranked.map(hit => hit.kit), kind: "exact" };
+      return rankedRows(ranked, "exact");
     }
     const correction = correctKitQuery(keyword);
     if (correction !== keyword) {
-      const corrected = selectKits(pool, correction, false, visual);
-      if (corrected.rows.length) return { rows: corrected.rows, correction, kind: "similar" };
+      const corrected = selectKits(pool, correction, false, visual, withScores);
+      if (corrected.rows.length) return { ...corrected, correction, kind: "similar" };
     }
 
     // 允许组合特征缺一项。品牌、机体编号、版本和排除词不可放宽。
@@ -131,7 +136,7 @@ export function createKitDiscovery<W extends Watch = Watch>({
       near.push({ kit, score: relevance(kit, groups, query) + (typo ? 100 : 0) });
     }
     near.sort((a,b) => b.score - a.score);
-    return { rows: near.slice(0, 12).map(hit => hit.kit), kind: near.length ? "similar" : "exact" };
+    return rankedRows(near.slice(0, 12), near.length ? "similar" : "exact");
   }
 
   function kitHints({ rows, correction }: SearchMatch, keyword: string): KitHints {

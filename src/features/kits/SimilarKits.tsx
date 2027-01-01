@@ -1,4 +1,5 @@
 "use client";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { businessApi } from "@/lib/edition/business";
 import { useCallback, useEffect, useState } from "react";
 import ReviewImage from "@/components/ui/ReviewImage";
@@ -13,7 +14,8 @@ import styles from "./similar.module.css";
 
 export function useSimilarKits(id?: string) {
   const read = useCallback(async () => id ? (await import("./catalogLooks")).catalogSuggestions(id) : {items:[], partial:false}, [id]);
-  const matches = useCatalogState(id && siteKit(id) ? read : null);
+  const matches = useCatalogState(id && sharedAccount ? read : null);
+  const mixed = sharedAccount && matches.status !== "unauthorized";
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState("");
   const [data, set] = useState<{
@@ -24,7 +26,7 @@ export function useSimilarKits(id?: string) {
   useEffect(() => {
     set(undefined);
     setFailed("");
-    if (!id || siteKit(id) || apiConfig.backend === "mock") return;
+    if (!id || mixed || siteKit(id) || apiConfig.backend === "mock") return;
     let active = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
@@ -62,8 +64,8 @@ export function useSimilarKits(id?: string) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [id, attempt]);
-  if (id && siteKit(id)) return {id, items: matches.value?.items ?? [], memory: undefined,
+  }, [id, attempt, mixed]);
+  if (id && (mixed || siteKit(id))) return {id, items: matches.value?.items ?? [], memory: undefined,
     retry: matches.failed || matches.value?.partial ? matches.retry : undefined};
   if (id && failed===id) return {id,items:[],memory:undefined,retry:()=>setAttempt(n=>n+1)};
   return data?.id === id && data ? {...data,retry:undefined} : undefined;

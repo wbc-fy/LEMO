@@ -100,7 +100,10 @@ export function Library({ request }: { request?: string }) {
   const loadPriceOrder = usePriceOrder();
   const [orderedPrices, setOrderedPrices] = useState<Record<string, string>>({});
   const pricing = query.sort === "low" || query.sort === "high";
-  const latest = useLatestPrices(pricing ? noRows : rows);
+  const [latestFailed, setLatestFailed] = useState(false);
+  const [orderFailed, setOrderFailed] = useState(false);
+  const [priceRetry, retryPrices] = useState(0);
+  const latest = useLatestPrices(pricing ? noRows : rows, setLatestFailed, priceRetry);
   const prices = pricing ? orderedPrices : latest;
   const [total, setTotal] = useState(0);
   const [state, setState] = useState("loading");
@@ -112,7 +115,7 @@ export function Library({ request }: { request?: string }) {
     trends?: string[] | null;
     retry: number;
     stamp: number;
-    task: Promise<{ partial?:boolean; titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
+    task: Promise<{ orderFailed:boolean; partial?:boolean; titles?: CatalogTitles; hints?: KitHints; ids: string[]; labels?: Record<string,string>; kind: MatchKind; lines: [string, number][] }>;
   } | null>(null);
   useLayoutEffect(() => {
     if (!owner) return;
@@ -242,16 +245,16 @@ export function Library({ request }: { request?: string }) {
           query.trend && filteredIds === null ? Promise.reject(Error("共享热门趋势暂不可用")) :
           sharedAccount && query.brand && !modelBrands.includes(query.brand)
             ? Promise.resolve({facets:[],lines:[],kind:"exact"}) : initial && early ? early : undefined),
-        priceWindow ? loadPriceOrder(priceWindow) : undefined,
+        priceWindow ? loadPriceOrder(priceWindow).catch(() => null) : undefined,
       ]);
-      const prices = sharedPrices && {
-        amounts: {...sharedPrices.amounts, ...source?.prices?.amounts},
-        labels: {...sharedPrices.labels, ...source?.prices?.labels},
+      const prices = !priceWindow ? undefined : {
+        amounts: {...sharedPrices?.amounts, ...source?.prices?.amounts},
+        labels: {...sharedPrices?.labels, ...source?.prices?.labels},
       };
       if (pinned && pinned.length === result.facets.length) {
         const current = new Set(result.facets.map(row => row.id));
         if (pinned.every(id => current.delete(id))) {
-          return { partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
+          return { orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids: pinned, kind: result.kind, lines: result.lines };
         }
       }
       const saving = generation === searchGeneration && savesSearches();
@@ -274,16 +277,17 @@ export function Library({ request }: { request?: string }) {
         const available = new Set(ids);
         ids = pinned.filter(id => available.delete(id)).concat([...available]);
       }
-      return { partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
+      return { orderFailed:sharedPrices === null, partial:result.partial, titles: result.titles, hints: result.hints, labels: prices?.labels, ids, kind: result.kind, lines: result.lines };
     }
     async function load() {
       const generation = searchGeneration;
       if (query.trend && filteredIds === undefined) return;
       if (query.trend && !filteredIds && !source?.trends?.length) throw Error("热门趋势暂不可用");
       if (refresh || !cache.current) cache.current = { source, query, retry, trends: filteredIds, stamp: priceWindow, task: prepare() };
-      const { ids, kind, lines, labels, hints, titles, partial } = await cache.current.task;
+      const { ids, kind, lines, labels, hints, titles, partial, orderFailed } = await cache.current.task;
       if (!active) return;
       setLines(lines);
+      setOrderFailed(orderFailed);
       setPartial(!!partial);
       const pageIds = ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
       // 推荐顺序取决于本机偏好和随机种子。与机体资料并行取本页封面，不阻塞文字。
@@ -377,6 +381,8 @@ export function Library({ request }: { request?: string }) {
     </div>
     <CatalogStatus state={catalog} />
     {trendMissing && <p role="status">本站热门趋势暂不可用 <Button variant="soft" onClick={catalog.retry}>重试</Button></p>}
+    {(pricing ? orderFailed || source?.prices === null : latestFailed) &&
+      <p role="alert">部分报价暂不可用 <Button variant="soft" onClick={() => (pricing ? setRetry : retryPrices)(n=>n+1)}>重试</Button></p>}
     {partial && <p role="alert">共享目录暂不可用 <Button variant="soft" onClick={() => setRetry(n=>n+1)}>重试</Button></p>}
     <KitSearchTools library keyword={query.keyword} hints={state === "ready" ? hints : undefined}
       empty={state === "ready" && !incomplete && !total} literal={query.literal} onPick={word => search(word)}

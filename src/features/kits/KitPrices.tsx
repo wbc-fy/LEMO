@@ -49,7 +49,7 @@ export function usePriceOrder() {
   }, []);
 }
 
-export function useLatestPrices(rows: Kit[]) {
+export function useLatestPrices(rows: Kit[], report?: (failed:boolean) => void, retry = 0) {
   type Loaded = { stamp: number; rows: Kit[]; prices: Record<string, string> };
   const loaded = useRef<Loaded | null>(null);
   const [prices, setPrices] = useState<Record<string, string>>({});
@@ -65,24 +65,28 @@ export function useLatestPrices(rows: Kit[]) {
       loaded.current = null;
       setPrices({});
     }
+    report?.(false);
     if (!rows.length) return;
     async function load() {
       const result: Record<string, string> = append ? { ...previous.prices } : {};
       const now = currentHour();
+      let partial = false;
       for (let i = start; i < rows.length && active; i += 40) {
         const batch = await listQuotesForKits(rows.slice(i, i + 40).map(k => k.id), now);
-        for (const [id, { cents, market }] of Object.entries(dailyLowest(batch, now))) {
+        partial ||= batch.partial;
+        for (const [id, { cents, market }] of Object.entries(dailyLowest(batch.quotes, now))) {
           result[id] = money(cents) + " · " + markets[market] + "参考价";
         }
       }
       if (active) {
-        loaded.current = { stamp, rows, prices: result };
+        report?.(partial);
+        if (!partial) loaded.current = { stamp, rows, prices: result };
         setPrices(result);
       }
     }
-    void load().catch(() => { /* 续页失败不清空旧报价，下次追加从成功位置补查 */ });
+    void load().catch(() => { if (active) report?.(true); });
     return () => { active = false; };
-  }, [rows, stamp]);
+  }, [rows, stamp, report, retry]);
   return prices;
 }
 

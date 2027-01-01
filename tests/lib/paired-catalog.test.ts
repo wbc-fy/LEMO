@@ -141,7 +141,7 @@ it("展品按已审关系补入品牌页，授权查询只认公开展品，先�
   f.kits.mockResolvedValueOnce({items:[{id:"second",created:"2026"}]}).mockResolvedValueOnce({items:[]});
   expect((await taggedModels({kind:"brand",value:"小T"},1)).total).toBe(2);
   expect(links.mock.calls[0][0].filter).toContain('reviewKey="" && ownedModelId.isPublic=true');
-  expect(f.index.mock.calls[0][0].filter).not.toContain("siteRef");
+  expect(f.index.mock.calls[0][0].filter).toBe('legacyId!="" && isPublic=true && reviewKey=""');
   const [extra, final] = f.kits.mock.calls;
   expect(extra[2].filter).toContain('isPublic=true && reviewKey="" && (id="second")');
   expect(final[2].filter).toContain('id="second" || id="first"');

@@ -74,8 +74,8 @@ export async function prepareSearch(
   };
 }
 
-export async function filteredPage(
-  snapshot: FilteredSearch, page: number, site: Kit[] = [],
+export async function filteredPage<T extends Pick<FilteredSearch,"ids"|"partial"|"kind"|"hints">>(
+  snapshot: T, page: number, site: Kit[] = [],
 ) {
   const ids = snapshot.ids.slice((page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
   // 本站目录已包含可展示卡片，复用当前授权快照，翻页时仅补读共享行。

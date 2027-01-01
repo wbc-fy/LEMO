@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mergeSessions, nextVersion, recentSessions, sessionKeys } from "@lemo/assembly/sessions";
 import { getFavoriteModelIds, toggleFavoriteModel } from "@/features/build/favorites";
 import { openPartColors, usePartColors } from "@/features/build/partColors";
-import { grantVirtualCollectible, loadAllSessions, loadBuildSession, saveBuildSession } from "@/lib/api/build";
+import { grantVirtualCollectible, loadAllSessions, loadBuildSession, readBuildConflict, restoreBuildConflict, saveBuildSession } from "@/lib/api/build";
 import { remoteBoot, upsertSession } from "@/lib/api/core/session";
 import { buildConfig, storageKeys } from "@/lib/config";
 import type { BuildSessionState, VirtualCollectible } from "@/lib/types";
@@ -42,6 +42,7 @@ beforeEach(() => {
   store.set("lemo.migrated.v1", "true");
   Object.assign(sdk, { owner: "alice", paired: false, online: false });
   vi.stubGlobal("window", { dispatchEvent: vi.fn(), addEventListener: vi.fn(), localStorage: {
+    removeItem: (key: string) => store.delete(key),
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
   } });
@@ -288,3 +289,52 @@ it.each([{ stepIndex: 0 }, { layout: "byPart", stepOrder: ["b", "a"] }])(
     expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining({ ...edited, ownerId: "tool-" + owner }));
   },
 );
+
+it("仅本人可恢复冲突副本，新版本越过未来时钟且离线重启会补传", async () => {
+  sdk.owner = "repair";
+  const keys = sessionKeys(sdk.owner, buildConfig);
+  const key = keys.file("kit");
+  const active = { ...newer, updatedAt: "2099-02-10T12:00:00.000Z" };
+  store.set(key, JSON.stringify(active));
+  store.set(key + ":conflict", JSON.stringify(older));
+  const preview = readBuildConflict("repair", "kit", 10)!;
+  expect(preview.copy).toEqual(older);
+  sdk.owner = "other";
+  expect(readBuildConflict("repair", "kit", 10)).toBeNull();
+  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  sdk.owner = "repair";
+  store.set(key, JSON.stringify(newer));
+  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  store.set(key, JSON.stringify(active));
+  store.set(key + ":conflict", JSON.stringify(reset));
+  expect(() => restoreBuildConflict(preview, 10)).toThrow("账号或存档已变化");
+  store.set(key + ":conflict", JSON.stringify(older));
+  restoreBuildConflict(preview, 10);
+  const restored = { ...older, updatedAt: nextVersion(active) };
+  expect(loadBuildSession("kit")).toEqual(restored);
+  expect(loadAllSessions()).toEqual([restored]);
+  expect(store.has(key + ":conflict")).toBe(false);
+  expect(store.get(keys.pending)).toBe('["kit"]');
+  await remoteBoot(true);
+  vi.resetModules();
+  const restarted = await import("@/lib/api/core/session");
+  sdk.online = true;
+  sdk.list.mockResolvedValue({ items: [active] });
+  sdk.find.mockResolvedValue({ ...active, id: "row" });
+  await restarted.remoteBoot(true);
+  await vi.waitFor(() => expect(store.get(keys.pending)).toBe("[]"));
+  expect(sdk.update).toHaveBeenCalledWith("row", expect.objectContaining({ ...restored, ownerId: "repair" }));
+});
+
+it("待同步清单写入失败不得消耗冲突副本或覆盖活动档", () => {
+  const keys = sessionKeys("alice", buildConfig);
+  store.set(keys.file("kit"), JSON.stringify(newer));
+  store.set(keys.file("kit") + ":conflict", JSON.stringify(older));
+  const preview = readBuildConflict("alice", "kit", 10)!;
+  window.localStorage.setItem = (key, value) => {
+    if (key === keys.pending) throw Error("full");
+    store.set(key, value);
+  };
+  expect(() => restoreBuildConflict(preview, 10)).toThrow("待同步");
+  expect(readBuildConflict("alice", "kit", 10)).toEqual(preview);
+});

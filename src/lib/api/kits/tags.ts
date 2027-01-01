@@ -25,7 +25,7 @@ function localKey(id:string) {
 
 export async function load(query:Record<string,string>):Promise<Result> {
   if (!sharedAccount && query.siteCatalog) throw Error("目录不可用");
-  if (!query.siteCatalog && !siteKit(query.id || "")) return shared.load(query);
+  if (!query.siteCatalog && !siteKit(query.id || "")) return local.load(query);
   if (query.id) localKey(query.id);
   const client = pb(), token = client.authStore.token;
   const rows = await readSiteSnapshots(query.id);

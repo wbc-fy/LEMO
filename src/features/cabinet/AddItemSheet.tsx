@@ -37,7 +37,7 @@ import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags } from "@/lib/collectionTags";
-import { kitChangeForEdit, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
+import { kitChangeForEdit, kitReference, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
@@ -165,6 +165,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const [incomplete, setIncomplete] = useState<{ saved: OwnedModel; retry: () => Promise<boolean> }>();
   const [retrying, setRetrying] = useState(false);
   const originalLinks = useRef<OwnedModTag[]>([]);
+  const verifyCurrentKit = useRef(false);
   const modPartsOn = !localOnly && featureFlags.modPartsIndex && apiConfig.backend !== "mock";
   const [tagStatus, setTagStatus] = useState<"loading" | "ready" | "error">("ready");
   const { editKey, localEdit, editSession, failedEdit, setFailedEdit, loadingDraft, offlineSaved, backupBeforeSubmit } =
@@ -234,6 +235,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
 
     if (editModel) {
       originalLinks.current = [];
+      verifyCurrentKit.current = false;
       reset(modelToForm(editModel));
       photos.init(editModel.photos, editModel.kitId && !editModel.cover?.photo && !editModel.photos?.length ? undefined : editModel.cover?.url, editModel.cover?.photo);
       // M2-b 标签预填：关系表读回（modPartIds + 自由文本行）
@@ -371,10 +373,16 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
         // 批次13④：PhotoEdit 契约（null = 未动图，api 层不发文件键——P-I3.a 语义）；
         // coverIndex 指向终态 [keep..., add...]（重传会重命名 kept，选中键由 api 层回写）
         const saved = await saveOwnedModel(updated, edit, edit ? photos.coverIndexOf() : null,
-          apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic, (version, list) => {
+          apiConfig.backend !== "mock" && !!editModel.isPublic !== !!updated.isPublic, (version, list, kits) => {
+            if (editSession.current !== session) return;
             session.base = version;
             confirmedPhotos = list;
-          }, modPartsOn && tagStatus === "ready" ? kitChangeForEdit(originalLinks.current, updated.kitId, data.modPartIds) : undefined);
+            if (kits) {
+              originalLinks.current = [...originalLinks.current.filter(tag => !kitReference(tag.modPartId)), ...kits];
+              verifyCurrentKit.current = true;
+            }
+          }, modPartsOn && tagStatus === "ready"
+            ? kitChangeForEdit(originalLinks.current, updated.kitId, data.modPartIds, verifyCurrentKit.current) : undefined);
         if (localEdit) await finishEditDraft(editKey, session.id).catch(() => {
           toast.show("云端已保存，本机草稿清理失败", "info");
         });

@@ -1,8 +1,7 @@
 import { rateLimitResponse } from "@/lib/server/rateLimit";
-import { discoveryCatalog } from "@/lib/siteDiscovery.server";
-import { kitIndex } from "@/lib/kitIndex.server";
-import { imageVector, pictureBank, textVector } from "@/lib/knowledge/clip";
-import { gridIndex, imageHits, semanticHits, semanticPlan } from "@/lib/searchDiscovery.server";
+import { discoveryIndex } from "@/lib/siteDiscovery.server";
+import { imageVector, textVector } from "@/lib/knowledge/clip";
+import { imageHits, semanticHits, semanticPlan } from "@/lib/searchDiscovery.server";
 import { visualSignature } from "@/lib/visualSignature.mjs";
 
 const headers = { "Cache-Control": "no-store" };
@@ -22,29 +21,6 @@ async function readBody(request: Request, limit: number) {
     parts.push(value);
   }
   return Buffer.concat(parts);
-}
-
-// 公开档案仍由原索引匿名加载。本站索引只在本次请求内合入，绝不修改公共索引及向量库。
-async function discoveryIndex(request:Request, image:boolean, encode:boolean) {
-  let partial = false;
-  const unavailable = () => { partial=true; return undefined; };
-  const [original,site,bank,grids] = await Promise.all([
-    Promise.resolve(kitIndex()).catch(unavailable),
-    discoveryCatalog(request,image).catch(unavailable),
-    encode ? pictureBank().catch(()=>undefined) : undefined,
-    image ? gridIndex().catch(()=>undefined) : undefined,
-  ]);
-  if (!original && !site) throw Error("目录无法读取");
-  const index = site ? {
-    entries:[...(original?.entries ?? []),...site.entries],
-    looks:new Map([...(original?.looks ?? []),...site.looks]),
-  } : original!;
-  return {
-    index,
-    bank:site?.bank.size ? new Map([...(bank ?? []),...site.bank]) : bank,
-    grids:site?.grids.size ? new Map([...(grids ?? []),...site.grids]) : grids,
-    partial:partial || site?.partial || undefined,
-  };
 }
 
 export async function POST(request: Request) {

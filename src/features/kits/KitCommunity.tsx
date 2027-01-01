@@ -1,5 +1,6 @@
 "use client";
 import { toolsOnly } from "@/lib/api/core/site-routing";
+import { communityPrefix } from "./communityPrefix";
 import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
@@ -60,19 +61,12 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
     // 页码变化时重新取得当前可见前缀，避免下架或插入引发偏移。大列表分批读取。
     async function refresh() {
       const limit = page * pageSize;
-      const batch = Math.min(limit, 100);
-      const unique = new Map<string, Entry>();
-      for (let n = 1; active; n++) {
-        const result = await loadPage(kit, section, n, batch);
-        if (!active) return;
-        for (const entry of result.entries) unique.set(entry.href, entry);
-        if (n >= result.totalPages || n * batch >= limit) {
-          setEntries([...unique.values()].slice(0, limit));
-          report(section, result.totalItems);
-          setMore(limit < result.totalItems);
-          break;
-        }
-      }
+      const result = await communityPrefix<Entry>(limit,
+        (page, size) => loadPage(kit, section, page, size), () => active);
+      if (!active || !result) return;
+      setEntries(result.entries);
+      report(section, result.total);
+      setMore(limit < result.total);
     }
     refresh().then(() => {
       if (!active) return;

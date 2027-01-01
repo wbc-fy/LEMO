@@ -264,6 +264,9 @@ describe("SearchView 异步生命周期", () => {
     fireEvent.submit(screen.getByTestId("search-input").closest("form")!);
     await flush();
     expect(screen.queryByRole("group", { name: "搜索建议" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "返回普通搜索" }));
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect((screen.getByTestId("search-input") as HTMLInputElement).value).toBe("");
     expect(mocks.searchKits).not.toHaveBeenCalled();
     expect(mocks.listModPartsPage).not.toHaveBeenCalled();
     expect(mocks.searchUsersPage).not.toHaveBeenCalled();

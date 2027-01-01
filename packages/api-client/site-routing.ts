@@ -20,12 +20,13 @@ export function siteRoutes(enabled: boolean, site?: string, tools?: string): Sit
 }
 
 const tools = new Set([
-  "kits", "kit_prices", "kit_quote_reviews", "kit_requests", "kit_tag_audits", "kit_tag_proposals",
+  "kits", "kit_prices", "kit_quote_reviews", "kit_tag_audits", "kit_tag_proposals",
   "kit_tag_definitions", "kit_tag_decisions",
   "build_models", "build_sessions", "cabinet_stages", "collection_sets", "owned_albums",
   "owned_model_parts", "owned_models", "virtual_collectibles",
 ]);
 const site = new Set([
+  "kit_requests",
   "posts", "comments", "comment_reactions", "follows", "user_blocks", "user_interactions",
   "mod_parts", "mod_part_kits", "mod_part_likes", "mod_part_favorites", "shops",
   "notifications", "private_messages", "user_prefs", "reports", "report_audit", "sensitive_words",
@@ -90,7 +91,7 @@ export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
 
 export function nextSide(path: string): Side {
   const key = pathname(path);
-  if (/^\/api\/(cabinet\/photos|kit-previews|kit-releases|kit-tags|kit-titles|kits\/(similar|trends)|model-sync(\/admin)?|search\/kits)$/.test(key)) return "tools";
-  if (/^\/api\/(mod-parts\/(upload-ticket|job-status|play-url)|admin\/automation|agent\/(chat|history|state)|push\/deliver|search\/discover)$/.test(key)) return "site";
+  if (/^\/api\/(cabinet\/photos|kit-previews|kit-releases|kit-titles|kits\/(similar|trends)|model-sync(\/admin)?)$/.test(key)) return "tools";
+  if (/^\/api\/(kit-tags|mod-parts\/(upload-ticket|job-status|play-url)|admin\/automation|agent\/(chat|history|state)|push\/deliver|search\/(discover|kits))$/.test(key)) return "site";
   throw Error("未指定业务接口归属");
 }
