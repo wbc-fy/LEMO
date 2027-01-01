@@ -1,5 +1,6 @@
 "use client";
 
+import { siteKit } from "@lemo/cabinet/links";
 import type { Kit } from "@/lib/types";
 import { kitLine } from "@/features/mascot/collectionLines";
 import QuoteReview from "./QuoteReview";
@@ -29,7 +30,10 @@ import { Card } from "./KitCard";
 // 仅在接管后挂载唯一的交互锚点。站内跳转无需等下一次 effect。
 const subscribe = () => () => {};
 
-export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogNote; initial?: Kit }) {
+export function KitDetail({ id, entry, initial, versions, related, children }: {
+  id: string; entry?: CatalogNote; initial?: Kit;
+  versions?: Kit[]; related?: Kit[]; children?: React.ReactNode;
+}) {
   const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const [fallback, setFallback] = useState<Kit>();
   const row = initial ?? fallback;
@@ -46,7 +50,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
   const owned = useCabinetKits();
   // 本地快照和服务端读取失败时才从客户端补读。详情页已有当前型号的译名。
   useEffect(() => {
-    if (initial) return;
+    if (initial || siteKit(id)) return;
     let active = true;
     kitsByIds([id], { titles: "none" }).then(([item]) => {
       if (!active) return;
@@ -56,7 +60,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
     return () => { active = false; };
   }, [id, initial]);
   useEffect(() => {
-    if (!kit?.machineCode) return;
+    if (!kit?.machineCode || siteKit(id)) return;
     let active = true;
     void searchKits({ keyword: "", brand: "", grade: "", scale: "", machineCode: kit.machineCode }, 1)
       .then(r => { if (active) setSiblings(r.items.filter(k => k.id !== id)); }).catch(() => {});
@@ -72,12 +76,13 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
   const sku = kit.productNo || info?.sku;
   const categories = kitLines(kit).filter(line=>line!=="其他系列");
   const lines = categories.join(" · ");
-  const reference = kitReference(kit, categories, entry);
+  const reference = siteKit(id) ? undefined : kitReference(kit, categories, entry);
   const {facts,sources} = productInfo(kit, info, reference);
   const hasPhoto = !!(kit.imageUrl || kit.photos?.length);
   const hasSource = !!kitArtSource(kit);
   const badges = [kit.productType,kit.grade !== "other" && kit.grade,scale,kit.version && !kit.name.includes(kit.version) && kit.version].filter(Boolean);
   const inCabinet = added || owned.has(id);
+  const variants = versions ?? siblings;
   return <main className="lm-page lm-library lm-product" data-kit-reaction={kitLine(displayKitTitle(kit), scale, kit.grade)}>
     <QuoteReview id={id} name={kit.name} key={"quote:"+id} />
     <div className="lm-product-layout">
@@ -105,6 +110,7 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
         <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info)}</p>
         <KitActions key={kit.id} kit={kit} owned={inCabinet} onAdded={() => setAdded(true)} />
       </section>
+      {children}
       <KitCommunity kit={kit} />
       </div>
       <div className="lm-product-column">
@@ -114,8 +120,11 @@ export function KitDetail({ id, entry, initial }: { id: string; entry?: CatalogN
       </div>
     </div>
     {interactive && <ThreadSection key={kit.id} target="kit" postId={kit.id} />}
-    {!!siblings.length && <section><h2>同机体的其他版本</h2>
-      <div className="lm-library-grid">{siblings.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    {!!variants.length && <section><h2>同机体的其他版本</h2>
+      <div className="lm-library-grid">{variants.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
+    </section>}
+    {!!related?.length && <section aria-label="相关型号"><h2>相关型号</h2>
+      <div className="lm-library-grid">{related.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
     {/* 相似款可能晚于正文加载，放在末尾，避免挤动已定位的评论和购买入口。 */}
     <SimilarKits key={id} items={similar?.items} />

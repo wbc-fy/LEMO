@@ -1,4 +1,5 @@
 "use client";
+import ReviewImage from "@/components/ui/ReviewImage";
 import { useState } from "react";
 export { load, save, type Row, type Result } from "@/lib/api/kits/tags";
 import {
@@ -83,7 +84,7 @@ export function ScopePicker({
 export function Photo({ src, alt }: { src?: string; alt: string }) {
   const [failed, set] = useState("");
   return src && src !== failed ? (
-    <img
+    <ReviewImage
       loading="lazy"
       className={css.photo}
       alt={alt}

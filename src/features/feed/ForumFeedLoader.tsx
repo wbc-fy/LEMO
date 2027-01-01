@@ -21,7 +21,8 @@
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表假装「没帖子」）。
  */
 import { mergeById } from "@lemo/api-client/records";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { useFeedKeyword, useFeedPages } from "./useFeedPages";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonRows } from "@/components/ui/States";
 import { IconComment } from "@/components/ui/Icons";
@@ -57,69 +58,17 @@ const INITIAL_KEY = `全部|${postSorts[0].key}|||`;
 
 
 
-/** 错误 → 用户可读文案（管理面板 errText 同款语义，C 端不泄露技术细节） */
-function toErrText(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "";
-  return msg || "网络错误，请重试";
-}
-
 export default function ForumFeedLoader({ initial, board, sort, essenceOnly = false, category = "", keyword, localPosts }: ForumFeedLoaderProps) {
-  /* data=null：切换查询中/首次加载中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<PostsPage | null>(initial ?? null);
-  const [error, setError] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  /* 关键词防抖（300ms）：击键收敛后才触发服务端过滤查询 */
-  const [debouncedKw, setDebouncedKw] = useState(keyword);
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedKw(keyword), 300);
-    return () => clearTimeout(t);
-  }, [keyword]);
-
+  const debouncedKw = useFeedKeyword(keyword);
   const queryKey = `${board}|${sort}|${debouncedKw.trim()}|${essenceOnly ? "e" : ""}|${category}`;
   const query = useMemo(
     () => ({ board, sort, essenceOnly, category, keyword: debouncedKw }),
     [board, sort, essenceOnly, category, debouncedKw]
   );
 
-  /* 首跑：有 RSC 首屏且命中默认查询 → 零请求；否则（无 initial 的按需挂载，
-     或首个查询不是默认查询）挂载即拉第 1 页。 */
-  const seeded = useRef(false);
-  const reload = useCallback(
-    async (q: { board: string; sort: string; essenceOnly: boolean; category: string; keyword: string }) => {
-      setError("");
-      setData(null); // 切换期骨架屏（旧板块条目短暂残留比空窗更误导）
-      try {
-        setData(await getPostsPaged({ ...q, page: 1 }));
-      } catch (err) {
-        setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
-      }
-    },
-    []
+  const {data,error,hasMore,loadingMore,reload,loadMore} = useFeedPages(
+    query,getPostsPaged,queryKey === INITIAL_KEY ? initial : undefined,
   );
-  useEffect(() => {
-    if (!seeded.current) {
-      seeded.current = true;
-      if (initial && queryKey === INITIAL_KEY) return; // 首屏即默认查询：消费 initial
-    }
-    void reload(query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后三元组），只按 key 触发
-  }, [queryKey]);
-
-  /* 加载更多（真分页续页；按 id 去重后追加——细节③） */
-  const loadMore = useCallback(async () => {
-    if (!data || loadingMore) return;
-    setLoadingMore(true);
-    setError("");
-    try {
-      const next = await getPostsPaged({ ...query, page: data.page + 1 });
-      setData({ ...next, items: mergeById(data.items, next.items) });
-    } catch (err) {
-      setError(toErrText(err));
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [data, loadingMore, query]);
 
   /* 本机发布的论坛帖（!featured）：板块/分类/关键词过滤后合并——细节①
      回落路径（paged=false）：合并后整段客户端重排（旧 HomeTabs useMemo 同款语义）；
@@ -145,7 +94,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
      失败 → ErrorBox（不能被骨架屏吞掉错误态）；进行中 → 骨架屏 */
   if (data === null) {
     return error ? (
-      <ErrorBox title="帖子加载失败" desc={error} onRetry={() => void reload(query)} />
+      <ErrorBox title="帖子加载失败" desc={error} onRetry={() => void reload()} />
     ) : (
       <SkeletonRows count={5} />
     );
@@ -166,7 +115,6 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
     );
   }
 
-  const hasMore = Boolean(data.paged) && items.length < data.totalItems;
   return (
     <div className="lm-col lm-content-list">
       {items.map((post) => (
@@ -178,7 +126,7 @@ export default function ForumFeedLoader({ initial, board, sort, essenceOnly = fa
         <ErrorBox title="加载更多失败" desc={error} onRetry={() => void loadMore()} />
       ) : hasMore ? (
         <Button variant="soft" block loading={loadingMore} onClick={() => void loadMore()}>
-          加载更多（已显示 {items.length} / {data.totalItems} 条）
+          加载更多（第 {data.page} / {data.totalPages} 页）
         </Button>
       ) : data.paged && data.totalPages > 1 ? (
         <p className="lm-meta" style={{ margin: 0, textAlign: "center" }}>

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import Link from "next/link";
 import Sheet from "@/components/ui/Sheet";
 import { checkAdmin } from "@/lib/api/admin/overview";
@@ -59,9 +60,20 @@ export default function TagDesk() {
           : "正在核对管理权限…"}
       </p>
     );
-  return <Desk />;
+  return sharedAccount ? <CatalogDesk /> : <Desk />;
 }
-function Desk() {
+
+function CatalogDesk() {
+  const [catalog, select] = useState(true);
+  return <>
+    <div className={css.bar} role="group" aria-label="审核目录">
+      {[true,false].map(local => <button key={String(local)} type="button" className="lm-btn lm-btn--soft"
+        aria-pressed={catalog === local} onClick={()=>select(local)}>{local ? "本站型号" : "共享型号"}</button>)}
+    </div>
+    <Desk key={String(catalog)} catalog={catalog} />
+  </>;
+}
+function Desk({catalog=false}:{catalog?:boolean}) {
   const [query, search] = useState(""),
     [q, setQ] = useState(""),
     [tag, filter] = useState(""),
@@ -79,7 +91,7 @@ function Desk() {
     [total, tally] = useState(0);
   useEffect(() => {
     let active = true;
-    listProposals(queuePage)
+    listProposals(queuePage,catalog)
       .then((r) => {
         if (active) {
           list(r.items);
@@ -94,10 +106,10 @@ function Desk() {
     return () => {
       active = false;
     };
-  }, [queuePage, version]);
+  }, [queuePage, version, catalog]);
   useEffect(() => {
     let active = true;
-    load({ q, tag, mode, page: String(page), fresh: version ? "1" : "" })
+    load({ q, tag, mode, ...(catalog ? {siteCatalog:"1"} : {}), page: String(page), fresh: version ? "1" : "" })
       .then((data) => {
         if (active) show(data);
       })
@@ -107,7 +119,7 @@ function Desk() {
     return () => {
       active = false;
     };
-  }, [q, tag, mode, page, version]);
+  }, [q, tag, mode, page, version, catalog]);
   function open(row?: Row, p?: Proposal) {
     review(p);
     edit(row);

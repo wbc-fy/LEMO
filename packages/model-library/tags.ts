@@ -36,7 +36,9 @@ export type History = {
 export function createKitTags<T extends { kitId: string; editionKey: string; head: string }>(
   client: () => PocketBase,
   businessApi: (path: string) => string,
+  siteCatalog = false,
 ) {
+  const scope = siteCatalog ? {query:{siteCatalog:"1"}} : {};
   async function load(query: Record<string, string>) {
     const r = await fetch(businessApi("/api/kit-tags?" + new URLSearchParams(query)), {
       cache: "no-store",
@@ -56,6 +58,7 @@ export function createKitTags<T extends { kitId: string; editionKey: string; hea
         action,
         ...data,
       },
+      ...scope,
       requestKey: null,
     });
   }
@@ -64,6 +67,7 @@ export function createKitTags<T extends { kitId: string; editionKey: string; hea
     return client().collection("kit_tag_proposals").getList<Proposal>(page, 10, {
       filter: 'status="pending"',
       sort: "created,id",
+      ...scope,
       requestKey: null,
     });
   }
@@ -73,6 +77,7 @@ export function createKitTags<T extends { kitId: string; editionKey: string; hea
     return db.collection("kit_tag_audits").getList<History>(1, 30, {
       sort: "-created,-id",
       filter: db.filter("kit={:id} && edition={:ed}", { id, ed }),
+      ...scope,
       requestKey: null,
     });
   }

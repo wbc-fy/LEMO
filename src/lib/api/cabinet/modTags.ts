@@ -1,6 +1,7 @@
+import { resolveTags, usable, type Decision } from "../../kitTags/model";
 import { readSitePages } from "@lemo/model-library/kitCatalog";
 import { pb, toolPb, toolUserId, toolPublic, sessionUserId } from "../../pocketbase";
-import { changes, relationKey, retainedLink, siteLink } from "@lemo/cabinet/links";
+import { changes, kitReference, relationKey, retainedLink, siteKit, siteLink, validModelLinks } from "@lemo/cabinet/links";
 import { checkedRead, reader, readOwner } from "./identity";
 import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
@@ -50,7 +51,7 @@ export async function listModTagsByLegacy(legacyId: string, strict = false, owne
 }
 
 /** 提交后对账同步：想要的 = modPartIds 各一行 + note 非空时一行自由文本。
- *  失败不抛（主记录已保存成功，标签缺了编辑态可补——与效果图补传同纪律），返回布尔供 toast。 */
+ *  失败返回 false，在线表单只重试关系，离线队列等所有关系确认再出队。 */
 export async function syncOwnedModTags(legacyId: string, modPartIds: string[], note: string, owner = sessionUserId(), baseline?: readonly string[]): Promise<boolean> {
   if (modPartIds.some(id => !retainedLink(id) && !!sharedAccount !== siteLink(id))) return false;
   const remote = await remoteBoot();
@@ -59,8 +60,14 @@ export async function syncOwnedModTags(legacyId: string, modPartIds: string[], n
     if (!owner) return false;
     const row = await ownerRecord("owned_models", owner, legacyId);
     if (!row) return false;
+    if (!validModelLinks(String(row.kitId ?? ""), modPartIds)) return false;
     const existing = await listModTagsByRow(row.id, true);
     const plan = changes(existing, modPartIds, note, baseline);
+    // 其他设备刚绑定的型号不能被旧表单覆盖，也不能让重试创建第二条型号关系。
+    if (existing.some(link => kitReference(link.modPartId) && !modPartIds.includes(link.modPartId) &&
+      !plan.remove.includes(link.id) && (row.kitId || modPartIds.some(kitReference)))) return false;
+    const addedKit = plan.add.find(siteKit);
+    if (addedKit && !(await siteKitBatch([addedKit])).some(kit => kit.id === addedKit)) return false;
     for (const id of plan.add) {
       await addTag(owner, row.id, siteLink(id) ? { siteRef:id } : { modPartId:id });
     }
@@ -156,9 +163,9 @@ export async function getModPartInstances(partId: string): Promise<ModPartInstan
 }
 
 export type SiteKitSummary = { id: string; title: string };
-type SiteKitInfo = SiteKitSummary & Omit<Kit,"name"> & {photo?:string[]};
+export type SiteKitInfo = SiteKitSummary & Omit<Kit,"name"> & {photo?:string[];review?:Omit<Decision,"kit">};
 
-async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1} | {ids:string} | {catalog:1;page:number;revision?:string}) {
+export async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1; tags?:1} | {ids:string;covers?:1} | {catalog:1;page:number;revision?:string;covers?:1;tags?:1}) {
   if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
   const client = pb(), token = client.authStore.token;
   const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[];revision?:string;unchanged?:boolean}>("/api/lemo/site-kits", {
@@ -177,6 +184,14 @@ export function siteKits(query: {q:string; page:number} | {id:string}) {
   return requestKits<SiteKitSummary>(query);
 }
 
+// 图片和型号保持同源，绝不能让共享库同号图片补位。
+export function withSitePhotos(row: SiteKitInfo) {
+  const photos = row.photo?.length ? derivePhotoList({
+    collectionName:"kits", siteCatalog:true, id:row.id.slice(4), photo:row.photo,
+  }) : [];
+  return { ...row, photos, imageUrl: photos[0]?.url };
+}
+
 // 本站目录不写入共享索引或持久缓存，换号中断整次分页。
 export function createSiteCatalogReader() {
   let previous: { token:string; revision:string; items:Kit[] } | undefined;
@@ -186,25 +201,29 @@ export function createSiteCatalogReader() {
     const cached = previous;
     const {revision,items} = await readSitePages<Kit>(async page => {
       const response = await requestKits<SiteKitInfo>({
-        catalog:1, page, ...(page === 1 && cached ? {revision:cached.revision} : {}),
+        catalog:1,tags:1, page, covers:1, ...(page === 1 && cached ? {revision:cached.revision} : {}),
       });
       if (!token || pb().authStore.token !== token) throw Error("账号已变化");
-      return {...response, items:response.items.map(row => ({...row,name:row.title}))};
+      return {...response, items:response.items.map(({review,...row}) => {
+        const searchTags = review ? resolveTags(row.id,review.edition,[],{...review,kit:row.id})
+          .tags.filter(usable).flatMap(tag=>[tag.label,...tag.aliases]) : [];
+        return {...withSitePhotos(row), name:row.title, searchTags};
+      })};
     },cached);
     previous = revision ? {token,revision,items} : undefined;
     return items;
   };
 }
 
-export async function siteKitBatch(keys:string[]) {
+export async function siteKitBatch(keys:string[], covers = false) {
   const items:SiteKitInfo[] = [];
   const token = pb().authStore.token;
   for (let i=0;i<keys.length;i+=20) {
     const ids = keys.slice(i,i+20);
     if (!ids.every(key => siteLink(key) && key.startsWith("kit:"))) throw Error("本站型号编号无效");
-    const result = await requestKits<SiteKitInfo>({ ids:ids.map(id=>id.slice(4)).join(",") });
+    const result = await requestKits<SiteKitInfo>({ ids:ids.map(id=>id.slice(4)).join(","), ...(covers ? {covers:1} : {}) });
     if (pb().authStore.token !== token || result.items.some(row => !ids.includes(row.id))) throw Error("型号关联已变化");
-    items.push(...result.items);
+    items.push(...result.items.map(withSitePhotos));
   }
   return items;
 }
@@ -214,10 +233,7 @@ export async function siteKitDetail(key: string) {
   const { items, related } = await requestKits<SiteKitInfo>({ id:key.slice(4), detail:1 });
   if (items.length !== 1 || items[0].id !== key) return null;
   const row = items[0];
-  const photos = row.photo?.length ? derivePhotoList({
-    collectionName:"kits", siteCatalog:true, id:key.slice(4), photo:row.photo,
-  }) : [];
-  return { kit:{ ...row, name:row.title, photos }, related };
+  return { kit:{ ...withSitePhotos(row), name:row.title }, related };
 }
 
 export async function originalPartName(key: string) {

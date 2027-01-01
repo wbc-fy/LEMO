@@ -49,7 +49,7 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     const visible = require(__hooks + "/_siteCatalog.js").visible;
     const summary = row => {
       const item = {id:row.id,title:row.getString("name")};
-      for (const field of ["brand","productNo","grade","productType","aliases","sourceUrl","scale","releaseDate","englishName","machineCode","version","jan"]) {
+      for (const field of ["brand","productNo","grade","productType","aliases","sourceUrl","scale","releaseDate","englishName","machineCode","version","jan","extraBarcodes"]) {
         const value = row.getString(field);
         if (value) item[field] = value;
       }
@@ -66,13 +66,36 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
         const state = new DynamicModel({ stamp:"" });
         tx.db().newQuery("SELECT COALESCE(group_concat(id || ':' || updated, '|'), '') AS stamp FROM " +
           "(SELECT id,updated FROM kits WHERE siteCatalog=1 AND siteRetired=0 ORDER BY id)").one(state);
+        const held = new Set();
+        if (query.get("covers") === "1") {
+          const holds = arrayOf(new DynamicModel({target:""}));
+          tx.db().newQuery("SELECT DISTINCT target FROM lemo_claims WHERE kind='kits' AND hold!='' ORDER BY target").all(holds);
+          for (const row of holds) held.add(row.target);
+          state.stamp += "|covers:" + Array.from(held).join(",");
+        }
+        const includeTags = query.get("tags") === "1";
+        if (includeTags) {
+          const tags = new DynamicModel({ stamp:"" });
+          tx.db().newQuery("SELECT COALESCE(group_concat(head,'|'),'') AS stamp FROM " +
+            "(SELECT d.head FROM kit_tag_decisions d JOIN kits k ON d.kit=k.id WHERE k.siteCatalog=1 AND k.siteRetired=0 ORDER BY d.id)").one(tags);
+          state.stamp += "|tags:" + tags.stamp;
+        }
         const revision = $security.sha256(state.stamp);
         if (page === 1 && previous === revision) {
           result = {items:[],more:false,unchanged:true,revision};
           return;
         }
         const rows = tx.findRecordsByFilter("kits", visible, "name,id", 201, (page-1)*200);
-        result = {items:rows.slice(0,200).map(summary), more:rows.length>200,revision};
+        const lookup = includeTags && require(__hooks + "/_kitTagEdition.js").forRows(tx,rows.slice(0,200));
+        result = {items:rows.slice(0,200).map(row => {
+          const item = summary(row);
+          if (lookup) item.review = lookup(row);
+          if (query.get("covers") === "1" && !held.has(row.id)) {
+            const first = row.getStringSlice("photo")[0];
+            if (first) item.photo = [first];
+          }
+          return item;
+        }), more:rows.length>200,revision};
       });
       e.response.header().set("Cache-Control","no-store");
       return e.json(200, result);
@@ -84,7 +107,14 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
       const params = {};
       const filter = ids.map((key,i) => { params["k"+i] = key; return "id={:k"+i+"}"; }).join(" || ");
       const items = e.app.findRecordsByFilter("kits",visible+" && ("+filter+")","id",20,0,params)
-        .map(summary);
+        .map(row => {
+          const item = summary(row);
+          if (query.get("covers") === "1" && !require(__hooks + "/_copyright.js").kitHeld(e.app, row.id)) {
+            const first = row.getStringSlice("photo")[0];
+            if (first) item.photo = [first];
+          }
+          return item;
+        });
       e.response.header().set("Cache-Control","no-store");
       return e.json(200,{items,more:false});
     }
@@ -98,6 +128,8 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     if (!rows.length) return e.json(200, {items, related:[], more:false});
     // 只有本次明确可见的资料才能用于推荐，不借同号共享型号补图或补字段。
     const current = items[0] = summary(rows[0]);
+    if (query.get("tags") === "1")
+      current.review = require(__hooks + "/_kitTagEdition.js").forRows(e.app, rows)(rows[0]);
     for (const field of ["intro","photoCredit","photoSourceUrl","releaseDate","manualUrl","englishName","version","priceJpy","extraBarcodes","janUrl","pddGoodsId"])
       current[field] = rows[0].getString(field);
     if (!require(__hooks + "/_copyright.js").kitHeld(e.app, current.id))

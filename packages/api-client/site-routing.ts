@@ -63,6 +63,7 @@ function pathname(path: string) {
 export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
   const key = pathname(path);
   if (siteCatalog) {
+    if (key === "/api/lemo/kit-tags" || /^\/api\/collections\/kit_tag_(proposals|audits)\/records$/.test(key)) return "site";
     if (key === "/api/collections/kit_quote_reviews/records") return "site";
     if (key === "/api/collections/kit_prices/records" || key === "/api/lemo/kit-market" || key === "/api/lemo/kit-dealers") return "site";
     if (/^[/]api[/]files[/]kits[/][a-z0-9]{15}[/][\w.-]+$/.test(key)) return "site";

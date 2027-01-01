@@ -1,5 +1,7 @@
 "use client";
 
+import ReviewImage from "@/components/ui/ReviewImage";
+import { kitHref } from "@/lib/siteTags";
 import type { Kit } from "@/lib/types";
 import { listCover } from "@/lib/listCover";
 import { useKitCover } from "./KitCovers";
@@ -11,10 +13,10 @@ import { memo, useEffect, useRef, useState } from "react";
 import { IconChevronRight } from "@/components/ui/Icons";
 import { displayKitTitle } from "@/lib/kitText";
 
-export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, priority = false, showRelease = true }: { dateOrder?: boolean; trend?: boolean; quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
+export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, priority = false, showRelease = true, label }: { label?: string; dateOrder?: boolean; trend?: boolean; quote?: string; priority?: boolean; showRelease?: boolean; kit: Kit; owned: boolean }) {
   const [broken, setBroken] = useState<string>();
   const preview = useKitCover(kit, true);
-  const original = kit.imageUrl || preview?.image;
+  const original = kit.imageUrl || kit.photos?.[0]?.url || preview?.image;
   const thumb = preview && original ? listCover(original) : original;
   const direct = preview?.thumbnail;
   const image = broken === original || broken === thumb ? original : direct && direct !== broken ? direct : thumb;
@@ -28,9 +30,9 @@ export const Card = memo(function Card({ kit, owned, quote, trend, dateOrder, pr
   const source = kitArtSource(kit);
   const release = showRelease && kit.releaseDate ? releaseLabel(kit.releaseDate, today()) : "";
   return <article className="lm-library-card">
-    <Link prefetch={false} className="lm-library-open" href={"/kits/" + encodeURIComponent(kit.id)}>
+    <Link aria-label={label} prefetch={false} className="lm-library-open" href={kitHref(kit.id)}>
       {image && image !== broken ? <span ref={art} className="lm-library-art">
-        {(priority || near) && <img referrerPolicy="no-referrer" src={image} alt={displayKitTitle(kit)} decoding="async" fetchPriority={priority ? "high" : "auto"}
+        {(priority || near) && <ReviewImage referrerPolicy="no-referrer" src={image} alt={displayKitTitle(kit)} decoding="async" fetchPriority={priority ? "high" : "auto"}
           width={112} height={112} onError={() => setBroken(image)} />}
         {preview?.mark && !kit.imageUrl && (priority || near) && <small className="lm-kit-mark">乐模</small>}
       </span> : <span className="lm-library-art lm-library-placeholder"><strong>{kit.brand}</strong>{kit.productNo || kit.scale || kit.productType}</span>}

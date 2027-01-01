@@ -1,3 +1,8 @@
+import { pbSide } from "@lemo/api-client/site-routing";
+import { readSiteSnapshots } from "@/lib/kitTags/catalog";
+import { tagPage } from "@/lib/kitTags/page";
+import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
+import { matchesKit } from "@/lib/kitMatching";
 import { beforeEach, expect, it, vi } from "vitest";
 import { withoutKit } from "@lemo/cabinet/links";
 import { getModPartInstances, siteKitDetail, siteKits } from "@/lib/api/cabinet/modTags";
@@ -140,4 +145,20 @@ it("展品按已审关系补入品牌页，授权查询只认公开展品，先�
   const [extra, final] = f.kits.mock.calls;
   expect(extra[2].filter).toContain('isPublic=true && reviewKey="" && (id="second")');
   expect(final[2].filter).toContain('id="second" || id="first"');
+});
+
+it("标签快照、检索和审核按目录路由，复用原筛选和核验结论",async()=>{
+  expect(pbSide("/api/lemo/kit-tags","site",true)).toBe("site");
+  expect(pbSide("/api/lemo/kit-tags","tools")).toBe("tools");
+  const review={edition:"e",head:"h",payload:JSON.stringify([{tagId:"hair.white",scope:"default",polarity:"present"}])};
+  f.send.mockResolvedValue({items:[{...kit,review}],more:false});
+  const [row]=await readSiteSnapshots(key);
+  expect(row.kitId).toBe(key);
+  const page=tagPage(new URLSearchParams("tag=hair.white"),[{kit:{id:key,name:row.name}}],new Map([[key,row]]),()=>[]);
+  expect(page.verified).toBe(1);
+  await expect(readSiteSnapshots(id)).rejects.toThrow();
+  expect(f.send).toHaveBeenCalledTimes(1);
+  const [model] = await createSiteCatalogReader()();
+  expect(matchesKit(model,{keyword:"白发",grade:"",brand:"",scale:""})).toBe(true);
+  expect(f.tools).not.toHaveBeenCalled();
 });

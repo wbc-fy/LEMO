@@ -21,7 +21,7 @@ export function searchSite(rows: Kit[], keyword:string, literal:boolean, now:num
   const allowed = snapshot && new Set(snapshot.ids);
   const items = catalogRows.filter(k => !allowed || allowed.has(k.id))
     .map(k => ({id:k.id,title:[k.name,snapshot?.labels.get(k.id)].filter(Boolean).join(" · ")}));
-  return {items,kind};
+  return {items,kind,rows:catalogRows,labels:snapshot?.labels};
 }
 
 export function orderSite(rows:Kit[], query:LibraryQuery, taste:Taste & Parameters<typeof recommendKits>[1],
@@ -31,7 +31,7 @@ export function orderSite(rows:Kit[], query:LibraryQuery, taste:Taste & Paramete
     : orderLibrary(facets,query.sort,taste,prices?.amounts);
   const names = new Map(facets.map(k => [k.id,k.name]));
   const items = sorted.map(({id}) => ({id,title:[names.get(id),prices?.labels[id]].filter(Boolean).join(" · ")}));
-  return {items,kind};
+  return {items,kind,rows,labels:prices?.labels};
 }
 
 export function siteVersions(kit:Kit, rows:Kit[], related:SiteKitSummary[]) {

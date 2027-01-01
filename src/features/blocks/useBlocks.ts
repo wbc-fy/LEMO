@@ -15,69 +15,26 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { useAuth } from "@/features/auth/useAuth";
+import { useAccountList, type AccountListStatus } from "@/features/auth/useAccountList";
 import { removeBlockRow, restoreBlockRow } from "@/features/blocks/blocksModel";
 import { getMyBlocksStrict, unblockUser } from "@/lib/api";
 import { createRequestGate } from "@/lib/requestGate";
 import type { BlockEntry } from "@/lib/types";
 
-export type BlocksStatus = "login" | "loading" | "error" | "ready";
+export type BlocksStatus = AccountListStatus;
 
 export default function useBlocks() {
-  const { user, loggedOut, ready } = useAuth();
+  const {myId,items,setItems,status,retry} = useAccountList(getMyBlocksStrict);
   const toast = useToast();
-  const myId = user?.id ?? null;
-
-  const [items, setItems] = useState<BlockEntry[]>([]);
-  const [status, setStatus] = useState<BlocksStatus>("loading");
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  /* 查询与写操作各一把闸：列表刷新不该把进行中的解除判过期，反之亦然 */
-  const gate = useRef(createRequestGate());
+  const [busyId,setBusyId] = useState<string | null>(null);
+  // 解除操作只随身份失效，普通列表重试不影响进行中的写入。
   const actionGate = useRef(createRequestGate());
-  /* 身份快照：render 期同步写入，异步回调恢复时用它判断"还是不是同一个人" */
-  const ownerRef = useRef<string | null>(myId);
+  const ownerRef = useRef(myId);
   ownerRef.current = myId;
-
-  /* 身份一变就清场（与 ready 无关）：新账号资料还在路上时，旧账号的列表不能留在屏上 */
-  const identityRef = useRef<string | null>(myId);
-  useEffect(() => {
-    if (identityRef.current === myId) return;
-    identityRef.current = myId;
-    gate.current.invalidate();
-    actionGate.current.invalidate();
-    setItems([]);
+  useEffect(()=>{
     setBusyId(null);
-    setStatus(myId ? "loading" : "login");
-  }, [myId]);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (!myId) {
-      // 首次解析出"未登录"（identityRef 初值就是 null，上面的 identity effect 不会触发）
-      gate.current.invalidate();
-      actionGate.current.invalidate();
-      setItems([]);
-      setBusyId(null);
-      setStatus(loggedOut ? "login" : "login");
-      return;
-    }
-    const my = gate.current.begin();
-    setStatus("loading");
-    getMyBlocksStrict()
-      .then((list) => {
-        if (!gate.current.isCurrent(my)) return;
-        setItems(list);
-        setStatus("ready");
-      })
-      .catch(() => {
-        if (!gate.current.isCurrent(my)) return;
-        setItems([]);
-        setStatus("error");
-      });
-  }, [myId, ready, loggedOut, attempt]);
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+    return ()=>actionGate.current.invalidate();
+  },[myId]);
 
   /** 解除拉黑：乐观移除，失败插回原位置并提示。
    *  V3.1.1：写操作也要绑定"发起时的身份"——换号后服务器/UI 都可能已换人，

@@ -17,8 +17,8 @@
  *   （写穿成功后远程行与本地副本同 legacyId，dedupe 保留靠前者 = 旧 HomeTabs 语义）。
  * 错误语义：真分页查询失败 → ErrorBox + 重试（诚实展示，不静默空列表）。
  */
-import { mergeById } from "@lemo/api-client/records";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFeedKeyword, useFeedPages } from "./useFeedPages";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { IconMore } from "@/components/ui/Icons";
 import { useDiscovery, useFeedback } from "./useFeedback";
@@ -30,7 +30,6 @@ import { apiConfig } from "@/lib/config";
 import Button from "@/components/ui/Button";
 import { EmptyState, ErrorBox, SkeletonCard } from "@/components/ui/States";
 import { IconSearch } from "@/components/ui/Icons";
-import CommunityPicks from "@/components/post/CommunityPicks";
 import NoteCard from "@/components/post/NoteCard";
 import WaterfallFeed from "@/components/post/WaterfallFeed";
 import type { PlazaPage } from "@/lib/api/posts/queries";
@@ -46,6 +45,7 @@ async function loadPage(query: { keyword: string; category: string; page: number
   };
 }
 
+const CommunityPicks = dynamic(() => import("@/components/post/CommunityPicks"));
 const FeedbackSheet = dynamic(() => import("./FeedbackSheet"), { ssr: false });
 
 interface PlazaFeedLoaderProps {
@@ -65,99 +65,31 @@ interface PlazaFeedLoaderProps {
 
 
 
-/** 错误 → 用户可读文案（ForumFeedLoader toErrText 同款） */
-function toErrText(err: unknown): string {
-  const msg = err instanceof Error ? err.message : "";
-  return msg || "网络错误，请重试";
-}
-
 export default function PlazaFeedLoader({ initial, keyword, category = "", hideAds, localPosts, taste = defaultTaste, onFeedItems }: PlazaFeedLoaderProps) {
-  /* data=null：查询切换中（骨架屏）；error 非空：当前查询失败（ErrorBox+重试） */
-  const [data, setData] = useState<(PlazaPage & { batches?: Post[][]; filterLocal?: (posts: Post[]) => Post[] }) | null>(initial);
   const [target, setTarget] = useState<Post>();
   const discovery = useDiscovery();
   const { data: feedback, save, undo } = useFeedback();
-  const [error, setError] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-
-  /* 关键词防抖（300ms）：击键收敛后才触发服务端过滤查询 */
-  const [debouncedKw, setDebouncedKw] = useState(keyword);
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedKw(keyword), 300);
-    return () => clearTimeout(t);
-  }, [keyword]);
-
+  const debouncedKw = useFeedKeyword(keyword);
   const kwKey = debouncedKw.trim();
   /* 查询键 = 关键词 | 分类（ForumFeedLoader queryKey 同款思路，广场只有这两维） */
   const queryKey = `${kwKey}|${category}`;
   const query = useMemo(() => ({ keyword: debouncedKw, category }), [debouncedKw, category]);
 
-  /* 查询变化 → 重拉第 1 页；首跑是默认查询（无关键词 × 不筛分类）直接消费 RSC 首屏 */
-  const seeded = useRef(false);
-  const generation = useRef(0);
   const toast = useToast();
-  const reload = useCallback(async (q: { keyword: string; category: string }) => {
-    const request = ++generation.current;
-    setLoadingMore(false);
-    setRefreshing(false);
-    setError("");
-    setData(null); // 切换期骨架屏（旧条目短暂残留比空窗更误导）
-    try {
-      const first = await loadPage({ ...q, page: 1 });
-      if (generation.current === request) setData(first);
-    } catch (err) {
-      if (generation.current === request) setError(toErrText(err)); // data 保持 null → ErrorBox + 重试
-    }
-  }, []);
-  useEffect(() => {
-    if (!seeded.current) {
-      seeded.current = true;
-      if (!kwKey && !category) return; // 首屏即默认查询：消费 initial
-    }
-    void reload(query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey 与 query 同源（防抖后二元组），只按 key 触发
-  }, [queryKey]);
-
+  const {data,error,hasMore,loadingMore,refreshing,reload,loadMore,refreshPage} = useFeedPages(
+    query,loadPage,!kwKey && !category ? initial : undefined,true,
+  );
   useEffect(() => {
     const refresh = async () => {
       if (!data || loadingMore || refreshing || !document.getElementById("lm-panel-plaza")?.getClientRects().length) return;
       if (!navigator.onLine) return toast.show("离线中，已保留当前列表", "info");
-      const request = ++generation.current;
-      setRefreshing(true);
-      try {
-        const first = await loadPage({ ...query, page: 1 });
-        if (generation.current !== request) return;
-        if (!first.remote && apiConfig.backend !== "mock") throw new Error();
-        setData(first);
-        setError("");
-        toast.show("已刷新", "success");
-      } catch {
-        if (generation.current === request) toast.show("刷新失败，已保留当前列表", "error");
-      } finally {
-        if (generation.current === request) setRefreshing(false);
-      }
+      const ok = await refreshPage(apiConfig.backend === "mock");
+      if (ok === true) toast.show("已刷新", "success");
+      if (ok === false) toast.show("刷新失败，已保留当前列表", "error");
     };
     window.addEventListener("lemo:pull-refresh", refresh);
     return () => window.removeEventListener("lemo:pull-refresh", refresh);
-  }, [data, loadingMore, refreshing, query, toast]);
-
-  /* 加载更多（真分页续页；按 id 去重后追加） */
-  const loadMore = useCallback(async () => {
-    if (!data || loadingMore || refreshing) return;
-    const request = ++generation.current;
-    setLoadingMore(true);
-    setError("");
-    try {
-      const next = await loadPage({ ...query, page: data.page + 1 });
-      if (generation.current !== request) return;
-      setData({ ...next, batches: [...(data.batches ?? [data.items]), next.items], items: mergeById(data.items, next.items) });
-    } catch (err) {
-      if (generation.current === request) setError(toErrText(err));
-    } finally {
-      if (generation.current === request) setLoadingMore(false);
-    }
-  }, [data, loadingMore, refreshing, query]);
+  }, [data, loadingMore, refreshing, refreshPage, toast]);
 
   /* 本机发布（featured）置顶合并 + 关键词/分类过滤（回落路径 api 层已滤远程行，
      本机副本不经 PB，必须在此过一遍 matchCategory 才是同一个集合） */
@@ -181,7 +113,6 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
   // 每次抵达页尾只自动翻一页。短列表、弱网、错误或不支持观察器时仍可手动继续。
   const footer = useRef<HTMLDivElement>(null);
   const lastAuto = useRef<{ query: string; y: number } | null>(null);
-  const hasMore = !!data?.paged && data.page < data.totalPages;
   useEffect(() => {
     const node = footer.current;
     if (!node || !hasMore || loadingMore || refreshing || error || keyword !== debouncedKw ||
@@ -204,7 +135,7 @@ export default function PlazaFeedLoader({ initial, keyword, category = "", hideA
   /* data=null 仅出现在 reload 进行中/失败后（首屏恒有 initial） */
   if (data === null) {
     return error ? (
-      <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload(query)} />
+      <ErrorBox title="笔记加载失败" desc={error} onRetry={() => void reload()} />
     ) : (
       <WaterfallFeed>{Array.from({ length: 6 }, (_, i) => <SkeletonCard key={i} />)}</WaterfallFeed>
     );

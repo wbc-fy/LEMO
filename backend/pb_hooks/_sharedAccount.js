@@ -80,7 +80,11 @@ function authorize(e, raw) {
   const quote = method === "POST" && path === "/api/collections/kit_quote_reviews/records";
   if ((prices || quote) && (!raw || e.request.url.query().get("siteCatalog") !== "1" || e.request.url.query().get("expand")))
     throw new ForbiddenError();
-  const collection = localKits || kitImage ? "kits" : prices ? "kit_prices" : quote ? "kit_quote_reviews" :
+  const tagDesk = method === "GET" && /^\/api\/collections\/kit_tag_(proposals|audits)\/records$/.test(path);
+  const tagApi = path === "/api/lemo/kit-tags" && method === "POST";
+  if ((tagDesk || tagApi) && (!raw || e.request.url.query().get("siteCatalog") !== "1" || e.request.url.query().get("expand")))
+    throw new ForbiddenError();
+  const collection = tagDesk || tagApi ? "kit_tags" : localKits || kitImage ? "kits" : prices ? "kit_prices" : quote ? "kit_quote_reviews" :
     require(__hooks + "/_sitePermissions.js").partition(e, false);
   const users = path.startsWith("/api/collections/") && collection === "users";
   if (path.startsWith("/api/batch") || path.startsWith("/api/realtime") || path.startsWith("/api/files/token") ||
@@ -132,6 +136,14 @@ function authorize(e, raw) {
         Object.keys(e.requestInfo().body).some(k => /password|email|tokenkey|verified/i.test(k))) throw Error();
   } catch { throw new UnauthorizedError("国际版登录已失效"); }
   if (users && method === "PATCH") throw new ForbiddenError("请在原站编辑账号资料");
+  if (tagDesk) {
+    if (!e.auth.getBool("isAdmin")) throw new ForbiddenError();
+    const query = e.request.url.query();
+    const filter = query.get("filter");
+    query.set("filter", (filter ? "(" + filter + ") && " : "") + "kit.siteCatalog=true && kit.siteRetired=false");
+    e.request.url.rawQuery = query.encode();
+    e.response.header().set("Cache-Control","private, no-store");
+  }
   if (prices) {
     const query = e.request.url.query();
     if (path === "/api/collections/kit_prices/records") {

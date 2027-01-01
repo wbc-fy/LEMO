@@ -5,7 +5,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { siteKit } from "@lemo/cabinet/links";
-import { useSiteCatalog } from "./useSiteCatalog";
+import { useCatalogState } from "./useSiteCatalog";
 import { kitsByIds, watchedKits } from "@/lib/api/kits/search";
 import { releaseFeed } from "@/lib/api/kits/releases";
 import { releaseKey, type Release } from "@/lib/kitReleases";
@@ -86,7 +86,7 @@ export function useWatchUpdates() {
   const related = new Map(feed.entries?.map(row=>[releaseKey(row),row.kitId]));
   const local = JSON.stringify(watch.wishes.map(w=>w.id).filter(siteKit));
   const readLocal = useCallback(() => kitsByIds(JSON.parse(local)), [local]);
-  const siteRows = useSiteCatalog(!sharedAccount || local === "[]" ? null : readLocal);
+  const catalog = useCatalogState(!sharedAccount || local === "[]" ? null : readLocal);
   const query = JSON.stringify([watch.brands.map(b => b.name), watch.wishes.flatMap(w =>
     siteKit(w.id) ? [] : w.id===w.release ? related.get(w.id) ?? [] : [w.id])]);
   const identity = JSON.stringify([key, query]);
@@ -113,7 +113,7 @@ export function useWatchUpdates() {
     };
   }, [key, empty, identity, query, tick, day]);
   const current = data?.identity === identity ? data : undefined;
-  const updates = useMemo(() => watchUpdates(watch, [...(current?.rows ?? []), ...(siteRows ?? [])], day, feed.entries), [watch, current, siteRows, day, feed.entries]);
-  return { ...state, updates, day, retry: () => { setTick(t => t + 1); feed.retry(); }, failed: current?.failed || feed.failed,
-    loading: !key || (!current && !empty) || (!!watch.wishes.length && !feed.entries && !feed.failed) };
+  const updates = useMemo(() => watchUpdates(watch, [...(current?.rows ?? []), ...(catalog.value ?? [])], day, feed.entries), [watch, current, catalog.value, day, feed.entries]);
+  return { ...state, updates, day, retry: () => { setTick(t => t + 1); feed.retry(); catalog.retry(); }, failed: catalog.failed || catalog.status === "unauthorized" || current?.failed || feed.failed,
+    loading: catalog.loading || !key || (!current && !empty) || (!!watch.wishes.length && !feed.entries && !feed.failed) };
 }

@@ -2,19 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { useVisit } from "@/features/feed/useVisit";
-import { kitFeatures } from "@/lib/discovery";
-import ThreadSection from "@/features/feed/ThreadSection";
 import TopBar from "@/components/ui/TopBar";
-import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
-import { KitProductInfo, productInfo } from "@/features/kits/KitProductInfo";
-import KitPrices from "@/features/kits/KitPrices";
-import { KitActions } from "@/features/kits/KitActions";
-import ProductGallery from "@/features/kits/ProductGallery";
-import { SiteKitLinks } from "@/features/kits/SiteKitLinks";
-import KitCommunity from "@/features/kits/KitCommunity";
-import QuoteReview from "@/features/kits/QuoteReview";
+import { useCatalogState, useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { KitDetail } from "@/features/kits/KitDetail";
+import { CatalogStatus } from "@/features/kits/SiteKitLinks";
 import { siteVersions } from "@/features/kits/siteListing";
 import { createSiteCatalogReader, siteKitDetail } from "@/lib/api/cabinet/modTags";
 import { taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
@@ -33,26 +24,24 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
     const result = await (current[0] === "posts" ? taggedPosts(tag,index)
       : current[0] === "parts" ? taggedParts(tag,index,() => import("@/features/modparts/MarketParts"))
       : taggedModels(tag,index)).catch(() => null);
-    const rows = detail.kit.machineCode ? await catalog().catch(() => []) : [];
-    return { ...detail, ...siteVersions(detail.kit,rows,detail.related), result };
-  }, [reference, index, current, catalog]);
-  const detail = useSiteCatalog(load);
+    return { ...detail, result };
+  }, [reference, index, current]);
+  const state = useCatalogState(load);
+  const detail = state.value;
   const kit = detail?.kit;
-  const owned = useCabinetKits();
-  const inspectPrice = useVisit(kit ? "kit:"+kit.id : undefined,kit ? kitFeatures(kit) : []);
+  const readVersions = useCallback(async () => {
+    if (!detail) return;
+    const rows = await catalog();
+    const index = new Map(rows.map(row => [row.id,row]));
+    const records = (items: {id:string}[]) => items.flatMap(row => index.get(row.id) ?? []);
+    const { siblings, related } = siteVersions(detail.kit,rows,detail.related);
+    return { versions:records(siblings), related:records(related) };
+  }, [catalog, detail]);
+  const editions = useCatalogState(detail ? readVersions : null);
   return <>
     <TopBar showBack title="本站型号" />
-    <div className={"lm-page " + s.root}>
-      {kit && detail ? <>
-        <QuoteReview key={kit.id} id={kit.id} name={kit.name} />
-        <header className={s.heading}>
-          <small>本站型号</small>
-          <h1>{kit.title}</h1>
-          <p className="lm-meta">{[kit.brand, kit.productNo, kit.productType, kit.grade, kit.scale].filter(Boolean).join(" · ")}</p>
-        </header>
-        {kit.photos.length > 0 && <ProductGallery kit={{...kit,id:kit.id.slice(4)}} />}
-        {kit.intro && <p>{kit.intro}</p>}
-        <KitActions key={kit.id} kit={kit} owned={owned.has(reference)} />
+    {kit && detail ? <KitDetail key={reference} id={reference} initial={kit} {...editions.value}>
+      <section className={s.root}>
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={kitUrl(reference)}>查看适配改件</Link>
         <nav aria-label="标签内容" className={s.tabs}>
@@ -61,16 +50,12 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
         </nav>
         <h2 className="lm-section-title">关联{current[1]}</h2>
         <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind={current[0]} label={current[1]} />
-        <div className="lm-library lm-product">
-          <KitCommunity key={"community:" + reference} kit={kit} />
-          <KitPrices key={reference} id={reference} onInspect={inspectPrice} />
-          <KitProductInfo kit={kit} {...productInfo(kit)} />
-        </div>
-        <SiteKitLinks title="同机体的其他版本" items={detail.siblings} />
-        <SiteKitLinks title="相关型号" items={detail.related} />
-        <ThreadSection key={reference} target="kit" postId={reference} />
-      </> : <p role="status" className={s.empty}>{detail === undefined ? "正在加载型号…" : "该型号暂不可查看"}</p>}
-    </div>
+        {editions.failed && <CatalogStatus state={editions} />}
+      </section>
+    </KitDetail> : <div className={"lm-page " + s.root}>
+      {state.loading || state.failed ? <CatalogStatus state={state} /> :
+        <p role="status" className={s.empty}>该型号暂不可查看</p>}
+    </div>}
   </>;
 }
 
