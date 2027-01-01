@@ -1,3 +1,4 @@
+import { verifyCabinetKit } from "./cabinet-kit.integration.mjs";
 import { verifySiteCatalog } from "./site-catalog.integration.mjs";
 import { verifySharedProfile } from "./shared-profile.integration.mjs";
 import { test } from "node:test";
@@ -208,6 +209,7 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     const similar = await full.superuser.create("kits",{name:"联验推荐",brand:"测试厂",siteCatalog:true});
     await full.superuser.create("kits",{name:"未授权档案",brand:"测试厂"});
     await cn.superuser.create("kits",{id:special.id,name:"国内同号",brand:"国内厂"});
+    await verifyCabinetKit({cn,cnDb,a,b,special,similar,there,origin});
     const kitPath = "/api/lemo/site-kits?id=" + special.id;
     assert.equal((await here(kitPath,null)).status,401);
     assert.deepEqual((await here(kitPath,a.token)).body.items,[{ id:special.id,title:"站点专属" }]);

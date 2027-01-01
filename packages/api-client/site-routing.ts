@@ -90,7 +90,7 @@ export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
 
 export function nextSide(path: string): Side {
   const key = pathname(path);
-  if (/^\/api\/(cabinet\/photos|kit-previews|kit-releases|kit-tags|kit-titles|kits\/(similar|trends)|model-sync(\/admin)?|search\/(discover|kits))$/.test(key)) return "tools";
-  if (/^\/api\/(mod-parts\/(upload-ticket|job-status|play-url)|admin\/automation|agent\/(chat|history|state)|push\/deliver)$/.test(key)) return "site";
+  if (/^\/api\/(cabinet\/photos|kit-previews|kit-releases|kit-tags|kit-titles|kits\/(similar|trends)|model-sync(\/admin)?|search\/kits)$/.test(key)) return "tools";
+  if (/^\/api\/(mod-parts\/(upload-ticket|job-status|play-url)|admin\/automation|agent\/(chat|history|state)|push\/deliver|search\/discover)$/.test(key)) return "site";
   throw Error("未指定业务接口归属");
 }

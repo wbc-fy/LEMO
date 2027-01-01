@@ -71,7 +71,7 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
           const holds = arrayOf(new DynamicModel({target:""}));
           tx.db().newQuery("SELECT DISTINCT target FROM lemo_claims WHERE kind='kits' AND hold!='' ORDER BY target").all(holds);
           for (const row of holds) held.add(row.target);
-          state.stamp += "|covers:" + Array.from(held).join(",");
+          state.stamp += (query.get("views") === "1" ? "|views:" : "|covers:") + Array.from(held).join(",");
         }
         const includeTags = query.get("tags") === "1";
         if (includeTags) {
@@ -91,8 +91,9 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
           const item = summary(row);
           if (lookup) item.review = lookup(row);
           if (query.get("covers") === "1" && !held.has(row.id)) {
-            const first = row.getStringSlice("photo")[0];
-            if (first) item.photo = [first];
+            // 图搜按档案归并同款视角；普通列表只取首张。两者同样受在架范围和版权暂停限制。
+            const photos = row.getStringSlice("photo");
+            if (photos.length) item.photo = photos.slice(0,query.get("views") === "1" ? 9 : 1);
           }
           return item;
         }), more:rows.length>200,revision};

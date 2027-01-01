@@ -1,15 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useCatalogState } from "./useSiteCatalog";
 import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { readOrder } from "./KitPrices";
-import { orderSite, type LibraryQuery } from "./siteListing";
-import { profile, tuning, visitsFor } from "@/lib/discovery";
-import { savesSearches } from "@/lib/searchPrivacy";
-import { sessionUserId } from "@/lib/pocketbase";
 import { timeoutSignal } from "@/lib/timeoutSignal";
-import type { Taste } from "@/lib/kitDiscovery";
 import { listSiteDayQuotes } from "@/lib/api/kits/prices";
 
 export async function readTrends(path:string, signal:AbortSignal) {
@@ -20,26 +15,26 @@ export async function readTrends(path:string, signal:AbortSignal) {
   return ids;
 }
 
-export function useSiteLibrary({query,watch,owned,seed,enabled}:{query:LibraryQuery;enabled:boolean;seed:{current:number}} & Pick<Taste,"watch"|"owned">) {
+// 此层只读取本站授权数据，不单独决定排序、筛选或分页。
+export function useSiteLibrary(enabled: boolean, priceWindow: number, retry: number) {
   const [read] = useState(createSiteCatalogReader);
-  const pricing = query.sort === "low" || query.sort === "high";
-  const load = useCallback(async () => {
-    const rows = await read();
-    if (!rows.length) return;
-    // 共享目录与本站采价名单各自独立，即使裸编号相同也不可互借热度。
-    const [prices,trends] = await Promise.all([
-      pricing ? readOrder(listSiteDayQuotes) : undefined,
-      query.trend ? readTrends("/api/kits/trends",timeoutSignal(15000)).then(ids=>ids.map(id=>"kit:"+id)).catch(()=>null) : undefined,
-    ]);
-    const visits = savesSearches() ? visitsFor(sessionUserId()) : [];
-    const now = Date.now();
-    const taste = {seed:seed.current,visits,now,interests:profile(visits,now),interestWeight:tuning().interest};
-    return {rows,prices,trends,taste};
-  },[read,pricing,query.trend,seed]);
-  const catalog = useCatalogState(enabled ? load : null);
-  const result = catalog.value;
-  const sorted = useMemo(() => result && result.trends !== null
-    ? orderSite(result.rows,query,{...result.taste,watch,owned},result.prices,result.trends) : null,
-    [result,query,watch,owned]);
-  return {sorted,catalog,trendMissing:result?.trends === null};
+  const load = useMemo(() => {
+    let previous: Awaited<ReturnType<typeof snapshot>> | undefined;
+    async function snapshot() {
+      const rows = await read();
+      if (!rows.length) return {rows, trends: [] as string[], prices: undefined};
+      const [prices,trends] = await Promise.all([
+        priceWindow ? readOrder(listSiteDayQuotes) : undefined,
+        readTrends("/api/kits/trends",timeoutSignal(6000)).then(ids=>ids.map(id=>"kit:"+id)).catch(()=>null),
+      ]);
+      return {rows,prices,trends};
+    }
+    return async () => {
+      const next = await snapshot();
+      if (previous && previous.rows === next.rows && previous.trends?.join() === next.trends?.join() &&
+          JSON.stringify(previous.prices) === JSON.stringify(next.prices)) return previous;
+      return previous = next;
+    };
+  },[read,priceWindow,retry]);
+  return useCatalogState(enabled ? load : null);
 }

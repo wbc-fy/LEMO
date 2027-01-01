@@ -9,6 +9,8 @@
  * - 每行是原生 button，面板带 group 标签，键盘 Tab / Enter 可用。
  */
 import Link from "next/link";
+import ReviewImage from "@/components/ui/ReviewImage";
+import { kitHref } from "@/lib/siteTags";
 import { displayKitTitle } from "@/lib/kitText";
 import { listCover } from "@/lib/listCover";
 import type { Kit } from "@/lib/types";
@@ -50,9 +52,9 @@ export default function SearchSuggest({
         </span>
       </button>
       {kits.slice(0, 2).map(kit => (
-        <Link key={kit.id} prefetch={false} href={"/kits/" + encodeURIComponent(kit.id)}
+        <Link key={kit.id} prefetch={false} href={kitHref(kit.id)}
           onClick={onOpen} className="lm-search-page__suggest-row">
-          {kit.imageUrl && <img src={listCover(kit.imageUrl)} width={32} height={32} alt="" />}
+          {kit.imageUrl && <ReviewImage src={listCover(kit.imageUrl)} width={32} height={32} alt="" />}
           <span className="lm-search-page__suggest-text lm-ellipsis-1">{displayKitTitle(kit)}</span>
           <span className="lm-meta">看模型</span>
         </Link>

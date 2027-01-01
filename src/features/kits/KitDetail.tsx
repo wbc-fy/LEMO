@@ -127,6 +127,6 @@ export function KitDetail({ id, entry, initial, versions, related, children }: {
       <div className="lm-library-grid">{related.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
     </section>}
     {/* 相似款可能晚于正文加载，放在末尾，避免挤动已定位的评论和购买入口。 */}
-    <SimilarKits key={id} items={similar?.items} />
+    <SimilarKits key={id} items={similar?.items} retry={similar?.retry} />
   </main>;
 }

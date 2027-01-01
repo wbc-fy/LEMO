@@ -1,17 +1,21 @@
 "use client";
 import { businessApi } from "@/lib/edition/business";
 import { useCallback, useEffect, useState } from "react";
+import ReviewImage from "@/components/ui/ReviewImage";
 import Link from "next/link";
 import { apiConfig } from "@/lib/config";
 import type { LookCard, LookMemory, LookResponse } from "@/lib/kitLooks";
-import { useSiteCatalog } from "./useSiteCatalog";
+import Button from "@/components/ui/Button";
+import { useCatalogState } from "./useSiteCatalog";
 import { siteKit } from "@lemo/cabinet/links";
 import { kitHref } from "@/lib/siteTags";
 import styles from "./similar.module.css";
 
 export function useSimilarKits(id?: string) {
-  const read = useCallback(async () => id ? (await import("./catalogLooks")).catalogLooks(id) : [], [id]);
-  const matches = useSiteCatalog(id && siteKit(id) ? read : null);
+  const read = useCallback(async () => id ? (await import("./catalogLooks")).catalogSuggestions(id) : {items:[], partial:false}, [id]);
+  const matches = useCatalogState(id && siteKit(id) ? read : null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState("");
   const [data, set] = useState<{
     id: string;
     memory: LookMemory;
@@ -19,7 +23,9 @@ export function useSimilarKits(id?: string) {
   }>();
   useEffect(() => {
     set(undefined);
+    setFailed("");
     if (!id || siteKit(id) || apiConfig.backend === "mock") return;
+    let active = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     // 只查询正在展示的公开型号，绝不逐条回传历史。
@@ -29,7 +35,8 @@ export function useSimilarKits(id?: string) {
       referrerPolicy: "no-referrer",
     })
       .then(async (response) => {
-        if (!response.ok) return;
+        if (response.status===404) return;
+        if (!response.ok) throw Error("相似款暂不可用");
         const result: LookResponse = await response.json();
         if (
           controller.signal.aborted ||
@@ -48,15 +55,18 @@ export function useSimilarKits(id?: string) {
           memory: { source: result.source, bank: result.bank, matches },
         });
       })
-      .catch(() => {})
+      .catch(() => { if (active) setFailed(id); })
       .finally(() => clearTimeout(timer));
     return () => {
+      active = false;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [id]);
-  if (id && siteKit(id)) return {id, items: matches ?? [], memory: undefined};
-  return data?.id === id ? data : undefined;
+  }, [id, attempt]);
+  if (id && siteKit(id)) return {id, items: matches.value?.items ?? [], memory: undefined,
+    retry: matches.failed || matches.value?.partial ? matches.retry : undefined};
+  if (id && failed===id) return {id,items:[],memory:undefined,retry:()=>setAttempt(n=>n+1)};
+  return data?.id === id && data ? {...data,retry:undefined} : undefined;
 }
 function Match({ item }: { item: LookCard }) {
   const [failed, set] = useState(false);
@@ -64,7 +74,7 @@ function Match({ item }: { item: LookCard }) {
     <Link href={kitHref(item.id)} prefetch={false} className={styles.card}>
       <span className={styles.art}>
         {item.image && !failed ? (
-          <img
+          <ReviewImage
             src={item.image}
             alt=""
             loading="lazy"
@@ -87,14 +97,15 @@ function Match({ item }: { item: LookCard }) {
     </Link>
   );
 }
-export function SimilarKits({ items }: { items?: LookCard[] }) {
-  if (!items?.length) return null;
+export function SimilarKits({ items = [], retry }: { items?: LookCard[]; retry?:()=>void }) {
+  if (!items.length && !retry) return null;
   return (
     <section
       className={"lm-product-panel " + styles.panel}
       aria-label="跨品牌相似款"
     >
       <h2>其他品牌的相似款</h2>
+      {retry && <p role="status">{items.length ? "部分相似款暂时无法匹配" : "相似款暂时无法加载"} <Button variant="soft" onClick={retry}>重试</Button></p>}
       <p>按图库外观或已核验特征推荐。配件和规格请查看各款详情。</p>
       <div className={styles.grid}>
         {items.map((item) => (

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback } from "react";
 import { getModPartInstances, type ModPartInstance } from "@/lib/api/cabinet/modTags";
-import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { useCatalogState } from "@/features/kits/useSiteCatalog";
 
 export function PartInstances({ instances }: { instances:ModPartInstance[] }) {
   return instances.length ? (
@@ -21,7 +21,8 @@ export function PartInstances({ instances }: { instances:ModPartInstance[] }) {
 }
 
 export function PairedInstances({ id }: { id:string }) {
-  const load = useCallback(() => getModPartInstances(id), [id]);
-  const instances = useSiteCatalog(load);
+  const load = useCallback(() => getModPartInstances(id,true), [id]);
+  const {value:instances,failed,retry} = useCatalogState(load);
+  if (failed) return <p role="alert">玩家装机实例暂不可用 <button type="button" className="lm-product-link" onClick={retry}>重试</button></p>;
   return instances?.length ? <PartInstances instances={instances} /> : null;
 }

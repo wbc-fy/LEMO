@@ -1,5 +1,4 @@
 import { kitHref } from "./siteTags";
-import { siteKit } from "@lemo/cabinet/links";
 import { z } from "zod";
 import type { Kit } from "./types";
 import { formatPlan, planChange, releaseKey, type Release } from "./kitReleases";
@@ -51,7 +50,7 @@ export function watchUpdates(watch: Watch, kits: Kit[], day: string, releases: R
   const changes: {id:string; name:string; label:string; date:string; href:string}[] = [];
   const index = new Map(kits.map(kit => [kit.id, kit]));
   const seen = new Map(watch.brands.map(b => [b.name, new Set(b.seen)]));
-  const fresh = kits.filter(k => !siteKit(k.id) && k.brand && seen.has(k.brand) && !seen.get(k.brand)?.has(k.id));
+  const fresh = kits.filter(k => k.brand && seen.has(k.brand) && !seen.get(k.brand)?.has(k.id));
   for (const w of watch.wishes) {
     const item = plans.get(w.id) ?? (w.release ? plans.get(w.release) : undefined);
     if(item) {
@@ -63,7 +62,7 @@ export function watchUpdates(watch: Watch, kits: Kit[], day: string, releases: R
     if (!date || (!item && !releaseDate.safeParse(date).success) || !w.remind || date===w.plan || w.plan===undefined) continue;
     const label = w.plan ? planChange(w.plan,date)+" · "+formatPlan(w.plan)+" → "+formatPlan(date)
       : "公布档期 · "+formatPlan(date);
-    changes.push({id:w.id, name:w.name,label,date,href:item?"/kits/new#"+releaseKey(item):kitHref(w.id)});
+    changes.push({id:w.id, name:index.get(w.id)?.name ?? w.name,label,date,href:item?"/kits/new#"+releaseKey(item):kitHref(w.id)});
   }
   const alerts = watch.wishes.flatMap(w => {
     const plan = plans.get(w.id);

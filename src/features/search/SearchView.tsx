@@ -37,7 +37,9 @@ import type { SearchUserState, SearchNoteState, SearchPartState } from "@/featur
 import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
-import { useSiteSearch, CatalogStatus } from "@/features/kits/SiteKitLinks";
+import { CatalogStatus } from "@/features/kits/SiteKitLinks";
+import { useCatalogState } from "@/features/kits/useSiteCatalog";
+import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
@@ -53,9 +55,6 @@ import { searchUsersPage, listModPartsPage, searchPostsPaged } from "@/lib/api";
 import type { BuildModelSummary, Post } from "@/lib/types";
 
 // 空搜索页只展示历史和发现工具。输入关键词后再加载各类结果卡片，取数仍由本页并行发起。
-const SiteResults = dynamic(() => import("@/features/kits/SiteResults").then(m => m.SiteResults), {
-  loading: () => <p role="status">正在加载本站型号…</p>,
-});
 const SearchResults = dynamic(() => import("./SearchResults"), {
   loading: () => <p role="status">正在加载搜索结果…</p>,
 });
@@ -117,8 +116,14 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   const [attempt, setAttempt] = useState({ parts: 0, notes: 0, users: 0 });
   const { history, remember, clear, remove } = useSearchHistory();
 
-  const kits = useKitResults(modelsQuery || (intent.filter ? "" : partsQuery), literal);
-  const target = usePartTarget(intent.filter ? "" : partsQuery || modelsQuery, kits);
+  // 只订阅一次当前授权目录。联想、模型档案和按机体找配件都基于同一份可见快照。
+  const kitQuery = modelsQuery || (intent.filter ? "" : partsQuery);
+  const enabled = sharedAccount && !!kitQuery;
+  const readCatalog = useMemo(() => enabled ? createSiteCatalogReader() : null, [enabled]);
+  const catalog = useCatalogState(readCatalog);
+  const site = catalog.value?.length ? catalog.value : undefined;
+  const kits = useKitResults(kitQuery, literal, site);
+  const target = usePartTarget(intent.filter ? "" : partsQuery || modelsQuery, kits, catalog.loading || catalog.failed);
   const kitId = target.selected?.id;
   const partKeyword = kitId ? target.accessory : partsQuery;
   const partKey = partsQuery && kitId ? JSON.stringify([partsQuery, kitId]) : partsQuery;
@@ -176,7 +181,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   /* 卸载：记住滚动位（返回搜索页可继续浏览） */
   useEffect(() => {
-    if (!query) return;
+    if (!query || mode) return;
     let y = window.scrollY;
     const track = () => { if (location.pathname === "/search") y = window.scrollY; };
     window.addEventListener("scroll", track, { passive: true });
@@ -194,7 +199,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
       window.removeEventListener("pagehide", save);
       save();
     };
-  }, [query, tab, partCategory]);
+  }, [query, tab, partCategory, mode]);
 
   /* 语义模式需对照整库特征，等短句输完再查询。 */
   useEffect(() => {
@@ -208,6 +213,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   /* 提交后同步 URL（不新增历史栈：返回键应回上一页，而不是在搜索态里倒退） */
   useEffect(() => {
+    if (mode) return;
     const params = new URLSearchParams();
     if (query) params.set("q", query);
     if (tab !== "all") params.set("tab", tab);
@@ -215,7 +221,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     if (location.pathname === "/search" && next !== location.pathname + location.search) {
       window.history.replaceState({ ...window.history.state }, "", next);
     }
-  }, [query, tab]);
+  }, [query, tab, mode]);
 
   /* ---- 改件：受查询词 + 筛选 + 重试影响（改筛选只重取这一组） ---- */
   useEffect(() => {
@@ -312,13 +318,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   const suggestions = useMemo(() => {
     const prefix = input.trim().toLowerCase();
-    if (!prefix || composing) return [];
+    if (!prefix || composing || mode) return [];
     const names = filterSearchModels(models, prefix).map(model => model.name);
     const current = visible("models") && input.trim() === kits.query ? kits.hints : undefined;
     const completions = current?.filters.map(term => (current.correction || input.trim()) + " " + term) ?? [];
     return [...new Set([...completions, ...history, ...names])].filter(word =>
       word.toLowerCase() !== prefix && word.toLowerCase().includes(prefix)).slice(0, 5);
-  }, [input, composing, history, models, kits.hints, kits.query, tab]);
+  }, [input, composing, history, models, kits.hints, kits.query, tab, mode]);
 
   function submit() {
     if (composing) return;
@@ -327,7 +333,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     if (!next) return;
     if (next !== query) setPartCategory("");
     setQuery(next);
-    remember(next);
+    if (mode !== "text") remember(next);
     setSuggestOpen(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -336,7 +342,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     setPartCategory("");
     setInput(word);
     setQuery(word);
-    remember(word);
+    if (mode !== "text") remember(word);
     setSuggestOpen(false);
     (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -462,11 +468,9 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
         ? "搜索中"
         : state.error && !state.items.length ? "暂不可用" : String(state.total),
     }));
-  const catalog = useSiteSearch(sharedAccount && visible("models") && !composing && input.trim() === query ? query : "",literal,intent.filter);
-  const site = catalog.value;
-  const incomplete = catalog.loading || catalog.failed;
-  const siteCount = site?.items.length ?? 0;
-  const kitLabel = siteCount ? "模型" : kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
+  const partial = kits.snapshot?.partial || target.partial;
+  const incomplete = catalog.loading || catalog.failed || partial;
+  const kitLabel = kits.kind === "similar" ? "相近模型" : kits.kind === "suggested" ? "推荐模型" : "模型";
 
   return (
     <>
@@ -515,7 +519,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
           }}
         />
         {/* 输入法组合中不弹面板：这时 input 里是拼音，列出「搜索「gao」」只会误导 */}
-        {suggestOpen && !composing && input.trim() ? (
+        {!mode && suggestOpen && !composing && input.trim() ? (
           <SearchSuggest keyword={input} items={suggestions} onPick={pickHistory}
             kits={visible("models") && kits.query === input.trim() ? kits.items : []} onOpen={() => remember(input.trim())} />
         ) : null}
@@ -540,7 +544,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               {visible("models") ? (
                 <span className="lm-search-page__summary-item">
                   <span className="lm-search-page__summary-sep" aria-hidden>·</span>
-                  {kitLabel} <b>{catalog.loading ? "搜索中" : catalog.failed ? "部分暂不可用" : kits.page ? kits.total + siteCount : siteCount || (kits.error ? "暂不可用" : "搜索中")}</b>
+                  {kitLabel} <b>{catalog.loading ? "搜索中" : incomplete ? "部分暂不可用" : kits.page ? kits.total : kits.error ? "暂不可用" : "搜索中"}</b>
                 </span>
               ) : null}
               {visible("models") && filteredModels.length > 0 ? (
@@ -558,7 +562,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
               }} />}
             {visible("models") && !intent.filter && !composing && input.trim() === query && <KitSearchTools keyword={query} hints={kits.hints} literal={literal}
-              empty={!incomplete && !!kits.page && !siteCount && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
+              empty={!incomplete && !!kits.page && !kits.total && !kits.error && !filteredModels.length && !target.candidates.length}
               onPick={pickHistory} onLiteral={enabled => { setLiteral(enabled); setSuggestOpen(false); }} />}
             {(visible("models") || visible("parts")) && <PartTarget target={target} modelsOnly={tab === "models"}
               onPick={id => {
@@ -566,10 +570,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
                 if (tab === "models") setTab("parts");
               }} />}
-            <CatalogStatus state={catalog} />
-            {site && siteCount > 0 && <SiteResults key={query+":"+literal} {...site} />}
+            {(visible("models") || visible("parts")) && <>
+              <CatalogStatus state={catalog} />
+              {partial && <p role="alert" className="lm-meta">
+                部分型号或报价暂不可用 <button type="button" className="lm-search-page__more" onClick={catalog.retry}>重试</button>
+              </p>}
+            </>}
             <SearchResults
-              siteCount={siteCount}
               catalogIncomplete={incomplete}
               selectedKit={!!kitId}
               tab={tab}

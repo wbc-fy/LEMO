@@ -75,7 +75,7 @@ function palette(grid: Buffer) {
   return bins;
 }
 
-function compare(a: Buffer, b: Buffer) {
+export function compareGrid(a: Buffer, b: Buffer) {
   let delta = 0, overlap = 0, chroma = 0, massA = 0, massB = 0;
   for (let i = 0; i < a.length; i++) delta += Math.abs(a[i] - b[i]);
   const left = palette(a), right = palette(b);
@@ -129,7 +129,7 @@ function match(row: Appearance, photo: Encoded | Grid, lines: string[], mean?: F
     for (const file of row.files) {
       const grid = photo.bank.get(file);
       if (!grid) continue;
-      const { distance, overlap } = compare(photo.grid, grid);
+      const { distance, overlap } = compareGrid(photo.grid, grid);
       const score = -distance + 5 * overlap;
       if (distance <= 36 && (!best || score > best.score)) best = { row, score, reasons: ["构图与配色相近"] };
     }
@@ -143,7 +143,7 @@ function match(row: Appearance, photo: Encoded | Grid, lines: string[], mean?: F
     const subject = photo.subject ? similarity(photo.subject, view) : full;
     if (Math.max(full, subject) < 0.65) continue;
     const grid = photo.grids?.get(file);
-    const color = grid && photo.grid ? compare(photo.grid, grid) : undefined;
+    const color = grid && photo.grid ? compareGrid(photo.grid, grid) : undefined;
     const close = full > 0.9 && !!color && color.distance <= 9;
     let common = 0;
     if (mean) for (let i = 0; i < mean.length; i++) common += view.bytes[i] * mean[i];
