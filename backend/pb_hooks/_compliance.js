@@ -298,10 +298,7 @@ function handle(e, b, actor) {
   )
     throw new BadRequestError("请本人核对并填写不含个人信息的简要依据");
   if (
-    typeof b.password !== "string" ||
-    !b.password ||
-    b.password.length > 256 ||
-    !e.auth.validatePassword(b.password)
+    !require(__hooks + "/_confirmation.js").valid(e, e.auth, b, "attest")
   )
     throw new ForbiddenError("请核验本人密码");
   e.app.runInTransaction((tx) => {

@@ -108,9 +108,20 @@ export function createCabinetRepository({
   }
 
   function kitRows(ownerId: string) {
-    return checkedRead(() => reader(ownerId).collection("owned_models").getFullList<Row>({
-      filter: `ownerId=${q(readOwner(ownerId))}`, fields: "id,legacyId,kitId", requestKey: rk(),
-    }));
+    return checkedRead(async () => {
+      const db = reader(ownerId);
+      const owner = q(readOwner(ownerId));
+      const rows = await db.collection("owned_models").getFullList<Row>({
+        filter: "ownerId=" + owner, fields: "id,legacyId,kitId", requestKey: rk(),
+      });
+      if (!sharedAccount() || ownerId !== sessionUserId() || !rows.some(row => !row.kitId)) return rows;
+      // 仅查询本人的关系。私有展品也可参与自己的推荐，不能复用公开反查。
+      const links = await db.collection("owned_model_parts").getFullList<{ownedModelId:string;siteRef:string}>({
+        filter: 'ownedModelId.ownerId=' + owner + ' && siteRef~"kit:"', fields:"ownedModelId,siteRef", requestKey:rk(),
+      });
+      const byModel = new Map(links.map(link => [link.ownedModelId,link.siteRef]));
+      return rows.map(row => row.kitId ? row : {...row,kitId:byModel.get(String(row.id)) || ""});
+    });
   }
 
   function findPublicSet(ownerHandle: string, setId: string) {

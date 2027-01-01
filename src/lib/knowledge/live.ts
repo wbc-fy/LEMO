@@ -40,14 +40,15 @@ export const partSource = (part: { id: string; title: string }) => ({
 export const liveEnabled = () =>
   process.env.LEMO_KNOWLEDGE_BACKEND === "public";
 
-export async function historySources(ids: string[], readSite?: () => Promise<Kit[]>) {
+export async function historySources(ids: string[], readSite?: (ids:string[]) => Promise<Kit[]>) {
   const map = new Map<string, Source>();
   if (liveEnabled()) {
     if (ids.includes(catalog.sourceId)) map.set(catalog.sourceId, catalog);
     if (ids.includes(partList.sourceId)) map.set(partList.sourceId, partList);
     try {
       if (readSite && ids.some(id => /^kits\/kit:[a-z0-9]{15}$/.test(id))) {
-        for (const kit of await readSite().catch(() => [])) {
+        const keys = [...new Set(ids.filter(id => /^kits\/kit:[a-z0-9]{15}$/.test(id)).map(id=>id.slice(9)))];
+        for (const kit of await readSite(keys).catch(() => [])) {
           const source = kitSource(kit);
           map.set(source.sourceId,source);
         }

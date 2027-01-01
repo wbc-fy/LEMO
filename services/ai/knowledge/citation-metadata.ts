@@ -1,6 +1,6 @@
 import "server-only";
 
-import { MAX_CITATIONS, citationMarkerNumber, type CitationSource } from "./citation-types";
+import { MAX_CITATIONS, cleanCitationText, citationMarkerNumber, type CitationSource } from "./citation-types";
 import type { EvidenceItemOut } from "./evidence";
 import { authorizedSource } from "./sources";
 
@@ -18,13 +18,6 @@ export type AuditCitation = CitationSource & {
   indexVersion: string;
 };
 
-function cleanText(value: unknown, max: number): string {
-  return String(value ?? "")
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .trim()
-    .slice(0, max);
-}
-
 /** 去掉仅服务端审计用的字段，生成客户端引用对象。 */
 export function toClientCitations(citations: AuditCitation[]): CitationSource[] {
   return citations.map(({ indexVersion, ...client }) => client);
@@ -39,7 +32,7 @@ export function buildCitations(
   injectedMarkers: string[],
   indexVersion: string,
 ): AuditCitation[] {
-  const version = cleanText(indexVersion, 200);
+  const version = cleanCitationText(indexVersion, 200);
   if (!version) return [];
   const allowed = new Set(
     injectedMarkers.map((marker) => citationMarkerNumber(marker)).filter((n): n is number => n !== null),
@@ -82,9 +75,9 @@ export function parseStoredCitations(
     if (number === null || seen.has(number)) continue;
     const source = resolveSource(String(row.sourceId ?? ""));
     if (!source) continue;
-    const section = cleanText(row.section, 200);
-    const excerpt = cleanText(row.excerpt, 2000);
-    const indexVersion = cleanText(row.indexVersion, 200);
+    const section = cleanCitationText(row.section, 200);
+    const excerpt = cleanCitationText(row.excerpt, 2000);
+    const indexVersion = cleanCitationText(row.indexVersion, 200);
     if (!section || !excerpt || !indexVersion) continue;
     seen.add(number);
     out.push({

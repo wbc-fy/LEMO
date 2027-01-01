@@ -12,6 +12,9 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   const successes = new Set<string>();
   page.on("request", req => {
     const url = new URL(req.url());
+    if (url.origin === tools && (url.pathname.includes("/agent_memories/") ||
+        (/kit_prices|kit-market|kit-dealers/.test(url.pathname) && decodeURIComponent(url.search).includes("sitefixture"))))
+      wrong.push("私人偏好或本站报价误入共享端");
     if (url.origin === tools && url.pathname.includes("/kits/") && decodeURIComponent(url.search).includes("kit:sitefixture"))
       wrong.push("本站编号误入共享目录");
     const token = req.headers().authorization?.replace(/^Bearer /, "");
@@ -114,6 +117,21 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByText("此功能目前还不被支持",{exact:true}).first()).toBeVisible();
   await expect(page.locator('a[href="#lm-comments"]')).toHaveCount(0);
   const first = await enter(state.accounts.alice);
+  // 仅模拟对话可用状态。真实访问本地临时 PB 偏好表，禁止发起模型请求。
+  await page.route(full+"/api/agent/state*", route => route.fulfill({json:{ok:true,enabled:true,exp:0,chatCount:0,mood:"idle"}}));
+  await page.route(full+"/api/agent/chat*", route => { wrong.push("不应发起对话"); return route.abort(); });
+  const memory = async () => {
+    await page.goto(full+"/agent");
+    await page.getByRole("button",{name:"偏好",exact:true}).click();
+    const panel = page.getByRole("dialog",{name:"长期偏好"});
+    await expect(panel.locator("textarea")).toBeEnabled();
+    return panel;
+  };
+  const preference = await memory();
+  await preference.locator("textarea").fill("喜欢素组");
+  await preference.getByRole("button",{name:"保存偏好"}).click();
+  await expect(preference).toBeHidden();
+  await expect((await memory()).locator("textarea")).toHaveValue("喜欢素组");
   await page.goto(full + "/me/settings");
   await expect(page.getByRole("link", {name:"返回原站"})).toHaveAttribute("href",process.env.E2E_BASE_URL + "/me/settings");
   await page.goto(full + "/me/privacy/close");
@@ -186,6 +204,9 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await page.goto(full + "/kits");
   await expect(page.locator('section[aria-label="本站型号"]')).toContainText("仅本站联验型号");
   await expect(page.locator('section[aria-label="本站型号"]')).not.toContainText("联验隐藏机体");
+  const scopedSearch = page.locator('section[aria-label="本站型号"]');
+  await page.goto(full+"/search?q="+encodeURIComponent("仅本站联验型号 200元以内"));
+  await expect(scopedSearch).toContainText("168.00");
   await page.goto(full + "/search?q=" + encodeURIComponent("仅本站联验型号"));
   await page.locator('section[aria-label="本站型号"] a').filter({ hasText:"仅本站联验型号" }).click();
   await expect(page.locator("h1").filter({hasText:"仅本站联验型号"})).toBeVisible();
@@ -204,6 +225,9 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(examples.getByText(itemName)).toHaveCount(0);
   await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
   const siteTag = new URL(page.url());
+  await expect(page.getByRole("link",{name:"购买渠道",exact:true})).toHaveAttribute("href","#kit-buy");
+  await expect(page.locator("#kit-prices")).toContainText("168.00");
+  await expect(page.locator("#kit-spec")).toContainText("联验厂");
   await expect(page.getByRole("link",{name:"发同款"})).toHaveAttribute("href","/publish?kit=kit%3Asitefixture0001");
   await expect(page.getByRole("link",{name:"参与评论"})).toHaveAttribute("href","#lm-comments");
   await page.getByRole("button",{name:"想买",exact:true}).click();
@@ -215,7 +239,8 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("link",{name:"查看此型号资料"})).toHaveAttribute("href",siteTag.pathname+siteTag.search);
   await page.getByRole("link",{name:"查看此型号资料"}).click();
   await expect(page.getByRole("heading",{name:"仅本站联验型号",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"加入展柜",exact:true}).click();
+  // 本人已在授权步骤绑定了该型号，刷新后应恢复入柜状态。
+  await page.getByRole("button",{name:"再入一盒",exact:true}).click();
   await expect(page.locator("#item-name")).toHaveValue("");
   await expect(page.getByLabel("模型标签")).toContainText("#本站型号");
   await page.goto(siteTag.href);
@@ -295,6 +320,7 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await logout(page);
   const second = await enter(state.accounts.tagReviewer);
   expect(second.id).not.toBe(first.id);
+  await expect((await memory()).locator("textarea")).toHaveValue("");
   await expect(page.getByText("LEMO号：" + first.handle)).toHaveCount(0);
   await page.goto(full + "/cabinet");
   await expect(page.getByRole("button", { name: "编辑展柜信息" })).toBeVisible();

@@ -6,8 +6,10 @@ if (process.env.NEXT_PUBLIC_LEMO_EDITION === "international") {
  * Next.js 全局配置
  * 文档依据：《LEMO UI/UX 前端设计规范 V1.0》§10 前端工程落地约定
  */
-import { webForEdition } from "./apps/web.mjs";
+import { webForEdition, verifyPairedTarget } from "./apps/web.mjs";
 import { randomUUID } from "node:crypto";
+
+verifyPairedTarget(process.env);
 
 // 同一次构建的浏览器代码、静态版本接口和展柜文档共用一个版本。
 const webBuild = process.env.LEMO_WEB_BUILD ||= randomUUID();

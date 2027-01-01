@@ -5,6 +5,9 @@ import { useCallback } from "react";
 import ThreadSection from "@/features/feed/ThreadSection";
 import TopBar from "@/components/ui/TopBar";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { useCabinetKits } from "@/features/modparts/KitMarket";
+import { KitProductInfo, productInfo } from "@/features/kits/KitProductInfo";
+import KitPrices from "@/features/kits/KitPrices";
 import { KitActions } from "@/features/kits/KitActions";
 import ProductGallery from "@/features/kits/ProductGallery";
 import { SiteKitLinks } from "@/features/kits/SiteKitLinks";
@@ -28,6 +31,7 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
   }, [reference, index, current]);
   const detail = useSiteCatalog(load);
   const kit = detail?.kit;
+  const owned = useCabinetKits();
   return <>
     <TopBar showBack title="本站型号" />
     <div className={"lm-page " + s.root}>
@@ -39,7 +43,7 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
         </header>
         {kit.photos.length > 0 && <ProductGallery kit={{...kit,id:kit.id.slice(4)}} />}
         {kit.intro && <p>{kit.intro}</p>}
-        <KitActions key={kit.id} kit={kit} />
+        <KitActions key={kit.id} kit={kit} owned={owned.has(reference)} />
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={"/publish?kit=" + encodeURIComponent(reference)}>发同款</Link>
         <Link className="lm-btn lm-btn--soft lm-btn--sm" href={kitUrl(reference)}>查看适配改件</Link>
         <nav aria-label="标签内容" className={s.tabs}>
@@ -48,6 +52,10 @@ export default function SiteKit({ reference, index, current, tabs }: { reference
         </nav>
         <h2 className="lm-section-title">关联{current[1]}</h2>
         <TagResults result={detail.result} index={index} base={tagHref("kit", reference)} kind={current[0]} label={current[1]} />
+        <div className="lm-library lm-product">
+          <KitPrices key={reference} id={reference} />
+          <KitProductInfo kit={kit} {...productInfo(kit)} />
+        </div>
         <SiteKitLinks title="相关型号" items={detail.related} />
         <ThreadSection key={reference} target="kit" postId={reference} />
       </> : <p role="status" className={s.empty}>{detail === undefined ? "正在加载型号…" : "该型号暂不可查看"}</p>}

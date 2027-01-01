@@ -17,5 +17,9 @@
     "./requests": "./requests.ts",
     "./tags": "./tags.ts",
     "./search": "./search.ts"
+  },
+  "peerDependencies": {
+    "pocketbase": "^0.28.1",
+    "@lemo/api-client": "0.1.0"
   }
 }

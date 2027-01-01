@@ -29,7 +29,7 @@ const site = new Set([
   "posts", "comments", "comment_reactions", "follows", "user_blocks", "user_interactions",
   "mod_parts", "mod_part_kits", "mod_part_likes", "mod_part_favorites", "shops",
   "notifications", "private_messages", "user_prefs", "reports", "report_audit", "sensitive_words",
-  "ad_slots", "announcements", "ops_snapshots", "agent_quotas", "org_claims", "orgs",
+  "ad_slots", "announcements", "ops_snapshots", "agent_memories", "agent_quotas", "org_claims", "orgs",
 ]);
 
 // users 在站点用于作者资料，在国内用于账号与展柜归属。调用方须明确所用客户端。
@@ -63,6 +63,7 @@ function pathname(path: string) {
 export function pbSide(path: string, side?: Side, siteCatalog = false): Side {
   const key = pathname(path);
   if (siteCatalog) {
+    if (key === "/api/collections/kit_prices/records" || key === "/api/lemo/kit-market" || key === "/api/lemo/kit-dealers") return "site";
     if (/^[/]api[/]files[/]kits[/][a-z0-9]{15}[/][\w.-]+$/.test(key)) return "site";
     if (!/^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(key)) throw Error("本站目录路径无效");
     return "site";

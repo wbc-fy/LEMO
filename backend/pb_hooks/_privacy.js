@@ -260,10 +260,7 @@ function handle(e, admin) {
   )
     throw new ForbiddenError();
   if (
-    typeof b.password !== "string" ||
-    !b.password ||
-    b.password.length > 256 ||
-    !me.validatePassword(b.password)
+    !require(__hooks + "/_confirmation.js").valid(e, me, b, "privacy")
   )
     throw new ForbiddenError("请核对当前账号密码");
   if (!admin && b.action === "snapshot") return snapshot(e.app, me, b);

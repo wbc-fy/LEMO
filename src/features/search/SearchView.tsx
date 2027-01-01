@@ -559,8 +559,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
                 setSuggestOpen(false);
                 if (tab === "models") setTab("parts");
               }} />}
-            {sharedAccount && visible("models") && !intent.filter && !composing && input.trim() === query &&
-              <SiteKitSearch key={query} keyword={query} />}
+            {sharedAccount && visible("models") && !composing && input.trim() === query &&
+              <SiteKitSearch key={query} keyword={query} filter={intent.filter} />}
             <SearchResults
               selectedKit={!!kitId}
               tab={tab}

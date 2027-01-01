@@ -123,64 +123,7 @@ routerAdd("POST", "/api/lemo/users/query", (e) => {
 
       /* --- 代表作：窗口函数，每位用户独立前 3（与 designers.pb.js 同口径） --- */
       try {
-        const inList = ids.map((id) => '"' + id + '"').join(",");
-        const repRows = arrayOf(new DynamicModel({ id: "", authorId: "" }));
-        tx.db().newQuery(
-          "SELECT id, authorId FROM (" +
-          " SELECT id, authorId, ROW_NUMBER() OVER (PARTITION BY authorId ORDER BY created DESC, id ASC) AS rn" +
-          " FROM mod_parts WHERE status = 'published' AND authorId IN (" + inList + ")" +
-          ") WHERE rn <= 3 ORDER BY authorId ASC, rn ASC"
-        ).all(repRows);
-
-        const repIds = [];
-        const orderByAuthor = {};
-        const expectedAuthor = {};
-        for (let i = 0; i < repRows.length; i++) {
-          const rid = String(repRows[i].id || "");
-          const author = String(repRows[i].authorId || "");
-          if (!rid || !author) continue;
-          repIds.push(rid);
-          expectedAuthor[rid] = author;
-          const arr = orderByAuthor[author] || (orderByAuthor[author] = []);
-          arr.push(rid);
-        }
-        if (!repIds.length) return;
-
-        const partFilter = 'status = "published" && (' +
-          repIds.map((id) => 'id = "' + id + '"').join(" || ") + ")";
-        const partRows = tx.findRecordsByFilter("mod_parts", partFilter, "", repIds.length, 0);
-        const byId = {};
-        for (let i = 0; i < partRows.length; i++) {
-          const r = partRows[i];
-          const ex = r.publicExport();
-          const actualAuthor = String(ex.authorId || "");
-          if (expectedAuthor[String(r.id)] !== actualAuthor) continue;
-          if (String(ex.status || "") !== "published") continue;
-          byId[String(r.id)] = {
-            id: String(r.id),
-            authorId: actualAuthor,
-            collectionId: String(ex.collectionId || ""),
-            collectionName: String(ex.collectionName || ""),
-            title: String(ex.title || ""),
-            intro: String(ex.intro || ""),
-            category: String(ex.category || ""),
-            license: String(ex.license || ""),
-            status: String(ex.status || ""),
-            coverFocus: ex.coverFocus || null,
-            effectPhotos: ex.effectPhotos || [],
-            created: String(ex.created || ""),
-            likeCount: Number(ex.likeCount || 0),
-          };
-        }
-        for (const author in orderByAuthor) {
-          const list = [];
-          for (let i = 0; i < orderByAuthor[author].length; i++) {
-            const rec = byId[orderByAuthor[author][i]];
-            if (!rec || rec.authorId !== author) continue;
-            list.push(rec);
-          }
-          repsByAuthor[author] = list;
-        }
+        repsByAuthor = require(__hooks + "/_publicPeople.js").representatives(tx, ids, false);
       } catch (err) {
         console.log("[users] 代表作查询降级（不影响主结果）: " + err);
         repsByAuthor = {};

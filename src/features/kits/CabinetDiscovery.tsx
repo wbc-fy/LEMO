@@ -10,6 +10,8 @@ import { kitsByIds } from "@/lib/api/kits/search";
 import { listModPartsPage } from "@/lib/api/modparts/catalog";
 import { kitPosts } from "@/lib/api/posts/queries";
 import type { CoverStyle } from "@/lib/types";
+import { tagKey } from "@/lib/siteTags";
+import { siteKit } from "@lemo/cabinet/links";
 import { fitsKit } from "@/lib/modPartFits";
 import styles from "./discovery.module.css";
 
@@ -32,10 +34,11 @@ async function suggestions(ids: string[]) {
       kit: names.get(version) ?? "", cover: part.effectPhotos[0]?.url ? modPartCover(part) : undefined,
     });
     const note = notes?.items[i];
-    if (note?.kitId && ids.includes(note.kitId)) entries.push({
+    const target = note?.kitId || ids.find(id => siteKit(id) && note?.siteTags?.includes(tagKey({kind:"kit",value:id})));
+    if (note && target && ids.includes(target)) entries.push({
       title: note.title, href: "/posts/" + encodeURIComponent(note.id),
       kind: note.tags?.includes("教程") ? "制作教程" : "玩家作品",
-      kit: names.get(note.kitId) ?? "", cover: note.covers?.find(c => c.url),
+      kit: names.get(target) ?? "", cover: note.covers?.find(c => c.url),
     });
   }
   return entries.slice(0, 6);

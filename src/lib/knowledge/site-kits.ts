@@ -11,16 +11,29 @@ import { playerTerms, communityTerms } from "./player-terms";
 // 不写入公共快照、图片库或型号报价索引。不把输入问题发往两个目录。
 export function siteKnowledge(token: string, signal: AbortSignal) {
   if (!pairedSite || !token.startsWith("lweb_")) return undefined;
-  return async () => {
+  return async (ids?:string[]) => {
     const base = publicBase("site");
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(3500)]);
-    const {items,revision} = await readSitePages<Record<string,string> & {id:string}>(async page => {
-      const response = await fetch(base + "/api/lemo/site-kits?catalog=1&page=" + page, {
+    type Row = Record<string,string> & {id:string};
+    async function request(query:string): Promise<{items:Row[]; more:boolean; revision?:string}> {
+      const response = await fetch(base + "/api/lemo/site-kits?" + query, {
         headers: { Authorization: "Bearer " + token }, redirect:"error", cache:"no-store", signal:timeout,
       });
       if (!response.ok) throw Error("本站目录暂不可用");
       return response.json();
-    });
+    }
+    // 历史记录只恢复仍在目录内的已引用型号，不重建整个检索索引或拉取讨论。
+    async function referenced(keys:string[]) {
+      const items:Row[] = [];
+      for (let i=0;i<keys.length;i+=20) {
+        const batch = keys.slice(i,i+20);
+        if (batch.some(id=>!/^[a-z0-9]{15}$/.test(id))) throw Error("型号编号无效");
+        const data = await request("ids="+batch.join(","));
+        items.push(...data.items.filter(row=>batch.includes(row.id)));
+      }
+      return {items,revision:""};
+    }
+    const {items,revision} = ids ? await referenced(ids) : await readSitePages<Row>(page=>request("catalog=1&page="+page));
     const local: Kit[] = [];
     for (const row of items) {
       if (!/^[a-z0-9]{15}$/.test(row.id) || !row.title?.trim() || !row.brand?.trim() || !sourceHost(row.sourceUrl)) continue;
@@ -29,7 +42,7 @@ export function siteKnowledge(token: string, signal: AbortSignal) {
       // 已核对资料来源，仅用于本地检索。禁止通过站内档案触发第三方详情抓取。
       local.push({...kit,sourceUrl:""});
     }
-    if (!local.length) return local;
+    if (ids || !local.length) return local;
     const [terms,comments] = await Promise.all([communityTerms(),commentReviews()]);
     const reviews = bindReviews(new Map(local.map(kit => [kit.id,kit])),comments);
     return local.map(kit => {

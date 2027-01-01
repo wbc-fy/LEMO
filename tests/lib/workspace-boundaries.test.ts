@@ -23,7 +23,7 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
     return before.split(/\r?\n/);
   });
   for (const pkg of packages) {
-    const { name, version, private: internal, exports } = JSON.parse(read(pkg + "/package.json"));
+    const { name, version, private: internal, exports, peerDependencies } = JSON.parse(read(pkg + "/package.json"));
     expect(name).toBe(pkg.replace("packages/", "@lemo/"));
     expect(internal).toBe(true);
     expect(version).toBe("0.1.0");
@@ -35,6 +35,12 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
     expect(Object.keys(exports).length).toBeGreaterThan(0);
     for (const dest of Object.values<string>(exports)) {
       const path = pkg + "/" + dest.slice(2);
+      for (const match of read(path).matchAll(/from\s+["'](@lemo\/[^/"']+|pocketbase)(?:\/[^"']*)?["']/g)) {
+        const key = match[1];
+        if (key === name) continue;
+        expect(peerDependencies?.[key], path).toBe(root.dependencies[key]);
+        expect(lock[pkg].peerDependencies[key], path).toBe(root.dependencies[key]);
+      }
       if (/^packages\/(?:viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
         expect(workspaceFiles.has(path), path).toBe(false);
         expect(plan([path]).full, path).toBe(true);

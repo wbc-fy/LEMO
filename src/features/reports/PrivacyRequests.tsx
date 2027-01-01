@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import Sheet from "@/components/ui/Sheet";
 import { useAuth } from "@/features/auth/useAuth";
+import { confirmedBody } from "@/lib/api/core/confirm";
 import { apiConfig } from "@/lib/config";
 import {
   isDemoSession,
@@ -162,6 +163,9 @@ function Workspace({
     setBusy(true);
     setPassword("");
     try {
+      const token = pb().authStore.token;
+      const verified = await confirmedBody({ ...body, accountId, password }, "privacy", controller.signal);
+      if (!same() || token !== pb().authStore.token || current.current !== controller) return;
       const response = await fetch(
         apiConfig.pbUrl + "/api/lemo/privacy" + (admin ? "/review" : ""),
         {
@@ -173,7 +177,7 @@ function Workspace({
             Authorization: pb().authStore.token,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ...body, accountId, password }),
+          body: JSON.stringify(verified),
         },
       );
       const data = await response.json();

@@ -9,6 +9,12 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   const created = await here(kits+"?siteCatalog=1",b.token,fields);
   assert.equal(created.status,200,JSON.stringify(created.body));
   const id = created.body.id, ref = "kit:"+id;
+  await full.superuser.create("kit_prices",{kit:id,hour:Math.floor(Date.now()/3600000),jd:16800});
+  const prices = "/api/collections/kit_prices/records?siteCatalog=1";
+  assert.equal((await here(prices,null)).status,403);
+  assert.equal((await here(prices,a.token)).body.items.find(r=>r.kit===id)?.jd,16800);
+  for (const kind of ["market","dealers"])
+    assert.equal((await here("/api/lemo/kit-"+kind+"?siteCatalog=1&kit="+id,a.token)).status,200);
   const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   const form = new FormData();
   form.set("@jsonPayload", JSON.stringify({siteCatalog:true}));
@@ -90,6 +96,8 @@ export async function verifySiteCatalog({here,origin,a,b,cn,full,localDb}) {
   assert.notEqual((await submit("scoped_rejected")).status,200);
   assert.notEqual((await here(comments+"/"+message.body.id,a.token)).status,200);
   assert.deepEqual((await here(batch,a.token)).body.items,[]);
+  assert.equal((await here(prices,a.token)).body.items.some(r=>r.kit===id),false);
+  assert.equal((await here("/api/lemo/kit-market?siteCatalog=1&kit="+id,a.token)).status,400);
   assert.deepEqual((await here("/api/lemo/site-kits?id="+id,a.token)).body.items,[]);
   assert.equal((await create("paired_retired")).status,400);
   assert.equal((await here(links,a.token,{partId:part.id,kitId:"kit:"+placeholder.id})).status,400);

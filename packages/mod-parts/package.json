@@ -12,5 +12,9 @@
     "./model-upload": "./model-upload.ts",
     "./job-client": "./job-client.ts",
     "./links": "./links.ts"
+  },
+  "peerDependencies": {
+    "pocketbase": "^0.28.1",
+    "@lemo/api-client": "0.1.0"
   }
 }

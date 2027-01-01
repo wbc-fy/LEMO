@@ -11,6 +11,13 @@ import { activeKitIds, kitUrl } from "@/lib/kitMarket";
 import type { Kit } from "@/lib/types";
 
 const empty = new Set<string>();
+export async function ownedKitIds(uid: string) {
+  const models = await cabinetKitReferences(uid);
+  const links = readLinks(uid);
+  for (const model of models) if (model.kitId) links.set(model.id, model.kitId);
+  return activeKitIds(links, models);
+}
+
 export function useCabinetKits() {
   return useCabinetKitState().ids;
 }
@@ -21,11 +28,9 @@ export function useCabinetKitState() {
   const [result, setResult] = useState<{ uid: string; ids: Set<string> }>();
   useEffect(() => {
     if (!uid) return;
-    const links = readLinks(uid);
     let alive = true;
-    cabinetKitReferences(uid).then(models => {
-      for (const m of models) if (m.kitId) links.set(m.id, m.kitId);
-      if (alive) setResult({ uid, ids: activeKitIds(links, models) });
+    ownedKitIds(uid).then(ids => {
+      if (alive) setResult({ uid, ids });
     }).catch(() => { if (alive) setResult({ uid, ids: empty }); });
     return () => { alive = false; };
   }, [uid]);

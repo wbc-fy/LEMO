@@ -1,3 +1,5 @@
+import { tagKey } from "../../siteTags";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
 import { createPostSearch } from "@lemo/community/post-search";
 import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
@@ -551,7 +553,8 @@ export async function kitPosts(kitId: string | string[], tutorial: boolean | nul
   }
   const tag = tutorial === null ? "" : "tags" + (tutorial ? "~" : "!~") + q('"教程"');
   const rows = await pb().collection("posts").getList<Row>(page, perPage, {
-    filter: [PUBLISHED, "(" + versions.map(id => "kitId=" + q(id)).join(" || ") + ")", "isAd=false", tag].filter(Boolean).join(" && "),
+    filter: [PUBLISHED, "(" + versions.map(id => siteKit(id) && siteLink(id)
+      ? "tags~" + q(JSON.stringify(tagKey({kind:"kit",value:id}))) : "kitId=" + q(id)).join(" || ") + ")", "isAd=false", tag].filter(Boolean).join(" && "),
     sort: "-created,id", requestKey: rk(),
   });
   return { items: parsePostRows(rows.items), totalPages: rows.totalPages, totalItems: rows.totalItems };

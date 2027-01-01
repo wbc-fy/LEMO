@@ -3,7 +3,7 @@ function queue(e) {
   if (String($os.getenv("LEMO_PUSH_SECRET") || "").length < 32) return;
   const inbox = e.record.collection().name === "private_messages";
   const domestic = require(__hooks + "/_edition.js").domestic();
-  if (domestic && inbox) return;
+  if (domestic && (inbox || (require(__hooks + "/_edition.js").toolsOnly() && e.record.getString("kind") !== "system"))) return;
   const owner = e.record.getString(inbox ? "recipientId" : "ownerId");
   if (!owner || (inbox && (e.record.getBool("read") || e.record.getBool("deletedForRecipient")))) return;
   e.app.db().newQuery("UPDATE push_devices SET queued={:now}, revision={:rev}, attempts=0 " +

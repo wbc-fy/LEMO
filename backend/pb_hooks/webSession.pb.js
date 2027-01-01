@@ -29,6 +29,8 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
 routerAdd("POST", "/api/lemo/international/identity", (e) => {
   e.response.header().set("Cache-Control", "private, no-store");
   if (!e.request.header.get("Authorization").replace(/^Bearer\s+/i, "").startsWith("lweb_")) throw new ForbiddenError();
+  if ("purpose" in e.requestInfo().body)
+    return e.json(200, require(__hooks + "/_confirmation.js").issue(e));
   return e.json(200, { record: { id: e.auth.id } });
 }, $apis.requireAuth("users"), $apis.bodyLimit(1024));
 
@@ -96,7 +98,7 @@ if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === 
     if (!rows.length) return e.json(200, {items, related:[], more:false});
     // 只有本次明确可见的资料才能用于推荐，不借同号共享型号补图或补字段。
     const current = items[0] = summary(rows[0]);
-    for (const field of ["intro","photoCredit","photoSourceUrl","releaseDate","manualUrl","englishName","version"])
+    for (const field of ["intro","photoCredit","photoSourceUrl","releaseDate","manualUrl","englishName","version","priceJpy","extraBarcodes","janUrl","pddGoodsId"])
       current[field] = rows[0].getString(field);
     if (!require(__hooks + "/_copyright.js").kitHeld(e.app, current.id))
       current.photo = rows[0].getStringSlice("photo");

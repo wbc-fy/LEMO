@@ -69,7 +69,9 @@ it("小乐同轮读取两地同号档案，仅本站获得临时凭据，缺来�
   await run("compare_models",{keys:["K1","K2"],recommend:false,online:false});
   const key = "kits/"+reference;
   expect(session.citations).toContainEqual(expect.objectContaining({sourceId:key,href}));
-  expect((await historySources([key],read))(key)).toMatchObject({href,title:name});
+  const previous = api.mock.calls.length;
+  expect((await historySources([key,key],read))(key)).toMatchObject({href,title:name});
+  expect(api.mock.calls.slice(previous).map(([url]) => String(url))).toEqual(["https://site.invalid/api/lemo/site-kits?ids="+id]);
   const citation = session.citations.find(c=>c.sourceId===key)!;
   const [linked] = await linkReviews([citation]);
   expect(linked.reviewLinks).toEqual([href+"#comment-cmt_1"]);

@@ -46,3 +46,14 @@ it("共享完整站选择原站页面，旧目标和错误参数不能串用", (
     expect(() => webBuildEdition("web-global", { ...shared, ...value })).toThrow();
   }
 });
+
+it("正式双库构建拒绝丢失开关、工具库串站和原站误作国际部署", () => {
+  const cn = {NEXT_PUBLIC_POCKETBASE_URL:"https://api.lemo67.com",NEXT_PUBLIC_LEMO_BACKEND:"pocketbase"};
+  expect(()=>webBuildEdition("web-cn",cn)).toThrow("国内工具站");
+  const full = {...cn,NEXT_PUBLIC_POCKETBASE_URL:"https://api.lemo67.net",NEXT_PUBLIC_LEMO_SHARED_ACCOUNT:"1",
+    NEXT_PUBLIC_LEMO_DOMESTIC_ORIGIN:"https://lemo67.com",NEXT_PUBLIC_LEMO_COMMUNITY_ORIGIN:"https://lemo67.net",
+    NEXT_PUBLIC_LEMO_TOOL_PB_URL:cn.NEXT_PUBLIC_POCKETBASE_URL};
+  expect(webBuildEdition("web-global",full)).toBe("legacy");
+  expect(()=>webBuildEdition("web-global",{...full,NEXT_PUBLIC_LEMO_TOOL_PB_URL:full.NEXT_PUBLIC_POCKETBASE_URL})).toThrow("国际站");
+  expect(()=>webBuildEdition("web-global",{...cn,NEXT_PUBLIC_LEMO_SHARED_ACCOUNT:"1"})).toThrow("国内工具站");
+});

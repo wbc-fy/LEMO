@@ -4,3 +4,4 @@ export { businessApi } from "@/lib/edition/business";
 export { pb, persistedUserId, sessionUserId, toolPb, toolToken, toolUserId } from "@/lib/pocketbase";
 export { timeoutSignal } from "@/lib/timeoutSignal";
 export { domesticOrigin } from "@/lib/config";
+export { confirmedBody } from "@/lib/api/core/confirm";

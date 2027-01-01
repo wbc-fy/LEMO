@@ -79,22 +79,26 @@ export function useTagNames(kitId: string, partIds: string[], marketIds: string[
 
 type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[]; ownerId?: string };
 
-export default function CollectionTagLinks({ model, loadParts = false }: { model: TaggedItem; loadParts?: boolean }) {
-  const [ids, setIds] = useState<string[]>([]);
-  const parts = model.modPartIds ?? ids;
+export default function CollectionTagLinks({ model, loadParts = false, picker }: {
+  model: TaggedItem; loadParts?: boolean; picker?: React.ReactNode;
+}) {
+  const [ids, setIds] = useState<string[]>();
+  const parts = model.modPartIds ?? ids ?? [];
   const market = model.marketPartIds ?? [];
   const { names, kit } = useTagData(model.kitId ?? "", parts, market, loadParts || "modelName" in model);
   const labels = useKitLabels("modelName" in model ? kit : undefined);
   useEffect(() => {
     let active = true;
-    if (loadParts) listModTagsByLegacy(model.id, false, model.ownerId).then(rows => {
+    if (loadParts) listModTagsByLegacy(model.id, !!picker, model.ownerId).then(rows => {
       if (active) setIds(rows.map(t => t.modPartId).filter(Boolean));
     }).catch(() => {});
     return () => { active = false; };
-  }, [model.id, model.ownerId, loadParts]);
+  }, [model.id, model.ownerId, loadParts, !!picker]);
   const line = model.productLine && isFitScope(model.productLine) ? model.productLine : "";
-  if (!model.brand && !line && !model.kitId && !parts.length && !market.length) return null;
-  return <div className={s.links} aria-label="站内标签">
+  // 关系尚未查清或已有本站型号时不显示旧版快捷绑定，换型号仍走完整编辑器。
+  const quick = (model.modPartIds || ids) && !parts.some(id => siteKit(id) || id.startsWith("hidden-kit:")) ? picker : null;
+  if (!model.brand && !line && !model.kitId && !parts.length && !market.length) return quick ?? null;
+  return <>{quick}<div className={s.links} aria-label="站内标签">
     {model.brand && <Link href={tagHref("brand", model.brand)}>#{model.brand}</Link>}
     {line && <Link href={tagHref("line", line)}>#{line.split(" · ")[1]}</Link>}
     {model.kitId && <Link href={tagHref("kit", model.kitId)}>#{names[model.kitId] || "型号资料"}</Link>}
@@ -108,5 +112,5 @@ export default function CollectionTagLinks({ model, loadParts = false }: { model
         : <span key={id} className="lm-meta">型号暂不可查看</span>
       : names[id] && <Link key={id} href={tagHref("part", id.replace(/^part:/, ""))}>#{names[id]}</Link>)}
     {market.map(id => names[id] && <Link key={id} href={tagHref("market", id)}>#{names[id]}</Link>)}
-  </div>;
+  </div></>;
 }
