@@ -108,7 +108,7 @@ export function createSiteRefresh({ pb, sessionUserId, q }: {
         previous = revision;
         if (latest === undefined || name > latest) latest = name;
         if (changed) for (const fn of listeners) fn(created);
-      });
+      }, topic === "user_prefs" ? 45000 : 15000);
       stream = { listeners, stop, token };
       streams.set(key, stream);
     }

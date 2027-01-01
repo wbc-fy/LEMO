@@ -1,5 +1,6 @@
 "use client";
 
+import { siteKit } from "@lemo/cabinet/links";
 import Link from "next/link";
 import { useState } from "react";
 import { IconBuild, IconChevronRight, IconPuzzle } from "@/components/ui/Icons";
@@ -24,7 +25,7 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
     try {
       const [nextKit] = value ? await kitsByIds([value]) : [];
       if (value && !nextKit) throw new Error("型号不存在");
-      const next = nextKit && productTags(nextKit);
+      const next = nextKit && !siteKit(value) ? productTags(nextKit) : undefined;
       const updated = await bindCabinetKit(model, value, next && { brand: next.brand, productLine: next.productLine });
       onUpdated?.(updated);
       clearKitLink(model.ownerId, model.id);
@@ -41,7 +42,7 @@ export function CabinetKitPicker({ model, onUpdated }: { model: OwnedModel; onUp
           </Link>
         </div>
       ) : (
-        <KitSelector label="关联机体" owned={owned} value={[]} onChange={ids => void bind(ids[0] ?? "")} />
+        <KitSelector allowSiteKits label="关联机体" owned={owned} value={[]} onChange={ids => void bind(ids[0] ?? "")} />
       )}
       {busy && <span role="status">保存中…</span>}
       {failed && <span role="alert">关联未完成，请刷新藏品后重试</span>}

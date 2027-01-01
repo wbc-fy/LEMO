@@ -182,7 +182,7 @@ export async function subscribeMessages(
         if (current()) onConnection(false);
         throw error;
       }
-    }, 10000);
+    }, 5000);
     return () => { active = false; cancel(); };
   }
   client.realtime.onDisconnect = () => {

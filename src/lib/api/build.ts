@@ -5,11 +5,13 @@
  * grantVirtualCollectible 写 virtual_collectibles 表是既有的 cabinet 跨域耦合
  * （序列化器在 core，无循环）。
  */
+import { recentSessions, sessionKeys } from "@lemo/assembly/sessions";
+import { currentOwnerId } from "./core/identity";
 import { buildConfig, storageKeys } from "../config";
 import { findBuildModel, mockBuildModels } from "../mock/builds";
 import { mockAchievements } from "../mock/cabinet";
 import { sharedAccount } from "./core/site-routing";
-import { pb, toolOwner, toolPb } from "../pocketbase";
+import { pb, sessionUserId, toolOwner, toolPb } from "../pocketbase";
 import { buildModelCmsSchema, parseRow } from "../schemas";
 import type {
   Achievement,
@@ -109,27 +111,20 @@ export async function getAchievements(): Promise<Achievement[]> {
  * 本地优先：同步写 localStorage（读取方是同步的）；
  * 写穿：异步 upsert 到服务器，失败静默（换设备时可恢复最近一次成功同步的进度）。
  */
-export function saveBuildSession(state: BuildSessionState): void {
-  storageSet(buildConfig.sessionStoragePrefix + state.modelId, state);
-  const index = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
-  const next = [state, ...index.filter((s) => s.modelId !== state.modelId)].slice(0, 20);
-  storageSet(buildConfig.indexStorageKey, next);
-  void (async () => {
-    if (await remoteBoot()) await upsertSession(state);
-  })();
+export function saveBuildSession(state: BuildSessionState, owner = sessionUserId()): void {
+  if (owner !== sessionUserId()) return;
+  const keys = sessionKeys(owner, buildConfig);
+  storageSet(keys.file(state.modelId), state);
+  storageSet(keys.index, recentSessions(loadAllSessions(), state));
+  if (owner) void remoteBoot().then(ok => { if (ok) return upsertSession(state, owner); });
 }
 
-/** 读取某型号的会话存档；无存档返回 null（本地缓存，启动时已从服务器拉取合并） */
 export function loadBuildSession(modelId: string): BuildSessionState | null {
-  return storageGet<BuildSessionState | null>(
-    buildConfig.sessionStoragePrefix + modelId,
-    null
-  );
+  return storageGet<BuildSessionState | null>(sessionKeys(sessionUserId(), buildConfig).file(modelId), null);
 }
 
-/** 全部会话存档（列表页"继续上次进度"） */
 export function loadAllSessions(): BuildSessionState[] {
-  return storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
+  return storageGet<BuildSessionState[]>(sessionKeys(sessionUserId(), buildConfig).index, []);
 }
 
 /**
@@ -138,10 +133,14 @@ export function loadAllSessions(): BuildSessionState[] {
  * M2 起为异步：本地写入 + 远程写穿，两路任一成功即返回 true。
  */
 export async function grantVirtualCollectible(item: VirtualCollectible): Promise<boolean> {
+  const account = sessionUserId();
+  if (item.ownerId !== currentOwnerId()) return false;
   const all = storageGet<VirtualCollectible[]>(storageKeys.virtualCollectibles, []);
-  const dupLocal = all.some((v) => v.modelId === item.modelId && v.mode === item.mode);
+  const dupLocal = all.some((v) => v.ownerId === item.ownerId && v.modelId === item.modelId && v.mode === item.mode);
   const localOk = dupLocal || storageSet(storageKeys.virtualCollectibles, [item, ...all]);
+  if (!account) return localOk;
   const remote = await remoteBoot();
+  if (sessionUserId() !== account) return false;
   if (remote) {
     try {
       const owner = sharedAccount ? toolOwner(item.ownerId) : item.ownerId;
@@ -151,9 +150,10 @@ export async function grantVirtualCollectible(item: VirtualCollectible): Promise
         .collection("virtual_collectibles")
         .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
         .catch(() => null);
+      if (sessionUserId() !== account || (sharedAccount && toolOwner(account) !== owner)) return false;
       if (!dupe) await (sharedAccount ? toolPb() : pb()).collection("virtual_collectibles").create(sharedAccount ? { ...serializeVirtual(item), ownerId: owner } : serializeVirtual(item));
-      return true;
+      return sessionUserId() === account;
     } catch { /* 远程失败回落本地结果 */ }
   }
-  return localOk;
+  return sessionUserId() === account && localOk;
 }

@@ -150,6 +150,10 @@ export function createKitSearch({
       : parseKits(await client().collection("kits").getFullList({
         fields: ["id","sourceUrl","releaseDate",...fields].join(","), sort:"name,id", requestKey:rk(),
       }));
+    return catalogCandidates(list, query, trends);
+  }
+
+  function catalogCandidates(list:Kit[], query:KitQuery & {trend:boolean}, trends?:string[] | null) {
     const allowed = query.trend && trends ? new Set(trends) : null;
     if (query.trend && !allowed) throw Error("热门趋势暂不可用");
     const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (!query.brand || kit.brand === query.brand));
@@ -297,7 +301,7 @@ export function createKitSearch({
   }
 
   return {
-    kitTitles, kitFilter, libraryCandidates, searchKits, readKitBatch, kitsByIds, brandCatalog,
+    kitTitles, kitFilter, libraryCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds, brandCatalog,
     filterBrandKits, brandResults, watchedKits,
   };
 }

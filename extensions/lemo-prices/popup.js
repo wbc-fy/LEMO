@@ -21,11 +21,25 @@ async function catalogLoad() {
   catalog=records;
   search();
 }
+function siteKit(input){
+  if(/^kit:[a-z0-9]{15}$/.test(input)) return input;
+  if(!input.startsWith("https://lemo67.net/tags?")) return "";
+  const params=new URL(input).searchParams;
+  const ref=params.get("value");
+  return params.get("type")==="kit" && params.getAll("value").length===1 &&
+    params.getAll("type").length===1 && /^kit:[a-z0-9]{15}$/.test(ref) ? ref : "";
+}
+function resetLink(){
+  el("reviewLink").hidden=true;
+  el("link").value="";
+}
 function search(){
+  resetLink();
   const input=text("query");
   const id=input.match(/^(?:https:\/\/lemo67\.com\/kits\/)?([a-z0-9]{15})(?:[/?#].*)?$/)?.[1];
   const terms=input.split(/\s+/).map(normalize);
-  const results=input ? catalog.filter(k=>id?k.id===id:terms.every(t=>k.terms.includes(t))).slice(0,40) : [];
+  const ref=siteKit(input);
+  const results=ref ? [{id:ref,label:"国际站核对 · "+ref}] : input && !input.startsWith("kit:") && !input.startsWith("https://lemo67.net/") ? catalog.filter(k=>id?k.id===id:terms.every(t=>k.terms.includes(t))).slice(0,40) : [];
   if(id && !results.length) results.push({id,label:"去乐模核对档案 · "+id});
   el("kit").replaceChildren(new Option(results.length?"请选择对应版本":input?"无匹配，请改用档案链接":"请先搜索并选择模型",""));
   for(const k of results) el("kit").add(new Option(k.label,k.id));
@@ -78,10 +92,17 @@ async function proceed(save){
     link.href=URL.createObjectURL(new Blob([json],{type:"application/json"}));
     link.download="lemo-"+platform+"-"+item+".json";
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
-  }else{
+  }else if(siteKit(data.kit)){
+    // 国际登录仅在当前标签页有效。不读取标签页、凭据或征求新权限。
+    el("link").value="https://lemo67.net/tags?type=kit&value="+encodeURIComponent(data.kit)+"#quote="+encodeURIComponent(json);
+    el("reviewLink").hidden=false;
+    el("link").select();
+  }else if(/^[a-z0-9]{15}$/.test(data.kit)){
     await chrome.tabs.create({url:"https://lemo67.com/kits/"+data.kit+"#quote="+encodeURIComponent(json)});
   }
 }
+form.oninput=resetLink;
+el("link").onclick=()=>el("link").select();
 el("query").oninput=search;
 el("kit").onchange=()=>{el("selected").textContent=text("kit")?el("kit").selectedOptions[0].text:"";};
 el("kind").onchange=updateKind;

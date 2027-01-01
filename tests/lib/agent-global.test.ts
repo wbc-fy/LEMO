@@ -76,6 +76,8 @@ it("完整站保留原模型、知识及联网参数，公开资料只读且默�
     expect(paired).toContain("LEMO_" + key + ": ${GLOBAL_" + key + ":");
   }
   expect(paired).toContain("GLOBAL_AGENT_ENABLED:-false");
-  for (const path of ["docs/help", ".model-sync/kit-facts", ".model-sync/prices", ".model-sync/public-covers"])
+  for (const target of ["/run/lemo-prices","/app/.model-sync/prices"])
+    expect(paired).toContain("${GLOBAL_PRICE_DIR:-./prices}:" + target + ":ro");
+  for (const path of ["docs/help", ".model-sync/kit-facts", ".model-sync/public-covers"])
     expect(paired).toContain("../../" + path + ":/app/" + path + ":ro");
 });

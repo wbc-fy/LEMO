@@ -11,10 +11,14 @@ export default function PageShareButton({
   title,
   ariaLabel = "分享",
   labeled = true,
+  successText = "链接已复制，快去分享吧",
+  iconSize,
 }: {
   title: string;
   ariaLabel?: string;
   labeled?: boolean;
+  successText?: string;
+  iconSize?: number;
 }) {
   const { show } = useToast();
 
@@ -26,7 +30,7 @@ export default function PageShareButton({
         return;
       }
       await navigator.clipboard.writeText(url);
-      show("链接已复制，快去分享吧", "success");
+      show(successText, "success");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       show("分享未完成，请从地址栏复制链接", "error");
@@ -40,7 +44,7 @@ export default function PageShareButton({
       aria-label={ariaLabel}
       onClick={() => void share()}
     >
-      <IconShare size={labeled ? 15 : 22} aria-hidden />
+      <IconShare size={iconSize ?? (labeled ? 15 : 22)} aria-hidden />
       {labeled ? "分享" : null}
     </button>
   );

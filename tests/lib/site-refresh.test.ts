@@ -50,7 +50,7 @@ it("徽标和提醒共享同一轮请求，首轮不提示，删除和已读不�
   }
   const first = watchSiteTopic("private_messages", "a", refresh);
   const second = watchSiteTopic("private_messages", "a", created => { if (created) alert(); });
-  await vi.advanceTimersByTimeAsync(45000 * 3);
+  await vi.advanceTimersByTimeAsync(15000 * 3);
   expect(state.reads).toHaveBeenCalledTimes(4);
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(alert).toHaveBeenCalledOnce();

@@ -1,6 +1,6 @@
 import { createModCatalog } from "@lemo/mod-parts/catalog";
 import { kitIndex } from "@lemo/mod-parts/links";
-import { modPartSortExpr, resolveModPartSort, sortModPartRows, type ModPartSort } from "@lemo/mod-parts/sort";
+import { sortDesigners, pickRepresentative, type DesignerSort, modPartSortExpr, resolveModPartSort, sortModPartRows, type ModPartSort } from "@lemo/mod-parts/sort";
 export * from "@lemo/mod-parts/sort";
 import { contentGroups } from "../../kitQuery";
 import { rankMatches } from "../../searchRank";
@@ -408,7 +408,7 @@ export async function listModPartDesigners(
 }
 
 /** 指南 04 设计师索引的排序口径（概念图：推荐 / 最新 / 作品数） */
-export type DesignerSort = "recommend" | "latest" | "works";
+
 export const DESIGNER_SORTS: { key: DesignerSort; label: string }[] = [
   { key: "recommend", label: "推荐" },
   { key: "latest", label: "最新" },
@@ -428,37 +428,6 @@ export interface DesignerPage {
   totalPages: number;
   page: number;
   perPage: number;
-}
-
-/** 纯函数：三种排序（单测见 tests/lib/designers.test.ts）。
- *  推荐 = 官方认证优先 + 作品数降序；最新 = 最近作品时间降序；作品数 = 作品数降序。 */
-export function sortDesigners<T extends { official?: boolean; worksCount: number; lastWorkAt?: string; name: string }>(
-  list: T[],
-  sort: DesignerSort
-): T[] {
-  const copy = [...list];
-  if (sort === "latest") {
-    return copy.sort((a, b) => (b.lastWorkAt ?? "").localeCompare(a.lastWorkAt ?? "") || b.worksCount - a.worksCount || a.name.localeCompare(b.name));
-  }
-  if (sort === "works") {
-    return copy.sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name));
-  }
-  return copy.sort(
-    (a, b) => Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.worksCount - a.worksCount || a.name.localeCompare(b.name)
-  );
-}
-
-/** 纯函数：代表作按 id 去重后取前 limit 件（不改原数组） */
-export function pickRepresentative<T extends { id: string }>(works: T[], limit = 3): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const work of works) {
-    if (!work?.id || seen.has(work.id)) continue;
-    seen.add(work.id);
-    out.push(work);
-    if (out.length >= limit) break;
-  }
-  return out;
 }
 
 /** 纯函数：设计师关键词匹配（昵称 / 乐模号） */
@@ -525,6 +494,10 @@ async function queryDesignersServer(opts: {
 
 /** 服务端行 → DesignerEntry（作者资料直接来自 users 行，作品走 mapPartRow 统一映射） */
 function toDesignerEntry(row: DesignerQueryRow): DesignerEntry {
+  return publicAuthor(row, "设计师");
+}
+
+export function publicAuthor(row: DesignerQueryRow, fallback: string): DesignerEntry {
   const user = row.user ?? undefined;
   const authorById = new Map<string, Row>(user ? [[String(user.id), user]] : []);
   const works = (row.works ?? [])
@@ -534,7 +507,7 @@ function toDesignerEntry(row: DesignerQueryRow): DesignerEntry {
   return {
     id: String(row.id),
     handle,
-    name: String(user?.name ?? "") || handle || "设计师",
+    name: String(user?.name ?? "") || handle || fallback,
     bio: String(user?.bio ?? ""),
     avatar: user ? deriveAvatarCover(user) : undefined,
     official: Boolean(row.official),

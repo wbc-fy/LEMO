@@ -72,7 +72,7 @@ export function createKitPrices(
 
   function submitQuoteReview(ownerId: string, draft: QuoteSubmission) {
     const record = { ...draft, captured: undefined, ownerId: owner(ownerId), status: "pending" };
-    return client().collection("kit_quote_reviews").create(record, { requestKey: null });
+    return client().collection("kit_quote_reviews").create(record, { ...options, requestKey: null });
   }
 
   return {

@@ -1,14 +1,14 @@
+import { buildConfig } from "@/lib/config";
 import { sharedAccount } from "./site-routing";
 import { ensureSession, toolPb, toolOwner, isServer, pb, remoteAvailable, sessionUserId } from "../../pocketbase";
 import { interactionSession, observeInteractionSession, syncInteraction } from "./interaction-sync";
 import type { BuildSessionState } from "../../types";
 import { listRows, q, rk } from "./records";
-import { currentOwnerId } from "./identity";
+import { mergeSessions, sessionKeys } from "@lemo/assembly/sessions";
 import { serializeSession } from "./serializers";
 import type { Row } from "./records";
 import type { InteractionKind } from "../interaction-storage";
 import { storageGet, storageSet } from "../../utils";
-import { buildConfig } from "../../config";
 import { buildSessionSchema, parseRows } from "../../schemas";
 
 /* ---------- 远程启动：探测 → 登录 → 迁移/拉取 ---------- */
@@ -69,9 +69,11 @@ function startBoot(force: boolean): Promise<boolean> {
  *  批次5④：build_sessions 已加 UNIQUE(ownerId,modelId)（迁移 1792528004）——
  *  get-then-create 非原子，并发双写（多标签页/fire-and-forget）都查无行同去
  *  create 时输家撞 400 → 重查转 update 重试一次（幂等收敛，照 toggleFollow 先例）。 */
-export async function upsertSession(state: BuildSessionState): Promise<void> {
+export async function upsertSession(state: BuildSessionState, account: string): Promise<void> {
   try {
-    const owner = sharedAccount ? toolOwner(currentOwnerId()) : currentOwnerId();
+    if (!account || sessionUserId() !== account) return;
+    const owner = sharedAccount ? toolOwner(account) : account;
+    const active = () => sessionUserId() === account && (!sharedAccount || toolOwner(account) === owner);
     const filter = `ownerId=${q(owner)} && modelId=${q(state.modelId)}`;
     const data = serializeSession(state);
     if (sharedAccount) data.ownerId = owner;
@@ -80,6 +82,7 @@ export async function upsertSession(state: BuildSessionState): Promise<void> {
       .collection("build_sessions")
       .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
       .catch(() => null);
+    if (!active()) return;
     if (existing) {
       await client.collection("build_sessions").update(existing.id, data);
     } else {
@@ -87,11 +90,12 @@ export async function upsertSession(state: BuildSessionState): Promise<void> {
         await client.collection("build_sessions").create(data);
       } catch {
         // UNIQUE 竞态兜底：对手先插入成功 → 重查其行转 update
+        if (!active()) return;
         const raced = await client
           .collection("build_sessions")
           .getFirstListItem<Row & { id: string }>(filter, { requestKey: rk() })
           .catch(() => null);
-        if (raced) await client.collection("build_sessions").update(raced.id, data);
+        if (raced && active()) await client.collection("build_sessions").update(raced.id, data);
       }
     }
   } catch {
@@ -112,12 +116,12 @@ async function pullBuildSessions(owner: string): Promise<void> {
     if (sessionUserId() !== owner) return;
     const remote = parseRows(buildSessionSchema, rows);
     if (remote.length) {
-      const index = storageGet<BuildSessionState[]>(buildConfig.indexStorageKey, []);
-      const known = new Set(index.map((s) => s.modelId));
-      const fresh = remote.filter((s) => !known.has(s.modelId) && !storageGet(buildConfig.sessionStoragePrefix + s.modelId, null));
-      for (const s of fresh) storageSet(buildConfig.sessionStoragePrefix + s.modelId, s);
+      const keys = sessionKeys(owner, buildConfig);
+      const local = storageGet<BuildSessionState[]>(keys.index, []);
+      const { fresh, index } = mergeSessions(local, remote, id => !!storageGet(keys.file(id), null));
+      for (const s of fresh) storageSet(keys.file(s.modelId), s);
       if (fresh.length) {
-        storageSet(buildConfig.indexStorageKey, [...index, ...fresh].slice(0, 20));
+        storageSet(keys.index, index);
         window.dispatchEvent(new Event("lemo:build-sessions"));
       }
     }

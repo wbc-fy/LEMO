@@ -19,7 +19,7 @@ import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 
 export const {
-  kitTitles, kitFilter, libraryCandidates, searchKits, readKitBatch, kitsByIds:sharedKits, brandCatalog,
+  kitTitles, kitFilter, libraryCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds:sharedKits, brandCatalog,
   filterBrandKits, brandResults, watchedKits,
 } = createKitSearch({
   client: () => sharedAccount ? toolPb() : pb(),

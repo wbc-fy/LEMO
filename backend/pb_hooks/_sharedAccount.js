@@ -77,9 +77,10 @@ function authorize(e, raw) {
   const kitImage = siteFile && method === "GET" && e.request.url.query().get("siteCatalog") === "1";
   if ((localKits || kitImage) && (!raw || (e.request.url.query().get("siteCatalog") !== "1" && e.request.url.query().get("siteDirectory") !== "1"))) throw new ForbiddenError();
   const prices = method === "GET" && ["/api/collections/kit_prices/records","/api/lemo/kit-market","/api/lemo/kit-dealers"].includes(path);
-  if (prices && (!raw || e.request.url.query().get("siteCatalog") !== "1" || e.request.url.query().get("expand")))
+  const quote = method === "POST" && path === "/api/collections/kit_quote_reviews/records";
+  if ((prices || quote) && (!raw || e.request.url.query().get("siteCatalog") !== "1" || e.request.url.query().get("expand")))
     throw new ForbiddenError();
-  const collection = localKits || kitImage ? "kits" : prices ? "kit_prices" :
+  const collection = localKits || kitImage ? "kits" : prices ? "kit_prices" : quote ? "kit_quote_reviews" :
     require(__hooks + "/_sitePermissions.js").partition(e, false);
   const users = path.startsWith("/api/collections/") && collection === "users";
   if (path.startsWith("/api/batch") || path.startsWith("/api/realtime") || path.startsWith("/api/files/token") ||

@@ -1,5 +1,6 @@
 "use client";
 import { toolsOnly } from "@/lib/api/core/site-routing";
+import { siteKit } from "@lemo/cabinet/links";
 import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
@@ -126,7 +127,7 @@ export default function KitCommunity({ kit }: { kit: Kit }) {
   }, []);
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
-    <><KitTags key={id} id={id} />
+    <>{!siteKit(id) && <KitTags key={id} id={id} />}
     <section className="lm-product-panel lm-product-community" aria-label={toolsOnly ? "适配改件" : "同款交流"}>
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (

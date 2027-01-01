@@ -74,6 +74,7 @@ function Detail({
   onDelete,
 }: ModelDetailSheetProps) {
   /* 当前主图索引（多图切换；切换藏品时重置） */
+  const [linkRevision, bumpLinks] = useState(0);
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -219,8 +220,8 @@ function Detail({
           </section>
           {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
-          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds)} model={model} loadParts={featureFlags.modPartsIndex} picker={featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
-            <CabinetKitPicker key={model.id} model={model} onUpdated={onKitUpdated} />
+          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds) + linkRevision} model={model} loadParts={featureFlags.modPartsIndex} picker={featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
+            <CabinetKitPicker key={model.id} model={model} onUpdated={item => { bumpLinks(n => n + 1); onKitUpdated?.(item); }} />
           )} />
           {model.isPublic&&!model.reviewKey&&<ClaimLink kind="owned_models" target={model.id} owner={model.ownerId}/>}
           <ModelAlbum key={model.ownerId + model.id} model={model} editable={!!canEdit} onEdit={onEdit} />

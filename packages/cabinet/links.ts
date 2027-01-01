@@ -35,3 +35,12 @@ export function changes(rows: {id:string; modPartId:string; note:string}[], sele
   if ([...want].some(retainedLink)) throw Error("关联已变化，请刷新");
   return { add: [...want], remove, addNote };
 }
+
+/** 快捷选择只添加关联，不执行完整编辑中的替换和解除。 */
+export function quickBinding(id: string, paired: boolean, current: unknown, parts: string[]) {
+  if (id.includes(":") && !(paired && siteKit(id) && siteLink(id))) throw Error("无效的型号关联");
+  if (id && parts.some(key => kitReference(key) && key !== id)) throw Error("关联已变化，请刷新");
+  if (!siteKit(id)) return "catalog";
+  if (current) throw Error("关联已变化，请刷新");
+  return parts.includes(id) ? "unchanged" : "add";
+}

@@ -99,6 +99,15 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     assert.equal((await (await consume()).json()).duplicate,true);
     const collectionId = (db, name) => db.prepare("SELECT id FROM _collections WHERE name=?").get(name).id;
     const writer = b.client;
+    const shop = {ownerId:b.original,platform:"other",url:"https://example.invalid/shop-ok",label:"协议店"};
+    assert.equal((await writer.tryCreate("shops",shop)).status,403);
+    const store = await cn.superuser.create("shops",shop);
+    assert.equal((await writer.tryUpdate("shops",store.id,{label:"修改"})).status,403);
+    await writer.remove("shops",store.id);
+    const shops = "/api/collections/shops/records";
+    const createdShop = await here(shops,b.token,{...shop,ownerId:b.id});
+    assert.equal(createdShop.status,200);
+    assert.equal((await here(shops+"/"+createdShop.body.id,b.token,{label:"修改"},origin,"PATCH")).status,200);
     const interaction = {ownerId:b.original,postId:"legacy_sample"};
     const deniedLike = await writer.tryCreate("user_interactions",{...interaction,kind:"like"});
     assert.equal(deniedLike.status,403);

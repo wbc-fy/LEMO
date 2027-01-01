@@ -13,6 +13,8 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   page.on("request", req => {
     const url = new URL(req.url());
     if (url.origin === tools && (url.pathname.includes("/agent_memories/") ||
+        url.pathname.includes("/kit_quote_reviews/") ||
+        (url.pathname.includes("/owned_models/") && req.method() === "PATCH" && req.postData()?.includes("kit:sitefixture")) ||
         (/kit_prices|kit-market|kit-dealers/.test(url.pathname) && decodeURIComponent(url.search).includes("sitefixture"))))
       wrong.push("私人偏好或本站报价误入共享端");
     if (url.origin === tools && url.pathname.includes("/kits/") && decodeURIComponent(url.search).includes("kit:sitefixture"))
@@ -200,6 +202,18 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(page.getByRole("button", {name:"移除仅本站联验改件"})).toBeVisible();
   await expect(page.getByRole("button", {name:"本站型号"})).toBeVisible();
   await expect(page.getByRole("button", {name:/移除仅本站联验型号/})).toHaveCount(0);
+  // 从详情快捷重新关联，不通过共享目录外键，也不清理原有改件。
+  await page.goto(full + "/cabinet");
+  await page.getByRole("button", {name:"藏品 " + itemName,exact:true}).first().click();
+  await page.getByRole("button",{name:/关联机体/}).click();
+  await page.getByRole("button",{name:"本站型号",exact:true}).click();
+  const quickLink = page.waitForResponse(r => r.url().startsWith(relation) && r.request().method() === "POST");
+  await page.getByRole("button",{name:/仅本站联验型号/}).click();
+  const quickReceipt = await quickLink;
+  expect(quickReceipt.status()).toBe(200);
+  expect(quickReceipt.request().postDataJSON().siteRef).toBe("kit:sitefixture0001");
+  await expect(page.getByRole("link",{name:"#仅本站联验型号",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"#仅本站联验改件",exact:true})).toBeVisible();
   // 使用已有搜索和标签页。私人关联、未入目录型号均不进入公开反查。
   await page.goto(full + "/kits");
   await expect(page.locator('section[aria-label="本站型号"]')).toContainText("仅本站联验型号");
@@ -225,6 +239,17 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await expect(examples.getByText(itemName)).toHaveCount(0);
   await expect(page.getByText("联验隐藏机体")).toHaveCount(0);
   const siteTag = new URL(page.url());
+  await expect(page.getByRole("group",{name:"查看同款内容"})).toBeVisible();
+  const quote = {kit:"kit:sitefixture0001",platform:"jd",kind:"stock",title:"联验整盒",shop:"合成报价店铺",
+    item:"12345",sku:"",tmall:false,cents:15600,variant:"标准",ship:"",captured:Date.now()};
+  await page.goto(siteTag.href.split("#")[0]+"#quote="+encodeURIComponent(JSON.stringify(quote)));
+  const submit = page.waitForResponse(r => r.url().startsWith(site+"/api/collections/kit_quote_reviews/records") &&
+    r.request().method()==="POST");
+  await page.getByRole("button",{name:"确认提交审核"}).click();
+  const quoteReceipt = await submit;
+  expect(quoteReceipt.status()).toBe(200);
+  expect(new URL(quoteReceipt.url()).searchParams.get("siteCatalog")).toBe("1");
+  expect(quoteReceipt.request().postDataJSON()).toMatchObject({kit:"sitefixture0001",status:"pending"});
   await expect(page.getByRole("link",{name:"购买渠道",exact:true})).toHaveAttribute("href","#kit-buy");
   await expect(page.locator("#kit-prices")).toContainText("168.00");
   await expect(page.locator("#kit-spec")).toContainText("联验厂");

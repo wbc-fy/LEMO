@@ -39,6 +39,11 @@ export async function listQuotesForKits(ids:string[],now:number) {
   return [...rows,...scoped(extra)];
 }
 export const submitQuoteReview:typeof common.submitQuoteReview = async (owner,draft) => {
-  if (siteKit(draft.kit)) throw Error("本站型号不接收共享报价");
+  if (siteKit(draft.kit)) {
+    const kit = localId(draft.kit);
+    if (!sharedAccount || !owner || pb().authStore.record?.id !== owner) throw Error("当前账号已切换");
+    return local.submitQuoteReview(owner,{...draft,kit});
+  }
+  if (draft.kit.includes(":")) throw Error("型号编号无效");
   return common.submitQuoteReview(owner,draft);
 };

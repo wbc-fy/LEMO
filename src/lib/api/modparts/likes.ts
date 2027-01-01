@@ -1,6 +1,6 @@
 import { requirePhone } from "@/lib/phoneGate";
-import { pb, sessionUserId } from "../../pocketbase";
-import { isUniqueConflict, rk } from "../core";
+import { pb } from "../../pocketbase";
+import { rk } from "../core";
 import { partInteractions } from "./interactions";
 import { storageSet } from "../../utils";
 
@@ -46,7 +46,7 @@ export async function readModPartLikeCount(partId: string) {
   return row.likeCount ?? 0;
 }
 
-const { owner, find: findLike, load } = partInteractions("mod_part_likes");
+const { owner, find: findLike, load, set } = partInteractions("mod_part_likes");
 
 export const loadMyModPartLikes = load;
 
@@ -55,27 +55,6 @@ export async function isModPartLiked(partId: string, expectedOwnerId?: string) {
 }
 
 export async function setModPartLiked(partId: string, liked: boolean, expectedOwnerId?: string) {
-  const ownerId = await owner(expectedOwnerId);
-  const collection = pb().collection("mod_part_likes");
-  if (liked) {
-    try {
-      await requirePhone();
-      await collection.create({ ownerId, partId }, { requestKey: rk() });
-    } catch (error) {
-      // 唯一索引撞车 = 已经赞过，当成功
-      if (!isUniqueConflict(error)) throw error;
-    }
-    notifyModPartLike(ownerId, partId);
-    return;
-  }
-  const existing = await findLike(ownerId, partId);
-  if (sessionUserId() !== ownerId) throw new Error("登录状态已变更，请重试");
-  if (existing) {
-    try {
-      await collection.delete(existing.id, { requestKey: rk() });
-    } catch (error) {
-      if ((error as { status?: number })?.status !== 404) throw error;
-    }
-  }
+  const ownerId = await set(partId, liked, expectedOwnerId, requirePhone);
   notifyModPartLike(ownerId, partId);
 }

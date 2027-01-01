@@ -1,5 +1,5 @@
 import { pb, sessionUserId } from "../../pocketbase";
-import { q, remoteBoot, rk } from "../core";
+import { isUniqueConflict, q, remoteBoot, rk } from "../core";
 import { getPublishedModPartsByIds } from "./catalog";
 
 export function partInteractions(collection: "mod_part_likes" | "mod_part_favorites") {
@@ -43,5 +43,34 @@ export function partInteractions(collection: "mod_part_likes" | "mod_part_favori
     return { ids, items };
   }
 
-  return { owner, find, load };
+  async function set(partId: string, active: boolean, expected?: string, beforeCreate?: () => Promise<unknown>) {
+    const ownerId = await owner(expected);
+    const check = () => {
+      if (sessionUserId() !== ownerId) throw new Error("登录状态已变更，请重试");
+    };
+    const target = pb().collection(collection);
+    if (active) {
+      if (beforeCreate) await beforeCreate();
+      check();
+      try {
+        await target.create({ ownerId, partId }, { requestKey: rk() });
+      } catch (error) {
+        if (!isUniqueConflict(error)) throw error;
+      }
+    } else {
+      const row = await find(ownerId, partId);
+      check();
+      if (row) {
+        try {
+          await target.delete(row.id, { requestKey: rk() });
+        } catch (error) {
+          if ((error as { status?: number })?.status !== 404) throw error;
+        }
+      }
+    }
+    check();
+    return ownerId;
+  }
+
+  return { owner, find, load, set };
 }

@@ -1,6 +1,7 @@
+import { buildConfig } from "@/lib/config";
 import { afterEach, expect, it, vi } from "vitest";
 import { remoteBoot } from "../../src/lib/api/core/session";
-import { buildConfig } from "../../src/lib/config";
+import { sessionKeys } from "@lemo/assembly/sessions";
 
 const session = vi.hoisted(() => ({ owner: "alice", list: vi.fn() }));
 vi.mock("../../src/lib/pocketbase", () => ({
@@ -29,7 +30,7 @@ it.each(["同步", "切号", "本地保存"])("启动不等待慢存档，返回
     finish = () => resolve({ items: [{ modelId: "kit", stepIndex: 2, updatedAt: "2026-12-18" }] });
   }));
   expect(await remoteBoot(true)).toBe(true);
-  const key = buildConfig.sessionStoragePrefix + "kit";
+  const key = sessionKeys("alice", buildConfig).file("kit");
   if (scenario === "切号") session.owner = "bob";
   if (scenario === "本地保存") store.set(key, JSON.stringify({ stepIndex: 5 }));
   finish();

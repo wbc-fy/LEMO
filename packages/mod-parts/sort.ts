@@ -83,3 +83,37 @@ export function compareModPartRows(a: SortableRow, b: SortableRow, sort?: unknow
 export function sortModPartRows<T extends SortableRow>(rows: T[], sort?: unknown): T[] {
   return [...rows].sort((a, b) => compareModPartRows(a, b, sort));
 }
+
+export type DesignerSort = "recommend" | "latest" | "works";
+
+/** 纯函数：三种排序（单测见 tests/lib/designers.test.ts）。
+ *  推荐 = 官方认证优先 + 作品数降序；最新 = 最近作品时间降序；作品数 = 作品数降序。 */
+export function sortDesigners<T extends { official?: boolean; worksCount: number; lastWorkAt?: string; name: string }>(
+  list: T[],
+  sort: DesignerSort,
+  priority: (entry: T) => number = () => 0,
+): T[] {
+  const copy = [...list];
+  if (sort === "latest") {
+    return copy.sort((a, b) => (b.lastWorkAt ?? "").localeCompare(a.lastWorkAt ?? "") || b.worksCount - a.worksCount || a.name.localeCompare(b.name));
+  }
+  if (sort === "works") {
+    return copy.sort((a, b) => b.worksCount - a.worksCount || a.name.localeCompare(b.name));
+  }
+  return copy.sort(
+    (a, b) => priority(b) - priority(a) || Number(Boolean(b.official)) - Number(Boolean(a.official)) || b.worksCount - a.worksCount || a.name.localeCompare(b.name)
+  );
+}
+
+/** 纯函数：代表作按 id 去重后取前 limit 件（不改原数组） */
+export function pickRepresentative<T extends { id: string }>(works: T[], limit = 3): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const work of works) {
+    if (!work?.id || seen.has(work.id)) continue;
+    seen.add(work.id);
+    out.push(work);
+    if (out.length >= limit) break;
+  }
+  return out;
+}

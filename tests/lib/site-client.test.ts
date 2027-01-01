@@ -48,6 +48,41 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it("同号报价使用各自的审核队列，切号、非法引用及撤权均不回落", async () => {
+  const { createSiteClients } = await import("../../src/lib/api/core/site-client");
+  const clients = createSiteClients();
+  await clients.ready();
+  vi.doMock("@/lib/pocketbase", () => ({
+    pb: () => clients.site, toolPb: () => clients.tools, toolOwner: () => b.record.id,
+  }));
+  try {
+    const { submitQuoteReview } = await import("@/lib/api/kits/prices");
+    const id = "bandai002316367";
+    const draft = {kit:"kit:"+id, platform:"jd", item:"123", variant:"标准版", shop:"测试",
+      kind:"stock", title:"模型", sku:"", tmall:false, ship:"", cents:1100, captured:Date.now()} as const;
+    request.mockClear();
+    await submitQuoteReview(a.record.id,draft);
+    await submitQuoteReview(a.record.id,{...draft,kit:id});
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [i,[url,options]] of request.mock.calls.entries()) {
+      expect(String(url)).toBe((i ? tools : site)+"/api/collections/kit_quote_reviews/records"+(i ? "" : "?siteCatalog=1"));
+      const body=JSON.parse(String(options?.body));
+      expect(body).toMatchObject({kit:id, ownerId:i ? b.record.id : a.record.id, status:"pending"});
+      expect(body).not.toHaveProperty("captured");
+    }
+    await expect(submitQuoteReview(b.record.id,draft)).rejects.toThrow();
+    await expect(submitQuoteReview(a.record.id,{...draft,kit:"kit:bad"})).rejects.toThrow();
+    await expect(clients.tools.collection("kit_quote_reviews").create({}, {query:{siteCatalog:"1"}})).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(2);
+    revoked=true;
+    await expect(submitQuoteReview(a.record.id,draft)).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(String(request.mock.calls[2][0])).toContain(site+"/api/collections/kit_quote_reviews");
+  } finally {
+    vi.doUnmock("@/lib/pocketbase");
+  }
+});
+
 it("实际 SDK 并行启动只领一次，站点和工具端分别按各自编号查询，拒绝错发令牌", async () => {
   const { createSiteClients } = await import("../../src/lib/api/core/site-client");
   const clients = createSiteClients();
