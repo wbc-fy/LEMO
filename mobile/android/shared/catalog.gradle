@@ -1,0 +1,8 @@
+// 两个安装包使用相同的公开离线目录。绝不读取登录缓存和国际站专属索引。
+def catalogDir = layout.buildDirectory.dir('generated/kitAssets')
+def catalog = tasks.register('prepareCatalog', Sync) {
+    from(rootProject.file('../../src/lib/kitReleaseSeed.json'))
+    into(catalogDir)
+}
+android.sourceSets.main.assets.srcDir(catalogDir)
+tasks.named('preBuild').configure { dependsOn(catalog) }

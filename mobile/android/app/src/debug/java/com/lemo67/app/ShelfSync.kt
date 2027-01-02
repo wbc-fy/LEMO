@@ -18,7 +18,7 @@ private const val PARTS = "/api/collections/owned_model_parts/records"
 private class Changed : Exception()
 private class NeedsAttention : Exception()
 
-/** 与旧版 CabinetQueue 的 67509 号任务分离。仅在原生调试包替换默认初始化器。 */
+/** 与旧版 CabinetQueue 的 67509 号任务分离。仅在原生包替换默认初始化器。 */
 class ShelfInitializer : Initializer<WorkManager> {
     override fun create(context: Context): WorkManager {
         WorkManager.initialize(context, Configuration.Builder().setJobSchedulerJobIdRange(100000, 199999).build())

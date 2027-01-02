@@ -57,6 +57,7 @@ internal object LegacyProbe {
 
     suspend fun inspect(context: Context, expectedOwner: String? = null): Inventory? = lock.withLock {
         withTimeout(120_000) {
+            if (BuildConfig.LEMO_HOST != "lemo67.com" && expectedOwner == null) return@withTimeout null
             val reader = withContext(Dispatchers.IO) {
                 context.assets.open("legacy-cabinet.js").bufferedReader().use { it.readText() }
             }
@@ -89,7 +90,7 @@ internal object LegacyProbe {
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun prepare(view: WebView, reader: String) {
         val origin = CapConfig.loadDefault(view.context).serverUrl
-        check(origin == "https://lemo67.com/")
+        check(origin == "https://${BuildConfig.LEMO_HOST}/")
         val ready = CompletableDeferred<Unit>()
         view.settings.apply {
             blockNetworkLoads = true
@@ -107,7 +108,7 @@ internal object LegacyProbe {
         view.loadDataWithBaseURL(origin, "<!doctype html><title>LEMO</title>", "text/html", "UTF-8", origin)
         ready.await()
         // historyUrl 是展示地址。真正决定存储隔离的是文档的有效来源。
-        check(view.eval("window.origin === 'https://lemo67.com' && window === top") == "true")
+        check(view.eval("window.origin === 'https://${BuildConfig.LEMO_HOST}' && window === top") == "true")
         view.eval(reader)
     }
 

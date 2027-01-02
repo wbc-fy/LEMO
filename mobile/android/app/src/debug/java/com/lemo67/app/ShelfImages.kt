@@ -2,11 +2,8 @@ package com.lemo67.app
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
 import android.util.AtomicFile
-import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -20,20 +17,7 @@ internal fun captureFile(context: Context, key: String): File {
 
 /** 在授权仍然有效时读取图片。采样解码、矫正方向并去掉定位等元数据。 */
 internal fun ShelfRepository.importPicture(owner: String, open: () -> java.io.InputStream): Frame {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open().use { BitmapFactory.decodeStream(it, null, bounds) }
-    require(bounds.outWidth > 0 && bounds.outHeight > 0)
-    val options = BitmapFactory.Options()
-    while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize.coerceAtLeast(1) > 2600)
-        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-    val exif = open().use { ExifInterface(it) }
-    val original = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException()
-    val matrix = Matrix().apply {
-        if (exif.isFlipped) postScale(-1f, 1f)
-        postRotate(exif.rotationDegrees.toFloat())
-    }
-    val image = Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
-    if (image !== original) original.recycle()
+    val image = decodePhoto(open)
     val key = "local_" + nonce()
     try {
         val bytes = ByteArrayOutputStream()

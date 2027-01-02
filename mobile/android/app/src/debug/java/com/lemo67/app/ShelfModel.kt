@@ -230,7 +230,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     fun resume() {
         if (busy) return
         activeOwner?.let { readChanges(it, true) }
-        val returning = marker.getBoolean("active", false)
+        val returning = BuildConfig.LEMO_HOST == "lemo67.com" && marker.getBoolean("active", false)
         if (restored && !returning && (account == null || !app.online() ||
                 System.currentTimeMillis() - lastCheck < 60000)) return
         task {
@@ -292,7 +292,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             } else {
                 pending = null
                 notice = "此账号需使用在线版的未成年人模式。"
-                LegacyProbe.transfer(app, verified)
+                if (BuildConfig.LEMO_HOST == "lemo67.com") LegacyProbe.transfer(app, verified)
             }
             return false
         }
@@ -330,6 +330,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     }
 
     fun openWeb(start: () -> Unit) = task {
+        check(BuildConfig.LEMO_HOST == "lemo67.com")
         val current = account
         if (current != null) {
             val fresh = withContext(Dispatchers.IO) { api.refresh(current) }
@@ -363,7 +364,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         withContext(Dispatchers.IO) { vault.clear() }
         marker.edit().remove("active").apply()
         notice = message
-        if (clearWeb) {
+        if (clearWeb && BuildConfig.LEMO_HOST == "lemo67.com") {
             try { LegacyProbe.transfer(app, null) } catch (_: Exception) {
                 notice = "已退出原生账号，请在在线版确认退出。"
             }

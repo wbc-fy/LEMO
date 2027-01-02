@@ -61,6 +61,8 @@ public final class ConsentActivity extends Activity {
         if (BuildConfig.DEBUG) {
             // 原生国际版从本机首页开始。旧通知不再直接进入原站私信。
             next.setClassName(this, "com.lemo67.app.NativeActivity");
+        } else if ("lemo67.net".equals(BuildConfig.LEMO_HOST)) {
+            next.setClassName(this, "com.lemo67.app.NativeActivity");
         } else if (LemoMessages.OPEN.equals(getIntent().getAction())) {
             next.setAction(LemoMessages.OPEN);
         }

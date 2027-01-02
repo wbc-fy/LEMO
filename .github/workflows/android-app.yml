@@ -107,6 +107,12 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: 验证随身版安装包身份
+        run: |
+          apk=android/pocket/build/outputs/apk/debug/pocket-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.lemo67.pocket'"
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then exit 1; fi
+
       - name: 验证国际站原生桥与正式配置
         env:
           LEMO_APP_TARGET: global
@@ -115,7 +121,7 @@ jobs:
         run: |
           npm run sync
           cd android
-          ./gradlew :app:verifyReleaseConfig :app:testDebugUnitTest --no-daemon --stacktrace
+          ./gradlew :app:verifyReleaseConfig :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
 
   instrumentation:
     name: Instrumentation smoke (manual, needs KVM)
