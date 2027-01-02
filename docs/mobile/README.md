@@ -12,6 +12,12 @@
 | [iOS 适配计划](IOS_PLAN.md) | WKWebView 差异、下载/上传/3D/键盘验证项、TestFlight 路径 |
 | [mobile/README](../../mobile/README.md) | 快速开始与目录说明 |
 
-## 一句话
+## 原生入口与随身体验包
 
-正式包仍使用受控 WebView，调试包在协议确认后进入 Compose。网站、后端、OSS、CDN、Worker 无需配套上线。
+- 国际版以 `LEMO_APP_TARGET=global` 构建。保留原包名和签名配置。协议确认后进入 Compose，正式清单移除网页主活动。展柜沿用工具站的账号、Room 和后台同步，离线型号可带入原生表单。社区等尚未原生化的功能通过系统浏览器独立登录，不注入应用令牌。国际版关闭旧库核对，保留网页缓存、草稿和待传任务，无法核实身份时不得判空或导入。正式覆盖升级受阻。保持网页格式，安卓端须只读适配站点会话、站点与工具账号 ID 映射和 IndexedDB 编辑草稿。真机覆盖安装须验证异 ID、离线编辑九图及封面、重启切号隔离和重试防重后才能放行。
+- 国内原正式入口、网页和 PWA 不变。此前文档中的调试包和网页壳说明为各阶段记录。
+- 乐模随身由 `mobile/android/pocket` 构建，包名 `com.lemo67.pocket`。无联网权限，独立应用沙盒。两个原生入口复用控件、照片解码和公开离线型号选择，随身版不读取国际号、私有目录或旧版缓存。
+
+在 `mobile` 安装锁定依赖并执行 `npm run sync`，进入 `android` 后运行 `./gradlew :pocket:assembleDebug :pocket:testDebugUnitTest :pocket:lintDebug`。体验包位于 `pocket/build/outputs/apk/debug/pocket-debug.apk`，仅供本机体验，不用于商店分发。
+
+随身版首屏为示例，选择「试用这组」才写入本地。可以搜索离线发行样本或从相册、手动入柜，单独记录同款多盒。照片与布局仅保存在应用内，清除应用数据或卸载会丢失，移出展柜不会立即清理原图。分享由用户确认后通过 Android 系统分享面板发出前十二件的合影，不等同于备份。

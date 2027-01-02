@@ -121,7 +121,7 @@ internal fun SignIn(model: ShelfModel, offline: Boolean, close: () -> Unit, open
                 model.login(identity, secret, phone)
                 secret = ""
             }
-            Link("使用本机在线版账号", enabled, model::useWebAccount)
+            if (BuildConfig.LEMO_HOST == "lemo67.com") Link("使用本机在线版账号", enabled, model::useWebAccount)
         }
         if (offline) Label("当前离线，恢复网络后再登录。", 14, muted)
         if (model.notice.isNotBlank()) Label(model.notice, 14, ink)

@@ -137,12 +137,14 @@ internal fun ShelfScreen(modifier: Modifier, model: ShelfModel, account: Account
                 Column {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Link("查看完整展柜", !model.busy, web)
-                        Link("核对旧版数据", !running) {
+                        if (BuildConfig.LEMO_HOST == "lemo67.com") Link("核对旧版数据", !running) {
                             state.review = true
                             inspect()
                         }
                     }
-                    if (state.review) Label(if (running) "正在核对…" else report.orEmpty(), 14, muted)
+                    if (BuildConfig.LEMO_HOST != "lemo67.com") {
+                        Label("旧版待传内容和草稿尚未迁移。请保留应用数据。", 14, muted)
+                    } else if (state.review) Label(if (running) "正在核对…" else report.orEmpty(), 14, muted)
                 }
             }
         }

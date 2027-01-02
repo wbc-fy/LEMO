@@ -1,17 +1,17 @@
 package com.lemo67.app
 
 import android.content.Intent
+import android.net.Uri
+import android.content.ActivityNotFoundException
+import android.widget.Toast
 import androidx.activity.viewModels
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
@@ -19,20 +19,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -42,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 工程验证版不预加载网站。点击明确的在线入口后才创建原有的受控容器。 */
+/** 原生导航。尚未原生化的入口仅在用户点击后交给系统浏览器。 */
 class NativeActivity : ComponentActivity() {
     private val model by viewModels<ShelfModel>()
     private var scan: Job? = null
@@ -61,9 +55,13 @@ class NativeActivity : ComponentActivity() {
             }
             NativeHome(model, report, running, offline, ::inspect) { section ->
                 offline = !online()
-                if (!offline) model.openWeb {
-                    if (!isFinishing && !isDestroyed)
-                        startActivity(Intent(this, MainActivity::class.java).putExtra("nativeSection", section))
+                if (!offline && section in browserPages) {
+                    val host = if (section == "login") "lemo67.com" else BuildConfig.LEMO_HOST
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://$host/$section")))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -115,6 +113,8 @@ private fun Inventory.summary() = buildString {
     append("\n仅检查本机副本，未接管上传。")
 }
 
+private val browserPages = setOf("search", "kits", "mod-parts", "publish", "cabinet", "me", "help", "login")
+
 private data class Page(val label: String, val icon: ImageVector, val title: String, val links: List<Pair<String, String>>)
 private val pages = listOf(
     Page("首页", Icons.Default.Home, "乐模国际版", listOf("搜索作品" to "search")),
@@ -139,6 +139,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
         if (account != null && login) { login = false; index = 3 }
     }
     val grid = key(account?.owner) { rememberShelfState() }
+    var catalog by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(colorResource(R.color.lemo_bg_page)).safeDrawingPadding().imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -151,10 +152,27 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
             key(form.owner, form.id) {
                 ShelfEditor(model, form) {
                     index = 3
+                    catalog = false
                     grid.selected = null
                     grid.tab = 0
                     grid.showDrafts = false
                     scope.launch { grid.grids[0].scrollToItem(0) }
+                }
+            }
+            return@Column
+        }
+        if (catalog) {
+            BackHandler { catalog = false }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Tool("‹ 返回") { catalog = false }
+                Label("模型资料库", 18, bold = true)
+                Spacer(Modifier.weight(1f))
+                Tool("网页版", true) { open("kits") }
+            }
+            KitBrowser(Modifier.weight(1f).fillMaxWidth()) { kit ->
+                if (account == null) login = true else {
+                    model.edit()
+                    model.form?.let { model.change(it.copy(name = kit.name.take(60))) }
                 }
             }
             return@Column
@@ -174,7 +192,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                     Spacer(Modifier.width(12.dp))
                     Label(page.title, 23, bold = true)
                     Spacer(Modifier.weight(1f))
-                    Label("原生预览", 13, muted)
+                    Label(if (BuildConfig.DEBUG) "原生预览" else "Android", 13, muted)
                 }
                 if (index == 2 && account != null) Primary("添加藏品", true) { model.edit() }
                 if (index == 0 || index == 3 || index == 4) {
@@ -191,7 +209,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                         if (model.busy && account != null) Label("正在更新展柜，已保存的内容可继续浏览。", 14, muted)
                         if (model.notice.isNotEmpty()) Label(model.notice, 14)
                     }
-                    if (index != 4 && account == null) Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
+                    if (index != 4 && account == null && BuildConfig.LEMO_HOST == "lemo67.com") Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label("旧版展柜", 16, bold = true)
                         Label(when {
@@ -217,12 +235,12 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                 if (index == 0 || index == 4) key(account?.owner, index) {
                     InternationalCommunity(model, manage = index == 4, signIn = { login = true })
                 }
-                Label("共享服务", 13, muted, true)
+                Label("在线服务由浏览器打开，需独立登录", 13, muted, true)
                 if (offline) Label("当前离线，联网后请重新点选。仍可检查本机展柜。", 13, muted)
                 Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))) {
                     page.links.forEachIndexed { position, (label, path) ->
                         if (position > 0) Spacer(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(divider))
-                        Action(Modifier.fillMaxWidth(), click = { open(path) }, enabled = !model.busy) { color ->
+                        Action(Modifier.fillMaxWidth(), click = { if (path == "kits") catalog = true else open(path) }, enabled = !model.busy) { color ->
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Label(label, 15, color)
                                 Spacer(Modifier.weight(1f))
@@ -250,35 +268,5 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
                 }
             }
         }
-    }
-}
-
-// 与站点 tokens.css 对齐，系统减少动态效果时仅改变前景。
-internal val muted = Color(0xff666666)
-internal val ink = Color(0xff333333)
-internal val soft = Color(0xfffff0f2)
-private val divider = Color(0xffeeeeee)
-
-@Composable
-internal fun Label(value: String, size: Int, color: Color = ink, bold: Boolean = false) =
-    BasicText(value, style = TextStyle(color = color, fontSize = size.sp, lineHeight = (size + 8).sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal))
-
-@Composable
-internal fun Action(modifier: Modifier, click: () -> Unit, normal: Color = ink, solid: Boolean = false,
-                   enabled: Boolean = true, content: @Composable (Color) -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val context = LocalContext.current
-    val shrink = pressed && android.provider.Settings.Global.getFloat(
-        context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-    Box(Modifier.scale(if (shrink) .98f else 1f).then(modifier)
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button,
-            enabled = enabled, onClick = click), contentAlignment = Alignment.Center) {
-        content(when {
-            pressed -> if (solid) soft else colorResource(R.color.lemo_primary)
-            solid -> Color.White
-            else -> normal
-        })
     }
 }
