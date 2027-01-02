@@ -108,8 +108,14 @@
 生产资料库使用私有 OSS 的 mod-parts/kit-covers/，由自有 CDN 签名分发。清单只保存型号、署名、原页面和带内容摘要的文件名，不接受站外图片 URL。列表、想买清单和首屏预加载使用配对的 -thumb.webp，详情取归档原图。来源页供点击查看，禁止把原页面当作图片回退。站内已有图库优先，本地 mock 采集核对与正式库隔离。
 
 1. 素材保留在私有目录。每款准备 <id>.original.<format> 与 <id>.list.webp，index.json 为记录数组，包含 id、name、brand、productNo、site、page、format（jpeg/png/webp）、sha256（原图摘要）、list（缩略图字节数）。核对型号、版本、出处和权利范围。合并旧记录后生成全量清单。
-2. 运行 node scripts/prepare-kit-oss.mjs 私有目录 批次名。输出位于 .model-sync/批次名。核对型号数、两倍文件数和摘要。只把 objects 内容发布至上述固定前缀，凭据由服务端注入。rclone copy 以包含 mod-parts/kit-covers/ 的目录为源、桶根为目标，使用 --no-traverse --no-check-dest，不能列桶。按 checks.txt 从签名 CDN 读回校验内容与类型。不要把 index.json 或任何凭据发布到桶。
-3. 保存旧清单备份，将核对完成的最终清单保存为 catalog-gallery.json，原子替换到 Web 只读挂载 .model-sync/public-covers/ 下，在 publicKitCovers.ts 更新 coverDigest 并重发 Web。清单更换与代码切换需协调，摘要不符时停止出图。回滚时恢复匹配的清单与镜像。长期保留有引用的对象，不能按改件孤儿文件删除。
+2. 运行 node scripts/prepare-kit-oss.mjs 私有目录 批次名。输出位于 .model-sync/批次名。打包须使用全新批次名，输出内容相同的 catalog-gallery.json 和 catalog-<SHA256>.json。核对型号数、全部主副图数量、配对缩略图数量和摘要。只把 objects 内容发布至上述固定前缀，凭据由服务端注入。rclone copy 以包含 mod-parts/kit-covers/ 的目录为源、桶根为目标，使用 --no-traverse --no-check-dest，不能列桶。按 checks.txt 从签名 CDN 读回校验内容与类型。不要把 index.json 或任何凭据发布到桶。
+3. 仅在权利和数据核验通过且获准发布后切换。保留旧批次和镜像。放入经验证的版本文件，原子替换 .model-sync/public-covers/catalog-gallery.json，同步更新 coverDigest 并重发 Web。Web 优先读取对应的版本文件，仅当缺失时读取固定文件名，两者均须匹配同一摘要。品牌、配色、详情、向量等离线工具仍读固定文件名，须与 Web 使用同批数据。回滚时同时恢复旧清单、向量与匹配镜像。长期保留有引用的对象，不能按改件孤儿文件删除。
+
+### 高清候选批次离线核对（#187）
+
+候选清单含 883 款、3,943 张图，850 款有多图。阿努比斯和温侯使用原型展示图。候选摘要只在离线测试中固定。来源页、署名和私有存储均不能代替授权记录。
+
+在独立工作树设置环境变量 LEMO_GALLERY_BASE（现行清单文件）、LEMO_GALLERY_CANDIDATE（候选清单文件）、LEMO_GALLERY_REVIEW（私有 JSON 数组，每条含原图文件名 file、允许公开展示的布尔值 publicDisplay、授权凭据编号 evidence），以及 LEMO_SYNC_DIR（包含 public-covers/clip-images.json 的目录）。运行 `npx vitest run tests/kit-gallery-audit.test.ts`。沿用现行解析器逐项比对型号和图名。仅有旧文件名的向量不适用于换图，需用同一模型重新生成。缺向量、库不可用或凭据不全时核对失败。记录只用于查漏，发布前仍须人工审阅凭据适用范围。核对后清除上述临时环境变量。
 
 ### 多图与参数
 
