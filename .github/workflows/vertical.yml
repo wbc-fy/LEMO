@@ -70,7 +70,16 @@ jobs:
           set -euo pipefail
           sudo chown "$(id -u)" /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --device pixel_2 --name "$LEMO_HANDOFF_AVD" --package "system-images;android-35;google_apis;x86_64"
+          # cmdline-tools 与模拟器可能使用不同的默认用户目录，统一指向本作业临时目录。
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd_path="$ANDROID_AVD_HOME/$LEMO_HANDOFF_AVD.avd"
+          echo no | avdmanager create avd --name "$LEMO_HANDOFF_AVD" --path "$avd_path" --package "system-images;android-35;google_apis;x86_64"
+          test -s "$avd_path/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/$LEMO_HANDOFF_AVD.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx "$LEMO_HANDOFF_AVD"
           # 独立托管主机使用模拟器可自动注册的端口。固定序列号，不自动选设备。
           adb start-server
           df -h "$HOME"
