@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useCatalogState } from "./useSiteCatalog";
-import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
+import { useMemo } from "react";
+import { useCatalogReader, useCatalogState } from "./useSiteCatalog";
 import { readOrder } from "./KitPrices";
 import { timeoutSignal } from "@/lib/timeoutSignal";
 import { listSiteDayQuotes } from "@/lib/api/kits/prices";
@@ -17,7 +16,7 @@ export async function readTrends(path:string, signal:AbortSignal) {
 
 // 此层只读取本站授权数据，不单独决定排序、筛选或分页。
 export function useSiteLibrary(enabled: boolean, priceWindow: number, retry: number) {
-  const [read] = useState(createSiteCatalogReader);
+  const read = useCatalogReader();
   const load = useMemo(() => {
     let previous: Awaited<ReturnType<typeof snapshot>> | undefined;
     async function snapshot() {

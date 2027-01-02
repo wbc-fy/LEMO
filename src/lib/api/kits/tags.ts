@@ -34,7 +34,7 @@ export async function load(query:Record<string,string>):Promise<Result> {
   const result = tagPage(new URLSearchParams(query),rows.map(row=>({kit:{...row,id:row.kitId}})),
     snapshots, kit=>kit.images);
   if (!query.id && result.items.length) {
-    const { siteKitBatch } = await import("../cabinet/modTags");
+    const { siteKitBatch } = await import("./catalog");
     const kits = await siteKitBatch(result.items.map(row=>row.kitId),true);
     if (client.authStore.token !== token) throw Error("登录已变化");
     for (const row of result.items) {

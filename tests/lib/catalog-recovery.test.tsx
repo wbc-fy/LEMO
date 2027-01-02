@@ -17,7 +17,7 @@ vi.mock("@/lib/api/core/site-refresh", () => ({
     return () => {active=false;};
   },
 }));
-vi.mock("@/lib/api/cabinet/modTags",()=>({
+vi.mock("@/lib/api/kits/catalog",()=>({
   createSiteCatalogReader:()=>async()=>[{id:"kit:"+data.id,name:"测试机体"}],
 }));
 vi.mock("@/lib/pocketbase", () => {

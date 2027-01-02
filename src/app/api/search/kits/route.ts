@@ -57,7 +57,9 @@ async function summaries(ids: string[], live: Awaited<ReturnType<typeof kitIndex
 export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
-  return search(parsed.data);
+  // 仅本站授权目录可参与匹配。摘要、旧协议及匿名预加载仍只读公开索引。
+  const scoped = sharedAccount && parsed.data.view === "library" && !parsed.data.trend && request.headers.has("authorization");
+  return search(parsed.data, false, scoped ? request : undefined);
 }
 
 // 固定的匿名目录才允许 GET。搜索词、走势和筛选仍走原来的 POST。
@@ -68,25 +70,29 @@ export function GET(request: Request) {
 
 const packed = new WeakMap<Awaited<ReturnType<typeof kitIndex>>, { bank: string; body: string }>();
 
-async function search({ view, trend, page, ...query }: z.infer<typeof schema>, catalog = false) {
+async function search({ view, trend, page, ...query }: z.infer<typeof schema>, catalog = false, request?: Request) {
   if (!query.keyword && !view) return new Response(null, { status: 400 });
   try {
     if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
       return new Response(null, { status: 400 });
     }
-    const index = await kitIndex();
-    const { entries, results, live } = index;
+    const [index, site] = await Promise.all([
+      kitIndex(),
+      request ? import("@/lib/siteDiscovery.server").then(m => m.discoveryCatalog(request,"keywords")).catch(() => undefined) : undefined,
+    ]);
+    const { results, live } = index;
+    const entries = site ? [...index.entries, ...site.entries] : index.entries;
     const trends = trend ? new Set(await currentTrends()) : null;
     const key = hash(JSON.stringify([query, !!view]));
-    let matches = trends ? undefined : results.get(key);
+    let matches = trends || request ? undefined : results.get(key);
     const brandRows = query.brand || trends ? entries.filter(({kit}) =>
       (query.catalog === false || !query.brand || kit.brand === query.brand) && (!trends || trends.has(kit.id))) : entries;
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
-      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword), sharedAccount);
+      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword), sharedAccount && !request);
       orderKits(matches.rows, query);
-      if (!trends) {
+      if (!trends && !request) {
         if (results.size >= 32) results.delete(results.keys().next().value!);
         results.set(key, matches);
       }
@@ -117,7 +123,9 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
         packed.set(index, { bank, body });
         return new Response(body, { headers });
       }
-      return Response.json({ facets, bank, kind, hints, scores:matches.scores, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [] });
+      return Response.json({ facets, bank, kind, hints, scores:matches.scores, lines: query.brand ? lineCounts(brandRows.map(row => row.kit)) : [],
+        scoped: request ? true : undefined, partial: request && !site ? true : undefined },
+        request ? {headers:{"Cache-Control":"private, no-store"}} : undefined);
     }
     const start = (page - 1) * KIT_PAGE_SIZE;
     const ids = rows.slice(start, start + KIT_PAGE_SIZE).map(k => k.id);

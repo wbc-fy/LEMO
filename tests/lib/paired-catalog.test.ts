@@ -1,11 +1,12 @@
 import { pbSide } from "@lemo/api-client/site-routing";
 import { readSiteSnapshots } from "@/lib/kitTags/catalog";
 import { tagPage } from "@/lib/kitTags/page";
-import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
+import { createSiteCatalogReader } from "@/lib/api/kits/catalog";
 import { matchesKit } from "@/lib/kitMatching";
 import { beforeEach, expect, it, vi } from "vitest";
 import { withoutKit } from "@lemo/cabinet/links";
-import { getModPartInstances, siteKitDetail, siteKitBatch } from "@/lib/api/cabinet/modTags";
+import { getModPartInstances } from "@/lib/api/cabinet/modTags";
+import { siteKitDetail, siteKitBatch } from "@/lib/api/kits/catalog";
 import { taggedModels, taggedPosts } from "@/lib/api/tagHub";
 import { tagKey } from "@/lib/siteTags";
 

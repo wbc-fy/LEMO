@@ -54,3 +54,29 @@ it("索引故障只匿名读取固定公共字段，条码、组合词、产品�
   expect(f.tools).not.toHaveBeenCalled();
   expect(fetch).toHaveBeenCalledWith("https://tools.example/api/kit-titles",expect.not.objectContaining({body:expect.anything()}));
 });
+
+it("完整检索只向本站提交授权，沿用统一顺序，换票拒收在途结果", async()=>{
+  const facets = [site,shared];
+  const fetch = vi.fn(async()=>Response.json({scoped:true,facets,lines:[],kind:"exact"}));
+  vi.stubGlobal("fetch",fetch);
+  const query = {...base,keyword:"铁啸",trend:false};
+  expect((await combinedCandidates(query,[site])).facets).toEqual(facets);
+  expect(fetch).toHaveBeenCalledWith("/api/search/kits",expect.objectContaining({
+    mode:"same-origin",redirect:"error",headers:expect.objectContaining({Authorization:"Bearer owner"}),
+  }));
+  const pending = combinedCandidates(query,[site]);
+  f.token="new";
+  await expect(pending).rejects.toThrow("账号已变化");
+});
+
+it("匿名首页预载复用后不混入私有型号，热门缺源时只返回已知结果",async()=>{
+  const page = {facets:[shared],kind:"exact" as const,lines:[]};
+  const blank = {keyword:"",grade:"",brand:"",scale:"",trend:false};
+  const result = await combinedCandidates(blank,[site],undefined,Promise.resolve(page));
+  expect(result.facets).toEqual([shared,site]);
+  expect(page.facets).toEqual([shared]);
+  const trends = await combinedCandidates({...blank,trend:true},[site],[site.id],null);
+  expect(trends.partial).toBe(true);
+  expect(trends.facets).toEqual([site]);
+  await expect(combinedCandidates({...blank,trend:true},[],[],null)).rejects.toThrow();
+});

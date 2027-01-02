@@ -55,7 +55,7 @@ async function targetIndex(items: NotificationItem[]) {
     query("users", "id", people, "id,handle"),
     query("kits", "id", kits, "id,name"),
     query("owned_models", "id", owned, "id,modelName"),
-    siteKeys.length ? import("./cabinet/modTags").then(m=>m.siteKitBatch(siteKeys)).catch(()=>[]) : [],
+    siteKeys.length ? import("./kits/catalog").then(m=>m.siteKitBatch(siteKeys)).catch(()=>[]) : [],
   ]);
   for (const row of localKits) kitRows.push({id:row.id,name:row.title});
   return {

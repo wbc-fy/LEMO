@@ -13,10 +13,10 @@ vi.mock("@/lib/api/core/site-routing",async base=>({
   ...await base<typeof import("@/lib/api/core/site-routing")>(),sharedAccount:true,
 }));
 vi.mock("@/features/kits/useSiteCatalog",()=>({
+  useCatalogReader:()=>vi.fn(),
   useCatalogState:()=>({value:f.site,failed:false,loading:false}),
 }));
 vi.mock("@/features/kits/KitCovers",()=>({useKitCover:()=>undefined}));
-vi.mock("@/lib/api/cabinet/modTags",()=>({createSiteCatalogReader:()=>vi.fn()}));
 vi.mock("@/lib/api/kits/search",()=>({
   combinedCandidates:f.index,kitsByIds:f.hydrate,KIT_PAGE_SIZE:2,
 }));

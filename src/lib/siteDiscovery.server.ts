@@ -50,8 +50,8 @@ async function fingerprint(url:string, init:RequestInit, signal:AbortSignal):Pro
   return {grid,vector:encoded?.vector};
 }
 
-async function discoveryCatalog(request:Request, mode:"images" | "semantic" | "text", source?:string):Promise<SearchIndex | undefined> {
-  const images = mode !== "text";
+export async function discoveryCatalog(request:Request, mode:"images" | "semantic" | "text" | "keywords", source?:string):Promise<SearchIndex | undefined> {
+  const images = mode === "images" || mode === "semantic";
   const routes = configuredRoutes();
   const authorization = request.headers.get("authorization") || "";
   if (!routes || !authorization) return;
@@ -74,8 +74,9 @@ async function discoveryCatalog(request:Request, mode:"images" | "semantic" | "t
     const id = "kit:"+row.id;
     const kit = kitSchema.parse({...row,id,name:row.title});
     const tags = resolveTags(id,row.review.edition,[],{kit:id,...row.review});
-    const labels = tags.tags.filter(usable).map(tag=>tag.label);
+    const labels = tags.tags.filter(usable).flatMap(tag=>[tag.label,...tag.aliases]);
     result.entries.push({kit,text:kitSearchText(kit,labels)});
+    if (mode === "keywords") continue;
     if (accessory.test(kit.name) || (kit.productType && !["拼装","成品"].includes(kit.productType))) continue;
     const record = indexKit({id,name:kit.name,brand:kit.brand || "未知厂商",grade:kit.grade || "",updated:revision ?? ""});
     const type = category(record,labels.join(" "));
@@ -89,6 +90,7 @@ async function discoveryCatalog(request:Request, mode:"images" | "semantic" | "t
     result.looks.set(id,{id,name:kit.name,brand:kit.brand || "",kind:type==="其他"?"":type,files,
       identity:files.length ? photoIdentity(kit) : undefined,tags,key:tags.revision});
   }
+  if (mode === "keywords") return result;
   splitConflictingScales(result.looks);
   if (source?.startsWith("kit:") && !result.looks.has(source)) return result;
   // 冷启动先取各款首图，一轮最多 18 张缩略图、三个并发。重试时继续未完成的视角。

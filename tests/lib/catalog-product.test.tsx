@@ -10,7 +10,8 @@ import { KitHit } from "@/features/kits/KitHit";
 const site = vi.hoisted(() => ({
   readKits:vi.fn(), token:"owner", notify: () => {}, pending: [] as Promise<void>[],
 }));
-vi.mock("@/lib/api/cabinet/modTags",()=>({
+vi.mock("@/lib/api/kits/catalog",()=>({
+  createSiteCatalogReader:()=>vi.fn(),
   requestKits: async (query:Record<string,string>)=>{
     const url=new URL("/api/lemo/site-kits?"+new URLSearchParams(query),"https://catalog.invalid");
     const data=await (await fetch(url,{headers:{Authorization:site.token}})).json();
@@ -34,7 +35,7 @@ vi.mock("@/lib/api/core/site-refresh", () => ({
 }));
 vi.mock("@/features/auth/useAuth",()=>({useAuth:()=>({user:{id:"owner"},ready:true})}));
 vi.mock("@/components/ui/Toast",()=>({useToast:()=>({show:vi.fn()})}));
-vi.mock("@/lib/api/kits/search",()=>({kitsByIds:site.readKits,watchedKits:async()=>[]}));
+vi.mock("@/lib/api/kits/search",()=>({kitsByIds:site.readKits,watchedSiteRows:site.readKits,watchedKits:async()=>[]}));
 vi.mock("@/lib/api/kits/releases",()=>({releaseFeed:async()=>[]}));
 vi.mock("@/features/kits/KitCovers",()=>({useKitCover:()=>undefined}));
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { catalogCandidates, mergeCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
+import { catalogCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { orderLibrary } from "@/lib/kitDiscovery";
 import { acknowledge, emptyWatch, watchUpdates } from "@/lib/kitWatch";
 
@@ -8,7 +8,7 @@ const local = {...common,id:"kit:"+common.id,name:"特别款",releaseDate:"2026-
 const other = {...common,id:"sitefixture0002",name:"另一款",releaseDate:"2026-02-01"};
 const opts = {keyword:"",trend:false,brand:"甲厂",grade:"",scale:""};
 const taste = {seed:1,owned:new Set<string>(),watch:emptyWatch,now:Date.UTC(2026,0,1)};
-const combined = mergeCandidates(catalogCandidates([common,other],opts),catalogCandidates([local],opts));
+const combined = catalogCandidates([common,other,local],opts);
 
 it("两库同号独立，产品线合计后全局排序，缺价款不借用同号报价",()=>{
   expect(combined.lines.reduce((sum,[,n])=>sum+n,0)).toBe(3);
@@ -22,14 +22,14 @@ it("两库同号独立，产品线合计后全局排序，缺价款不借用同�
 
 it("合并后只有一个分页序列，精确命中压过另一库的推荐",()=>{
   const large = Array.from({length:KIT_PAGE_SIZE},(_,i)=>({...common,id:String(i)}));
-  const publicIndex = catalogCandidates(large,opts);
-  const site = catalogCandidates([local],opts);
-  const {facets} = mergeCandidates(publicIndex,site);
-  expect(facets.slice(0,KIT_PAGE_SIZE)).toContainEqual(local);
+  const {facets} = catalogCandidates([...large,local],opts);
   expect(facets.slice(KIT_PAGE_SIZE)).toHaveLength(1);
   expect(new Set(facets.map(k=>k.id)).size).toBe(KIT_PAGE_SIZE+1);
-  expect(mergeCandidates({...publicIndex,kind:"suggested"},site).facets).toEqual([local]);
-  expect(mergeCandidates(publicIndex,{...site,kind:"similar"}).facets).toEqual(publicIndex.facets);
+  for (const exact of [common,local]) {
+    const result = catalogCandidates([common,local],{...opts,keyword:exact.name});
+    expect(result.facets).toEqual([exact]);
+    expect(result.kind).toBe("exact");
+  }
 });
 
 it("品牌关注仅提醒新出现的授权型号，确认后不重复提醒",()=>{
@@ -45,6 +45,6 @@ it("同级匹配用统一分数，精确名称优先于另一目录的部分匹�
   const query = {...opts,keyword:"银河龙"};
   const exact = {...local,name:query.keyword};
   const weak = {...common,name:"银河龙扩展组件"};
-  const result = mergeCandidates(catalogCandidates([weak],query),catalogCandidates([exact],query));
+  const result = catalogCandidates([weak,exact],query);
   expect(result.facets.map(row=>row.id)).toEqual([exact.id,weak.id]);
 });

@@ -19,8 +19,8 @@ vi.mock("@/lib/api/core/site-routing", async base => ({
 }));
 vi.mock("@/features/auth/useAuth", () => ({ useAuth: () => ({ user:{id:"test"} }) }));
 vi.mock("@/features/cabinet/CollectionTagLinks", () => ({ useTagNames: () => ({}) }));
-vi.mock("@/lib/api/cabinet/modTags", async base => ({
-  ...await base<typeof import("@/lib/api/cabinet/modTags")>(),
+vi.mock("@/lib/api/kits/catalog", async base => ({
+  ...await base<typeof import("@/lib/api/kits/catalog")>(),
   createSiteCatalogReader: () => async () => [f.kit, f.other],
   siteKitBatch: async () => [{...f.kit, title:f.kit.name}],
 }));

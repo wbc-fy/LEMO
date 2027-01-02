@@ -1,4 +1,5 @@
-import { linkedModels, publicKitLinks, siteKitBatch } from "./cabinet/modTags";
+import { siteKitBatch } from "./kits/catalog";
+import { linkedModels, publicKitLinks } from "./cabinet/modTags";
 import { siteLink, siteKit } from "@lemo/cabinet/links";
 import { type SiteTag, readTagKey, tagKey } from "../siteTags";
 import { kitLines } from "../kitLines";
