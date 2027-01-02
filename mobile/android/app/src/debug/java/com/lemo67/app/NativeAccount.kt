@@ -147,6 +147,17 @@ internal open class NativeApi {
     internal open fun patch(path: String, token: String, body: JSONObject?, album: List<UploadImage>? = null) =
         JSONObject(String(request(path, token, body, 4 * 1024 * 1024, method = "PATCH", album = album), Charsets.UTF_8))
 
+    fun resolveProduct(key: String): JSONObject {
+        val website = if (base == "https://api.lemo67.com") "https://lemo67.com" else base
+        // 只发公开发行键，禁止向网页发送账号凭证。
+        return JSONObject(String(request("/api/kit-releases/resolve?key=$key", null, null, 8192, website), Charsets.UTF_8))
+    }
+
+    fun deleteNote(id: String, token: String) {
+        require(ownerPattern.matches(id))
+        request("/api/collections/owned_model_parts/records/$id", token, null, 8192, method = "DELETE")
+    }
+
     fun photo(path: String, token: String): ByteArray {
         val limit = 8 * 1024 * 1024
         if (!path.startsWith("/api/cabinet/photos?")) return request(path, token, null, limit)

@@ -6,12 +6,14 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      - "src/lib/kitReleaseSeed.json"
       - "apps/android-cn/**"
       - ".github/workflows/android-app.yml"
   push:
     branches: [main]
     paths:
       - "mobile/**"
+      - "src/lib/kitReleaseSeed.json"
       - "apps/android-cn/**"
       - ".github/workflows/android-app.yml"
   workflow_dispatch:
@@ -113,6 +115,10 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.lemo67.pocket'"
           if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then exit 1; fi
 
+          native=android/pocket/native/build/outputs/apk/debug/pocketNative-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$native" | grep -F "package: name='com.lemo67.pocket.nativeapp'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$native" | grep -F "android.permission.INTERNET"
+
       - name: 验证国际站原生桥与正式配置
         env:
           LEMO_APP_TARGET: global
@@ -122,6 +128,13 @@ jobs:
           npm run sync
           cd android
           ./gradlew :app:verifyReleaseConfig :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+
+      - name: 核对国际原生与随身版打包的离线目录
+        run: |
+          set -eo pipefail
+          for apk in android/app/build/outputs/apk/release/*.apk android/pocket/build/outputs/apk/debug/pocket-debug.apk android/pocket/native/build/outputs/apk/debug/pocketNative-debug.apk; do
+            unzip -p "$apk" assets/kitReleaseSeed.json | cmp - ../src/lib/kitReleaseSeed.json
+          done
 
   instrumentation:
     name: Instrumentation smoke (manual, needs KVM)

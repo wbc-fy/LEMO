@@ -74,3 +74,21 @@ it("老队列回执丢失后按现有关系幂等收敛，不清理另一台设�
   expect(db.add).not.toHaveBeenCalled();
   expect(db.drop).not.toHaveBeenCalled();
 });
+
+it("原生改件说明在网页替换时先写后删，重试只删除已确认的旧行", async () => {
+  const old = {id:"old", modPartId:"", note:"原生说明"};
+  const next = {id:"new", modPartId:"", note:"网页说明"};
+  const replace = () => syncOwnedModTags("m",[],next.note,"owner",[],[old]);
+  db.read.mockResolvedValue([old]);
+  db.drop.mockRejectedValueOnce(Error("断网"));
+  expect(await replace()).toBe(false);
+  expect(db.add).toHaveBeenCalledBefore(db.drop);
+  db.read.mockResolvedValue([old,next]);
+  expect(await replace()).toBe(true);
+  expect(db.add).toHaveBeenCalledTimes(1);
+  expect(db.drop).toHaveBeenLastCalledWith("owner","old",false);
+  db.read.mockResolvedValue([{...old,id:"another",note:"另一台设备"}]);
+  expect(await replace()).toBe(false);
+  expect(db.drop).toHaveBeenCalledTimes(2);
+  expect(db.add).toHaveBeenCalledTimes(1);
+});

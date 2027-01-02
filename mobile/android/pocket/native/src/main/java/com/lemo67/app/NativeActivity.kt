@@ -122,25 +122,25 @@ private fun PocketHome(model: ShelfModel, offline: Boolean, touched: Long, open:
     var catalog by rememberSaveable { mutableStateOf(false) }
     var guide by rememberSaveable { mutableStateOf(false) }
     var login by rememberSaveable { mutableStateOf(false) }
-    var pendingName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingKit by rememberSaveable { mutableStateOf<KitSelection?>(null) }
     val grid = key(account?.owner) { rememberShelfState() }
     val holder = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
-    fun add(name: String) {
+    fun add(kit: KitSelection) {
         model.edit()
-        model.form?.let { model.change(it.copy(name = name.take(60))) }
+        model.form?.let { model.change(kit.prefill(it)) }
     }
     LaunchedEffect(account?.owner, login) {
         model.selectOwner(account?.owner)
         if (account != null && login) {
             login = false
-            pendingName?.let { add(it) }
-            pendingName = null
+            pendingKit?.let { add(it) }
+            pendingKit = null
         }
     }
     LaunchedEffect(model.pending) { if (model.pending != null) login = true }
     if (login && account == null) {
-        SignIn(model, offline, { login = false; pendingName = null }, { open("login") })
+        SignIn(model, offline, { login = false; pendingKit = null }, { open("login") })
         return
     }
     val form = model.form
@@ -172,8 +172,9 @@ private fun PocketHome(model: ShelfModel, offline: Boolean, touched: Long, open:
                             Tool("网页版", true) { open("kits") }
                         }
                         KitBrowser(Modifier.weight(1f).fillMaxWidth()) { kit ->
-                            if (account == null) { pendingName = kit.name; login = true }
-                            else add(kit.name)
+                            val choice = KitSelection(kit)
+                            if (account == null) { pendingKit = choice; login = true }
+                            else add(choice)
                         }
                     }
                 } else if (account != null) {

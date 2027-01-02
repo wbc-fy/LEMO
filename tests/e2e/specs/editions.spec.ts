@@ -25,6 +25,12 @@ test("国际站能读取工具站的预检拒绝响应，不会把登录凭据�
 
 test("两端匿名型号库、关键词检索与相似款共用公开目录，拒绝本站编号", async ({ request }) => {
   const read = async (origin: string) => {
+    const resolved = await request.get(origin + "/api/kit-releases/resolve?key=bandai-4580886848690");
+    expect(resolved.status()).toBe(200);
+    expect(await resolved.json()).toEqual({
+      key:"bandai-4580886848690",
+      product:{ kitId:"releasekit00001", brand:"万代", productLine:"万代 · 高达" },
+    });
     const lists = [];
     for (const keyword of ["", "图库测试机甲"]) {
       const result = await request.post(origin + "/api/search/kits", {

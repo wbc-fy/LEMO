@@ -10,8 +10,8 @@ android {
         targetSdk rootProject.ext.targetSdkVersion
         buildConfigField 'String', 'LEMO_HOST', '"lemo67.net"'
         buildConfigField 'String', 'NATIVE_BASE', '"https://api.lemo67.com"'
-        versionCode 2
-        versionName '0.2.0-preview'
+        versionCode 3
+        versionName '0.2.1-preview'
     }
     buildFeatures { compose true; buildConfig true }
     composeOptions { kotlinCompilerExtensionVersion '1.5.15' }
@@ -58,6 +58,7 @@ dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.collection:collection:1.4.4'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     implementation 'androidx.room:room-runtime:2.6.1'
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
     implementation 'androidx.startup:startup-runtime:1.1.1'
