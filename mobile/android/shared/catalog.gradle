@@ -2,6 +2,7 @@
 def catalogDir = layout.buildDirectory.dir('generated/kitAssets')
 def catalog = tasks.register('prepareCatalog', Sync) {
     from(rootProject.file('../../src/lib/kitReleaseSeed.json'))
+    from(rootProject.file('../../src/features/cabinet/coverPresets.json'))
     into(catalogDir)
 }
 android.sourceSets.main.assets.srcDir(catalogDir)

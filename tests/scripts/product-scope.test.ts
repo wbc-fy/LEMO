@@ -30,7 +30,8 @@ it("国际安卓原生入口读取网页账号、草稿和队列时联验原站"
   for (const path of [root + "assets/legacy-cabinet.js", app + "LegacyProbe.kt", app + "CabinetArchive.kt",
     app + "LegacyHandoff.kt", app + "ShelfLegacyForms.kt","tests/pocketbase/android-handoff.mjs",
     "mobile/android/app/src/androidTest/java/com/lemo67/app/ShelfHandoffTest.kt"]) {
-    expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-global"]);
+    expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-global",
+      ...(path.endsWith("ShelfLegacyForms.kt") ? ["android-pocket"] : [])]);
   }
   expect(productScope([app + "InternationalCommunity.kt"]).targets)
     .toEqual(["web-cn", "web-global", "android-global", "community"]);
@@ -80,7 +81,7 @@ it("随身独立交付，共用代码和根工作流覆盖实际原生消费者"
     .toEqual(["android-cn", "android-global", "android-pocket"]);
   expect(productScope(["mobile/android/app/src/international/AndroidManifest.xml"]).targets).toEqual(["android-global"]);
   expect(productScope(["mobile/android/app/src/debug/java/com/lemo67/app/ShelfMutations.kt"]).targets)
-    .toEqual(["web-cn", "android-global"]);
+    .toEqual(["web-cn", "android-global", "android-pocket"]);
 });
 
 it("共享检索与验证脚本都有明确影响范围", () => {
@@ -106,4 +107,14 @@ it("产品源码目录的已跟踪输入都有明确映射，新目录仍按未�
     expect(productScope(["src/lib/"+file+".ts"]).targets).toEqual(pages);
   }
   expect(productScope(["src/lib/new-unclassified.ts"]).unknown).toHaveLength(1);
+});
+
+it("随身原生按 Gradle 源集联验，保留各自的身份入口", () => {
+  const root = "mobile/android/app/src/debug/java/com/lemo67/app/";
+  for (const file of ["ShelfEditor.kt","ShelfSetDraft.kt","ShelfDatabase.java","SignIn.kt","NativeAccount.kt","BackgroundGuide.kt"])
+    expect(productScope([root + file]).targets).toContain("android-pocket");
+  for (const file of ["ShelfIntegrations.kt","NativeActivity.kt","LegacyHandoff.kt","LegacyProbe.kt"])
+    expect(productScope([root + file]).targets).not.toContain("android-pocket");
+  expect(productScope(["src/features/cabinet/coverPresets.json"]).targets).toEqual([...pages,"android-pocket"]);
+  expect(productScope([".github/workflows/vertical.yml"]).targets).toEqual(["web-cn","web-global","android-global"]);
 });

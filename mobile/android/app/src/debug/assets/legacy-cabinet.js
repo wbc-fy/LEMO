@@ -78,6 +78,13 @@
   const pick = (value, keys) => Object.fromEntries(keys.split(" ").filter(k => value?.[k] !== undefined)
     .map(k => [k,value[k]]));
   const values = input => pick(input, "name modelName brand status boxes price kitId productLine marketPartIds addedAt craftNote note modNote modPartIds privateThought isPublic coverIndex");
+  function queuedItem(item) {
+    const result = {...values(item), id:item.id, ownerId:tool};
+    // 照片另行分块，封面只允许展示字段，禁止复制私有地址。
+    if (Array.isArray(item.cover?.gradient) && item.cover.gradient.length === 2 &&
+        item.cover.gradient.every(c => /^#[a-f0-9]{6}$/i.test(c))) result._preset = pick(item.cover,"gradient emoji");
+    return result;
+  }
   function saveEdit(id, draft) {
     if (!draft?.values || !Array.isArray(draft.changed)) throw Error();
     const row = { id, tagsLoaded:draft.tagsLoaded === true, base:draft.base, changed:draft.changed, values:values(draft.values), images:[] };
@@ -142,7 +149,7 @@
           draft:data.draft ? values(data.draft) : null,
           setDraft:data.setDraft ? pick(data.setDraft,"title subtitle coverIndex blocks") : null,
           edits:[...editsById.values()],
-          tasks:tasks.map(t => ({item:{...values(t.item), id:t.item.id,ownerId:tool},
+          tasks:tasks.map(t => ({item:queuedItem(t.item),
             ...pick(t,"images parts modNote coverIndex queueId")})) };
       }
       if (!Array.isArray(models) || models.some(row => row.ownerId !== owner)) throw Error();

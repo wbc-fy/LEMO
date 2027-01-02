@@ -82,8 +82,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Tool("‹ 返回编辑") { pickingKit = false }
             KitBrowser(Modifier.weight(1f).fillMaxWidth()) { kit ->
-                change(form.copy(name = form.name.ifBlank { kit.name.take(60) }, brand = kit.brand,
-                    releaseJan = kit.jan, detachKit = false))
+                change(form.selectKit(kit.name, kit.brand, kit.jan))
                 pickingKit = false
             }
         }
@@ -178,7 +177,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
                         }
                     }
                     if (form.releaseJan.isNotEmpty()) Label("待核对型号 · " + form.releaseJan, 13, muted)
-                    else if (form.changeKit()) Label("保存后解除原型号和产品线", 13, muted)
+                    else if (form.changeKit() && (form.detachKit || !form.original.has("_desiredKit"))) Label("保存后解除原型号和产品线", 13, muted)
                 }
                 Field("品牌", form.brand, "选填", 30, enabled && (form.isNew || form.original.has(KIT_ROWS))) { change(form.copy(brand = it, releaseJan = if (it == form.brand) form.releaseJan else "")) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,6 +191,29 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
                 Field("入柜日期", form.date, "年-月-日", 10, enabled) { change(form.copy(date = it)) }
                 Field("私人备注", form.note, "只有自己可见", 500, enabled) { change(form.copy(note = it)) }
                 Field("制作说明", form.craft, "选填，藏品公开后可见", 500, enabled) { change(form.copy(craft = it)) }
+                val source = form.original
+                source.optJSONObject("_preset")?.takeIf { form.frames.isEmpty() }?.let {
+                    Label("旧版封面 " + it.optString("emoji"), 14, muted)
+                }
+                if (source.has("_desiredKit") && !form.detachKit && form.releaseJan.isBlank() &&
+                    form.brand.trim() == source.optString("_desiredBrand")) {
+                    Label("旧稿型号 " + source.optString("_desiredKit").ifBlank { "解除" } + " " + source.optString("_desiredLine"), 14, muted)
+                }
+                if (source.has("_pendingNote") && source.optBoolean("_linksChecked")) {
+                    Label("旧稿说明留作参考 · " + source.getString("_pendingNote").ifBlank { "清空" }, 14, muted)
+                }
+                if (source.needsLinkReview()) {
+                    val refs = listOf("_pending_modPartIds","_pending_marketPartIds").flatMap {
+                        source.optJSONArray(it)?.strings().orEmpty()
+                    }
+                    Label("旧稿缺少改件关系基线，请在网页版核对。保留线上关联后可以保存其他修改。" + refs.joinToString("、"), 14, muted)
+                    if (source.has("_pendingNote")) {
+                        Label("旧稿改件说明 · " + source.getString("_pendingNote").ifBlank { "清空" }, 14, muted)
+                    }
+                    Link("保留线上关联，继续编辑", enabled) {
+                        change(form.copy(base = source.put("_linksChecked",true).toString()))
+                    }
+                }
                 val longNotes = form.original.noteRows().noteText().length > 200
                 Field("改件说明", form.mod, if (longNotes) "历史说明超过 200 字，原样保留" else "选填，公开藏品的说明也会公开", 200, enabled && !longNotes) { change(form.copy(mod = it)) }
             }
@@ -215,7 +237,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
 }
 
 @Composable
-private fun Field(title: String, value: String, hint: String, max: Int, enabled: Boolean,
+internal fun Field(title: String, value: String, hint: String, max: Int, enabled: Boolean,
                   type: KeyboardType = KeyboardType.Text, update: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label(title, 14, muted)

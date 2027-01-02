@@ -5,7 +5,7 @@ import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import { IconCheck, IconClose } from "@/components/ui/Icons";
 import { listModPartsPage } from "@/lib/api/modparts";
-import { changeBrand, changeLine, detachProduct, productTags, type ProductTags } from "@/lib/collectionTags";
+import { changeBrand, changeLine, detachProduct, editProduct, productTags, type ProductTags } from "@/lib/collectionTags";
 import { collectionPartLimit } from "@/lib/config";
 import { useBrandOptions } from "@/features/kits/useBrandOptions";
 import { brandCategories } from "@/lib/brandCategories";
@@ -27,7 +27,7 @@ const publicOnly: Kit[] = [];
 const batch = 24;
 
 export default function CollectionTagPicker({ library, initial, allowParts, onSave, cancel }: {
-  library?: { owned: Set<string>; selected?: Kit; keepName?: boolean };
+  library?: { owned: Set<string>; selected?: Kit; keepName?: boolean; existing?: boolean };
   initial: Tags; allowParts: boolean; onSave: (tags: Tags, kit?: Kit) => void; cancel: () => void;
 }) {
   const [tags, setTags] = useState(initial);
@@ -99,7 +99,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const selected = (id: string) => tab === "品牌" ? id === brand : tab === "产品线" ? id === productLine
     : extraKits ? modPartIds.includes(id) : tab === "具体型号" ? id === kitId : (market ? marketPartIds : modPartIds).includes(id);
   function detached() {
-    return detachProduct(tags, library?.selected, library?.keepName);
+    return library?.existing ? editProduct(tags) : detachProduct(tags, library?.selected, library?.keepName);
   }
   function toggle(row: Row) {
     const id = row.id;
@@ -124,7 +124,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       return;
     }
     const next = { ...tags, modPartIds:withoutKit(modPartIds) };
-    const product = productTags(kit, tags.name, library?.keepName ? "" : lastName || names[kitId], productLine);
+    const product = library?.existing ? editProduct({name: tags.name, brand, kitId, productLine}, kit) : productTags(kit, tags.name, library?.keepName ? "" : lastName || names[kitId], productLine);
     if (library) onSave({ ...next, ...product }, kit);
     else {
       setTags({ ...next, ...(selected(kit.id) ? { kitId:"" } : product) });

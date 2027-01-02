@@ -192,6 +192,11 @@ private fun Photo(row: ShelfDatabase.Piece, index: Int, repo: ShelfRepository, l
 
 @Composable
 private fun Drafts(model: ShelfModel, back: () -> Unit) {
+    var selected by remember(model.account?.owner) { mutableStateOf<ShelfDatabase.Change?>(null) }
+    selected?.let { draft ->
+        SetDraftEditor(model, draft) { selected = null }
+        return
+    }
     BackHandler { back() }
     Link("‹  返回展柜", click = back)
     Label("本机草稿", 22, bold = true)
@@ -203,7 +208,9 @@ private fun Drafts(model: ShelfModel, back: () -> Unit) {
                 val saved = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(draft.saved))
                 Label("$saved · ${JSONArray(draft.photos).length()} 张照片", 13, muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Link("继续编辑") { model.edit(draft = draft) }
+                    Link("继续编辑") {
+                        if (draft.state == "collection") selected = draft else model.edit(draft = draft)
+                    }
                     Discard("删除草稿") { model.dismiss(draft) }
                 }
             }

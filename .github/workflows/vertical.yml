@@ -1,0 +1,87 @@
+name: Cabinet vertical
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: vertical-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  handoff:
+    name: Web and native cabinet
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      LEMO_APP_TARGET: global
+      LEMO_APP_PROFILE: production
+      LEMO_R2_DOWNLOAD_HOST: "11111111111111111111111111111111.r2.cloudflarestorage.com"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: 下载后端镜像锁定的 PocketBase
+        shell: bash
+        run: |
+          version=$(sed -n 's/^ARG PB_VERSION=//p' backend/Dockerfile)
+          digest=$(sed -n 's/^ARG PB_SHA256=//p' backend/Dockerfile)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          directory=$(mktemp -d "$RUNNER_TEMP/lemo-pocketbase-bin.XXXXXXXX")
+          curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 90 \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_amd64.zip" \
+            --output "$directory/pocketbase.zip"
+          printf '%s  %s\n' "$digest" "$directory/pocketbase.zip" | sha256sum --check
+          unzip -q "$directory/pocketbase.zip" pocketbase -d "$directory"
+          printf 'PB_BINARY=%s\n' "$directory/pocketbase" >> "$GITHUB_ENV"
+      - run: npm ci && npm ci --prefix mobile && npm run sync --prefix mobile
+      - name: Build synthetic upgrade fixture
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - name: Web → Android → Web
+        shell: bash
+        env:
+          LEMO_HANDOFF_AVD: handoff01a2
+          ANDROID_ADB_SERVER_PORT: "5087"
+          ADB_SERVER_SOCKET: tcp:localhost:5087
+        run: |
+          set -euo pipefail
+          sudo chown "$(id -u)" /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name "$LEMO_HANDOFF_AVD" --package "system-images;android-35;google_apis;x86_64"
+          adb -P 5087 start-server
+          "$ANDROID_HOME/emulator/emulator" -avd "$LEMO_HANDOFF_AVD" -port 5684 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/avd.log" 2>&1 &
+          device() { adb -P 5087 -s emulator-5684 "$@"; }
+          trap 'device emu kill || true' EXIT
+          timeout 300 adb -P 5087 -s emulator-5684 wait-for-device
+          for i in {1..150}; do
+            if [[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          device install -r -t mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          device install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs | tee "$RUNNER_TEMP/vertical.tap"
+          grep -F 'HANDOFF_DEVICE_PASS' "$RUNNER_TEMP/vertical.tap"
