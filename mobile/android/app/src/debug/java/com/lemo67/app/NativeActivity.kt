@@ -80,7 +80,7 @@ class NativeActivity : ComponentActivity() {
             report = try {
                 val owner = model.account?.owner
                 val inventory = LegacyProbe.inspect(this@NativeActivity, owner)
-                val diff = if (owner == null || inventory == null) "" else withContext(Dispatchers.IO) {
+                val diff = if (BuildConfig.LEMO_HOST != "lemo67.com" || owner == null || inventory == null) "" else withContext(Dispatchers.IO) {
                     model.repo.compareLegacy(this@NativeActivity, owner)
                 }
                 if (owner != model.account?.owner) null

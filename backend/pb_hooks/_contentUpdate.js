@@ -94,7 +94,7 @@ function review(e) {
     if (original.getString("authorId") !== e.auth.id) throw new BadRequestError("只能编辑自己的评论");
     rec.set("authorAvatar", e.auth.publicExport().avatarStyle || null);
     const kind = original.getString("targetType") || "post";
-    if ((kind === "owned" || kind === "kit") && typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+    if ((kind === "owned" || kind === "kit") && typeof $os !== "undefined" && require(__hooks + "/_edition.js").sharingEnabled())
       require(__hooks + "/_sharedOwned.js").check(e.app,original);
     let target;
     try {
@@ -133,8 +133,7 @@ function review(e) {
   }
   if (e.auth && !e.auth.isSuperuser() && e.collection.name === "posts") require(__hooks + "/_copyright.js").guard(e, true, false);
   require(__hooks + "/_patrol.js").content(e, true);
-  const pairedPost = typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
-    $os.getenv("LEMO_EDITION") === "legacy" && e.collection.name === "posts";
+  const pairedPost = typeof $os !== "undefined" && require(__hooks + "/_edition.js").pairedSite() && e.collection.name === "posts";
   if (pairedPost) require(__hooks + "/_siteCatalog.js").post(e,true);
   const kit = pairedPost && e.record.getString("kitId") !== e.record.original().getString("kitId") && e.record.getString("kitId");
   require(__hooks + "/_mediaquota.js").commit(e, "update", kit ?

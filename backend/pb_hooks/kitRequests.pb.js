@@ -13,7 +13,7 @@ onRecordUpdateRequest(e => {
           current.getString("title") !== e.record.getString("title") ||
           !["accepted","rejected"].includes(status)) throw new BadRequestError("请重新核对申请");
       if (status === "accepted") {
-        const site = $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy";
+        const site = require(__hooks + "/_edition.js").pairedSite();
         const rows = tx.findRecordsByFilter("kits","id={:id}","",1,0,{id:body.matchedKit || ""});
         const kit = rows[0];
         if (!kit || kit.getString("name") !== body.matchedName ||

@@ -4,8 +4,22 @@ function domestic() {
   return !!value && value !== "legacy";
 }
 
+// 精确匹配用于启用跨站能力。domestic 仍对未知的非空发行值施加写入限制。
+// 不在模块加载时缓存环境，注册钩子和请求处理器共用同一判断。
+function isCn() {
+  return $os.getenv("LEMO_EDITION") === "cn";
+}
+
+function sharingEnabled() {
+  return $os.getenv("LEMO_SHARED_ACCOUNT") === "1";
+}
+
 function toolsOnly() {
-  return $os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1";
+  return isCn() && sharingEnabled();
+}
+
+function pairedSite() {
+  return sharingEnabled() && $os.getenv("LEMO_EDITION") === "legacy";
 }
 
 function guardMessages() {
@@ -48,4 +62,4 @@ function guardCommunityRead(e) {
   e.next();
 }
 
-module.exports = { guardCommunityRead, toolsOnly, domestic, guardMessages, guardPublish, guardWrite };
+module.exports = { isCn, sharingEnabled, pairedSite, guardCommunityRead, toolsOnly, domestic, guardMessages, guardPublish, guardWrite };

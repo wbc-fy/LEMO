@@ -11,7 +11,7 @@ function setup() {
   };
   const secret = $os.getenv("LEMO_BRIDGE_SECRET");
   const local = $os.getenv("LEMO_INTERNAL_ALLOW_OPEN") === "1" && /^http:\/\/localhost:\d{1,5}$/.test(origin);
-  if ($os.getenv("LEMO_EDITION") !== "cn" || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret) ||
+  if (!require(__hooks + "/_edition.js").isCn() || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret) ||
       (origin !== "https://lemo67.net" && !local) ||
       Object.values(notice).some(v => !v || !v.trim() || v.includes("<") || v.length > 500)) return null;
   return { secret, notice, revision: $security.sha256("full-site-v1:" + JSON.stringify(notice)) };
@@ -104,9 +104,9 @@ function verify(e, exchange) {
   // 仅给明确启用双站账号的受信服务审核用。没有用户会话时只回答指定主体的当下资格，
   // 不返回账号编号、绑定凭证、角色或登录态。验桥密钥和禁止浏览器直连沿用上方同一入口。
   const body = e.requestInfo().body;
-  if (!exchange && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && Object.keys(body).length === 1 &&
+  if (!exchange && require(__hooks + "/_edition.js").sharingEnabled() && Object.keys(body).length === 1 &&
       typeof body.reviewOwned === "string") return require(__hooks + "/_sharedOwned.js").prove(e, settings, body.reviewOwned);
-  if (!exchange && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && Object.keys(body).length === 1 &&
+  if (!exchange && require(__hooks + "/_edition.js").sharingEnabled() && Object.keys(body).length === 1 &&
       typeof body.reviewSubject === "string" && /^[a-zA-Z0-9]{32}$/.test(body.reviewSubject)) {
     const owners = arrayOf(new DynamicModel({ owner:"" }));
     e.app.db().newQuery("SELECT owner FROM lemo_community_consent WHERE subject={:subject} AND revoked=0 AND revision={:revision}")
@@ -135,9 +135,9 @@ function verify(e, exchange) {
     if (!exchange) {
       out.paused = require(__hooks + "/_patrol.js").config(app).mode === "stop";
       const body = e.requestInfo().body;
-      if (body.profile === true && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+      if (body.profile === true && require(__hooks + "/_edition.js").sharingEnabled())
         out.profile = require(__hooks + "/_sharedProfile.js").read(user);
-      if ("confirmation" in body && !body.web && !body.signout && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+      if ("confirmation" in body && !body.web && !body.signout && require(__hooks + "/_edition.js").sharingEnabled())
         out.confirmed = require(__hooks + "/_confirmation.js").consume(app,digest,body);
       if (body.signout === true) {
         app.db().newQuery("DELETE FROM lemo_community_tickets WHERE digest={:digest} OR (stage='web' AND credential={:digest})")

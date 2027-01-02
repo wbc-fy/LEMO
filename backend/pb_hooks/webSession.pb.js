@@ -1,12 +1,12 @@
 /// <reference path="../pb_data/types.d.ts" />
 routerUse((e) => {
   const token = e.request.header.get("Authorization").replace(/^Bearer\s+/i, "");
-  if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy")
+  if (require(__hooks + "/_edition.js").pairedSite())
     require(__hooks + "/_sharedAccount.js").authorize(e, token);
   else if (token.startsWith("lweb_")) {
     require(__hooks + "/_webSession.js").authenticate(e, token);
     e.set("lemoDelegated", true);
-    if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "cn")
+    if (require(__hooks + "/_edition.js").toolsOnly())
       require(__hooks + "/_sitePermissions.js").partition(e, true);
   }
   e.next();
@@ -14,11 +14,11 @@ routerUse((e) => {
 
 routerAdd("POST", "/api/lemo/international/web", (e) => {
   e.response.header().set("Cache-Control", "private, no-store");
-  const full = $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy";
+  const full = require(__hooks + "/_edition.js").pairedSite();
   return e.json(200, require(__hooks + (full ? "/_sharedAccount.js" : "/_webSession.js")).redeem(e));
 }, $apis.bodyLimit(1024));
 
-if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+if (require(__hooks + "/_edition.js").pairedSite()) {
   routerAdd("POST", "/api/lemo/international/logout", (e) => {
     e.response.header().set("Cache-Control", "private, no-store");
     return e.json(200, { ok:true });
@@ -35,7 +35,7 @@ routerAdd("POST", "/api/lemo/international/identity", (e) => {
 }, $apis.requireAuth("users"), $apis.bodyLimit(1024));
 
 // 共享库的同号外键占位行不参加选择，只有本站明确列入目录的型号可读。
-if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+if (require(__hooks + "/_edition.js").pairedSite()) {
   routerAdd("GET", "/api/lemo/site-kits", e => {
     if (!e.auth || e.auth.collection().name !== "users") throw new UnauthorizedError();
     const query = e.request.url.query();

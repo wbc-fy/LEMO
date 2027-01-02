@@ -5,7 +5,7 @@ function key(kit) {
   ]));
 }
 function paired() {
-  return $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy";
+  return require(__hooks + "/_edition.js").pairedSite();
 }
 // 每批只读这些可见型号的公开结论；历史版本不参与当前检索。
 function forRows(tx, rows) {

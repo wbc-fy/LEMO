@@ -140,7 +140,7 @@ internal class CabinetArchive(private val context: Context, private val manifest
         write(File(directory, "inventory.json"), manifest.toString().toByteArray())
         return Inventory((saved - pending).size, pending.size, photoCount, matched.size, issues.size,
             manifest.has("journal") || manifest.has("previousJournal"),
-            listOf("draft", "setDraft").count { !manifest.isNull(it) })
+            listOf("draft", "setDraft").count { !manifest.isNull(it) } + manifest.optInt("editDrafts"))
     }
 
     private companion object {

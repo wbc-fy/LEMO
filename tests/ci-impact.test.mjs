@@ -36,6 +36,8 @@ for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) 
     const selected = plan([entry]);
     assert.equal(selected.web, "targeted");
     assert.ok(selected.unit.includes("app-targets-mobile.test.ts"));
+    assert.ok(selected.unit.includes("native-contract.test.ts"));
+    assert.ok(selected.unit.includes("legacy-inventory.test.ts"));
     assert.ok(selected.unit.includes("background.test.ts"));
     assert.equal(selected.pocketbase, "targeted");
     assert.equal(selected.browser, "skip");

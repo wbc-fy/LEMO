@@ -66,3 +66,9 @@ PocketBase 作业在非跳过时通过 international.integration.mjs 导入共�
 ### 增加模块映射
 
 先核实写入者、调用方、权限和接口边界，再在选择器登记有限路径、测试过滤词、PocketBase 和 Playwright 用例。补充正反例并执行 `node --test tests/ci-impact.test.mjs`。缺少对应测试时先保持全量。CI 只接收规则内生成的固定用例名，不把 PR 文件名拼入命令。
+
+## 原生与网页展柜
+
+[Web 测试](../tests/lib/native-contract.test.ts)和 Android 的 ShelfContractTest 读取同一份 [JSON](../mobile/android/app/src/testDebug/resources/cabinet-contract.json)。变更展柜字段、身份映射、草稿或同步回执时，运行 `npm test -- native-contract legacy-inventory edition-mode`，并在完成移动端同步后从 mobile/android 运行 `./gradlew :app:testDebugUnitTest`。[Android 工作流](../.github/workflows/android-app.yml)另验国际发行构建。涉及账号和跨端写入仍走全量及双站双库验证。旧库覆盖升级另需[真机检查](mobile/README.md)。
+
+用 `node scripts/product-impact.mjs --only android-pocket -- mobile/android/pocket/build.gradle` 检查独立随身版范围。修改 mobile/android/shared 时同时核对国际原生和随身版。旧库盘点涉及两站身份与国际原生。影响报告不降低 CI 验证等级。

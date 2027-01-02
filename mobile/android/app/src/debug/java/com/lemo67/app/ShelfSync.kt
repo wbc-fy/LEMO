@@ -130,6 +130,10 @@ internal class ShelfSync(
             catch (_: Changed) { progress(job, "conflict") }
             catch (_: AccessDenied) { progress(job, "retry"); throw AccessDenied() }
             catch (e: Exception) {
+                if (e is ApiFailure && e.cabinetConflict) {
+                    progress(job, "conflict")
+                    continue
+                }
                 if (e is ApiFailure && e.status == 429) throttled = true
                 val temporary = when (e) {
                     is ApiFailure -> e.status < 0 || e.status == 408 || e.status == 429 || e.status >= 500
@@ -171,15 +175,14 @@ internal class ShelfSync(
             when (key) {
                 "price", "boxes" -> row.optDouble(key, 0.0) == body.optDouble(key, 0.0)
                 "addedAt" -> row.optString(key).take(10) == body.getString(key).take(10)
+                "isPublic" -> row.opt(key) == body.getBoolean(key)
                 "cover" -> true
                 else -> row.optString(key) == body.getString(key)
             }
         }
 
     private fun verify(row: JSONObject, form: ShelfForm) {
-        val id = row.getString("id")
-        if (!ownerPattern.matches(id) || row.getString("ownerId") != owner ||
-            row.optString("legacyId").ifEmpty { id } != form.id) throw Changed()
+        if (!form.acceptsReceipt(row, owner)) throw Changed()
     }
 
     private fun endpoint(row: JSONObject): String {
@@ -190,6 +193,7 @@ internal class ShelfSync(
     private suspend fun send(job: ShelfDatabase.Change) {
         val form = ShelfForm.resume(job)
         require(form.owner == owner && form.validate() == null)
+        if (!form.isNew && !form.acceptsReceipt(form.original, owner)) throw Changed()
         val body = form.fields()
         val receipt = job.receipt.takeIf { it.isNotEmpty() }?.let { JSONObject(it) }
         val previous = receipt?.getJSONObject("row")
@@ -201,9 +205,9 @@ internal class ShelfSync(
                 if (!form.isNew) throw Changed()
                 checkOwner()
                 // 固定主键和业务编号双保险，服务端完成创建但客户端没收到回包时先查再继续。
-                remote = api.json(MODELS, token, body.put("id", form.id.drop(3).take(15)))
+                remote = api.json(MODELS, token, body.put("id", form.recordId))
             } else if (form.isNew) {
-                if (remote.getString("id") != form.id.drop(3).take(15) || !sameFields(remote, body) ||
+                if (!sameFields(remote, body) ||
                     photoNames(remote).isNotEmpty()) throw Changed()
             } else if (remote.getString("updated") != form.original.getString("updated")) {
                 // 只有本次文字请求可能已被接受、且云端相册和封面仍与基线一致时才可续传。
@@ -216,6 +220,7 @@ internal class ShelfSync(
                 remote = api.patch(endpoint(remote), token, body)
             }
             verify(remote, form)
+            if (!sameFields(remote, body)) throw Changed()
             remember(job, remote, "row")
         } else if (remote == null || previous.getString("id") != remote.getString("id") ||
             !sameFields(remote, body)) throw Changed()

@@ -192,7 +192,7 @@ function checkedFile(app, b) {
   const { job, r } = current(app,b);
   const file = project(job.kind,r)?.files[b.index];
   if (!Number.isInteger(b.index) || !file) throw new NotFoundError();
-  if ($os.getenv("LEMO_EDITION") !== "legacy" || $os.getenv("LEMO_SHARED_ACCOUNT") !== "1")
+  if (!require(__hooks + "/_edition.js").pairedSite())
     return r.baseFilesPath() + "/" + file;
   const id = manuscript(job.kind) ? r.getString("authorId") : require(__hooks + "/_publicReview.js").owner(app,job.kind,r);
   const author = app.findRecordById("users",id);
@@ -207,7 +207,7 @@ function image(e, b) {
     const stream = fs.getReader(path);
     try {
       const bytes = toBytes(stream, 8388609);
-      if ($os.getenv("LEMO_EDITION") === "legacy" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
+      if (require(__hooks + "/_edition.js").pairedSite() &&
           checkedFile(e.app,b) !== path) throw new NotFoundError();
       return e.blob(200, "application/octet-stream", bytes);
     } finally {

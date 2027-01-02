@@ -65,7 +65,15 @@ internal class SessionVault(context: Context) {
 }
 
 internal class AccessDenied : IOException()
-internal class ApiFailure(val status: Int) : IOException()
+internal class ApiFailure(val status: Int, val cabinetConflict: Boolean = false) : IOException()
+
+// 与 Web isVersionConflict 同步。仅解析版本字段，不保存服务端错误正文。
+internal fun cabinetConflict(status: Int, body: String): Boolean {
+    if (status != 400) return false
+    val error = runCatching { JSONObject(body) }.getOrNull() ?: return false
+    return error.optJSONObject("data")?.optJSONObject("expectedUpdatedAt")?.optString("code") == "cabinet_conflict" ||
+        error.optString("message").contains("别的设备")
+}
 
 /** 预览和专项验收分包固定地址，后台冷启动也不会切换到另一环境。 */
 internal open class NativeApi {
@@ -102,7 +110,22 @@ internal open class NativeApi {
             }
             val status = conn.responseCode
             if (status == 401 || status == 403) throw AccessDenied()
-            if (status !in 200..299) throw ApiFailure(status)
+            if (status !in 200..299) {
+                val conflict = status == 400 && method == "PATCH" &&
+                    path.startsWith("/api/collections/owned_models/records/") && runCatching {
+                        conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                            val buffer = CharArray(8193)
+                            var count = 0
+                            while (count < buffer.size) {
+                                val n = reader.read(buffer, count, buffer.size - count)
+                                if (n <= 0) break
+                                count += n
+                            }
+                            count < buffer.size && cabinetConflict(status, String(buffer, 0, count))
+                        } == true
+                    }.getOrDefault(false)
+                throw ApiFailure(status, conflict)
+            }
             if (conn.contentLength > limit) throw IOException()
             return conn.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()

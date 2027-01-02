@@ -8,7 +8,7 @@ function config(e) {
   const local = $os.getenv("LEMO_INTERNAL_ALLOW_OPEN") === "1" &&
     /^http:\/\/localhost:[1-9]\d{0,4}$/.test(origin) && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(issuer);
   const from = e?.request.header.get("Origin");
-  if ($os.getenv("LEMO_EDITION") !== "legacy" || $os.getenv("LEMO_SHARED_ACCOUNT") !== "1" ||
+  if (!require(__hooks + "/_edition.js").pairedSite() ||
       (!local && (origin !== "https://lemo67.net" || issuer !== "https://api.lemo67.com")) ||
       (from && from !== origin) || !/^[!-~]{32,256}$/.test(secret) || /[<>]/.test(secret)) throw new ForbiddenError();
   return { issuer, origin, secret, namespace:"full-pb:" + issuer };

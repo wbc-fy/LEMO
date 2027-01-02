@@ -1,0 +1,25 @@
+{
+  "site": "sitefixture0001",
+  "row": {
+    "legacyId": "om_0123456789abcdef0123456789abcdef",
+    "ownerId": "toolfixture0001",
+    "modelName": "星尘机甲",
+    "brand": "测试工坊",
+    "status": "done",
+    "boxes": 2,
+    "price": 123.5,
+    "addedAt": "2026-12-12 00:00:00.000Z",
+    "craftNote": "公开制作说明",
+    "note": "仅本人可见",
+    "isPublic": false
+  },
+  "statuses": ["display", "reserved", "stash", "done"],
+  "photos": 9,
+  "coverIndex": 7,
+  "errors": [
+    {"status":400, "response":{"data":{"expectedUpdatedAt":{"code":"cabinet_conflict"}}}, "conflict":true},
+    {"status":400, "response":{"message":"别的设备已更新"}, "conflict":true},
+    {"status":400, "response":{"data":{"modelName":{"code":"required"}}}, "conflict":false},
+    {"status":403, "response":{"message":"别的设备"}, "conflict":false}
+  ]
+}
