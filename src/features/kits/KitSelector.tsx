@@ -1,6 +1,6 @@
 "use client";
 
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { useCatalogReader, useCatalogState, useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { siteKit } from "@lemo/cabinet/links";
 import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
@@ -38,7 +38,7 @@ export function useKitRecords(ids: string[]) {
   const [rows, setRows] = useState<Kit[]>([]);
   const common = JSON.stringify(ids.filter(id => id && !siteKit(id)));
   const loadSite = useCallback(() => kitsByIds((JSON.parse(key) as string[]).filter(siteKit)),[key]);
-  const current = useSiteCatalog(sharedAccount && ids.some(siteKit) ? loadSite : null);
+  const current = useSiteCatalog(catalogAccess.siteCatalog && ids.some(siteKit) ? loadSite : null);
   useEffect(() => {
     let active = true;
     setRows([]);
@@ -130,7 +130,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
   const bySite = scope === "本站型号";
   const byLine = scope === "产品线";
   // 同一选择器、匹配器、分页和扫码交互。仅目录读取与认证取决于数据来源。
-  const canReadSite = sharedAccount && !!(fixedScope === "本站型号" || includeSiteHistory || allowLines || allowSiteKits);
+  const canReadSite = catalogAccess.siteCatalog && !!(fixedScope === "本站型号" || includeSiteHistory || allowLines || allowSiteKits);
   const readCatalog = useCatalogReader();
   const history = useMemo(() => {
     const ids: string[] = scope === "最近使用" ? recentIds(recentKey) : source ? JSON.parse(source) : [];
@@ -270,7 +270,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
         </div>
       )}
       {!fixedScope && (!category || expanded || scope !== "全部机体") && <div className="lm-discovery__tabs">
-        {scopes.filter(s => (s !== "本站型号" || sharedAccount && (allowLines || allowSiteKits)) && (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
+        {scopes.filter(s => (s !== "本站型号" || catalogAccess.siteCatalog && (allowLines || allowSiteKits)) && (multiple || s !== "已选") && (allowLines || s !== "产品线")).map(s =>
           <button type="button" key={s} className={scope === s ? "lm-discovery__tab lm-discovery__tab--active" : "lm-discovery__tab"}
             aria-pressed={scope === s} onClick={() => { if (s === "产品线" || s === "本站型号") change({ ...blank, keyword: query.keyword }); setScope(s); setPage(1); }}>
             {allowLines && multiple ? ({ "本站型号": "本站", "全部机体": "机体", "我的展柜": "展柜", "最近使用": "最近", "产品线": "产品线", "已选": "已选" })[s] : s}</button>)}

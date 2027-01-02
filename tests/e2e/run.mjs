@@ -18,6 +18,7 @@
  *   npm run test:e2e -- --grep 搜索   # 只跑匹配规格（仍会完整构建）
  */
 import assert from "node:assert/strict";
+import { assertRouteParity } from "../../scripts/lib/route-parity.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -246,6 +247,8 @@ async function main() {
         { logName: "international-build.log", environment });
       assert.equal(built.status, 0, "国际站构建失败\n" + tail(built.output));
       assert.equal(readBuildId(normalBuildId), normalBefore, "国际站构建污染了主目录");
+      const count = assertRouteParity(distDir, join(repoRoot, name));
+      console.log("[e2e] 双端路由一致，共 " + count + " 条映射");
       const log = createWriteStream(join(artifactsDir, "international-next.log"), { flags: "a" });
       internationalNext = spawn(process.execPath, [nextBin, "start", "-p", String(internationalPort), "-H", host], {
         windowsHide: true, cwd: repoRoot, env: environment, stdio: ["ignore", "pipe", "pipe"],

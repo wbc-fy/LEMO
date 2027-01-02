@@ -1,7 +1,5 @@
 import { resolvePicture } from "@/lib/api/privatePictures";
-import { pb, toolToken } from "@/lib/pocketbase";
-import { sharedAccount } from "@/lib/api/core/site-routing";
-const photoToken = () => sharedAccount ? toolToken() : pb().authStore.token;
+import { needsPhotoTicket, photoToken } from "@/lib/api/cabinet/photo-session";
 
 export function download(blob: Blob, name: string) {
   const a = document.createElement("a");
@@ -15,8 +13,7 @@ export async function load(url: string, signal?: AbortSignal) {
   if (!["http:", "https:", "data:", "blob:"].includes(u.protocol) || u.username || u.password) throw Error();
   signal?.throwIfAborted();
   // 国际站稳定地址要经过两次跨站跳转，普通图片可见，画布匿名读图却会被 CORS 拒绝。
-  const needsTicket = url.endsWith("#lemo-review") ||
-    (sharedAccount && url.startsWith("/api/cabinet/photos?"));
+  const needsTicket = needsPhotoTicket(url);
   const session = needsTicket ? photoToken() : undefined;
   const controller = new AbortController();
   const img = new Image();

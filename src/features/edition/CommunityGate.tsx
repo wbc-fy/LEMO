@@ -1,6 +1,6 @@
 "use client";
 
-import { pairingRequested } from "@/lib/edition/product";
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
@@ -112,7 +112,6 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
   }, [leaving, invalidate]);
 
   const notice = access?.notice;
-  const paired = pairingRequested();
   return <>
     {(manage || busy || error || revoked || !notice || access?.reason || confirmed) && <div className="lm-row--between">
       <Link className="lm-btn lm-btn--secondary" href="/me/settings" replace>返回设置</Link>
@@ -126,7 +125,7 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
           !manage && !confirmed && !access.reason ? <>
             <h2>即将离开本站</h2>
             <p>你将前往 <strong>lemo67.net</strong>。访问该网站存在风险，请确认是否继续。</p>
-            {paired ?
+            {capabilities.showSharedServiceNotice ?
               <p>两站均由 {notice.recipient} 运营。请谨慎辨别用户言论、外部链接和私下交易，勿泄露密码或验证码，谨防转账诈骗。</p> :
               <p>该网站用户的个人言论、分享的外部链接和私下交易与本站无关。请勿泄露密码或验证码，谨防陌生人诱导转账。</p>}
             <p>两站共用乐模账号和展柜服务。取消后将留在本站。</p>
@@ -135,7 +134,7 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
           </> : <>
           <h2>使用同一个账号，加入社区</h2>
           <p>将在 lemo67.net 打开完整的乐模网站，继续用原账号浏览作品、管理展柜和投稿，也可以参与论坛、评论和私信。展柜、私人备注、手机号和密码继续由国内服务保存。</p>
-          {paired ? <>
+          {capabilities.showSharedServiceNotice ? <>
             <p>为识别账号、展示作品、提供互动和维护安全，{notice.recipient} 将在{notice.region}接收、存储和处理你的社区编号、必要权限、公开资料（乐模号、昵称、头像信息和简介）、互动对象编号、访问 IP 和日志。</p>
             <p>你在国际站提交的帖子、评论、私信、举报、改件和附件将由国际站处理。公开发布的作品和评论可被其他人查看。国内原有的帖子、评论和私信保留在国内，不迁入国际站。</p>
           </> :

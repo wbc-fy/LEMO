@@ -2,7 +2,7 @@
 
 import { capabilities } from "@/lib/edition/capabilities";
 import { notificationFilter } from "@/lib/api/notifications";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 import { watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { useEffect, useSyncExternalStore } from "react";
 import { featureFlags } from "@/lib/config";
@@ -28,7 +28,7 @@ export default function LiveAlerts() {
     };
     let stopMail: (() => void) | undefined;
 
-    if (sharedAccount) {
+    if (sessionAccess.watchSiteTopics) {
       const notes = watchSiteTopic("notifications", owner, created => { if (created) alert("有新互动或通知"); });
       const mail = featureFlags.privateMessages && watchSiteTopic("private_messages", owner, created => {
         if (created) alert("收到新私信");

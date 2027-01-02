@@ -8,7 +8,7 @@ import { kitConditions, kitMatcher } from "./kitMatching";
 import type { Appearance } from "./kitLooks.server";
 import { conceptHints, expandFilter, queryGroups } from "./knowledge/player-semantics";
 import { featureWords } from "./knowledge/kit-chinese";
-import { similarity, type Vector } from "./knowledge/clip";
+import { pictureStamp, similarity, type Vector } from "./knowledge/clip";
 import { normalizeSearchTerm } from "./searchTerms";
 
 type Index = { entries: Candidate[]; looks: Map<string, Appearance> };
@@ -81,11 +81,22 @@ export async function semanticHits(index: Index, plan: ReturnType<typeof semanti
 }
 
 let cached: { key: string; rows: Map<string, Buffer> } | undefined;
-export async function gridIndex() {
+async function gridFile() {
   const path = join(process.env.LEMO_SYNC_DIR || ".model-sync", "public-covers", "visual-grid-v1.json");
   const info = await stat(path);
   if (info.size > 64_000_000) throw Error("图库过大");
   const key = [path, info.ino, info.size, info.mtimeMs].join("|");
+  return { path, key };
+}
+
+// 型号库与相似款使用同一个浏览记忆失效键。只查文件元数据，不为列表加载图库。
+export async function lookStamp() {
+  const [vectors, grid] = await Promise.all([pictureStamp(), gridFile().catch(() => undefined)]);
+  return { vectors, version: JSON.stringify([vectors, grid?.key]) };
+}
+
+export async function gridIndex() {
+  const { path, key } = await gridFile();
   if (cached?.key === key) return cached.rows;
   const rows = new Map<string, Buffer>();
   for (const [file, value] of Object.entries(JSON.parse(await readFile(path, "utf8")))) {

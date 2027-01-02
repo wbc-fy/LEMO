@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { siteKit } from "@lemo/cabinet/links";
 import { useCatalogReader, useCatalogState } from "./useSiteCatalog";
 export { followedIds } from "@/lib/api/kits/search";
@@ -94,7 +94,7 @@ export function useWatchUpdates(expanded = false) {
     const {brands,ids} = JSON.parse(local);
     return watchedSiteRows(brands,ids,read);
   }, [local, expanded, key, read]);
-  const catalog = useCatalogState(!sharedAccount || !key || key.endsWith(".guest") || (!expanded && !localIds.length && !brands.length) ? null : readLocal);
+  const catalog = useCatalogState(!catalogAccess.forOwner(key) || (!expanded && !localIds.length && !brands.length) ? null : readLocal);
   const query = JSON.stringify([brands, watch.wishes.flatMap(w =>
     siteKit(w.id) ? [] : w.id===w.release ? related.get(w.id) ?? [] : [w.id])]);
   const identity = JSON.stringify([key, query]);

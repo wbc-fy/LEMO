@@ -13,7 +13,7 @@ import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
 import { Picker as KitPicker } from "@/features/kits/KitSelector";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { siteKit, selectSiteKit, withoutKit, partCountOf, unavailable } from "@lemo/cabinet/links";
 import { useTagNames } from "./CollectionTagLinks";
 import s from "./tags.module.css";
@@ -46,8 +46,8 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const count = partCountOf(modPartIds) + marketPartIds.length;
   const term = query.trim();
   const [extra, setExtra] = useState(false);
-  const pairedCabinet = sharedAccount && !!library;
-  const extraKits = sharedAccount && allowParts && tab === "具体型号" && extra;
+  const pairedCabinet = catalogAccess.siteCatalog && !!library;
+  const extraKits = catalogAccess.siteCatalog && allowParts && tab === "具体型号" && extra;
   const browseKits = tab === "具体型号";
   const browseBrands = !!library && tab === "品牌" && !term;
   // 品牌在展柜中是可同步的文字字段，候选只能来自公开目录。
@@ -117,7 +117,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   }
   function pickKit(kit: Kit) {
     if (siteKit(kit.id)) {
-      if (!sharedAccount || !allowParts) return;
+      if (!catalogAccess.siteCatalog || !allowParts) return;
       const next = { ...detached(), ...selectSiteKit(modPartIds, (extraKits || !library) && modPartIds.includes(kit.id) ? "" : kit.id) };
       if (extraKits || !library) setTags(next);
       else onSave(next);
@@ -159,7 +159,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
           onClick={() => { setMarket(!!i); setPage(1); }}>{source}</button>)}
         <small>{count}/{collectionPartLimit}</small>
       </div>}
-      {sharedAccount && allowParts && tab === "具体型号" && <div className={s.sources}>
+      {catalogAccess.siteCatalog && allowParts && tab === "具体型号" && <div className={s.sources}>
         {["全部型号", "本站型号"].map((title,i) => <button key={title} type="button" aria-pressed={extra === !!i}
           onClick={() => { start(); setExtra(!!i); }}>{title}</button>)}
       </div>}
@@ -167,7 +167,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
         <KitPicker key={extraKits ? "site" : "library"} library={!!library}
           fixedScope={extraKits ? "本站型号" : library ? undefined : "全部机体"}
           owned={library?.owned ?? new Set()} category={extraKits && !brand && !line ? undefined : { brand, line: line ?? "" }}
-          includeSiteHistory={sharedAccount && allowParts}
+          includeSiteHistory={catalogAccess.siteCatalog && allowParts}
           value={kitId && !extraKits ? [kitId] : modPartIds.filter(siteKit)}
           onPickKit={pickKit}
         />

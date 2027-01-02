@@ -2,8 +2,8 @@ import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
-import { sharedAccount } from "@/lib/api/core/site-routing";
-import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { catalogAccess } from "@/lib/edition/access";
+import { siteKit } from "@lemo/cabinet/links";
 import { communitySections } from "@/features/kits/siteListing";
 import TagResults from "./TagResults";
 import SiteKit, { FamilyResults, PartModels } from "./SiteKit";
@@ -46,7 +46,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   if (typeof type !== "string" || typeof value !== "string") notFound();
   const index = typeof page === "string" && /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1;
   if (type === "kit" && siteKit(value)) {
-    if (!sharedAccount || !siteLink(value)) notFound();
+    if (!catalogAccess.acceptsKit(value)) notFound();
     const kitTabs = [...tabs, ...communitySections.filter(row=>row.key!=="parts").map(({key,label})=>[key,label] as const)];
     const current = kitTabs.find(([name]) => name === tab) ?? tabs[1];
     return <SiteKit key={value + "/" + index + current[0]} reference={value} index={index} current={current} tabs={kitTabs} />;
@@ -60,7 +60,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   if (!info) notFound();
   const load = () => current[0] === "posts" ? taggedPosts(tag, index)
     : current[0] === "models" ? taggedModels(tag, index) : taggedParts(tag, index, loadMarket, info.kit);
-  const pairedPart = sharedAccount && tag.kind === "part" && current[0] === "models";
+  const pairedPart = catalogAccess.siteCatalog && tag.kind === "part" && current[0] === "models";
   const result = pairedPart ? null : await load().catch(() => null);
   const content = <TagResults result={result} index={index} base={base} kind={current[0]} label={current[1]} />;
   return <>
@@ -76,7 +76,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
           aria-current={name === current[0] ? "page" : undefined}>{label}</Link>)}
       </nav>
       {pairedPart ? <PartModels key={value + "/" + index} id={value} index={index} />
-        : sharedAccount && (tag.kind === "brand" || tag.kind === "line")
+        : catalogAccess.siteCatalog && (tag.kind === "brand" || tag.kind === "line")
           ? <FamilyResults tag={tag} index={index} current={current}>{content}</FamilyResults> : content}
     </div>
   </>;

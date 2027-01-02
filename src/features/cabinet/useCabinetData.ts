@@ -27,7 +27,7 @@
  *      「筛选后为空」与「展柜本来就空」判定错位，也会随翻页增长。
  *   离线/本地演示（paged=false，含 own 模式）保持原全量本地筛选语义，mock 体验不变。
  */
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import { cabinetKitImage } from "@/features/kits/KitCovers";
 import { kitsByIds } from "@/lib/api/kits/search";
@@ -192,10 +192,7 @@ export default function useCabinetData({
   const [setRows, setSets] = useState<CollectionSet[]>(initialSets ?? []);
   // 旧离线快照可能保留国内 handle。只接受已转换成本人站点 ID 的记录，不能凭 handle 认领。
   const sets = useMemo(() => {
-    if (!sharedAccount || mode !== "own") return setRows;
-    return setRows.filter(set => set.ownerId === owner.id).map(set =>
-      set.ownerHandle === owner.handle ? set : { ...set, ownerHandle: owner.handle }
-    );
+    return mode === "own" ? sessionAccess.ownCollections(setRows, owner.id, owner.handle) : setRows;
   }, [setRows, mode, owner.id, owner.handle]);
   const [paging, setPaging] = useState<Partial<Record<CabinetKind, PagingState>>>(initialPaging ?? {});
   const [loadingMore, setLoadingMore] = useState<CabinetKind | null>(null);

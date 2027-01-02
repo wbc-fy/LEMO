@@ -1,5 +1,5 @@
 "use client";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { businessApi } from "@/lib/edition/business";
 import { useCallback, useEffect, useState } from "react";
 import ReviewImage from "@/components/ui/ReviewImage";
@@ -14,8 +14,8 @@ import styles from "./similar.module.css";
 
 export function useSimilarKits(id?: string) {
   const read = useCallback(async () => id ? (await import("./catalogLooks")).catalogSuggestions(id) : {items:[], partial:false}, [id]);
-  const matches = useCatalogState(id && sharedAccount ? read : null);
-  const mixed = sharedAccount && matches.status !== "unauthorized";
+  const matches = useCatalogState(id && catalogAccess.siteCatalog ? read : null);
+  const mixed = matches.status !== "disabled" && matches.status !== "unauthorized";
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState("");
   const [data, set] = useState<{

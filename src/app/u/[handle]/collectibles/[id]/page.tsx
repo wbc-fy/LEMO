@@ -1,6 +1,5 @@
 import { AlbumLeadProvider } from "@/features/cabinet/AlbumLead";
-import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { shelfOwner } from "@/lib/api/cabinet/public-shelf";
 import ModelAlbum from "@/features/cabinet/ModelAlbum";
 import Guestbook from "@/features/cabinet/Guestbook";
 import { OwnerStageAction } from "@/features/cabinet/StageAction";
@@ -31,7 +30,6 @@ import { modPartCover } from "@/lib/modPartCover";
 import {
   getPublishedModPartsByIds,
   getPublicOwnedModel,
-  getUserByHandle,
   listModTagsByLegacy,
 } from "@/lib/api";
 import { cabinetStatusMeta, publicUrl } from "@/lib/config";
@@ -44,7 +42,7 @@ interface Props {
 const itemPath = (handle: string, id: string) => "/u/" + encodeURIComponent(handle) + "/collectibles/" + encodeURIComponent(id);
 
 const loadItem = cache(async (handle: string, id: string) => {
-  const user = await (sharedAccount ? publicCabinetOwner(handle) : getUserByHandle(handle));
+  const user = await shelfOwner(handle);
   if (!user) return { user: null as null, model: undefined };
   return { user, model: await getPublicOwnedModel(user.id, id) };
 });

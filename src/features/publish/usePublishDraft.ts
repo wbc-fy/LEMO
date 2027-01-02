@@ -1,6 +1,6 @@
 "use client";
 
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormReset } from "react-hook-form";
@@ -39,7 +39,7 @@ export function usePublishDraft({
   const [ownerId] = useState(postDraftOwnerId);
   // 国际新稿先完成快照核对再开放编辑，防止稍后 reset 或切换到账号草稿时覆盖首笔输入。
   const [restored, setRestored] = useState(false);
-  const restoringDraft = sharedAccount && featureFlags.postDraftAutosave && !editId && !restored;
+  const restoringDraft = sessionAccess.waitForDraftOwner && featureFlags.postDraftAutosave && !editId && !restored;
   const isOwner = useCallback(() => ownerId === postDraftOwnerId(), [ownerId]);
   const [draftNotice, setDraftNotice] = useState<{ text: string; pending: boolean } | null>(null);
   const [draftState, setDraftState] = useState("");
@@ -193,11 +193,11 @@ export function usePublishDraft({
      探到就整页切到 ?edit=<id>（内容从行里读，也不会另建一条重复行），
      探不到（那次写入其实没成）就照本机快照继续填 */
   useEffect(() => {
-    if (sharedAccount && editId) setRestored(false);
+    if (sessionAccess.waitForDraftOwner && editId) setRestored(false);
     if (!isOwner() || editId || !featureFlags.postDraftAutosave) return;
     const snap = readPostDraft(ownerId);
     if (!snap) {
-      if (sharedAccount) setRestored(true);
+      if (sessionAccess.waitForDraftOwner) setRestored(true);
       return;
     }
     draftRef.current = { legacyId: snap.legacyId, serverDraft: snap.serverDraft, pushedSig: "" };
@@ -205,7 +205,7 @@ export function usePublishDraft({
     if (!snap.serverDraft) {
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
-      if (sharedAccount) setRestored(true);
+      if (sessionAccess.waitForDraftOwner) setRestored(true);
       return;
     }
     let cancelled = false;
@@ -220,7 +220,7 @@ export function usePublishDraft({
       writePostDraft(ownerId, { ...snap, serverDraft: false });
       applyDraftSnapshot(snap);
       setDraftNotice({ text: restoredText, pending: false });
-      if (sharedAccount) setRestored(true);
+      if (sessionAccess.waitForDraftOwner) setRestored(true);
     })();
     return () => {
       cancelled = true;

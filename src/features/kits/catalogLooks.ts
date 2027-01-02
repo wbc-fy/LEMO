@@ -1,12 +1,12 @@
 import type { LookCard } from "@lemo/model-library/kitLooks";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { pb } from "@/lib/pocketbase";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 
 // 两类型号同池匹配，受限结果再次按当前账号核对，绝不进入共享的浏览记忆。
 export async function catalogSuggestions(id:string):Promise<{items:LookCard[];partial?:boolean}> {
   const valid = (key:string) => siteKit(key) ? siteLink(key) : /^[a-z0-9]{15}$/.test(key);
-  if (!sharedAccount || !valid(id)) return {items:[]};
+  if (!catalogAccess.siteCatalog || !valid(id)) return {items:[]};
   const client = pb();
   const token = client.authStore.token;
   if (!token) return {items:[]};

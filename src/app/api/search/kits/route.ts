@@ -1,7 +1,7 @@
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogRequest, searchPolicy } from "@/lib/api/kits/search-access";
 import { packCatalog } from "@/lib/kitCatalog";
 import { recordKitDemand } from "@/lib/kitDemand.server";
-import { pictureStamp } from "@/lib/knowledge/clip";
+import { lookStamp } from "@/lib/searchDiscovery.server";
 import { z } from "zod";
 import { liveNotes } from "@/lib/liveNotes.server";
 import { visualTieBreak } from "@/lib/discoveryTags";
@@ -58,8 +58,7 @@ export async function POST(request: Request) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return new Response(null, { status: 400 });
   // 仅本站授权目录可参与匹配。摘要、旧协议及匿名预加载仍只读公开索引。
-  const scoped = sharedAccount && parsed.data.view === "library" && !parsed.data.trend && request.headers.has("authorization");
-  return search(parsed.data, false, scoped ? request : undefined);
+  return search(parsed.data, false, catalogRequest(request, parsed.data.view, parsed.data.trend));
 }
 
 // 固定的匿名目录才允许 GET。搜索词、走势和筛选仍走原来的 POST。
@@ -71,6 +70,7 @@ export function GET(request: Request) {
 const packed = new WeakMap<Awaited<ReturnType<typeof kitIndex>>, { bank: string; body: string }>();
 
 async function search({ view, trend, page, ...query }: z.infer<typeof schema>, catalog = false, request?: Request) {
+  const policy = searchPolicy(request);
   if (!query.keyword && !view) return new Response(null, { status: 400 });
   try {
     if (!view && !needsKitIndex(query.keyword) && !matchesTitle(query.keyword, await liveNotes())) {
@@ -90,7 +90,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
     if (!matches) {
       const eligible = kitMatcher({ ...query, keyword: "" });
       const pool = brandRows.filter(({kit}) => eligible(kit) && (!query.line || kitLines(kit).includes(query.line)));
-      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword), sharedAccount && !request);
+      matches = selectKits(pool, query.keyword, !!view && !query.literal, visualTieBreak(index, query.keyword), policy.withScores);
       orderKits(matches.rows, query);
       if (!trends && !request) {
         if (results.size >= 32) results.delete(results.keys().next().value!);
@@ -98,7 +98,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
       }
     }
     const { rows, kind } = matches;
-    if (!sharedAccount && view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
+    if (policy.recordDemand && view && page === 1 && !trend && !query.literal && !query.brand && !query.grade &&
         !query.line && !query.scale && !query.productType && !query.machineCode && query.keyword) {
       recordKitDemand(query.keyword, !rows.length || kind === "similar");
     }
@@ -108,7 +108,7 @@ async function search({ view, trend, page, ...query }: z.infer<typeof schema>, c
       // 仅提供排序所需的轻量字段。用户偏好不上传，详情仍按页回读。
       const useLooks = !query.keyword && !trend;
       const mix = useLooks && !query.brand && !query.line && !query.grade && !query.scale && !query.productType;
-      const bank = useLooks ? hash(await pictureStamp()).slice(0, 16) : undefined;
+      const bank = useLooks ? hash((await lookStamp()).version).slice(0, 16) : undefined;
       const headers = { "Content-Type": "application/json", "Cache-Control": "private, max-age=0" };
       const cached = catalog ? packed.get(index) : undefined;
       if (cached && cached.bank === bank) return new Response(cached.body, { headers });

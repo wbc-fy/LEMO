@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import sharp from "sharp";
+import * as discovery from "@/lib/searchDiscovery.server";
 import { POST as search } from "@/app/api/search/kits/route";
 import { POST } from "@/app/api/search/discover/route";
 import { GET } from "@/app/api/kits/similar/route";
 import { defineTag, resolveTags } from "@/lib/kitTags/model";
 import { similarCatalog } from "@/lib/siteDiscovery.server";
+import { recommendations } from "@/lib/kitLooks.server";
 import { decodeVector } from "@/lib/knowledge/clip";
 import { kitSearchText } from "@/lib/kitMatching";
 import { collectionSide, nextSide, pbSide } from "@lemo/api-client/site-routing";
@@ -46,7 +51,7 @@ beforeEach(()=>{
   state.token="lweb_owner";
   state.shared.mockReset();
   const kit = {id,name:"白发机娘",brand:"同号厂"};
-  state.shared.mockResolvedValue({entries:[{kit,text:kitSearchText(kit)}],
+  state.shared.mockResolvedValue({results:new Map(), entries:[{kit,text:kitSearchText(kit)}],
     looks:new Map([[id,{...kit,kind:"机娘",files:[],key:"a",tags:resolveTags(id,"a",[])}]])});
   vi.stubEnv("LEMO_PB_SERVER_URL","https://pb.site.invalid");
   vi.stubEnv("LEMO_SYNC_DIR","unused-catalog-visual-fixture");
@@ -285,4 +290,80 @@ it("文字检索先合并授权范围，公开缓存不保留专属命中，撤�
   state.paired=false;
   expect((await (await run()).json()).facets).toHaveLength(1);
   expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("相同公开池缺少向量和标签时，两条接口路径按同一色差边界排序，换图库后缓存失效", async () => {
+  const looks = new Map(rows.map(({ id, brand }) => [id, {
+    id, key:id, name:text, kind:"机娘", brand, files:[id], tags:resolveTags(id, "a", []),
+  }]));
+  state.shared.mockResolvedValue({entries:[], looks});
+  const api = vi.fn(async () => Response.json({items:[], more:false, revision:"a"}));
+  vi.stubGlobal("fetch", api);
+  const grid = vi.spyOn(discovery, "gridIndex");
+  try {
+    const load = async (headers = {}) => {
+      // 同一模拟客户端覆盖整组边界，独立于其他图搜用例的限流窗口。
+      const response = await GET(new Request("https://site.invalid/api/kits/similar?id=" + id, {
+        headers: { "X-Forwarded-For": "192.0.2.17", ...headers },
+      }));
+      expect(response.status).toBe(200);
+      return (await response.json()).items;
+    };
+    for (const distance of [0, 10, 36, 37, 80]) {
+      grid.mockResolvedValue(new Map([[id, Buffer.alloc(192)], [rows[1].id, Buffer.alloc(192, distance)]]));
+      const open = await load();
+      expect(open.map((hit: {id:string}) => hit.id)).toEqual(distance <= 36 ? [rows[1].id] : []);
+      expect(await load(authorized)).toEqual(open);
+    }
+    grid.mockResolvedValue(new Map([
+      [id, Buffer.alloc(192)], [rows[1].id, Buffer.alloc(192, 28)], [rows[2].id, Buffer.alloc(192, 6)],
+    ]));
+    const ordered = await load();
+    expect(ordered.map((hit: {id:string}) => hit.id)).toEqual([rows[2].id, rows[1].id]);
+    expect(await load(authorized)).toEqual(ordered);
+    grid.mockRejectedValue(Error("无图库"));
+    expect(await load()).toEqual([]);
+    expect(await load(authorized)).toEqual([]);
+    expect(api).toHaveBeenCalledTimes(7);
+  } finally {
+    grid.mockRestore();
+  }
+});
+
+it("图库色块更新同时使公开型号库和推荐记忆失效", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lemo-grid-"));
+  vi.stubEnv("LEMO_SYNC_DIR", root);
+  try {
+    const read = async () => {
+      const result = await GET(new Request("https://fixture.invalid/api/kits/similar?id=" + id));
+      const list = await search(new Request("https://fixture.invalid/api/search/kits", {
+        method:"POST", body:JSON.stringify({page:1, view:"library", keyword:"", brand:"", grade:"", scale:""}),
+      }));
+      expect(result.status).toBe(200);
+      expect(list.status).toBe(200);
+      const {bank} = await result.json();
+      expect(bank).toMatch(/^[a-f0-9]{16}$/);
+      expect((await list.json()).bank).toBe(bank);
+      return bank;
+    };
+    const before = await read();
+    await mkdir(join(root, "public-covers"));
+    await writeFile(join(root, "public-covers", "visual-grid-v1.json"),
+      JSON.stringify({ sample: Buffer.alloc(192).toString("base64") }));
+    expect(await read()).not.toBe(before);
+  } finally {
+    await rm(root, { recursive:true, force:true });
+  }
+});
+
+it("成对向量优先于色块，单边缺向量才回退，两种目录给出相同结果", async () => {
+  const looks = new Map(rows.map(({ id, brand }) => [id, {
+    id, key:id, name:text, kind:"机娘", brand, files:[id], tags:resolveTags(id, "a", []),
+  }]));
+  const vector = (value: number) => decodeVector(Buffer.alloc(512, value).toString("base64"))!;
+  const grids = new Map(rows.map(({id}) => [id, Buffer.alloc(192)]));
+  const bank = new Map([[id, vector(1)], [rows[1].id, vector(255)]]);
+  const open = await recommendations(id, looks, bank, grids);
+  expect(open.map(hit => hit.id)).toEqual([rows[2].id]);
+  expect(similarCatalog(id, {index:{entries:[], looks}, bank, grids, partial:undefined})).toEqual(open);
 });

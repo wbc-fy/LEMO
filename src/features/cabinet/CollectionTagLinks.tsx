@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { siteKitBatch } from "@/lib/api/kits/catalog";
 import { originalPartName } from "@/lib/api/cabinet/modTags";
 import { retainedLink, siteKit, siteLink, unavailable } from "@lemo/cabinet/links";
@@ -56,11 +56,11 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[], cabin
     }).catch(() => {});
     const selected: string[] = JSON.parse(parts);
     // 只有展柜跨库使用带来源的改件编号，帖子仍然保存本站原始 ID。
-    const paired = sharedAccount && cabinet;
+    const paired = catalogAccess.siteCatalog && cabinet;
     const scoped = selected.filter(id => !retainedLink(id) && !siteKit(id) && paired === siteLink(id));
     if (scoped.length) getPublishedModPartsByIds(scoped.map(id => id.replace(/^part:/, "")))
       .then(rows => add(rows.map(p => [(paired ? "part:" : "") + p.id, p.title]))).catch(() => {});
-    if (sharedAccount) for (const id of selected.filter(id => retainedLink(id) && id.startsWith("local:"))) {
+    if (catalogAccess.siteCatalog) for (const id of selected.filter(id => retainedLink(id) && id.startsWith("local:"))) {
       // 仅匿名读取国内已公开的标题，不能把国际凭据带到国内目录。
       void originalPartName(id).then(title => { if (title) add([[id,title]]); }).catch(() => {});
     }
@@ -72,7 +72,7 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[], cabin
     const ids = (JSON.parse(parts) as string[]).filter(id => siteKit(id) && siteLink(id));
     return (await siteKitBatch(ids)).map(row => ({ ...row, name:row.title }));
   }, [parts]);
-  const authorized = useSiteCatalog(sharedAccount && partIds.some(siteKit) ? loadNames : null);
+  const authorized = useSiteCatalog(catalogAccess.siteCatalog && partIds.some(siteKit) ? loadNames : null);
   const siteNames = authorized ? Object.fromEntries(authorized.map(row => [row.id, row.name])) : {};
   return { names: { ...names, ...siteNames }, kit: kitId ? (kit?.id === kitId ? kit : undefined) : authorized?.[0] };
 }
@@ -93,7 +93,7 @@ export default function CollectionTagLinks({ model, loadParts = false, picker, r
     const rows = await listModTagsByLegacy(model.id, false, model.ownerId);
     return rows.map(t => t.modPartId).filter(Boolean);
   }, [model.id, model.ownerId]);
-  const authorized = useSiteCatalog(sharedAccount && standalone ? readLinks : null);
+  const authorized = useSiteCatalog(catalogAccess.siteCatalog && standalone ? readLinks : null);
   const parts = authorized ?? model.modPartIds ?? ids ?? [];
   const market = model.marketPartIds ?? [];
   const { names, kit } = useTagData(model.kitId ?? "", parts, market, loadParts || "modelName" in model);
@@ -118,7 +118,7 @@ export default function CollectionTagLinks({ model, loadParts = false, picker, r
       ? <a key={id} href={domesticOrigin + "/mod-parts/" + id.slice(6)} referrerPolicy="no-referrer">#{names[id]}</a>
       : retainedLink(id)
       ? <span key={id} className="lm-meta">{id.startsWith("hidden") ? unavailable : "原站改件关联"}</span>
-      : siteKit(id) ? sharedAccount && names[id]
+      : siteKit(id) ? catalogAccess.siteCatalog && names[id]
         ? <Link key={id} prefetch={false} href={tagHref("kit", id)}>#{names[id]}</Link>
         : <span key={id} className="lm-meta">型号暂不可查看</span>
       : names[id] && <Link key={id} href={tagHref("part", id.replace(/^part:/, ""))}>#{names[id]}</Link>)}

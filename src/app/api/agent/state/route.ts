@@ -1,4 +1,4 @@
-import { toolsOnly } from "@/lib/api/core/site-routing";
+import { capabilities } from "@/lib/edition/capabilities";
 import PocketBase from "pocketbase";
 import { NextResponse } from "next/server";
 
@@ -8,7 +8,7 @@ import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 /** GET /api/agent/state —— 本人养成状态（亲密度/等级/心情/累计对话）。无行=初始值。 */
 export async function GET(req: Request) {
-  if (toolsOnly) return NextResponse.json({ enabled: false }, { headers: { "Cache-Control": "no-store" } });
+  if (!capabilities.assistantChat) return NextResponse.json({ enabled: false }, { headers: { "Cache-Control": "no-store" } });
   const limited = rateLimitResponse(req, "agent-state", 120, 60_000);
   if (limited) return limited;
   const token = bearerFrom(req);
