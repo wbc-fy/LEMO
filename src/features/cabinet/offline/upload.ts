@@ -1,3 +1,4 @@
+import { pocketBuild } from "@/lib/pocketBuild";
 import { catalogAccess } from "@/lib/edition/access";
 import { addOwnedModel, syncOwnedModTags } from "@/lib/api/cabinet";
 import { remoteBoot } from "@/lib/api/core";
@@ -12,7 +13,7 @@ export function unmappedParts(job: Pending) {
 export async function tryAdd(job: Pending) {
   if (unmappedParts(job)) return;
   const { item, files, coverIndex } = job;
-  if (!navigator.onLine || (files.length && cabinetBridge())) return;
+  if ((!pocketBuild && !navigator.onLine) || (files.length && cabinetBridge())) return;
   try {
     return await addOwnedModel(item, files, coverIndex, !mock);
   } catch (error) {

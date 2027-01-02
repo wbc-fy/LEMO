@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { kitHref } from "@/lib/siteTags";
 import { useAuth } from "@/features/auth/useAuth";
+import { pocketBuild } from "@/lib/pocketBuild";
 import DiscussionLink from "@/features/feed/DiscussionLink";
 import Button from "@/components/ui/Button";
 import { IconPlus } from "@/components/ui/Icons";
@@ -24,7 +25,7 @@ export function KitActions({ kit, owned, onAdded }: {kit:Kit; owned?:boolean; on
       {ready && !user ? <Link className="lm-btn lm-btn--primary" href={"/login?returnTo=" + encodeURIComponent(kitHref(kit.id))}>登录后入柜</Link> :
         <Button disabled={!ready || !user} icon={<IconPlus size={17} />} onClick={() => setOwner(user!.id)}>{owned || added ? "再入一盒" : "加入展柜"}</Button>}
       <a className="lm-btn lm-btn--soft" href="#kit-buy">购买渠道</a>
-      <DiscussionLink className="lm-btn lm-btn--soft lm-product-discuss">参与评论</DiscussionLink>
+      {!pocketBuild && <DiscussionLink className="lm-btn lm-btn--soft lm-product-discuss">参与评论</DiscussionLink>}
     </div>
     {added && <Link role="status" href="/cabinet" className="lm-library-entry">已保存，查看展柜 →</Link>}
     {user && owner === user.id && <AddItemSheet open ownerId={owner} author={user.name} initialKit={kit}

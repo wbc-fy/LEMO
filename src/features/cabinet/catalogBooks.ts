@@ -2,6 +2,7 @@ import { useMemo, useEffect, useState } from "react";
 import type { Kit } from "@/lib/types";
 import { getKits } from "@/lib/api";
 import { kitLines } from "@/lib/kitLines";
+import { pocketBuild } from "@/lib/pocketBuild";
 import { apiConfig } from "@/lib/config";
 export type Product = Kit & { imageSite?: string; imagePage?: string; lines?: string[]; terms?: string };
 export type Guide = { name: string; items: Product[] };
@@ -21,7 +22,7 @@ export function catalog() {
   }));
 }
 async function products() {
-  if (apiConfig.backend === "mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1") {
+  if (!pocketBuild && apiConfig.backend === "mock" && process.env.NEXT_PUBLIC_CABINET_PREVIEW === "1") {
     const response = await fetch("/preview-catalog.json");
     if (response.ok) return (await response.json()) as Product[];
   }

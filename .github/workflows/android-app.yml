@@ -75,6 +75,16 @@ jobs:
         run: |
           echo "2DB75C40782F5E8BA1FC278A5574BAB070ADCCB2D21CA5A6E5ED840888448046  android/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
 
+      - name: 验证随身网页包可独立构建且没有网络权限
+        run: |
+          npm ci --prefix ..
+          chmod +x android/gradlew
+          android/gradlew -p android/pocketWeb assembleDebug lintDebug --no-daemon
+          apk=android/pocketWeb/build/outputs/apk/debug/pocketWeb-debug.apk
+          unzip -p "$apk" assets/index.html | grep -q '/assets/'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/pocket-web-permissions"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/pocket-web-permissions"; then exit 1; fi
+
       - name: Sync Capacitor (development config)
         run: npm run sync
 

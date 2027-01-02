@@ -1,5 +1,11 @@
 # LEMO Mobile 文档
 
+## 乐模随身网页离线体验包
+
+在仓库根目录安装锁定依赖后，以 JDK 21、Android SDK 35 运行 `mobile/android/gradlew -p mobile/android/pocketWeb assembleDebug`。独立工程会用 Vite 打包网站组件，输出 `mobile/android/pocketWeb/build/outputs/apk/debug/pocketWeb-debug.apk`。本机已安装 Playwright Chromium 时可运行 `node mobile/pocket-web/smoke.mjs`。
+
+包名 `com.lemo67.pocket.web`。不请求网络权限，不迁移主应用或 PWA 的账号与收藏。清除数据或卸载会删除本机资料。分享图片只在用户选择后交给系统，二维码指向乐模首页。模型资料沿用仓库内的目录正文、公开规格与条码，缺失的商品图保留网站占位。
+
 | 文档 | 内容 |
 | --- | --- |
 | [安卓原生第四阶段](NATIVE_PHASE4.md) | 真机后台同步、弱网注入、应用进程回收、上传计数和已知限制 |

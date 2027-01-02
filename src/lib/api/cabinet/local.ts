@@ -1,3 +1,5 @@
+import { pocketBuild } from "@/lib/pocketBuild";
+import { persistPocketPhotos } from "../../pocketMedia";
 import { apiConfig, storageKeys } from "../../config";
 import { CURRENT_USER_ID } from "../../mock/users";
 import { mockOwnedModels, mockPublicModels } from "../../mock/cabinet";
@@ -56,7 +58,7 @@ function saveCopy<T extends CabinetItem>(key: string, item: T): T {
 }
 
 export function patchLocalModel(item: OwnedModel) {
-  return saveCopy(storageKeys.addedModels, item);
+  return saveCopy(storageKeys.addedModels, pocketBuild ? persistPocketPhotos(item) : item);
 }
 
 export function saveVirtualCopy(item: VirtualCollectible) {

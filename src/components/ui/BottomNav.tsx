@@ -1,5 +1,6 @@
 "use client";
 
+import { pocketBuild } from "@/lib/pocketBuild";
 import { navigateFromLayer } from "./useBackLayer";
 import { useExploreHref } from "@/lib/explore";
 
@@ -95,7 +96,8 @@ function NavLabel({ label }: { label: string }) {
 
 export default function BottomNav() {
   const pathname = usePathname() ?? "/";
-  const exploreHref = useExploreHref(pathname);
+  const previous = useExploreHref(pathname);
+  const exploreHref = pocketBuild ? "/kits" : previous;
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
   /* 首屏先关预取、load 后（或空闲/兜底 3s）再打开（2026-12-07 首屏性能批）：
@@ -140,7 +142,7 @@ export default function BottomNav() {
     <>
       <nav className="lm-bottomnav" aria-label="主导航">
         <div className="lm-bottomnav__inner">
-          {navItems.map((item) => {
+          {navItems.filter(item => !pocketBuild || item.key === "parts" || item.key === "cabinet").map((item) => {
             const active = isNavSection(pathname, item.href);
 
             /* 中央发布按钮：小红书式红色圆角矩形 + 白色加号 → 打开创作入口抽屉 */
@@ -186,7 +188,7 @@ export default function BottomNav() {
                 <span className="lm-bottomnav__icon" aria-hidden>
                   <Icon size={22} strokeWidth={active ? 2.2 : 1.8} />
                 </span>
-                <NavLabel label={item.label} />
+                <NavLabel label={pocketBuild && item.key === "parts" ? "模型库" : item.label} />
               </Link>
             );
           })}

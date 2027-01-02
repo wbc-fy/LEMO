@@ -1,5 +1,6 @@
 "use client";
 
+import { pocketBuild } from "@/lib/pocketBuild";
 import { preload } from "react-dom";
 import { apiConfig } from "@/lib/config";
 import { catalogPreload, catalogUrl } from "@/lib/kitCatalog";
@@ -46,7 +47,7 @@ export default function ExploreHeader({ kits = false, searchReady, partsHref = "
     {toggle && <button type="button" className="lm-product-link" aria-expanded={open}
       aria-label={open ? "收起搜索" : "页内筛选改件"}
       onClick={toggle}>{open ? "收起" : "页内筛选"}</button>}
-    <button type="button" className="lm-explore-switch" aria-label={"切换到" + target}
+    {!pocketBuild && <button type="button" className="lm-explore-switch" aria-label={"切换到" + target}
       data-explore-channel={kits ? "previous" : "next"}
       onClick={() => {
         if (!kits && apiConfig.backend !== "mock") preload(catalogUrl, catalogPreload);
@@ -54,7 +55,7 @@ export default function ExploreHeader({ kits = false, searchReady, partsHref = "
       }}>
       <IconSwap size={17} />
       {target}
-    </button>
+    </button>}
     <button type="button" className="lm-icon-btn" aria-label={kits ? "搜索模型" : "搜索改件"}
       onClick={() => router.push(searchHref)}>
       <IconSearch size={21} />

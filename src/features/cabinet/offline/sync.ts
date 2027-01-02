@@ -1,3 +1,4 @@
+import { pocketBuild } from "@/lib/pocketBuild";
 import { createCabinetSync, type Progress } from "@lemo/cabinet/offline";
 import type { OwnedModel } from "@/lib/types";
 import { cabinetBridge } from "@/lib/nativeCabinet";
@@ -35,7 +36,7 @@ const { flushAfterCurrent, flushCabinet, enqueue, addOrQueue } = createCabinetSy
   tryAdd: job => tryAdd(job), upload: job => upload(job),
   confirmJob: (job, saved) => confirmJob(job, saved), acknowledgeNative: job => acknowledgeNative(job),
   clearMarkerIfEmpty: () => clearMarkerIfEmpty(),
-  online: () => navigator.onLine,
+  online: () => pocketBuild || navigator.onLine,
   cabinetBridge: () => !!cabinetBridge(),
   lock: async (owner, run) => {
     if (navigator.locks) await navigator.locks.request(pendingKey(owner), run);

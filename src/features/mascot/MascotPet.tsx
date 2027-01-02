@@ -11,6 +11,7 @@
  * 全站显示，用户可随时收起，软键盘弹起时临时避让。
  * 位置：默认右侧探身，只有玩家拖动松手时才保存新位置。
  */
+import { pocketBuild } from "@/lib/pocketBuild";
 import { capabilities } from "@/lib/edition/capabilities";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -105,7 +106,7 @@ export default function MascotPet() {
   }, []);
   const [bubble, setBubble] = useState<Bubble | null>(null);
   /** 收起后的唤回胶囊：15s 内可在原地把桌宠叫回来（站长反馈「关了找不到」） */
-  const [recall, setRecall] = useState(false);
+  const [recall, setRecall] = useState(pocketBuild);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
@@ -118,7 +119,7 @@ export default function MascotPet() {
   const lastKit = useRef<string | undefined>(undefined);
   const showPet = !pathname.startsWith("/build/");
   useEffect(() => {
-    if (capabilities.mascotInteraction && featureFlags.mascot && enabled && showPet && !inAgent) return watchTapLevel();
+    if (!pocketBuild && capabilities.mascotInteraction && featureFlags.mascot && enabled && showPet && !inAgent) return watchTapLevel();
   }, [enabled, showPet, inAgent]);
 
   /* 软键盘：useKeyboardInset 写 html 上的 CSS 变量，这里观察变量值决定隐藏 */
@@ -217,7 +218,7 @@ export default function MascotPet() {
     const now = performance.now();
     const group = tapGroup.current;
     // 连点只续期，不重抽台词或从头播放动作。爱心和每日计分仍按实际点击处理。
-    if (capabilities.mascotInteraction) void rewardTap();
+    if (!pocketBuild && capabilities.mascotInteraction) void rewardTap();
     scatter(left, top);
     if (group && bubble?.kind === "react" && bubble.text === group.line && s.mood === group.mood &&
         now - group.at <= mascotConfig.tapGapMs && group.remaining > 0) {
@@ -553,7 +554,7 @@ export default function MascotPet() {
           closeCta={mascotConfig.closeCta}
           bubbleCloseLabel={mascotConfig.bubbleCloseLabel}
           petCloseLabel={mascotConfig.petCloseLabel}
-          onChat={inAgent ? undefined : openChat}
+          onChat={inAgent || pocketBuild ? undefined : openChat}
           onCollapse={collapseBubble}
           onClose={closePet}
         />
