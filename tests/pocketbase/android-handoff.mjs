@@ -6,7 +6,9 @@ export async function auditHandoff(cn, user, there, origin) {
   const endpoint = new URL(cn.baseUrl);
   assert.equal(endpoint.hostname,"127.0.0.1");
   assert.equal(process.env.LEMO_HANDOFF_AVD,"handoff01a2");
-  const adb = (...args) => execFileSync("adb",["-P","5087","-s","emulator-5684",...args],
+  const hosted = process.env.GITHUB_ACTIONS === "true" && process.env.LEMO_HANDOFF_RUNNER === "ubuntu-latest";
+  const device = hosted ? ["-P","5037","-s","emulator-5554"] : ["-P","5087","-s","emulator-5684"];
+  const adb = (...args) => execFileSync("adb",[...device,...args],
     { windowsHide:true, encoding:"utf8", timeout:150000 }).trim();
   assert.equal(adb("emu","avd","name").split("\n")[0].trim(),"handoff01a2");
   assert.equal(adb("shell","getprop","ro.kernel.qemu"),"1");

@@ -65,22 +65,35 @@ jobs:
         shell: bash
         env:
           LEMO_HANDOFF_AVD: handoff01a2
-          ANDROID_ADB_SERVER_PORT: "5087"
-          ADB_SERVER_SOCKET: tcp:localhost:5087
+          LEMO_HANDOFF_RUNNER: ubuntu-latest
         run: |
           set -euo pipefail
           sudo chown "$(id -u)" /dev/kvm
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --name "$LEMO_HANDOFF_AVD" --package "system-images;android-35;google_apis;x86_64"
-          adb -P 5087 start-server
-          "$ANDROID_HOME/emulator/emulator" -avd "$LEMO_HANDOFF_AVD" -port 5684 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/avd.log" 2>&1 &
-          device() { adb -P 5087 -s emulator-5684 "$@"; }
-          trap 'device emu kill || true' EXIT
-          timeout 300 adb -P 5087 -s emulator-5684 wait-for-device
-          for i in {1..150}; do
-            if [[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+          echo no | avdmanager create avd --device pixel_2 --name "$LEMO_HANDOFF_AVD" --package "system-images;android-35;google_apis;x86_64"
+          # 独立托管主机使用模拟器可自动注册的端口。固定序列号，不自动选设备。
+          adb start-server
+          df -h "$HOME"
+          "$ANDROID_HOME/emulator/emulator" -avd "$LEMO_HANDOFF_AVD" -port 5554 \
+            -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+            -memory 2048 -cores 2 -partition-size 2048 -accel on > "$RUNNER_TEMP/avd.log" 2>&1 &
+          emulator_pid=$!
+          device() { adb -s emulator-5554 "$@"; }
+          cleanup() {
+            if [[ $? != 0 ]]; then
+              adb devices
+              tail -80 "$RUNNER_TEMP/avd.log"
+            fi
+            device emu kill || true
+          }
+          trap cleanup EXIT
+          for i in {1..180}; do
+            kill -0 "$emulator_pid"
+            if [[ "$(timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
           done
+          [[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          [[ "$(device emu avd name | head -1 | tr -d '\r')" == "$LEMO_HANDOFF_AVD" ]]
           device install -r -t mobile/android/app/build/outputs/apk/debug/app-debug.apk
           device install -r -t mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs | tee "$RUNNER_TEMP/vertical.tap"

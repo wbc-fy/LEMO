@@ -81,7 +81,7 @@ PocketBase 作业在非跳过时通过 international.integration.mjs 导入共�
 
 [纵向联验](../.github/workflows/vertical.yml)在目标为 main 的 PR 和 main 推送上自动运行，使用独立 API 35 模拟器、已校验的 PocketBase 和合成账号。构建调试包和测试包后，在真实 WebView 恢复草稿，经原生队列换型、解除后由 Web 身份回读。必须取得最后回读成功的标记，设备不可用或测试跳过时失败。收藏集只验证本机版本保护与编辑保存。无生产凭证，不签名发行。
 
-常规双库用例核对单次票、来源、绑定和重放。另可在本机使用无个人资料的 API 35 模拟器做跨端联验。按国际版配置同步后构建并安装调试 APK 和 androidTest APK。专用 AVD 名为 handoff01a2，设备序列号为 emulator-5684，adb 服务端口 5087，反向转发使用 13768。先设置校验过的 PB_BINARY，再执行
+常规双库用例核对单次票、来源、绑定和重放。另可在本机使用无个人资料的 API 35 模拟器做跨端联验。按国际版配置同步后构建并安装调试 APK 和 androidTest APK。专用 AVD 名为 handoff01a2。GitHub 托管主机使用 emulator-5554 和默认 adb 端口。本地设备序列号为 emulator-5684，adb 服务端口 5087，反向转发使用 13768。先设置校验过的 PB_BINARY，再执行
 
 ~~~powershell
 $env:LEMO_HANDOFF_AVD = "handoff01a2"
