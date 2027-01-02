@@ -1,4 +1,6 @@
+import "./compat";
 import "./exports";
+import { ErrorBox } from "@/components/ui/States";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { usePathname } from "next/navigation";
@@ -60,6 +62,24 @@ function Page(){
   </>;
   return <CabinetPage/>;
 }
+// 单页异常只重置当前页面，底栏、小乐和其他页面仍能使用。
+class PageBoundary extends React.Component {
+  state = { failed:false };
+  static getDerivedStateFromError() { return { failed:true }; }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="lm-page">
+      <ErrorBox title="页面未能打开" desc="请重试，或从底栏切换页面。无需清除本机数据。"
+        onRetry={() => this.setState({ failed:false })}/>
+    </div>;
+  }
+}
+
+function Content() {
+  return <PageBoundary key={usePathname()}><Page/></PageBoundary>;
+}
+
 createRoot(document.getElementById("root")).render(<ToastProvider>
-  <ActionDialogHost/><main className="lm-main"><Page/></main><BottomNav/><MascotPet/>
+  <ActionDialogHost/><main className="lm-main"><Content/></main><BottomNav/><MascotPet/>
 </ToastProvider>);

@@ -25,7 +25,7 @@ await build({
       if (/\/src\/lib\/mock\/(users|cabinet)\.ts$/.test(id)) return 'export * from "' + resolve(root,"device.js").replaceAll("\\","/") + '"';
     }
   }],
-  build:{ outDir, emptyOutDir:true, target:"chrome95", cssCodeSplit:false, reportCompressedSize:false }
+  build:{ outDir, emptyOutDir:true, target:"chrome80", cssCodeSplit:false, reportCompressedSize:false }
 });
 for (const name of ["brand","cabinet","mascot","toolbox","album-photo-worker.js","apple-touch-icon.png","favicon.ico"]) {
   cpSync(resolve(root,"../../public",name),resolve(outDir,name),{recursive:true});
