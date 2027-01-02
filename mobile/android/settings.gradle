@@ -1,4 +1,5 @@
-include ':app', ':pocket'
+include ':app', ':pocket', ':pocketNative'
+project(':pocketNative').projectDir = file('pocket/native')
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 

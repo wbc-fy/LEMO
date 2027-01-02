@@ -1,8 +1,6 @@
 package com.lemo67.app
 
 import android.app.Application
-import android.app.NotificationManager
-import android.app.job.JobScheduler
 import android.content.Context
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -191,18 +189,6 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         }
     }
 
-    private fun stopOldTasks(keep: String? = null) {
-        if (CabinetQueue.session?.owner != keep) {
-            CabinetQueue.session = null
-            app.getSystemService(JobScheduler::class.java)?.cancel(CabinetQueue.JOB)
-        }
-        val p = LemoPush.prefs(app)
-        if (p.getString("owner", null) != keep) {
-            p.edit().clear().apply()
-            app.getSystemService(NotificationManager::class.java)?.cancel(LemoMessages.ID)
-        }
-    }
-
     private fun task(run: suspend () -> Unit) {
         if (busy) return
         val current = ++attempt
@@ -241,7 +227,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             }
             if (returning) {
                 val previous = withContext(Dispatchers.IO) { vault.restore() }
-                val web = LegacyProbe.webAccount(app)
+                val web = ShelfIntegrations.webAccount(app)
                 if (previous != null && previous.owner != web?.owner) {
                     clear("在线版已退出或切换账号，请重新登录。", clearWeb = false)
                     return@task
@@ -267,7 +253,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
     }
 
     fun useWebAccount() = task {
-        val web = LegacyProbe.webAccount(app)
+        val web = ShelfIntegrations.webAccount(app)
         if (web == null) notice = "本机在线版尚未登录，请使用账号登录。"
         else signIn { api.refresh(web) }
     }
@@ -283,7 +269,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         val status = withContext(Dispatchers.IO) { api.check(verified, band) }
         if (status.getBoolean("required") || status.getString("band") !in listOf("", "adult")) {
             account = null
-            stopOldTasks()
+            ShelfIntegrations.stopOldTasks(app)
             withContext(Dispatchers.IO) { vault.clear() }
             if (status.getBoolean("required")) {
                 pending = verified
@@ -292,11 +278,11 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
             } else {
                 pending = null
                 notice = "此账号需使用在线版的未成年人模式。"
-                if (BuildConfig.LEMO_HOST == "lemo67.com") LegacyProbe.transfer(app, verified)
+                if (BuildConfig.LEMO_HOST == "lemo67.com") ShelfIntegrations.transfer(app, verified)
             }
             return false
         }
-        stopOldTasks(verified.owner)
+        ShelfIntegrations.stopOldTasks(app, verified.owner)
         withContext(Dispatchers.IO) { vault.save(verified) }
         pending = null
         account = verified
@@ -319,15 +305,8 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
 
     fun refresh() = task { refreshNow() }
 
-    // 仅向账号服务查询是否开通。社区授权、换票和撤回由独立浏览器页面处理。
-    suspend fun communityAvailable(current: Account, manage: Boolean): Boolean {
-        if (account !== current || busy) return false
-        val status = withContext(Dispatchers.IO) {
-            if (vault.restore()?.owner != current.owner) return@withContext null
-            api.json("/api/lemo/international/account", current.token, JSONObject().put("action", "status"))
-        }
-        return account === current && status != null && communityAllowed(status, manage)
-    }
+    suspend fun communityAvailable(current: Account, manage: Boolean) =
+        ShelfIntegrations.available(this, vault, api, current, manage)
 
     fun openWeb(start: () -> Unit) = task {
         check(BuildConfig.LEMO_HOST == "lemo67.com")
@@ -335,8 +314,8 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         if (current != null) {
             val fresh = withContext(Dispatchers.IO) { api.refresh(current) }
             if (!authorize(fresh)) return@task
-            LegacyProbe.transfer(app, fresh)
-        } else pending?.let { LegacyProbe.transfer(app, it) }
+            ShelfIntegrations.transfer(app, fresh)
+        } else pending?.let { ShelfIntegrations.transfer(app, it) }
         withContext(Dispatchers.IO) { check(marker.edit().putBoolean("active", true).commit()) }
         start()
     }
@@ -349,7 +328,7 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         busy = false
         account = null
         pending = null
-        stopOldTasks()
+        ShelfIntegrations.stopOldTasks(app)
         task {
             previous?.join()
             clear("已退出登录，本机收藏仅本人重新登录后可见。")
@@ -360,12 +339,12 @@ internal class ShelfModel(private val app: Application) : AndroidViewModel(app) 
         selectOwner(null)
         account = null
         pending = null
-        stopOldTasks()
+        ShelfIntegrations.stopOldTasks(app)
         withContext(Dispatchers.IO) { vault.clear() }
         marker.edit().remove("active").apply()
         notice = message
         if (clearWeb && BuildConfig.LEMO_HOST == "lemo67.com") {
-            try { LegacyProbe.transfer(app, null) } catch (_: Exception) {
+            try { ShelfIntegrations.transfer(app, null) } catch (_: Exception) {
                 notice = "已退出原生账号，请在在线版确认退出。"
             }
         }

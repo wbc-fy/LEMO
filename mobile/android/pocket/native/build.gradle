@@ -1,0 +1,71 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace "com.lemo67.app"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId 'com.lemo67.pocket.nativeapp'
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
+        buildConfigField 'String', 'LEMO_HOST', '"lemo67.net"'
+        buildConfigField 'String', 'NATIVE_BASE', '"https://api.lemo67.com"'
+        versionCode 2
+        versionName '0.2.0-preview'
+    }
+    buildFeatures { compose true; buildConfig true }
+    composeOptions { kotlinCompilerExtensionVersion '1.5.15' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions { jvmTarget = '21' }
+    sourceSets.main.java.srcDir '../../shared/java'
+}
+apply from: '../../shared/catalog.gradle'
+
+// 同一份原生展柜、登录和编辑器。不要引入旧壳、社区或调试入口。
+def sources = layout.buildDirectory.dir('generated/shelfSources')
+def shelf = tasks.register('prepareShelf', Sync) {
+    from('../../app/src/debug/java') {
+        include '**/Shelf*.kt', '**/ShelfDatabase.java', '**/SignIn.kt', '**/NativeAccount.kt', '**/BackgroundGuide.kt'
+        exclude '**/ShelfIntegrations.kt'
+    }
+    into(sources)
+}
+android.sourceSets.main.java.srcDir(sources)
+def images = layout.buildDirectory.dir('generated/pocketImages')
+def media = tasks.register('prepareImages', Sync) {
+    into(images)
+    from(rootProject.file('../../public/mascot')) {
+        include 'idle.webp', 'wink.webp', 'greet.webp', 'sleep.webp', 'happy.webp', 'shy.webp', 'wow.webp'
+        into 'drawable-nodpi'
+    }
+    from('../../app/src/main/res') {
+        include 'mipmap-*/ic_launcher*.png', 'values/colors.xml', 'drawable-nodpi/splash_logo.png'
+    }
+}
+android.sourceSets.main.res.srcDir(images)
+def policyAssets = layout.buildDirectory.dir('generated/policyAssets')
+def policies = tasks.register('preparePolicies', Sync) {
+    from(rootProject.file('../www/policies.json')) { into 'public' }
+    into(policyAssets)
+}
+android.sourceSets.main.assets.srcDir(policyAssets)
+tasks.named('preBuild').configure { dependsOn(shelf, media, policies) }
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.collection:collection:1.4.4'
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'androidx.room:room-runtime:2.6.1'
+    implementation 'androidx.work:work-runtime-ktx:2.9.1'
+    implementation 'androidx.startup:startup-runtime:1.1.1'
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    annotationProcessor 'androidx.room:room-compiler:2.6.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+    implementation 'androidx.activity:activity-compose:1.9.2'
+    implementation 'androidx.compose.foundation:foundation:1.7.6'
+    implementation 'androidx.compose.material:material-icons-core:1.7.6'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+}
