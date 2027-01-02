@@ -57,7 +57,8 @@ internal object LegacyProbe {
 
     suspend fun inspect(context: Context, expectedOwner: String? = null): Inventory? = lock.withLock {
         withTimeout(120_000) {
-            if (BuildConfig.LEMO_HOST != "lemo67.com" && expectedOwner == null) return@withTimeout null
+            // 国际站点 ID 和工具账号 ID 不能直接比对，旧草稿也不能按空库处理。
+            check(BuildConfig.LEMO_HOST == "lemo67.com")
             val reader = withContext(Dispatchers.IO) {
                 context.assets.open("legacy-cabinet.js").bufferedReader().use { it.readText() }
             }
