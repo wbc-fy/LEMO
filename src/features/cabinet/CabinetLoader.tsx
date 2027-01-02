@@ -11,6 +11,7 @@
  * 依赖 user.id/handle（而非 user 对象）触发取数，避免 useAuth 每次重载的对象身份
  * 抖动导致无谓重拉；登录/登出切换时 id/handle 变化 → 自动按新身份重取。
  */
+import { pocketBuild } from "@/lib/pocketBuild";
 import { useEffect, useState } from "react";
 import { demoPhotos, flushCabinet, localItem, mock, pendingRows, readSnapshot, saveSnapshot, syncEvent, type Snapshot } from "./offline";
 import { offlinePhotos, prepareCabinet } from "./offlineAssets";
@@ -68,14 +69,14 @@ export default function CabinetLoader() {
       void refresh();
     };
     const connect = () => {
-      setOffline(!navigator.onLine);
+      setOffline(!pocketBuild && !navigator.onLine);
       if (navigator.onLine) {
         setFailed(false);
         void prepareCabinet().catch(() => {});
         setReloadKey(k => k + 1);
       }
     };
-    setOffline(!navigator.onLine);
+    setOffline(!pocketBuild && !navigator.onLine);
     void refresh();
     void prepareCabinet().catch(() => {});
     window.addEventListener(syncEvent, sync);
@@ -118,7 +119,7 @@ export default function CabinetLoader() {
         let snapshot: Snapshot;
         let cached = false;
         try {
-          if (!navigator.onLine) throw Error();
+          if (!pocketBuild && !navigator.onLine) throw Error();
           await flushCabinet().catch(() => {});
           const [models, virtual, sets, stage] = await Promise.all([
             getOwnedModels(uid, !mock), getVirtualCollectibles(uid, !mock),

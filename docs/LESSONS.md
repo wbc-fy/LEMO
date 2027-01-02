@@ -22,6 +22,8 @@
 
 ## 安卓原生模块独立构建与本机验证
 
+- 网页随身包从系统相册选图时，关闭 WebView 的 content 访问会使 FileReader 在选图成功后仍读取失败。只加载安装包内的页面，禁用文件和网络访问。验收要在飞行模式下选图、保存、停进程后核对封面，不能只检查选图器是否打开。
+
 - 新模块不再从原应用传递获得依赖版本，离线 Gradle 解析错误可能只显示 path 为空。用 :pocket:dependencies --configuration debugRuntimeClasspath 核实缺失版本，再对齐 Core 和 Collection，另验 lint 的 AndroidTest 依赖。
 - Windows 临时目录内静态资源测试若单跑也超过五秒，先换到工作树独立构建临时目录重跑，保留原有超时与断言。全量前按 worker 独立锁文件安装依赖。
 

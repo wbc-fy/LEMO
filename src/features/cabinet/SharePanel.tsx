@@ -1,5 +1,6 @@
 "use client";
 
+import { pocketBuild } from "@/lib/pocketBuild";
 import { useEffect, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import { IconShare } from "@/components/ui/Icons";
@@ -18,7 +19,7 @@ interface Props {
 
 export function SharePanel({ title, path, image, item = false }: Props) {
   const local = isLocalBackend();
-  const url = path && (local ? new URL(path, location.origin).href : publicUrl(path));
+  const url = pocketBuild ? publicUrl("/") : path && (local ? new URL(path, location.origin).href : publicUrl(path));
   const [message, setMessage] = useState("");
   const [card, setCard] = useState<{ file: File; src: string }>();
   const [failed, setFailed] = useState(false);
@@ -59,18 +60,18 @@ export function SharePanel({ title, path, image, item = false }: Props) {
         <button type="button" disabled={!card} onClick={() => card && send(card.file)}>分享图片</button>
         <button type="button" disabled={!card} onClick={() => card && download(card.file, card.file.name)}>保存图片</button>
       </div>
-      <small>{local ? "本地调试链接和二维码仅限当前环境" : "可长按保存图片，发到微信或 QQ"}</small>
+      <small>{pocketBuild ? "仅分享图片，二维码指向乐模首页" : local ? "本地调试链接和二维码仅限当前环境" : "可长按保存图片，发到微信或 QQ"}</small>
       <small role="status">{message}</small>
-      <input className="lm-input" aria-label={item ? "藏品分享链接" : "展柜分享链接"} readOnly value={url}
-        onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+      {!pocketBuild && <input className="lm-input" aria-label={item ? "藏品分享链接" : "展柜分享链接"} readOnly value={url}
+        onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />}
     </>}
-    <div className={s.row}>
+    {!pocketBuild && <div className={s.row}>
       <button type="button" disabled={!url} onClick={async () => setMessage(await copyText(url) ? "链接已复制" : "请长按链接手动复制")}>
         {item ? "复制链接" : "复制展柜链接"}
       </button>
       {url && <a href={url} target="_blank" rel="noopener noreferrer">预览</a>}
       {typeof navigator.share === "function" && <button type="button" disabled={!url} onClick={() => send()}>系统分享</button>}
-    </div>
+    </div>}
   </div>;
 }
 

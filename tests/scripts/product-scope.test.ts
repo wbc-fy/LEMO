@@ -35,6 +35,15 @@ it("国际安卓原生入口读取网页账号、草稿和队列时联验原站"
   expect(productScope([app + "InternationalCommunity.kt"]).targets)
     .toEqual(["web-cn", "web-global", "android-global", "community"]);
 });
+it("网页随身容器单独核对，共用开关和存储同时核对网站", () => {
+  for (const path of ["mobile/android/pocketWeb/build.gradle", "mobile/pocket-web/main.jsx"]) {
+    expect(productScope([path]).targets).toEqual(["android-pocket"]);
+  }
+  for (const path of ["src/lib/pocketBuild.ts", "src/lib/pocketMedia.ts"]) {
+    expect(productScope([path]).targets).toEqual([...pages, "android-pocket"]);
+  }
+});
+
 it("已移除的独立服务若重新出现应触发全量核对", () => {
   expect(productScope(["scripts/edition-inventory.mjs"])).toMatchObject({ targets: [], unknown: [] });
   expect(productScope(["international/archive/publication-other.mjs"]).targets).toEqual([...all, "android-pocket"]);

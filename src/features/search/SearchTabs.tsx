@@ -1,4 +1,5 @@
 "use client";
+import { pocketBuild } from "@/lib/pocketBuild";
 import { capabilities } from "@/lib/edition/capabilities";
 import { toolSearch } from "@lemo/auth/navigation";
 
@@ -18,7 +19,7 @@ export default function SearchTabs({
 }) {
   return (
     <div className="lm-search-page__tabs" role="tablist" aria-label="搜索范围">
-      {SEARCH_TABS.filter(item => capabilities.communitySearch || toolSearch(item.key)).map((item) => (
+      {SEARCH_TABS.filter(item => pocketBuild ? item.key === "models" : capabilities.communitySearch || toolSearch(item.key)).map((item) => (
         <button
           key={item.key}
           type="button"

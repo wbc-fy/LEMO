@@ -10,6 +10,8 @@ const rules = [
   [/^(?:mobile\/android\/app\/src\/androidTest\/java\/com\/lemo67\/app\/ShelfHandoffTest\.kt|tests\/pocketbase\/android-handoff\.mjs)$/, ["web-cn", "web-global", "android-global"], "旧库迁移演练覆盖双站委托身份和国际原生展柜"],
   [/^src\/lib\/kitReleaseSeed\.json$/, [...pages, "android-pocket"], "网页发行日历与两个原生入口共用离线型号目录"],
   [/^src\/(?:lib\/releaseProduct\.ts|app\/api\/kit-releases\/resolve\/route\.ts)$/, pages, "原生展柜经公开型号库解析入柜关联"],
+  [/^mobile\/(?:android\/pocketWeb|pocket-web)\//, ["android-pocket"], "随身网页离线包独立构建"],
+  [/^src\/lib\/pocket(?:Build|Media)\.ts$/, [...pages, "android-pocket"], "网站组件与随身网页包共享离线开关和图片存储适配"],
   [/^mobile\/android\/pocket\//, ["android-pocket"], "随身版独立离线应用"],
   [/^mobile\/android\/shared\//, ["android-global", "android-pocket"], "国际原生与随身版共用控件、图片解码和离线型号"],
   [/^(?:mobile\/android\/(?:settings\.gradle|build\.gradle|gradle\.properties|variables\.gradle|gradle\/.*)|mobile\/(?:package(?:-lock)?\.json|scripts\/patch-sync\.mjs)|\.github\/workflows\/android-app\.yml)$/, ["android-cn", "android-global", "android-pocket"], "安卓根工程、依赖与构建工作流"],

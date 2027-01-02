@@ -1,3 +1,4 @@
+import { pocketBuild } from "@/lib/pocketBuild";
 import qr from "qrcode-generator";
 import { load } from "./posterCanvas";
 
@@ -38,7 +39,7 @@ export async function shareCard(title: string, url: string, item: boolean, src?:
   g.fillText(chars.length > 16 ? chars.slice(0, 15).join("") + "…" : title, 46, 743, 672);
   g.fillStyle = "#555d69";
   g.font = "34px system-ui";
-  g.fillText("长按识别二维码，查看" + (item ? "展品详情" : "公开展柜"), 48, 828);
+  g.fillText(pocketBuild ? "长按识别二维码，了解乐模" : "长按识别二维码，查看" + (item ? "展品详情" : "公开展柜"), 48, 828);
   const code = qr(0, "M");
   code.addData(url);
   code.make();

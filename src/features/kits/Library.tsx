@@ -1,5 +1,6 @@
 "use client";
 
+import { pocketBuild } from "@/lib/pocketBuild";
 import { businessApi } from "@/lib/edition/business";
 import type { CatalogTitles } from "@/lib/kitCatalog";
 import type { Kit } from "@/lib/types";
@@ -67,7 +68,7 @@ function RequestKit({ initial, close }: { initial: string; close: () => void }) 
       <label className="lm-field">商品名称与版本
         <input className="lm-input" maxLength={80} placeholder="例如 MG 自由高达 Ver.2.0" value={title} onChange={e => setTitle(e.target.value)} />
       </label>
-      {ready && !isRemote ? <p className="lm-meta">当前为本地演示，无法提交收录申请。</p> :
+      {ready && !isRemote ? <p className="lm-meta">{pocketBuild ? "随身离线版无法提交收录申请。" : "当前为本地演示，无法提交收录申请。"}</p> :
         !user ? <Link className="lm-btn lm-btn--primary" href="/login?returnTo=/kits">登录后申请</Link> :
           <Button loading={busy} disabled={title.trim().length < 2} onClick={submit}>提交申请</Button>}
       <span role="status">{status}</span>
@@ -384,7 +385,7 @@ export function Library({ request }: { request?: string }) {
     </div>
     <CatalogStatus state={catalog} />
     {trendMissing && <p role="status">本站热门趋势暂不可用 <Button variant="soft" onClick={catalog.retry}>重试</Button></p>}
-    {(pricing ? orderFailed || source?.prices === null : latestFailed) &&
+    {!pocketBuild && (pricing ? orderFailed || source?.prices === null : latestFailed) &&
       <p role="alert">部分报价暂不可用 <Button variant="soft" onClick={() => (pricing ? setRetry : retryPrices)(n=>n+1)}>重试</Button></p>}
     {partial && <p role="alert">共享目录暂不可用 <Button variant="soft" onClick={() => setRetry(n=>n+1)}>重试</Button></p>}
     <KitSearchTools library keyword={query.keyword} hints={state === "ready" ? hints : undefined}

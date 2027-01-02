@@ -3,6 +3,7 @@
 import { siteKit } from "@lemo/cabinet/links";
 import type { Kit } from "@/lib/types";
 import { kitLine } from "@/features/mascot/collectionLines";
+import { pocketBuild } from "@/lib/pocketBuild";
 import QuoteReview from "./QuoteReview";
 import KitPrices from "./KitPrices";
 import ProductGallery from "./ProductGallery";
@@ -79,7 +80,7 @@ export function KitDetail({ id, entry, initial, related, children }: {
   const inCabinet = added || owned.has(id);
   const {variants,others,retry} = editions;
   return <main className="lm-page lm-library lm-product" data-kit-reaction={kitLine(displayKitTitle(kit), scale, kit.grade)}>
-    <QuoteReview id={id} name={kit.name} key={"quote:"+id} />
+    {!pocketBuild && <QuoteReview id={id} name={kit.name} key={"quote:"+id} />}
     <div className="lm-product-layout">
       <div className="lm-product-column">
       <section className="lm-product-summary">
@@ -105,15 +106,15 @@ export function KitDetail({ id, entry, initial, related, children }: {
         <p className="lm-product-intro">{reference?.specific ? reference.text : kitIntroduction(kit, lines, info)}</p>
         <KitActions key={kit.id} kit={kit} owned={inCabinet} onAdded={() => setAdded(true)} />
       </section>
-      <KitCommunity kit={kit}>{children}</KitCommunity>
+      {!pocketBuild && <KitCommunity kit={kit}>{children}</KitCommunity>}
       </div>
       <div className="lm-product-column">
-      {interactive ? <KitPrices id={id} key={id} onInspect={inspectPrice} /> :
+      {pocketBuild ? <p id="kit-buy" className="lm-product-panel lm-prices">本机离线使用，实时报价和评论请在乐模网站查看。</p> : interactive ? <KitPrices id={id} key={id} onInspect={inspectPrice} /> :
         <p className="lm-product-panel lm-prices" role="status">正在加载报价…</p>}
       <KitProductInfo kit={kit} facts={facts} sources={sources} />
       </div>
     </div>
-    {interactive && <ThreadSection key={kit.id} target="kit" postId={kit.id} />}
+    {!pocketBuild && interactive && <ThreadSection key={kit.id} target="kit" postId={kit.id} />}
     {retry && <p role="status">部分关联型号暂时无法加载 <Button variant="soft" onClick={retry}>重试</Button></p>}
     {!!variants.length && <section><h2>同机体的其他版本</h2>
       <div className="lm-library-grid">{variants.map(k => <Card key={k.id} kit={k} owned={owned.has(k.id)} />)}</div>
