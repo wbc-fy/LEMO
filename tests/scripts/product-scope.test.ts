@@ -88,3 +88,8 @@ it("共享检索与验证脚本都有明确影响范围", () => {
   expect(productScope(["scripts/ci-impact.mjs", "scripts/lib/route-parity.mjs", "scripts/lib/model-dependents.mjs"]))
     .toMatchObject({targets:[], unknown:[]});
 });
+
+it("离线目录触达网页和两个原生包，在线解析不影响随身版", () => {
+  expect(productScope(["src/lib/kitReleaseSeed.json"])).toMatchObject({ targets:[...pages,"android-pocket"], unknown:[] });
+  expect(productScope(["src/app/api/kit-releases/resolve/route.ts"]).targets).toEqual(pages);
+});

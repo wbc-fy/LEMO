@@ -15,6 +15,21 @@ export async function verifyCabinetKit({cn, cnDb, a, b, special, similar, there,
   const patch = (token, data, base=current().updated) => there(path+"?expectedUpdatedAt="+encodeURIComponent(base),
     token,data,origin,"PATCH");
   const change = (next, expected, kitId="") => ({kitId,kitChange:{next,expected,keep:""}});
+  const free = note => a.client.request("POST",relations,{ownedModelId:model.id,note});
+  const filter = "ownedModelId.ownerId='"+a.original+"' && modPartId='' && note!=''";
+  const list = () => a.client.request("GET",relations+"?filter="+encodeURIComponent(filter)+"&sort=-created,-id");
+  const note = await free("旧改件");
+  assert.equal(note.status,200);
+  const item = (await list()).body.items.find(r => r.id === note.body.id);
+  assert.equal(item.note,"旧改件");
+  assert.equal(item.modPartId,"");
+  assert.equal(item.siteRef,"");
+  const remove = (id, token) => there(relations+"/"+id,token,undefined,origin,"DELETE");
+  assert.notEqual((await remove(item.id,b.tools)).status,204);
+  const nextNote = await free("新改件");
+  assert.equal(nextNote.status,200);
+  assert.equal((await a.client.request("DELETE",relations+"/"+item.id)).status,204);
+  assert.equal((await remove(nextNote.body.id,a.tools)).status,204);
   const first = await Promise.all([bind(x),bind(y)]);
   assert.equal(first.filter(r => r.status===200).length,1,JSON.stringify(first));
   assert.equal(rows().length,1);

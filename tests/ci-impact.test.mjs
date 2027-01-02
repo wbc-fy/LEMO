@@ -37,6 +37,7 @@ for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) 
     assert.equal(selected.web, "targeted");
     assert.ok(selected.unit.includes("app-targets-mobile.test.ts"));
     assert.ok(selected.unit.includes("native-contract.test.ts"));
+    assert.ok(selected.unit.includes("release-product.test.ts"));
     assert.ok(selected.unit.includes("legacy-inventory.test.ts"));
     assert.ok(selected.unit.includes("background.test.ts"));
     assert.equal(selected.pocketbase, "targeted");
@@ -50,6 +51,9 @@ test("安卓配置触发原生工作流，身份、请求、管理和社区契�
   const workflow = readFileSync(".github/workflows/android-app.yml", "utf8");
   const triggers = workflow.split("  workflow_dispatch:")[0].split("  push:");
   assert.equal(triggers.length, 2);
+  for (const block of triggers) assert.ok(block.includes('- "src/lib/kitReleaseSeed.json"'));
+  assert.match(workflow, /assets\/kitReleaseSeed\.json \| cmp -/);
+  assert.equal(plan(["src/lib/kitReleaseSeed.json"]).full, true);
   for (const block of triggers) assert.ok(block.includes('- "apps/android-cn/**"'));
   for (const file of ["packages/auth/authFlow.ts", "packages/auth/authTransition.ts",
     "packages/api-client/records.ts", "packages/api-client/timeoutSignal.ts",

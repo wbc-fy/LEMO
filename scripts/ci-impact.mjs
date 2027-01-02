@@ -11,7 +11,7 @@ const scopes = {
   android: {
     // 网页不消费原生代码。保留涉及账号和相册的服务端契约，原生构建由 android-app.yml 负责。
     match: /^(?:mobile\/|apps\/android-cn\/|\.github\/workflows\/android-app\.yml$)/,
-    unit: ["background.test.ts", "app-targets-mobile.test.ts", "native-contract.test.ts", "legacy-inventory.test.ts"],
+    unit: ["background.test.ts", "app-targets-mobile.test.ts", "native-contract.test.ts", "release-product.test.ts", "legacy-inventory.test.ts"],
     pb: ["phone-login", "privacy", "owned-albums", "media-quota"],
   },
   knowledge: {
@@ -101,6 +101,10 @@ export function plan(files, force = "") {
       break;
     }
     if (docs.test(file)) continue;
+    if (file === "src/lib/kitReleaseSeed.json") {
+      reason = "网页与原生应用共用离线型号目录";
+      break;
+    }
     if (knownSpecs.has(file)) {
       specs.add(file);
       continue;

@@ -155,7 +155,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
             }
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("品牌", form.brand, "选填", 30, enabled) { change(form.copy(brand = it)) }
+                Field("品牌", form.brand, "选填", 30, enabled) { change(form.copy(brand = it, releaseJan = if (it == form.brand) form.releaseJan else "")) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f)) {
                         Field("盒数", form.boxes, "1", 2, enabled, KeyboardType.Number) { change(form.copy(boxes = it)) }
@@ -167,7 +167,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
                 Field("入柜日期", form.date, "年-月-日", 10, enabled) { change(form.copy(date = it)) }
                 Field("私人备注", form.note, "只有自己可见", 500, enabled) { change(form.copy(note = it)) }
                 Field("制作说明", form.craft, "选填，藏品公开后可见", 500, enabled) { change(form.copy(craft = it)) }
-                Field("追加改件说明", form.mod, "选填，公开藏品的说明也会公开", 200, enabled) { change(form.copy(mod = it)) }
+                Field("改件说明", form.mod, "选填，公开藏品的说明也会公开", 200, enabled) { change(form.copy(mod = it)) }
             }
             Label(if (form.original.optBoolean("isPublic")) "此藏品已公开，保存后将同步修改。" else
                 "仅自己可见。草稿留在本机，保存到展柜后联网自动同步。", 13, muted)

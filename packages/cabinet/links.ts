@@ -70,3 +70,14 @@ export function quickBinding(id: string, paired: boolean, current: unknown, part
   if (current) throw Error("关联已变化，请刷新");
   return parts.includes(id) ? "unchanged" : "add";
 }
+
+// 只允许打开时的自由文本行和本次已写入的目标。新增成功、删除前断网可以继续对账。
+type NoteRow = { id:string; modPartId:string; note:string };
+export function noteCompatible(before: readonly NoteRow[], current: readonly NoteRow[], target: string) {
+  const old = before.filter(r => !r.modPartId);
+  const now = current.filter(r => !r.modPartId);
+  const desired = target.trim();
+  if (now.length === (desired ? 1 : 0) && (!desired || now[0].note === desired)) return true;
+  return old.length <= 1 && old.every(o => now.some(n => n.id === o.id && n.note === o.note)) &&
+    now.every(n => (desired && n.note === desired) || old.some(o => o.id === n.id && o.note === n.note));
+}

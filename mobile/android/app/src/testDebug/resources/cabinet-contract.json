@@ -16,6 +16,19 @@
   "statuses": ["display", "reserved", "stash", "done"],
   "photos": 9,
   "coverIndex": 7,
+  "release": {"key":"bandai-4580886848690","product":{"brand":"万代","kitId":"gallerykit00001","productLine":"万代 · 高达"}},
+  "notes": [
+    [[], [], "新", true],
+    [["旧"], ["旧"], "新", true],
+    [["旧"], ["旧","新"], "新", true],
+    [["旧"], ["新"], "新", true],
+    [["旧"], ["旧"], "", true],
+    [["旧"], [], "", true],
+    [["旧"], [], "新", false],
+    [["旧"], ["其他"], "新", false],
+    [["旧"], ["旧","其他"], "", false],
+    [[], ["其他"], "新", false]
+  ],
   "errors": [
     {"status":400, "response":{"data":{"expectedUpdatedAt":{"code":"cabinet_conflict"}}}, "conflict":true},
     {"status":400, "response":{"message":"别的设备已更新"}, "conflict":true},

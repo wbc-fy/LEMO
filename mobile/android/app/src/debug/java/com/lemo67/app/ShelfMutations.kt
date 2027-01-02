@@ -28,7 +28,7 @@ internal data class ShelfForm(
     val craft: String = "", val status: String = "done", val boxes: String = "1", val price: String = "",
     val date: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
     val note: String = "", val mod: String = "", val frames: List<Frame> = emptyList(), val cover: Int = 0,
-    val parentVersion: String = ""
+    val parentVersion: String = "", val releaseJan: String = ""
 ) {
     val original get() = JSONObject(base)
     val isNew get() = !original.has("id")
@@ -81,7 +81,7 @@ internal data class ShelfForm(
 
     fun change(draft: Boolean): ShelfDatabase.Change {
         require(ownerPattern.matches(owner) && id.isNotBlank())
-        val content = text().put("base", base).put("cover", cover).put("parent", parentVersion)
+        val content = text().put("releaseJan", releaseJan).put("base", base).put("cover", cover).put("parent", parentVersion)
             .put("frames", JSONArray(frames.map { JSONObject().put("key", it.key).put("remote", it.remote) }))
         val form = this
         return ShelfDatabase.Change().apply {
@@ -132,7 +132,7 @@ internal data class ShelfForm(
             return ShelfForm(row.owner, row.itemId, row.detail, row.title, data.optString("brand"),
                 data.optString("craftNote"), data.optString("status"), data.optInt("boxes", 1).coerceAtLeast(1).toString(),
                 if (data.isNull("price")) "" else data.optString("price"), data.optString("addedAt").take(10),
-                data.optString("note"), frames = names.mapIndexed { i, n -> Frame(keys[i], n) }, cover = chosen)
+                data.optString("note"), data.noteRows().firstOrNull()?.note.orEmpty(), frames = names.mapIndexed { i, n -> Frame(keys[i], n) }, cover = chosen)
         }
 
         fun resume(change: ShelfDatabase.Change): ShelfForm {
@@ -144,7 +144,7 @@ internal data class ShelfForm(
                 (0 until frames.length()).map {
                     val f = frames.getJSONObject(it)
                     Frame(f.getString("key"), f.getString("remote"))
-                }, data.getInt("cover"), if (change.kind == "job") change.version else data.optString("parent"))
+                }, data.getInt("cover"), if (change.kind == "job") change.version else data.optString("parent"), data.optString("releaseJan"))
         }
     }
 }
