@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { pb, sessionUserId } from "@/lib/pocketbase";
+import { createSiteCatalogReader } from "@/lib/api/kits/catalog";
 import { watchSite } from "@/lib/api/core/site-refresh";
+
+// 每个使用方只保留本次挂载的目录快照，重签后由读取器丢弃旧版本。
+export function useCatalogReader() {
+  return useState(createSiteCatalogReader)[0];
+}
 
 type Status = "disabled" | "loading" | "unauthorized" | "denied" | "failed" | "ready";
 

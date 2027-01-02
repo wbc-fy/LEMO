@@ -243,7 +243,7 @@ export function Library({ request }: { request?: string }) {
       const pinned = restoring && !query.sort && !query.keyword ? order.current : undefined;
       const [result, sharedPrices] = await Promise.all([
         combinedCandidates(query, siteRows, query.trend ? [...(filteredIds ?? []),...(source?.trends ?? [])] : undefined,
-          query.trend && filteredIds === null ? Promise.reject(Error("共享热门趋势暂不可用")) :
+          query.trend && filteredIds === null ? null :
           initial && early ? early : undefined),
         priceWindow ? loadPriceOrder(priceWindow).catch(() => null) : undefined,
       ]);

@@ -8,7 +8,7 @@ import { KitDetail } from "@/features/kits/KitDetail";
 import { CatalogStatus } from "@/features/kits/SiteKitLinks";
 import { communitySections } from "@/features/kits/siteListing";
 import { KitSectionList } from "@/features/kits/KitCommunity";
-import { siteKitDetail } from "@/lib/api/cabinet/modTags";
+import { siteKitDetail } from "@/lib/api/kits/catalog";
 import { size, taggedModels, taggedParts, taggedPosts } from "@/lib/api/tagHub";
 import { kitUrl } from "@/lib/kitMarket";
 import { tagHref, type SiteTag } from "@/lib/siteTags";

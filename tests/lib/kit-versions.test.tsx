@@ -19,7 +19,7 @@ vi.mock("@/lib/api/core/site-refresh",()=>({
     return ()=>{active=false;};
   },
 }));
-vi.mock("@/lib/api/cabinet/modTags",()=>({createSiteCatalogReader:()=>api.catalog}));
+vi.mock("@/lib/api/kits/catalog",()=>({createSiteCatalogReader:()=>api.catalog}));
 vi.mock("@/lib/api/kits/search",()=>({combinedCandidates:api.pool,kitsByIds:api.batch,searchKits:api.search,KIT_PAGE_SIZE:30}));
 vi.mock("@/features/modparts/ModPartCard",()=>({modPartCover:vi.fn()}));
 vi.mock("@/features/kitTags/KitTags",()=>({default:()=><span>玩家标签</span>}));

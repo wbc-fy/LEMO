@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import sharp from "sharp";
+import { POST as search } from "@/app/api/search/kits/route";
 import { POST } from "@/app/api/search/discover/route";
 import { GET } from "@/app/api/kits/similar/route";
 import { defineTag, resolveTags } from "@/lib/kitTags/model";
@@ -254,4 +255,34 @@ it("图像匹配后单侧详情失败，保留匹配理由并明确可重试",as
   expect(await discover(new Blob(["图"]),new AbortController().signal)).toEqual({
     mode:"image",partial:true,items:[{kit:{id:"kit:"+id,name:"本站"},reasons:["乙"]}],
   });
+});
+
+it("文字检索先合并授权范围，公开缓存不保留专属命中，撤权、游客和国内版只见公开款",async()=>{
+  const index = await state.shared();
+  index.results = new Map();
+  const api = vi.fn(async (url:string,init:RequestInit)=>{
+    expect(url).toBe("https://pb.site.invalid/api/lemo/site-kits?catalog=1&tags=1&page=1");
+    expect(init.headers).toEqual(authorized);
+    return Response.json({items:[{...rows[0],title:text}],more:false,revision:"a"});
+  });
+  vi.stubGlobal("fetch",api);
+  const run = (guest=false) => search(new Request("https://site.invalid/api/search/kits",{
+    method:"POST",headers:guest ? {} : authorized,
+    body:JSON.stringify({page:1,view:"library",keyword:text,brand:"",grade:"",scale:""}),
+  }));
+  const response = await run();
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  const result = await response.json();
+  expect(result.scoped).toBe(true);
+  expect(result.facets.map((row:{id:string})=>row.id).sort()).toEqual(["kit:"+id,id]);
+  expect(index.results.size).toBe(0);
+  expect(index.entries).toHaveLength(1);
+  api.mockResolvedValueOnce(new Response(null,{status:403}));
+  const denied = await (await run()).json();
+  expect(denied.partial).toBe(true);
+  expect(denied.facets).toEqual([expect.objectContaining({id})]);
+  expect((await (await run(true)).json()).facets).toHaveLength(1);
+  state.paired=false;
+  expect((await (await run()).json()).facets).toHaveLength(1);
+  expect(api).toHaveBeenCalledTimes(2);
 });

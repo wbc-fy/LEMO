@@ -4,10 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { siteKit } from "@lemo/cabinet/links";
 import type { Kit } from "@/lib/types";
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { combinedCandidates, kitsByIds } from "@/lib/api/kits/search";
 import { siteVersions } from "./siteListing";
-import { useCatalogState } from "./useSiteCatalog";
+import { useCatalogReader, useCatalogState } from "./useSiteCatalog";
 
 const empty = {variants:[] as Kit[],others:[] as Kit[]};
 type Versions = typeof empty & {partial?:boolean};
@@ -27,7 +26,7 @@ async function versions(kit:Kit, local:Kit[], links:{id:string}[]):Promise<Versi
 }
 
 export function useKitVersions(kit?: Kit, related?: {id:string}[]) {
-  const [catalog] = useState(createSiteCatalogReader);
+  const catalog = useCatalogReader();
   const load = useCallback(async ():Promise<Versions> => {
     if (!kit) return empty;
     let partial = false;

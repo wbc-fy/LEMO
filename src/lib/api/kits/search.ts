@@ -20,7 +20,7 @@ import { kitSchema, parseRows } from "../../schemas";
 import { localCatalog } from "./localCatalog";
 
 export const {
-  kitTitles, kitFilter, libraryCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds:sharedKits, brandCatalog,
+  kitTitles, kitFilter, libraryCandidates, scopedCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds:sharedKits, brandCatalog,
   filterBrandKits, brandResults, watchedKits,
 } = createKitSearch({
   client: () => sharedAccount ? toolPb() : pb(),
@@ -41,7 +41,7 @@ export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedK
   if (!ids.some(siteKit)) return sharedKits(ids,options);
   return scopedKits(ids, siteKit, keys => sharedKits(keys,options),
     sharedAccount && typeof window !== "undefined" ? async keys => {
-      const { siteKitBatch } = await import("../cabinet/modTags");
+      const { siteKitBatch } = await import("./catalog");
       return (await siteKitBatch(keys.filter(siteLink), true)).map(row => ({...row,name:row.title}));
     } : undefined, options?.onPartial);
 }
@@ -49,40 +49,40 @@ export async function kitsByIds(ids:string[], options?:Parameters<typeof sharedK
 type Candidates = Awaited<ReturnType<typeof libraryCandidates>>;
 type Query = KitQuery & { trend: boolean };
 
-// 两个目录均在本站匹配。先比较匹配等级和相关性分数，同分或旧索引没有分数时按名次交错，
-// 然后由上层对完整候选执行一次预算过滤、偏好排序和分页。
-export function mergeCandidates(common: Candidates, local: Candidates): Candidates {
-  const lines = new Map(common.lines);
-  for (const [line, count] of local.lines) lines.set(line, (lines.get(line) ?? 0) + count);
-  const rank = (page: Candidates) => !page.facets.length ? 0 :
-    page.kind === "exact" ? 3 : page.kind === "similar" ? 2 : 1;
-  const [first, second] = rank(common) >= rank(local) ? [common,local] : [local,common];
-  const same = rank(first) === rank(second);
-  const facets: Candidates["facets"] = [];
-  for (let i=0; i<Math.max(first.facets.length, same ? second.facets.length : 0); i++) {
-    if (first.facets[i]) facets.push(first.facets[i]);
-    if (same && second.facets[i]) facets.push(second.facets[i]);
+export async function combinedCandidates(query: Query, site: Kit[], trends?: string[] | null,
+  publicPage?: ReturnType<typeof libraryCandidates> | null): Promise<Candidates & {partial?:boolean}> {
+  const token = sharedAccount && typeof window !== "undefined" ? pb().authStore.token : "";
+  const visible = token ? site.filter(k => siteKit(k.id) && siteLink(k.id)) : [];
+  if (publicPage === null && !visible.length) throw Error("共享热门趋势暂不可用");
+  if (!visible.length) return publicPage ?? libraryCandidates(query, trends?.filter(id => !siteKit(id)));
+
+  // 无筛选的首页复用匿名预载，完整列表交给同一个偏好排序器。热门名单缺失时只呈现可核实的部分。
+  const initial = !Object.values(query).some(Boolean);
+  let result: Candidates & {partial?:boolean};
+  if (publicPage === null) {
+    result = {...catalogCandidates(visible,query,trends),partial:true};
+  } else if (initial || publicPage) {
+    const page = await (publicPage ?? libraryCandidates(query)).catch(()=>null);
+    result = page ? {...page, facets:[...page.facets,...visible]} : {...catalogCandidates(visible,query,trends),partial:true};
+  } else {
+    result = await scopedCandidates(query,visible,token,trends);
   }
-  if (same && common.scores && local.scores) {
-    const scores = {...common.scores, ...local.scores};
-    facets.sort((a,b) => scores[b.id] - scores[a.id]);
-  }
-  const [lead, other] = same && facets[0] && siteKit(facets[0].id) ? [local,common] : [first,second];
-  const hints = lead.hints && same && other.hints ? {
-    correction: lead.hints.correction ?? other.hints.correction,
-    filters: [...new Set([...lead.hints.filters,...other.hints.filters])],
-    related: [...new Set([...lead.hints.related,...other.hints.related])].slice(0,4),
-  } : lead.hints ?? (same ? other.hints : undefined);
-  return { titles: common.titles, bank: common.bank, facets, lines: [...lines], kind:first.kind, hints };
+  if (pb().authStore.token !== token) throw Error("账号已变化，请重新搜索");
+  return result;
 }
 
-export async function combinedCandidates(query: Query, site: Kit[], trends?: string[] | null,
-  publicPage?: ReturnType<typeof libraryCandidates>): Promise<Candidates & {partial?:boolean}> {
-  const visible = sharedAccount && typeof window !== "undefined" && pb().authStore.token
-    ? site.filter(k => siteKit(k.id) && siteLink(k.id)) : [];
-  const common = publicPage ?? libraryCandidates(query, trends?.filter(id => !siteKit(id)));
-  if (!visible.length) return common;
-  const local = catalogCandidates(visible, query, trends);
-  const result = await common.catch(() => null);
-  return result ? mergeCandidates(result,local) : {...local,partial:true};
+// 品牌基线与后续提醒都按同一授权范围读取。配对模式下共享目录匿名拉取，厂商条件只在本机匹配。
+export async function watchedSiteRows(brands: string[], ids: string[], read?: () => Promise<Kit[]>) {
+  if (!brands.length) return kitsByIds(ids);
+  const load = read ?? (await import("./catalog")).createSiteCatalogReader();
+  const rows = await load();
+  return rows.filter(k => ids.includes(k.id) || (k.brand && brands.includes(k.brand)));
+}
+
+export async function followedIds(brand: string, signedIn: boolean) {
+  const [common, local] = await Promise.all([
+    watchedKits([brand], []),
+    sharedAccount && signedIn ? watchedSiteRows([brand], []) : [],
+  ]);
+  return [...common, ...local].map(k => k.id);
 }

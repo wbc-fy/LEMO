@@ -79,7 +79,7 @@ export function createKitSearch({
   // 直读目录时已解析出完整的搜索字段，调试页可复用它们，避免每次输入都重拉全库。
   type LibraryPage = { scores?: Record<string,number>; titles?: CatalogTitles; bank?: string; hints?: KitHints; facets: Facet[]; catalogRows?: Kit[]; lines: [string, number][]; kind: MatchKind };
 
-  async function requestIndex(query: KitQuery, page: number, view: "summary" | "library", signal?: AbortSignal) {
+  async function requestIndex(query: KitQuery, page: number, view: "summary" | "library", signal?: AbortSignal, token?: string) {
     // 兼容没有 AbortSignal.any 的 WebView。用户换词和索引超时走不同的回退路径。
     const controller = new AbortController();
     const cancel = () => controller.abort();
@@ -87,8 +87,10 @@ export function createKitSearch({
     signal?.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(cancel, 6000);
     try {
-      const response = await fetch(businessApi("/api/search/kits"), {
-        method: "POST", redirect: "error", mode: "same-origin", headers: { "Content-Type": "application/json" },
+      const url = businessApi("/api/search/kits");
+      if (token && url !== "/api/search/kits") throw Error("搜索服务配置异常");
+      const response = await fetch(url, {
+        method: "POST", redirect: "error", mode: "same-origin", headers: { "Content-Type": "application/json", ...(token ? {Authorization:"Bearer " + token} : {}) },
         body: JSON.stringify({ ...query, page, view }), signal: controller.signal,
       });
       if (!response.ok) throw Error("模型索引不可用");
@@ -154,6 +156,16 @@ export function createKitSearch({
     return data;
   }
 
+  // 有授权的请求不进公开目录缓存。旧索引和断网回退只取固定匿名数据，双方在同一候选集匹配。
+  async function scopedCandidates(query: KitQuery & {trend:boolean}, site:Kit[], token:string, trends?:string[] | null):Promise<LibraryPage & {partial?:boolean}> {
+    if (!query.trend && backend() !== "mock") {
+      const page = await requestIndex(query,1,"library",undefined,token).catch(()=>null);
+      if (page?.scoped && Array.isArray(page.facets) && Array.isArray(page.lines)) return page;
+    }
+    const common = await (backend() === "mock" ? localCatalog() : publicRows()).catch(()=>null);
+    return {...catalogCandidates([...(common ?? []), ...site],query,trends), partial:!common || undefined};
+  }
+
   // 精确筛选后再排序。显式演示或未配置索引的自建站仍可用文字资料浏览。
   async function libraryCandidates(query: KitQuery & { trend: boolean }, trends?: string[] | null): Promise<LibraryPage> {
     if (backend() !== "mock") {
@@ -178,10 +190,10 @@ export function createKitSearch({
     if (query.trend && !allowed) throw Error("热门趋势暂不可用");
     const brand = list.filter(kit => (!allowed || allowed.has(kit.id)) && (query.catalog === false || !query.brand || kit.brand === query.brand));
     const pool = filterBrandKits(brand, { ...query, keyword: "", line: query.line ?? "" });
-    const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal, undefined, true);
+    const result = selectKits(pool.map(kit => ({ kit, text: kitSearchText(kit) })), query.keyword, !query.literal);
     const { rows, kind } = result;
     orderKits(rows, query);
-    return { scores:result.scores, hints: query.keyword && !/^\d{13}$/.test(query.keyword) ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
+    return { hints: query.keyword && !/^\d{13}$/.test(query.keyword) ? kitHints(result, query.keyword) : undefined, facets: rows, catalogRows: rows, kind, lines: query.brand ? lineCounts(brand) : [] };
   }
 
   async function searchKits(query: KitQuery, page: number, signal?: AbortSignal): Promise<SearchPage> {
@@ -328,7 +340,7 @@ export function createKitSearch({
   }
 
   return {
-    kitTitles, kitFilter, libraryCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds, brandCatalog,
+    kitTitles, kitFilter, libraryCandidates, scopedCandidates, catalogCandidates, searchKits, readKitBatch, kitsByIds, brandCatalog,
     filterBrandKits, brandResults, watchedKits,
   };
 }

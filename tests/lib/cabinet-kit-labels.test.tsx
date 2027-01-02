@@ -17,7 +17,7 @@ vi.mock("@/features/auth/useAuth",()=>({useAuth:()=>({user:{id:"me"},ready:true}
 vi.mock("@/lib/api/cabinet",()=>({listModTagsByLegacy:f.links}));
 vi.mock("@/lib/api/modparts",()=>({}));
 vi.mock("@/lib/api/kits/search",()=>({kitsByIds:f.shared}));
-vi.mock("@/lib/api/cabinet/modTags",()=>({siteKitBatch:f.sites}));
+vi.mock("@/lib/api/kits/catalog",()=>({siteKitBatch:f.sites}));
 vi.mock("@/features/kitTags/shared",()=>({load:f.labels,label:()=>"外观联验"}));
 vi.mock("@/lib/kitTags/model",()=>({usable:()=>true}));
 vi.mock("@/lib/pocketbase",()=>({sessionUserId:()=>f.token,pb:()=>({authStore:{

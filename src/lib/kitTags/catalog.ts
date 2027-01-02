@@ -1,12 +1,12 @@
 import { readSitePages } from "@lemo/model-library/kitCatalog";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 import { resolveTags } from "./model";
-import type { SiteKitInfo } from "@/lib/api/cabinet/modTags";
+import type { SiteKitInfo } from "@/lib/api/kits/catalog";
 
 // 标签、相似推荐和审核均复用型号读取层。换号时中止整批，禁止跨站补位或写入共享索引。
 export async function readSiteSnapshots(id?:string) {
   if (id !== undefined && (!siteKit(id) || !siteLink(id))) throw Error("型号不可用");
-  const { requestKits, withSitePhotos } = await import("@/lib/api/cabinet/modTags");
+  const { requestKits, withSitePhotos } = await import("@/lib/api/kits/catalog");
   const { pb } = await import("@/lib/pocketbase");
   const client = pb(), token = client.authStore.token;
   const { items } = id

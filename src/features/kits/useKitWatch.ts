@@ -5,8 +5,9 @@ import { useAuth } from "@/features/auth/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { siteKit } from "@lemo/cabinet/links";
-import { useCatalogState } from "./useSiteCatalog";
-import { kitsByIds, watchedKits } from "@/lib/api/kits/search";
+import { useCatalogReader, useCatalogState } from "./useSiteCatalog";
+export { followedIds } from "@/lib/api/kits/search";
+import { watchedSiteRows, watchedKits } from "@/lib/api/kits/search";
 import { releaseFeed } from "@/lib/api/kits/releases";
 import { releaseKey, type Release } from "@/lib/kitReleases";
 import { parseWatch, today, watchUpdates, wishFor, type Watch } from "@/lib/kitWatch";
@@ -19,22 +20,6 @@ function subscribe(refresh: () => void) {
     window.removeEventListener("storage", refresh);
     window.removeEventListener("lemo-watch", refresh);
   };
-}
-
-// 品牌基线与后续提醒都按同一授权范围读取。配对模式下共享目录匿名拉取，厂商条件只在本机匹配。
-export async function watchedSiteRows(brands: string[], ids: string[]) {
-  if (!brands.length) return kitsByIds(ids);
-  const { createSiteCatalogReader } = await import("@/lib/api/cabinet/modTags");
-  const rows = await createSiteCatalogReader()();
-  return rows.filter(k => ids.includes(k.id) || (k.brand && brands.includes(k.brand)));
-}
-
-export async function followedIds(brand: string, signedIn: boolean) {
-  const [common, local] = await Promise.all([
-    watchedKits([brand], []),
-    sharedAccount && signedIn ? watchedSiteRows([brand], []) : [],
-  ]);
-  return [...common, ...local].map(k => k.id);
 }
 
 export function useKitWatch() {
@@ -103,14 +88,12 @@ export function useWatchUpdates(expanded = false) {
   const localIds = watch.wishes.map(w=>w.id).filter(siteKit);
   const brands = watch.brands.map(b=>b.name);
   const local = JSON.stringify({brands,ids:localIds});
-  const readLocal = useCallback(async () => {
-    if (expanded) {
-      const { createSiteCatalogReader } = await import("@/lib/api/cabinet/modTags");
-      return createSiteCatalogReader()();
-    }
+  const read = useCatalogReader();
+  const readLocal = useCallback(() => {
+    if (expanded) return read();
     const {brands,ids} = JSON.parse(local);
-    return watchedSiteRows(brands,ids);
-  }, [local, expanded, key]);
+    return watchedSiteRows(brands,ids,read);
+  }, [local, expanded, key, read]);
   const catalog = useCatalogState(!sharedAccount || !key || key.endsWith(".guest") || (!expanded && !localIds.length && !brands.length) ? null : readLocal);
   const query = JSON.stringify([brands, watch.wishes.flatMap(w =>
     siteKit(w.id) ? [] : w.id===w.release ? related.get(w.id) ?? [] : [w.id])]);

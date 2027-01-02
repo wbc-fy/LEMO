@@ -1,6 +1,7 @@
 import { kitReference, quickBinding, siteKit, validModelLinks, type KitChange } from "@lemo/cabinet/links";
 import { sharedAccount, toolsOnly } from "../core/site-routing";
-import { listModTagsByRow, siteKitBatch, type OwnedModTag } from "./modTags";
+import { siteKitBatch } from "../kits/catalog";
+import { listModTagsByRow, type OwnedModTag } from "./modTags";
 import { cabinetOwner } from "./identity";
 import { requirePhone } from "@/lib/phoneGate";
 import { apiConfig } from "../../config";

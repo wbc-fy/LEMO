@@ -11,7 +11,10 @@ vi.mock("@/lib/api/core/owner-record", () => ({
   ownerRecord: async () => ({ id: "model" }),
 }));
 vi.mock("@/lib/api/cabinet/modTags", () => ({
-  siteKitBatch: async (ids: string[]) => ids.map(id => ({ id })), listModTagsByRow: api.read,
+  listModTagsByRow: api.read,
+}));
+vi.mock("@/lib/api/kits/catalog", () => ({
+  siteKitBatch: async (ids: string[]) => ids.map(id => ({ id })),
 }));
 vi.mock("@/lib/api/cabinet/photos", () => ({ editAlbum: api.album }));
 vi.mock("@/lib/api/cabinet/repository", () => ({ checkReceipt: vi.fn(), updateRecord: api.update }));

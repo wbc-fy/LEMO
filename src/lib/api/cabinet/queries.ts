@@ -33,7 +33,7 @@ export async function cabinetKitReferences(ownerId: string): Promise<{ id: strin
   if (sharedAccount) {
     const keys = [...new Set([...references.values()].filter((id): id is string => !!id && id.startsWith("kit:")))];
     if (keys.length) {
-      const {siteKitBatch} = await import("./modTags");
+      const {siteKitBatch} = await import("../kits/catalog");
       const visible = new Set((await siteKitBatch(keys)).map(row => row.id));
       for (const [model,id] of references) if (id?.startsWith("kit:") && !visible.has(id)) references.delete(model);
     }

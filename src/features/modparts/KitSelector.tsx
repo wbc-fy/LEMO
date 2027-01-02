@@ -1,9 +1,8 @@
 "use client";
 
 import { sharedAccount } from "@/lib/api/core/site-routing";
-import { useCatalogState, useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { useCatalogReader, useCatalogState, useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { siteKit } from "@lemo/cabinet/links";
-import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { fitLabel, fitOptions, isFitScope, matchesScope } from "@/lib/modPartFits";
 import { useKitCover } from "@/features/kits/KitCovers";
 import ReviewImage from "@/components/ui/ReviewImage";
@@ -132,7 +131,7 @@ export function Picker({ fixedScope, includeSiteHistory, onPickKit, library, cat
   const byLine = scope === "产品线";
   // 同一选择器、匹配器、分页和扫码交互。仅目录读取与认证取决于数据来源。
   const canReadSite = sharedAccount && !!(fixedScope === "本站型号" || includeSiteHistory || allowLines || allowSiteKits);
-  const [readCatalog] = useState(createSiteCatalogReader);
+  const readCatalog = useCatalogReader();
   const history = useMemo(() => {
     const ids: string[] = scope === "最近使用" ? recentIds(recentKey) : source ? JSON.parse(source) : [];
     return [...new Set(canReadSite ? ids : ids.filter(id => !siteKit(id)))];

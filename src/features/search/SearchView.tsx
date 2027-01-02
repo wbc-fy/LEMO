@@ -38,8 +38,7 @@ import { useSearchHistory } from "@/features/search/useSearchHistory";
 import { useSearchExit } from "./useSearchExit";
 import { KitSearchTools } from "./KitSearchTools";
 import { CatalogStatus } from "@/features/kits/SiteKitLinks";
-import { useCatalogState } from "@/features/kits/useSiteCatalog";
-import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
+import { useCatalogReader, useCatalogState } from "@/features/kits/useSiteCatalog";
 import { useKitResults } from "./useKitResults";
 import { usePartTarget } from "./usePartTarget";
 import PartTarget from "./PartTarget";
@@ -122,8 +121,8 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
   // 只订阅一次当前授权目录。联想、模型档案和按机体找配件都基于同一份可见快照。
   const kitQuery = modelsQuery || (intent.filter ? "" : partsQuery);
   const enabled = sharedAccount && !!kitQuery;
-  const readCatalog = useMemo(() => enabled ? createSiteCatalogReader() : null, [enabled]);
-  const catalog = useCatalogState(readCatalog);
+  const readCatalog = useCatalogReader();
+  const catalog = useCatalogState(enabled ? readCatalog : null);
   const site = catalog.value?.length ? catalog.value : undefined;
   const kits = useKitResults(kitQuery, literal, site);
   const target = usePartTarget(intent.filter ? "" : partsQuery || modelsQuery, kits, catalog.loading || catalog.failed);

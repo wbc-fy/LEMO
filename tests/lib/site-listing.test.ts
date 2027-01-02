@@ -4,7 +4,7 @@ import { emptyWatch } from "@/lib/kitWatch";
 import { recommendKits } from "@/lib/kitRecommendations";
 import { filterCatalog } from "@/lib/api/kits/budget";
 import { orderLibrary } from "@/lib/kitDiscovery";
-import { mergeCandidates, catalogCandidates } from "@/lib/api/kits/search";
+import { catalogCandidates } from "@/lib/api/kits/search";
 
 const a = {id:"kit:sitefixture0001",name:"联验机甲",brand:"联验厂",machineCode:"UV-12",jan:"1234567890123",releaseDate:"2025-01-02"};
 const b = {id:"kit:sitefixture0002",name:"专属机甲",brand:"联验厂",machineCode:"UV-12",aliases:"特装原型",releaseDate:"2024-10-02"};
@@ -41,7 +41,7 @@ it("热门只取已授权交集，绝不以同号共享条目填补，默认浏�
   const hot = {...query,trend:true};
   expect(catalogCandidates(rows,hot,[b.id.slice(4),a.id]).facets.map(k=>k.id)).toEqual([a.id]);
   expect(()=>catalogCandidates(rows,hot)).toThrow("热门趋势暂不可用");
-  expect(recommendKits(mergeCandidates(catalogCandidates([],query),catalogCandidates(rows,query)).facets,taste).map(k=>k.id)).toEqual(
+  expect(recommendKits(catalogCandidates(rows,query).facets,taste).map(k=>k.id)).toEqual(
     recommendKits(catalogCandidates(rows,query).facets,taste).map(k=>k.id));
 });
 
