@@ -37,7 +37,7 @@ import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/kits/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
 import { productTags, detachProduct } from "@/lib/collectionTags";
-import { kitChangeForEdit, kitReference, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
+import { noteText, kitChangeForEdit, kitReference, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
 import { useToast } from "@/components/ui/Toast";
@@ -249,7 +249,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
           if (!active) return;
           originalLinks.current = tags;
           setValue("modPartIds", tags.map(t => t.modPartId).filter(Boolean));
-          setValue("modNote", tags.find((t) => !t.modPartId)?.note ?? "");
+          const text = noteText(tags);
+          setValue("modNote", text.length > 200 ? "" : text);
           setTagStatus("ready");
         }).catch(() => { if (active) setTagStatus("error"); });
         return () => { active = false; };
@@ -690,7 +691,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
               <input
                 id="item-modnote"
                 className="lm-input"
-                placeholder="其他改件（选填）"
+                readOnly={isEdit && noteText(originalLinks.current).length > 200}
+                placeholder={isEdit && noteText(originalLinks.current).length > 200 ? "历史说明超过 200 字，原样保留" : "其他改件（选填）"}
                 maxLength={200}
                 {...register("modNote")}
               />

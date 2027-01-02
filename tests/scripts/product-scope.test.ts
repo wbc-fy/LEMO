@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { productScope } from "../../scripts/lib/product-scope.mjs";
 
@@ -26,7 +27,9 @@ it("按真实消费者区分安卓、PWA 与两站共用的页面", () => {
 it("国际安卓原生入口读取网页账号、草稿和队列时联验原站", () => {
   const root = "mobile/android/app/src/debug/";
   const app = root + "java/com/lemo67/app/";
-  for (const path of [root + "assets/legacy-cabinet.js", app + "LegacyProbe.kt", app + "CabinetArchive.kt"]) {
+  for (const path of [root + "assets/legacy-cabinet.js", app + "LegacyProbe.kt", app + "CabinetArchive.kt",
+    app + "LegacyHandoff.kt", app + "ShelfLegacyForms.kt","tests/pocketbase/android-handoff.mjs",
+    "mobile/android/app/src/androidTest/java/com/lemo67/app/ShelfHandoffTest.kt"]) {
     expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-global"]);
   }
   expect(productScope([app + "InternationalCommunity.kt"]).targets)
@@ -92,4 +95,15 @@ it("共享检索与验证脚本都有明确影响范围", () => {
 it("离线目录触达网页和两个原生包，在线解析不影响随身版", () => {
   expect(productScope(["src/lib/kitReleaseSeed.json"])).toMatchObject({ targets:[...pages,"android-pocket"], unknown:[] });
   expect(productScope(["src/app/api/kit-releases/resolve/route.ts"]).targets).toEqual(pages);
+});
+
+it("产品源码目录的已跟踪输入都有明确映射，新目录仍按未知处理", () => {
+  const files = execFileSync("git", ["ls-files","-z","apps","packages","mobile","src","backend","services","worker"],
+    { encoding:"utf8", windowsHide:true }).split("\0").filter(Boolean);
+  expect(files).toContain("src/lib/collectionTags.ts");
+  expect(productScope(files).unknown).toEqual([]);
+  for (const file of ["collectionTags","kitLines","kitReleases","kitIndex.server"]) {
+    expect(productScope(["src/lib/"+file+".ts"]).targets).toEqual(pages);
+  }
+  expect(productScope(["src/lib/new-unclassified.ts"]).unknown).toHaveLength(1);
 });

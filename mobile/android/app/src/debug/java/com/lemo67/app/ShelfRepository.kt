@@ -72,7 +72,7 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
 
     private suspend fun rows(account: Account, table: String): List<JSONObject> {
         val notes = table == "owned_model_parts"
-        val filter = Uri.encode(if (notes) "ownedModelId.ownerId='${account.owner}' && modPartId='' && note!=''"
+        val filter = Uri.encode(if (notes) "ownedModelId.ownerId='${account.owner}' && modPartId=''"
             else "ownerId='${account.owner}'")
         val rows = mutableListOf<JSONObject>()
         val ids = mutableSetOf<String>()
@@ -105,7 +105,12 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
         if (models.isNotEmpty()) {
             val notes = rows(account, "owned_model_parts").groupBy { it.getString("ownedModelId") }
             for (model in models) {
-                model.storeNotes(notes[model.getString("id")].orEmpty().map { it.partNote() })
+                val links = notes[model.getString("id")].orEmpty()
+                model.storeNotes(links.filter { it.getString("siteRef").isEmpty() && it.getString("note").isNotEmpty() }
+                    .map { it.partNote() })
+                // 工具端只拿到 kit:hidden 标记和关系行号，不解析站外型号。
+                model.put(KIT_ROWS, JSONArray(links.filter { it.getString("siteRef").startsWith("kit:") }
+                    .map { it.getString("id") }))
             }
         }
         val pieces = mutableListOf<ShelfDatabase.Piece>()

@@ -93,6 +93,21 @@ public abstract class ShelfDatabase extends RoomDatabase {
         abstract int progress(String owner, String id, String version, String state, String receipt);
 
         @Transaction
+        public void takeLegacy(List<Change> marks, List<Change> drafts) {
+            for (Change mark : marks) {
+                if (!mark.kind.equals("legacy") || change(mark.owner, mark.itemId, "legacy") != null)
+                    throw new IllegalStateException("旧库状态改变");
+                write(mark);
+            }
+            for (Change draft : drafts) {
+                if (!draft.kind.equals("draft") || change(draft.owner, draft.itemId, "draft") != null ||
+                    change(draft.owner, draft.itemId, "job") != null)
+                    throw new IllegalStateException("本机已有修改");
+                write(draft);
+            }
+        }
+
+        @Transaction
         public boolean submit(Change job, String draftVersion, String parentVersion) {
             Change old = change(job.owner, job.itemId, "job");
             if (old == null ? !parentVersion.isEmpty() :

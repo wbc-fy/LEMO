@@ -17,7 +17,12 @@
   "photos": 9,
   "coverIndex": 7,
   "release": {"key":"bandai-4580886848690","product":{"brand":"万代","kitId":"gallerykit00001","productLine":"万代 · 高达"}},
+  "edit": {"brand":"寿屋","kitId":"","productLine":"","expected":["tagfixture00001"]},
   "notes": [
+    [["甲","乙"], ["甲","乙"], "合并", true],
+    [["甲","乙"], ["甲","合并"], "合并", true],
+    [["甲","乙"], ["甲","另一台"], "合并", false],
+    [["甲","乙"], ["甲"], "", true],
     [[], [], "新", true],
     [["旧"], ["旧"], "新", true],
     [["旧"], ["旧","新"], "新", true],

@@ -78,14 +78,21 @@ class NativeActivity : ComponentActivity() {
         running = true
         scan = lifecycleScope.launch {
             report = try {
-                val owner = model.account?.owner
-                val inventory = LegacyProbe.inspect(this@NativeActivity, owner)
-                val diff = if (BuildConfig.LEMO_HOST != "lemo67.com" || owner == null || inventory == null) "" else withContext(Dispatchers.IO) {
-                    model.repo.compareLegacy(this@NativeActivity, owner)
+                val current = model.account
+                if (canMigrate && current != null) {
+                    val result = migrateShelf(this@NativeActivity, model.repo, current) { model.account === current }
+                    if (model.account !== current) null else
+                        "已导入 ${result.added} 份草稿，已处理 ${result.repeated} 份，待复核 ${result.review} 份。未自动上传。"
+                } else {
+                    val owner = current?.owner
+                    val inventory = LegacyProbe.inspect(this@NativeActivity, owner)
+                    val diff = if (BuildConfig.LEMO_HOST != "lemo67.com" || owner == null || inventory == null) "" else withContext(Dispatchers.IO) {
+                        model.repo.compareLegacy(this@NativeActivity, owner)
+                    }
+                    if (owner != model.account?.owner) null
+                    else inventory?.summary()?.plus(if (diff.isBlank()) "" else "\n$diff")
+                        ?: "没有找到当前账号的在线版资料，请先登录在线版。"
                 }
-                if (owner != model.account?.owner) null
-                else inventory?.summary()?.plus(if (diff.isBlank()) "" else "\n$diff")
-                    ?: "没有找到当前账号的在线版资料，请先登录在线版。"
             } catch (_: TimeoutCancellationException) {
                 "检查超时，原始数据仍保留。请重新检查。"
             } catch (error: CancellationException) {

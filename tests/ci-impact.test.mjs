@@ -31,6 +31,11 @@ test("原站加工和审核专项覆盖实际调用端，独立依赖在选测�
   }
 });
 
+test("旧版迁移、持久化和跨端演练必须全量", () => {
+  for (const name of ["legacy-cabinet.js","ShelfLegacyForms.kt","LegacyHandoff.kt","ShelfDatabase.java","ShelfHandoffTest.kt"])
+    assert.equal(plan(["mobile/android/app/src/debug/" + name]).full,true,name);
+});
+
 for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) {
   test(entry + " 单改保留移动入口的域名、桥接与调试断言", () => {
     const selected = plan([entry]);
@@ -39,6 +44,7 @@ for (const entry of ["apps/android-cn/index.ts", "mobile/capacitor.config.ts"]) 
     assert.ok(selected.unit.includes("native-contract.test.ts"));
     assert.ok(selected.unit.includes("release-product.test.ts"));
     assert.ok(selected.unit.includes("legacy-inventory.test.ts"));
+    assert.ok(selected.unit.includes("android-international.test.ts"));
     assert.ok(selected.unit.includes("background.test.ts"));
     assert.equal(selected.pocketbase, "targeted");
     assert.equal(selected.browser, "skip");

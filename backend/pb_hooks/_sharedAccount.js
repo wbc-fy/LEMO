@@ -72,6 +72,7 @@ function authorize(e, raw) {
         (method === "GET" && path === "/api/collections/mod_parts/records")) return;
     throw new ForbiddenError();
   }
+  if (path === root+"legacy-owner" && method === "POST" && !raw && !e.auth && !e.request.header.get("Origin")) return;
   const localKits = /^[/]api[/]collections[/]kits[/]records([/][a-z0-9]{15})?$/.test(path);
   const siteFile = /^[/]api[/]files[/]kits[/]([a-z0-9]{15})[/][\w.-]+$/.exec(path);
   const kitImage = siteFile && method === "GET" && e.request.url.query().get("siteCatalog") === "1";

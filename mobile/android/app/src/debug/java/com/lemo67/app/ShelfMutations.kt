@@ -28,12 +28,12 @@ internal data class ShelfForm(
     val craft: String = "", val status: String = "done", val boxes: String = "1", val price: String = "",
     val date: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
     val note: String = "", val mod: String = "", val frames: List<Frame> = emptyList(), val cover: Int = 0,
-    val parentVersion: String = "", val releaseJan: String = ""
+    val parentVersion: String = "", val releaseJan: String = "", val detachKit: Boolean = false
 ) {
     val original get() = JSONObject(base)
     val isNew get() = !original.has("id")
     // 新建重试始终复用同一个真实行号。编辑只承认打开时的行号，不能用同号业务记录替换。
-    val recordId get() = if (isNew) id.drop(3).take(15) else original.getString("id")
+    val recordId get() = if (isNew) original.optString("_legacyRow").ifEmpty { id.drop(3).take(15) } else original.getString("id")
 
     fun acceptsReceipt(row: JSONObject, activeOwner: String): Boolean {
         val key = row.optString("id")
@@ -70,9 +70,14 @@ internal data class ShelfForm(
         return JSONObject().put("modelName", name.trim()).put("brand", brand.trim()).put("craftNote", craft.trim())
             .put("status", status).put("boxes", boxes.toInt()).put("price", price.toDoubleOrNull() ?: JSONObject.NULL)
             .put("addedAt", added).put("note", note.trim()).apply {
+                if (changeKit()) put("kitId", "").put("productLine", "")
                 if (isNew) {
                     put("ownerId", owner)
                     put("legacyId", id)
+                    if (row.has("_legacyRow") && brand.trim() == row.optString("brand")) {
+                        if (row.optString("kitId").isNotBlank()) put("kitId", row.getString("kitId"))
+                        if (row.optString("productLine").isNotBlank()) put("productLine", row.getString("productLine"))
+                    }
                     put("isPublic", false)
                     put("cover", JSONObject().put("gradient", JSONArray(listOf("#ffe9ee", "#edf0fa"))))
                 }
@@ -81,7 +86,7 @@ internal data class ShelfForm(
 
     fun change(draft: Boolean): ShelfDatabase.Change {
         require(ownerPattern.matches(owner) && id.isNotBlank())
-        val content = text().put("releaseJan", releaseJan).put("base", base).put("cover", cover).put("parent", parentVersion)
+        val content = text().put("detachKit", detachKit).put("releaseJan", releaseJan).put("base", base).put("cover", cover).put("parent", parentVersion)
             .put("frames", JSONArray(frames.map { JSONObject().put("key", it.key).put("remote", it.remote) }))
         val form = this
         return ShelfDatabase.Change().apply {
@@ -112,7 +117,9 @@ internal data class ShelfForm(
         val data = JSONObject(row.detail)
         if (data.getString("updated") != ack.detail || data.getString("id") != ack.payload) return this
         val names = JSONArray(ack.photos).strings().zip(photoNames(data)).toMap()
-        return copy(base = row.detail, parentVersion = "", frames = frames.map { frame ->
+        // 上次提交期间可能又选了新型号，只有相同的选择才算已确认。
+        val pendingJan = releaseJan.takeUnless { releaseKey() == ack.receipt }.orEmpty()
+        return copy(base = row.detail, parentVersion = "", releaseJan = pendingJan, frames = frames.map { frame ->
             names[frame.key]?.let { frame.copy(remote = it) } ?: frame
         })
     }
@@ -132,7 +139,7 @@ internal data class ShelfForm(
             return ShelfForm(row.owner, row.itemId, row.detail, row.title, data.optString("brand"),
                 data.optString("craftNote"), data.optString("status"), data.optInt("boxes", 1).coerceAtLeast(1).toString(),
                 if (data.isNull("price")) "" else data.optString("price"), data.optString("addedAt").take(10),
-                data.optString("note"), data.noteRows().firstOrNull()?.note.orEmpty(), frames = names.mapIndexed { i, n -> Frame(keys[i], n) }, cover = chosen)
+                data.optString("note"), data.noteRows().noteText().takeIf { it.length <= 200 }.orEmpty(), frames = names.mapIndexed { i, n -> Frame(keys[i], n) }, cover = chosen)
         }
 
         fun resume(change: ShelfDatabase.Change): ShelfForm {
@@ -144,7 +151,7 @@ internal data class ShelfForm(
                 (0 until frames.length()).map {
                     val f = frames.getJSONObject(it)
                     Frame(f.getString("key"), f.getString("remote"))
-                }, data.getInt("cover"), if (change.kind == "job") change.version else data.optString("parent"), data.optString("releaseJan"))
+                }, data.getInt("cover"), if (change.kind == "job") change.version else data.optString("parent"), data.optString("releaseJan"), data.optBoolean("detachKit"))
         }
     }
 }

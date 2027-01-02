@@ -7,6 +7,7 @@ const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]
 const browser = ["web-cn", "web-global", "pwa-cn"];
 
 const rules = [
+  [/^(?:mobile\/android\/app\/src\/androidTest\/java\/com\/lemo67\/app\/ShelfHandoffTest\.kt|tests\/pocketbase\/android-handoff\.mjs)$/, ["web-cn", "web-global", "android-global"], "旧库迁移演练覆盖双站委托身份和国际原生展柜"],
   [/^src\/lib\/kitReleaseSeed\.json$/, [...pages, "android-pocket"], "网页发行日历与两个原生入口共用离线型号目录"],
   [/^src\/(?:lib\/releaseProduct\.ts|app\/api\/kit-releases\/resolve\/route\.ts)$/, pages, "原生展柜经公开型号库解析入柜关联"],
   [/^mobile\/android\/pocket\//, ["android-pocket"], "随身版独立离线应用"],
@@ -45,7 +46,7 @@ const rules = [
   [/^(?:apps\/admin\/|packages\/(?:auth|api-client)\/|src\/lib\/timeoutSignal\.ts$)/, online, "管理、账号或共享请求需完整核对"],
   [/^packages\/community\//, [...pages, "community"], "社区评论和私信跨端契约"],
   [/^(?:apps\/(?:(?:web|build)\.mjs|web-(?:cn|global)\/index\.mjs)$|packages\/model-library\/kit(?:Prices|MarketBars|Titles)\.ts$|src\/lib\/kit(?:Prices|MarketBars|Titles)\.ts$)/, pages, "共用构建及模型库价格、标题逻辑需两站联验"],
-  [/^mobile\/android\/app\/src\/debug\/(?:assets\/legacy-cabinet\.js|java\/com\/lemo67\/app\/(?:LegacyProbe|CabinetArchive|NativeActivity)\.kt)$/, ["web-cn", "web-global", "android-global"], "旧展柜盘点涉及原站账号和配对站会话"],
+  [/^mobile\/android\/app\/src\/debug\/(?:assets\/legacy-cabinet\.js|java\/com\/lemo67\/app\/(?:LegacyProbe|CabinetArchive|NativeActivity|LegacyHandoff|ShelfLegacyForms)\.kt)$/, ["web-cn", "web-global", "android-global"], "旧展柜盘点与迁移涉及原站账号和配对站会话"],
   [/^mobile\/android\/app\/src\/debug\/(?:java\/com\/lemo67\/app\/(?:ShelfModel|NativeAccount|ShelfNetwork|ShelfRepository|ShelfSync|ShelfLinks|ShelfMutations|ShelfRecovery|ShelfDatabase|ShelfImages|ShelfEditor|ShelfWakeJob)\.(?:kt|java))$/, ["web-cn", "android-global"], "国际安卓原生入口使用国内账号及展柜，联验登录状态、按账号隔离的草稿与待同步队列"],
   [/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/InternationalCommunity\.kt$/, ["web-cn", "web-global", "android-global", "community"], "国际安卓经原站授权后交给外部浏览器"],
   [/^mobile\/android\/app\/src\/debug\//, ["android-global"], "国际安卓原生功能"],
@@ -65,6 +66,14 @@ const rules = [
   [/^(?:src\/app\/api\/mod-parts\/|src\/lib\/(?:api\/modparts\/|oss\.ts$))/, [...pages, "worker"], "改件上传、加工、分发链路共用文件标识与权限"],
   [/^(?:backend\/|docker-compose\.yml$|next\.config\.mjs$|Dockerfile$|package(?:-lock)?\.json$|src\/lib\/(?:api\/|config\.ts$|types\.ts$|pocketbase\.ts$)|src\/features\/(?:auth|admin)\/|src\/app\/(?:api|login|verify|admin|me\/privacy)\/)/, online, "后端、公共配置或共享接口可能改变权限及数据契约"],
   [/^(?:src\/(?:app|components|features|styles)\/|public\/|docs\/help\/|services\/knowledge\/)/, pages, "两站共用网页与工具，国内安卓壳与 PWA 复用网页，国际安卓联验浏览器入口"],
+  [/^src\/lib\/(?:kitData\/|kitTags\/|kit(?:Art|Catalog|Demand|Discovery|Exposure|Index|Lines|LookRanking|Market|Matching|Pinyin|Previews|Product|Query|Recommendations|References|Releases|Rights|Text|Trends|Watch)(?:\.server)?\.ts$|kit(?:CatalogNotes|Names|ProductNotes|SearchTerms)\.json$|kitOfficials\.mjs$)/, pages, "公开目录、选型与产品线由网页和国际原生解析接口共用"],
+  [/^src\/lib\/(?:brandCategories|cabinetAddIntent|cabinetPage|cabinetPicks|collectionTags|cardPhoto|coverBatch|discovery|discoveryTags|experience|explore|externalUrl|image|keyboard|listCover|liveCovers|makerCovers|makerRelease|modPartFits|navSection|noteCovers|partTarget|postCoverPath|publicKitCovers|restoreListScroll|searchHistory|searchIntent|searchPrivacy|searchRank|searchTerms|shopLinks|useDebouncedValue|useDraftForm|useKeyboardInset)\.ts$/, pages, "网页展柜、模型库、检索与交互"],
+  [/^src\/lib\/(?:(?:catalogNote|liveNotes|modelSnapshot)\.server\.ts|(?:catalogRegistry|domesticSources|liveSource|modelBrands|releasedBrands|reviewedEditions|visualSignature)\.mjs|(?:kotobukiyaLines|modelBriefs|weiboAccounts)\.json|modelSync\.ts)$/, pages, "型号数据与公开资料同步"],
+  [/^src\/lib\/(?:communityLinks|forumProjection|growth|interactions|siteTags)\.ts$/, [...pages, "community"], "社区入口、互动与站点标签"],
+  [/^src\/lib\/(?:modDelivery\.ts|modparts\/license\.ts)$/, [...pages, "worker"], "改件交付与授权"],
+  [/^(?:src\/instrumentation\.ts|src\/lib\/(?:server\/rateLimit|devicePush|diagnostics|edition|isolatedRealtime|network|phoneGate|profileRegion|requestGate|schemas|utils)\.ts)$/, online, "跨产品运行时、权限与数据契约"],
+  [/^(?:services\/rerank\/|src\/lib\/(?:knowledge|agent)\/)/, online, "小乐、知识检索及工具调用"],
+  [/^src\/lib\/mock\//, pages, "演示数据和页面行为联验"],
 ];
 
 // 输入应为仓库根相对路径。先拦截异常路径，避免 docs/../ 或 tests/../ 隐藏真实改动。

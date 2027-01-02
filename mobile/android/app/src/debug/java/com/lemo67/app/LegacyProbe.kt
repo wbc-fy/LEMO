@@ -97,6 +97,33 @@ internal object LegacyProbe {
         }
     }
 
+    // 仅在原生端主动核验双端身份后读取。离线文档只收到两个 ID，没有令牌或 Java 接口。
+    suspend fun archive(context: Context, site: String, owner: String, directory: java.io.File): JSONObject =
+        lock.withLock {
+            check(canMigrate && site != owner)
+            require(listOf(site, owner).all { it.matches(Regex("[a-z0-9]{15}")) })
+            val reader = context.assets.open("legacy-cabinet.js").bufferedReader().use { it.readText() }
+            withContext(Dispatchers.Main) {
+                val view = WebView(context)
+                try {
+                    prepare(view, "window.expectedToolOwner='$owner';window.verifiedSite='$site';" + reader)
+                    val manifest = JSONObject(String(readPart(view, 16 * 1024 * 1024), Charsets.UTF_8))
+                    check(manifest.getInt("version") == 2 && manifest.getString("site") == site &&
+                        manifest.getString("owner") == owner)
+                    val archive = CabinetArchive(context, manifest, directory)
+                    val read: suspend (Int) -> ByteArray = { size -> withContext(Dispatchers.Main) { readPart(view, size) } }
+                    withContext(Dispatchers.IO) {
+                        archive.importWeb(read)
+                        archive.importEdits(read)
+                        archive.importNative()
+                    }
+                    check(next(view).optBoolean("end"))
+                    withContext(Dispatchers.IO) { archive.commit() }
+                    manifest
+                } finally { view.destroy() }
+            }
+        }
+
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun prepare(view: WebView, reader: String) {
         val origin = CapConfig.loadDefault(view.context).serverUrl

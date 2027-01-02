@@ -3,10 +3,23 @@
   // 配对站仅在原标签页会话仍可核对时盘点数量。禁止按同号回退、导出会话或复制本站内容。
   const paired = window.origin === "https://lemo67.net";
   const pairKey = "lemo.shared.v1:https://api.lemo67.net:https://api.lemo67.com";
+  // 仅离线隔离文档可由原生注入刚经服务端核对的双 ID。普通盘点依旧只返回数量。
+  const verified = paired && window.verifiedSite;
+  const tool = window.expectedToolOwner;
+  const editsById = new Map();
+  const editPhotos = [];
   let session;
   function current() {
     if (!paired) return JSON.parse(localStorage.getItem("lemo.pb.auth") || "null")?.record?.id;
-    const {site, tools} = JSON.parse(sessionStorage.getItem(pairKey) || "null") || {};
+    const stored = sessionStorage.getItem(pairKey);
+    if (verified) {
+      if (window.verifiedSite !== verified || window.expectedToolOwner !== tool || verified === tool ||
+          ![verified,tool].every(id => typeof id === "string" && /^[a-z0-9]{15}$/.test(id))) throw Error();
+      // 独立 WebView 通常没有旧标签页会话。若存在则必须与服务端结果一致。
+      if (!stored && !session) return verified;
+    }
+    const {site, tools} = JSON.parse(stored || "null") || {};
+    if (verified && site?.record?.id !== verified) throw Error();
     if (!site || !tools || ![site.record?.id, tools.record?.id, site.subject, site.sid].every(v => typeof v === "string") ||
         !/^[a-z0-9]{15}$/.test(site.record?.id) ||
         !/^[a-z0-9]{15}$/.test(tools.record?.id) || site.record.id === tools.record.id ||
@@ -57,7 +70,25 @@
             (coverIndex !== null && (!Number.isInteger(coverIndex) || coverIndex < 0 || coverIndex >= count))) throw Error();
       }
       found.add(key.slice(prefix.length));
+      if (verified) saveEdit(key.slice(prefix.length), draft);
     }
+  }
+
+  // 永不复制登录信息、临时链接或完整用户记录。图片在清单之后逐张传输。
+  const pick = (value, keys) => Object.fromEntries(keys.split(" ").filter(k => value?.[k] !== undefined)
+    .map(k => [k,value[k]]));
+  const values = input => pick(input, "name modelName brand status boxes price kitId productLine marketPartIds addedAt craftNote note modNote modPartIds privateThought isPublic coverIndex");
+  function saveEdit(id, draft) {
+    if (!draft?.values || !Array.isArray(draft.changed)) throw Error();
+    const row = { id, tagsLoaded:draft.tagsLoaded === true, base:draft.base, changed:draft.changed, values:values(draft.values), images:[] };
+    if (draft.album) {
+      row.album = pick(draft.album,"original keep confirmed coverIndex");
+      for (const file of draft.album.files) {
+        editPhotos.push(file);
+        row.images.push({size:file.size,type:file.type});
+      }
+    }
+    editsById.set(id,row);
   }
 
   const photos = [];
@@ -93,7 +124,7 @@
           throw Error();
         tasks.push({ item, ...more, images: files.map(file => {
           if (!(file instanceof Blob) || !file.size || file.size > 5242880) throw Error();
-          if (!paired) photos.push(file);
+          if (!paired || verified) photos.push(file);
           return { size: file.size, type: file.type };
         }) });
       }
@@ -101,6 +132,19 @@
     if (paired) {
       if (current() !== owner) throw Error();
       const models = data.snapshot?.models ?? [];
+      if (verified) {
+        if (found.size > 500 || tasks.length > 500 || models.some(m => m.ownerId !== owner)) throw Error();
+        for (const id of found) if (!editsById.has(id)) saveEdit(id, read(editPrefix + id));
+        photos.push(...editPhotos);
+        return { version:2, site:owner, owner:tool,
+          saved:[...new Set([...added, ...models].map(m => m.id))],
+          added:added.map(m => ({...values(m),id:m.id,ownerId:tool})),
+          draft:data.draft ? values(data.draft) : null,
+          setDraft:data.setDraft ? pick(data.setDraft,"title subtitle coverIndex blocks") : null,
+          edits:[...editsById.values()],
+          tasks:tasks.map(t => ({item:{...values(t.item), id:t.item.id,ownerId:tool},
+            ...pick(t,"images parts modNote coverIndex queueId")})) };
+      }
       if (!Array.isArray(models) || models.some(row => row.ownerId !== owner)) throw Error();
       const pending = new Set(tasks.map(task => task.item.id));
       const saved = new Set([...added, ...models].map(row => row.id).filter(id => !pending.has(id)));
@@ -140,7 +184,8 @@
     } catch { window.transfer = { error: true }; }
   };
   collect().then(data => {
-    const manifest = new Blob([JSON.stringify(data)]);
+    const manifest = new Blob([JSON.stringify(data, verified ? (key,value) =>
+      /token|credential|password|authorization|cookie|secret|session|url$/i.test(key) ? undefined : value : undefined)]);
     if (manifest.size > 16777216) throw Error();
     parts.push(manifest, ...photos);
     return window.advance();

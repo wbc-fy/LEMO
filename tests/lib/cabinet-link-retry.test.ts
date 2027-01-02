@@ -92,3 +92,19 @@ it("原生改件说明在网页替换时先写后删，重试只删除已确认�
   expect(db.drop).toHaveBeenCalledTimes(2);
   expect(db.add).toHaveBeenCalledTimes(1);
 });
+
+it("旧设备多条说明不因改名合并，显式替换允许删除中断后继续", async () => {
+  const old = [{id:"b",modPartId:"",note:"乙"},{id:"a",modPartId:"",note:"甲"}];
+  const save = (note:string) => syncOwnedModTags("m",[],note,"owner",[],old);
+  db.read.mockResolvedValue(old);
+  expect(await save("甲 / 乙")).toBe(true);
+  expect(db.add).not.toHaveBeenCalled();
+  expect(db.drop).not.toHaveBeenCalled();
+  db.read.mockResolvedValue([old[0],{id:"c",modPartId:"",note:"合并"}]);
+  expect(await save("合并")).toBe(true);
+  expect(db.add).not.toHaveBeenCalled();
+  expect(db.drop).toHaveBeenCalledExactlyOnceWith("owner","b",false);
+  db.read.mockResolvedValue([old[0],{id:"d",modPartId:"",note:"另一台"}]);
+  expect(await save("")).toBe(false);
+  expect(db.drop).toHaveBeenCalledTimes(1);
+});

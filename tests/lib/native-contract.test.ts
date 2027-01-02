@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { changes, noteCompatible } from "@lemo/cabinet/links";
+import { changeBrand } from "@/lib/collectionTags";
+import { changes, noteCompatible, kitChangeForEdit, noteText } from "@lemo/cabinet/links";
 import { isVersionConflict } from "@lemo/cabinet/repository";
 import { cabinetData, siteRow } from "@/lib/api/cabinet/identity";
 import { serializeOwnedModel } from "@/lib/api/core/serializers";
@@ -51,4 +52,13 @@ it("双端改件说明按同一基线创建、替换、清空及断点重试，�
     if (plan.addNote) result.push(plan.addNote);
     expect(result).toEqual(desired ? [desired] : []);
   }
+});
+
+it("改品牌清除原型号与产品线，跨站解除只提交打开时的关系行", () => {
+  const { edit, release } = fixture;
+  const {expected, ...fields} = edit;
+  expect(changeBrand({...release.product,name:"藏品"},edit.brand)).toMatchObject(fields);
+  expect(kitChangeForEdit([{id:expected[0],modPartId:"hidden-kit:"+expected[0]}],"",[],true))
+    .toEqual({expected, next:"",keep:""});
+  expect(noteText([{id:"b",modPartId:"",note:"乙"},{id:"a",modPartId:"",note:"甲"}])).toBe("甲 / 乙");
 });

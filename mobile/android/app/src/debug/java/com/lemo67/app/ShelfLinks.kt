@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun ShelfForm.releaseKey(): String? {
-    if (!isNew || releaseJan.isEmpty()) return null
+    if (releaseJan.isEmpty()) return null
     require(releaseJan.matches(Regex("[0-9]{13}")))
     return when (brand) {
         "万代" -> "bandai-$releaseJan"
@@ -15,7 +15,10 @@ internal fun ShelfForm.releaseKey(): String? {
 
 internal fun ShelfForm.applyProduct(body: JSONObject, reply: JSONObject) {
     require(reply.getString("key") == releaseKey() && reply.has("product"))
-    if (reply.isNull("product")) return
+    if (reply.isNull("product")) {
+        require(isNew) // 更换已有关联必须先取得唯一匹配，未命中不能悄悄清除。
+        return
+    }
     val tags = reply.getJSONObject("product")
     val id = tags.getString("kitId")
     require(Regex("[a-z0-9]{15}").matches(id) && tags.getString("brand") == brand)
@@ -49,6 +52,21 @@ internal fun JSONObject.partNote(): PartNote {
 internal fun noteCompatible(old: List<PartNote>, now: List<PartNote>, target: String): Boolean {
     val desired = target.trim()
     if (if (desired.isEmpty()) now.isEmpty() else now.singleOrNull()?.note == desired) return true
-    return old.size <= 1 && now.containsAll(old) &&
+    return (desired.isEmpty() || now.any { it.note == desired } || now.containsAll(old)) &&
         now.all { it in old || (desired.isNotEmpty() && it.note == desired) }
+}
+
+internal fun List<PartNote>.noteText() = sortedBy { it.id }.joinToString(" / ") { it.note.trim() }
+
+internal const val KIT_ROWS = "_localKitRows"
+internal fun ShelfForm.changeKit(): Boolean = !isNew &&
+    (releaseJan.isNotEmpty() || brand.trim() != original.optString("brand") || detachKit)
+
+internal fun ShelfForm.kitPatch(body: JSONObject): JSONObject {
+    if (!changeKit()) return body
+    val ids = original.getJSONArray(KIT_ROWS)
+    // 单独改品牌不解除另一站的隐藏关系。只有用户明确解除或重新选型才移除。
+    val keep = if (!detachKit && releaseJan.isEmpty() && ids.length() == 1) ids.getString(0) else ""
+    return JSONObject(body.toString()).put("kitChange",
+        JSONObject().put("expected", ids).put("next", "").put("keep", keep))
 }

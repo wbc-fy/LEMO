@@ -78,6 +78,19 @@ test("两台隔离原站 PB 共用已确认的身份，业务记录和凭据按�
     };
     const a = await login("shared_a");
     const b = await login("shared_b");
+    const lookup = (code, extra={}) => fetch(full.baseUrl + root+"legacy-owner", {
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code,...extra}),
+    });
+    const ticket = (await a.account("issue")).body.code;
+    assert.ok(ticket);
+    assert.equal((await here(root+"legacy-owner",null,{code:ticket})).status,403);
+    assert.equal((await lookup(ticket,{site:b.id})).status,403);
+    assert.deepEqual(await (await lookup(ticket)).json(),{site:a.id});
+    assert.equal((await lookup(ticket)).status,403);
+    if (process.env.LEMO_HANDOFF_AVD === "handoff01a2") {
+      const { auditHandoff } = await import("./android-handoff.mjs");
+      await auditHandoff(cn, await login("handoff_fixture"), there, origin);
+    }
     const history = "/api/collections/agent_conversations/records";
     const chat = await here(history, a.token, {
       ownerId:a.id, title:"小乐联验", lastMessageAt:new Date().toISOString(),

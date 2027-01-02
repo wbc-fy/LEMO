@@ -82,6 +82,43 @@ class ShelfContractTest {
         assertFalse(noteCompatible(snapshot.noteRows(), listOf(PartNote("123456789abcdef", "手工改件")), ""))
     }
 
+    @Test fun editBindingAndHistory() {
+        val expected = contract.getJSONObject("edit")
+        val original = JSONObject(row.toString()).put("id", "0123456789abcde").put("updated","v1")
+            .put(KIT_ROWS, expected.getJSONArray("expected")).put("brand","万代")
+        val unchanged = form.copy(base = original.toString(), brand = "万代")
+        assertFalse(unchanged.fields().has("kitId"))
+        val changed = ShelfForm.resume(unchanged.copy(brand = expected.getString("brand")).change(true))
+        val patch = changed.kitPatch(changed.fields())
+        for (key in listOf("brand","kitId","productLine")) assertEquals(expected.get(key), patch.get(key))
+        assertEquals("tagfixture00001", patch.getJSONObject("kitChange").getJSONArray("expected").getString(0))
+        assertEquals("tagfixture00001",patch.getJSONObject("kitChange").getString("keep"))
+        val detached = unchanged.copy(detachKit = true)
+        assertEquals("", detached.kitPatch(detached.fields()).getJSONObject("kitChange").getString("keep"))
+        val replacement = unchanged.copy(releaseJan = "4580886848690")
+        val fields = replacement.fields()
+        replacement.applyProduct(fields,contract.getJSONObject("release"))
+        assertEquals("gallerykit00001",fields.getString("kitId"))
+        assertEquals("甲 / 乙",listOf(PartNote("b","乙"),PartNote("a","甲")).noteText())
+    }
+
+    @Test fun shortLegacyIdAndOfflineEdit() {
+        val item = legacyForm(owner,"om_01abcdef",row,form.frames,7)
+        assertEquals(15,item.recordId.length)
+        assertEquals(item.recordId,ShelfForm.resume(item.change(true)).recordId)
+        assertEquals("om_01abcdef",item.fields().getString("legacyId"))
+        assertNotEquals(item.recordId,legacyRecord(contract.getString("site"),item.id))
+        val edit = JSONObject("""{"base":"v1","values":{"name":"旧版草稿"},"changed":["name"],
+            "album":{"original":[],"keep":[],"coverIndex":7}}""")
+        val base = form.copy(base = """{"updated":"v1","id":"0123456789abcde"}""",frames = emptyList())
+        val restored = requireNotNull(restoreEdit(base,edit,form.frames))
+        assertEquals("旧版草稿",restored.name)
+        assertEquals(7,restored.cover)
+        assertEquals(9,restored.frames.size)
+        assertEquals(form.note,restored.note)
+        assertNull(restoreEdit(base,edit.put("base","v0"),form.frames))
+    }
+
     @Test fun serverConflict() {
         val errors = contract.getJSONArray("errors")
         for (i in 0 until errors.length()) {
