@@ -196,10 +196,30 @@ internal class ShelfSync(
         if (!form.isNew && !form.acceptsReceipt(form.original, owner)) throw Changed()
         val body = form.fields()
         val receipt = job.receipt.takeIf { it.isNotEmpty() }?.let { JSONObject(it) }
-        val previous = receipt?.getJSONObject("row")
-        val stage = receipt?.getString("stage")
+        val previous = receipt?.optJSONObject("row")
+        val stage = receipt?.optString("stage")?.ifEmpty { null }
+        form.releaseKey()?.let { key ->
+            // 创建回包丢失时沿用本次提交解析出的关联，避免重试按新版目录重新选择。
+            val reply = receipt?.optJSONObject("resolution") ?: if (previous != null) {
+                JSONObject().put("key", key).put("product",
+                    if (previous.optString("kitId").isEmpty()) JSONObject.NULL else previous)
+            } else {
+                checkOwner()
+                api.resolveProduct(key).also {
+                    form.applyProduct(body, it)
+                    job.receipt = JSONObject().put("resolution", it).toString()
+                    check(progress(job, "working"))
+                }
+            }
+            form.applyProduct(body, reply)
+        }
         var remote = lookup(form)
         if (remote != null) verify(remote, form)
+        val oldNotes = form.original.noteRows()
+        val desiredNote = form.mod.trim()
+        val editNote = desiredNote != oldNotes.firstOrNull()?.note.orEmpty()
+        if (editNote && remote != null && !noteCompatible(oldNotes, readNotes(remote.getString("id")), desiredNote))
+            throw Changed()
         if (previous == null) {
             if (remote == null) {
                 if (!form.isNew) throw Changed()
@@ -261,7 +281,8 @@ internal class ShelfSync(
                 throw Changed()
         }
         remember(job, remote, "cover")
-        if (form.mod.isNotBlank()) addNote(remote.getString("id"), form.mod.trim())
+        if (editNote) remote.storeNotes(syncNote(remote.getString("id"), oldNotes, desiredNote))
+        else if (form.isNew || form.original.has(NOTES)) remote.storeNotes(oldNotes)
         checkOwner()
         val saved = ShelfDatabase.Piece().apply {
             owner = form.owner
@@ -312,12 +333,36 @@ internal class ShelfSync(
         } finally { files.forEach { it.delete() } }
     }
 
-    private suspend fun addNote(id: String, note: String) {
+    private suspend fun readNotes(id: String): List<PartNote> {
         checkOwner()
-        val filter = Uri.encode("ownedModelId='$id' && modPartId=''")
-        val existing = api.json("$PARTS?filter=$filter&perPage=200", token).getJSONArray("items")
-        if ((0 until existing.length()).any { existing.getJSONObject(it).getString("note") == note }) return
-        checkOwner()
-        api.json(PARTS, token, JSONObject().put("ownedModelId", id).put("note", note))
+        val filter = Uri.encode("ownedModelId='$id' && modPartId='' && note!=''")
+        val page = api.json("$PARTS?filter=$filter&perPage=3", token)
+        val rows = page.getJSONArray("items")
+        if (page.getInt("totalItems") != rows.length()) throw Changed()
+        return (0 until rows.length()).map {
+            val row = rows.getJSONObject(it)
+            if (row.getString("ownedModelId") != id) throw Changed()
+            row.partNote()
+        }
+    }
+
+    private suspend fun syncNote(id: String, old: List<PartNote>, target: String): List<PartNote> {
+        var current = readNotes(id)
+        if (!noteCompatible(old, current, target)) throw Changed()
+        if (target.isNotEmpty() && current.none { it.note == target }) {
+            checkOwner()
+            api.json(PARTS, token, JSONObject().put("ownedModelId", id).put("note", target))
+            current = readNotes(id)
+            if (!noteCompatible(old, current, target) || current.none { it.note == target }) throw Changed()
+        }
+        for (row in current) {
+            if (row.note == target) continue
+            if (row !in old) throw Changed()
+            checkOwner()
+            api.deleteNote(row.id, token)
+        }
+        val result = readNotes(id)
+        if (result.map { it.note } != listOf(target).filter { it.isNotEmpty() }) throw Changed()
+        return result
     }
 }

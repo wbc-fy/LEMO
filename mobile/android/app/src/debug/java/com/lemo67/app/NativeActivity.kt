@@ -172,7 +172,7 @@ private fun NativeHome(model: ShelfModel, report: String?, running: Boolean, off
             KitBrowser(Modifier.weight(1f).fillMaxWidth()) { kit ->
                 if (account == null) login = true else {
                     model.edit()
-                    model.form?.let { model.change(it.copy(name = kit.name.take(60))) }
+                    model.form?.let { model.change(it.copy(name = kit.name.take(60), brand = kit.brand, releaseJan = kit.jan)) }
                 }
             }
             return@Column

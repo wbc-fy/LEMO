@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
+import { changes, noteCompatible } from "@lemo/cabinet/links";
 import { isVersionConflict } from "@lemo/cabinet/repository";
 import { cabinetData, siteRow } from "@/lib/api/cabinet/identity";
 import { serializeOwnedModel } from "@/lib/api/core/serializers";
@@ -38,4 +39,16 @@ it("网页的站点身份只在读写边界转换到原生端实际持有的工�
 
 it("两端对版本冲突、普通字段错误和拒绝访问使用相同分类", () => {
   for (const error of fixture.errors) expect(isVersionConflict(error)).toBe(error.conflict);
+});
+
+it("双端改件说明按同一基线创建、替换、清空及断点重试，不清理其他设备新写入的行", () => {
+  const rows = (values:string[]) => values.map(note => ({id:note,note,modPartId:""}));
+  for (const [before,current,desired,allowed] of fixture.notes) {
+    expect(noteCompatible(rows(before),rows(current),desired)).toBe(allowed);
+    if (!allowed) continue;
+    const plan = changes(rows(current),[],desired);
+    const result = current.filter((id:string) => !plan.remove.includes(id));
+    if (plan.addNote) result.push(plan.addNote);
+    expect(result).toEqual(desired ? [desired] : []);
+  }
 });

@@ -72,3 +72,5 @@ PocketBase 作业在非跳过时通过 international.integration.mjs 导入共�
 [Web 测试](../tests/lib/native-contract.test.ts)和 Android 的 ShelfContractTest 读取同一份 [JSON](../mobile/android/app/src/testDebug/resources/cabinet-contract.json)。变更展柜字段、身份映射、草稿或同步回执时，运行 `npm test -- native-contract legacy-inventory edition-mode`，并在完成移动端同步后从 mobile/android 运行 `./gradlew :app:testDebugUnitTest`。[Android 工作流](../.github/workflows/android-app.yml)另验国际发行构建。涉及账号和跨端写入仍走全量及双站双库验证。旧库覆盖升级另需[真机检查](mobile/README.md)。
 
 用 `node scripts/product-impact.mjs --only android-pocket -- mobile/android/pocket/build.gradle` 检查独立随身版范围。修改 mobile/android/shared 时同时核对国际原生和随身版。旧库盘点涉及两站身份与国际原生。影响报告不降低 CI 验证等级。
+
+修改 `src/lib/kitReleaseSeed.json` 时执行全量检查并触发 Android 工作流。国际正式构建与随身版调试包内的 `assets/kitReleaseSeed.json` 都必须与网页源文件逐字节一致。发行键解析和改件说明重试由 `release-product`、`native-contract`、ShelfContractTest 和双库集成测试覆盖。

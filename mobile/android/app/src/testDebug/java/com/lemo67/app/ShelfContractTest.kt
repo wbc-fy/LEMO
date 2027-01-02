@@ -50,6 +50,38 @@ class ShelfContractTest {
         }
     }
 
+    @Test fun offlineProduct() {
+        val reply = contract.getJSONObject("release")
+        val chosen = form.copy(brand = "万代", releaseJan = "4580886848690")
+        for (draft in listOf(true, false)) {
+            val restored = ShelfForm.resume(chosen.change(draft))
+            assertEquals(reply.getString("key"), restored.releaseKey())
+            val body = restored.fields()
+            restored.applyProduct(body, reply)
+            assertEquals("gallerykit00001", body.getString("kitId"))
+            assertEquals("万代 · 高达", body.getString("productLine"))
+            val unbound = restored.fields()
+            restored.applyProduct(unbound, JSONObject(reply.toString()).put("product", JSONObject.NULL))
+            assertFalse(unbound.has("kitId"))
+            assertThrows(IllegalArgumentException::class.java) {
+                restored.applyProduct(body, JSONObject(reply.toString()).put("key", "wrong"))
+            }
+        }
+    }
+
+    @Test fun freeNoteRetry() {
+        val cases = contract.getJSONArray("notes")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONArray(i)
+            fun notes(index: Int) = c.getJSONArray(index).strings().map { PartNote(it, it) }
+            assertEquals(c.getBoolean(3), noteCompatible(notes(0), notes(1), c.getString(2)))
+        }
+        val snapshot = JSONObject()
+        snapshot.storeNotes(listOf(PartNote("0123456789abcde", "手工改件")))
+        assertEquals("手工改件", snapshot.noteRows().single().note)
+        assertFalse(noteCompatible(snapshot.noteRows(), listOf(PartNote("123456789abcdef", "手工改件")), ""))
+    }
+
     @Test fun serverConflict() {
         val errors = contract.getJSONArray("errors")
         for (i in 0 until errors.length()) {

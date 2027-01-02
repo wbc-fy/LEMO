@@ -7,6 +7,8 @@ const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]
 const browser = ["web-cn", "web-global", "pwa-cn"];
 
 const rules = [
+  [/^src\/lib\/kitReleaseSeed\.json$/, [...pages, "android-pocket"], "网页发行日历与两个原生入口共用离线型号目录"],
+  [/^src\/(?:lib\/releaseProduct\.ts|app\/api\/kit-releases\/resolve\/route\.ts)$/, pages, "原生展柜经公开型号库解析入柜关联"],
   [/^mobile\/android\/pocket\//, ["android-pocket"], "随身版独立离线应用"],
   [/^mobile\/android\/shared\//, ["android-global", "android-pocket"], "国际原生与随身版共用控件、图片解码和离线型号"],
   [/^(?:mobile\/android\/(?:settings\.gradle|build\.gradle|gradle\.properties|variables\.gradle|gradle\/.*)|mobile\/(?:package(?:-lock)?\.json|scripts\/patch-sync\.mjs)|\.github\/workflows\/android-app\.yml)$/, ["android-cn", "android-global", "android-pocket"], "安卓根工程、依赖与构建工作流"],
@@ -44,7 +46,7 @@ const rules = [
   [/^packages\/community\//, [...pages, "community"], "社区评论和私信跨端契约"],
   [/^(?:apps\/(?:(?:web|build)\.mjs|web-(?:cn|global)\/index\.mjs)$|packages\/model-library\/kit(?:Prices|MarketBars|Titles)\.ts$|src\/lib\/kit(?:Prices|MarketBars|Titles)\.ts$)/, pages, "共用构建及模型库价格、标题逻辑需两站联验"],
   [/^mobile\/android\/app\/src\/debug\/(?:assets\/legacy-cabinet\.js|java\/com\/lemo67\/app\/(?:LegacyProbe|CabinetArchive|NativeActivity)\.kt)$/, ["web-cn", "web-global", "android-global"], "旧展柜盘点涉及原站账号和配对站会话"],
-  [/^mobile\/android\/app\/src\/debug\/(?:java\/com\/lemo67\/app\/(?:ShelfModel|NativeAccount|ShelfNetwork|ShelfRepository|ShelfSync|ShelfMutations|ShelfRecovery|ShelfDatabase|ShelfImages|ShelfEditor|ShelfWakeJob)\.(?:kt|java))$/, ["web-cn", "android-global"], "国际安卓原生入口使用国内账号及展柜，联验登录状态、按账号隔离的草稿与待同步队列"],
+  [/^mobile\/android\/app\/src\/debug\/(?:java\/com\/lemo67\/app\/(?:ShelfModel|NativeAccount|ShelfNetwork|ShelfRepository|ShelfSync|ShelfLinks|ShelfMutations|ShelfRecovery|ShelfDatabase|ShelfImages|ShelfEditor|ShelfWakeJob)\.(?:kt|java))$/, ["web-cn", "android-global"], "国际安卓原生入口使用国内账号及展柜，联验登录状态、按账号隔离的草稿与待同步队列"],
   [/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/InternationalCommunity\.kt$/, ["web-cn", "web-global", "android-global", "community"], "国际安卓经原站授权后交给外部浏览器"],
   [/^mobile\/android\/app\/src\/debug\//, ["android-global"], "国际安卓原生功能"],
   [/^mobile\/android\/app\/src\/release\//, ["android-cn", "android-global"], "正式安卓壳专用代码"],

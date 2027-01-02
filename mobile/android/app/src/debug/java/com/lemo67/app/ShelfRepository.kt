@@ -71,7 +71,9 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
     }
 
     private suspend fun rows(account: Account, table: String): List<JSONObject> {
-        val filter = Uri.encode("ownerId='${account.owner}'")
+        val notes = table == "owned_model_parts"
+        val filter = Uri.encode(if (notes) "ownedModelId.ownerId='${account.owner}' && modPartId='' && note!=''"
+            else "ownerId='${account.owner}'")
         val rows = mutableListOf<JSONObject>()
         val ids = mutableSetOf<String>()
         var page = 1
@@ -87,7 +89,7 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
             check(items.length() > 0 || expected == 0)
             for (i in 0 until items.length()) {
                 val row = items.getJSONObject(i)
-                check(row.getString("ownerId") == account.owner && ids.add(row.getString("id")))
+                check((notes || row.getString("ownerId") == account.owner) && ids.add(row.getString("id")))
                 rows.add(row)
             }
             page++
@@ -99,6 +101,13 @@ internal class ShelfRepository(context: Context, private val api: NativeApi,
     /** 先完整校验三个分区的所有分页，换页中断时上次快照仍可用。 */
     suspend fun pull(account: Account, published: suspend () -> Unit = {}) = writes.withLock {
         val records = sections.keys.associateWith { rows(account, it) }
+        val models = records.getValue("owned_models")
+        if (models.isNotEmpty()) {
+            val notes = rows(account, "owned_model_parts").groupBy { it.getString("ownedModelId") }
+            for (model in models) {
+                model.storeNotes(notes[model.getString("id")].orEmpty().map { it.partNote() })
+            }
+        }
         val pieces = mutableListOf<ShelfDatabase.Piece>()
         val kept = mutableSetOf<String>()
         val pending = linkedMapOf<String, String>()

@@ -124,6 +124,7 @@ export async function seed(baseUrl, { superuser, runId, statePath, toolsOnly = f
 
   // 双站联测只为工具端准备账号和型号，论坛样本由完整原站的 PB 创建。
   if (toolsOnly) {
+    await api.create("kits", { id:"releasekit00001", name:"HG 魔灵高达", brand:"万代", jan:"4580886848690" });
     const state = { runId, accounts: { tagReviewer, alice, bob, raceOld, raceNew } };
     await writeFile(statePath, JSON.stringify(state, null, 2), "utf8");
     return { state, created };
