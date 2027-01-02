@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
-import { gestureDirection, gestureReady } from "@/lib/mobileGesture";
+import { gestureDirection, gestureReady } from "@lemo/ui/mobileGesture";
 import { clearSearches, savesSearches, setSearchSaving } from "@/lib/searchPrivacy";
 import { readWithRetry } from "@/lib/network";
 

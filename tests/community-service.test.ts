@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { generateVAPIDKeys } from "web-push";
-import { deliver, pushConfig, supportedEndpoint } from "../src/lib/server/webPush";
+import { deliver, pushConfig, supportedEndpoint } from "../services/notification/webPush";
 import { growth } from "../src/lib/growth";
 import { feedbackChange, emptyFeedback } from "../src/features/feed/feedback";
 import { arrangeFeed, defaultTaste } from "../src/features/feed/recommend";

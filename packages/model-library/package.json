@@ -16,7 +16,11 @@
     "./prices": "./prices.ts",
     "./requests": "./requests.ts",
     "./tags": "./tags.ts",
-    "./search": "./search.ts"
+    "./search": "./search.ts",
+    "./kitLooks": "./kitLooks.ts",
+    "./discovery": "./discovery.ts",
+    "./kitLookRanking": "./kitLookRanking.ts",
+    "./searchRank": "./searchRank.ts"
   },
   "peerDependencies": {
     "pocketbase": "^0.28.1",

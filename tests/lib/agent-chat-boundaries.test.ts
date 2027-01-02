@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { readChatRequest, resolvePageContext } from "@/lib/agent/chat/request";
-import { prepareHistory } from "@/lib/agent/chat/history";
-import { chatEvents } from "@/lib/agent/chat/events";
+import { prepareHistory } from "../../services/ai/chat/history";
+import { chatEvents } from "../../services/ai/chat/events";
 import { imageLimit, PHOTO_MARK, CABINET_MARK } from "@/lib/agent/memory";
 
 it("流式请求超过总字节限制即取消读取，不进入生成", async () => {

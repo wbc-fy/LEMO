@@ -27,7 +27,7 @@ import { IconGrid, IconRows } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCabinetKitState } from "@/features/modparts/KitMarket";
 import { useKitWatch } from "./useKitWatch";
-import { lookBoosts } from "@/lib/kitLooks";
+import { lookBoosts } from "@lemo/model-library/kitLooks";
 import { profile, tuning, visitsFor } from "@/lib/discovery";
 import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";

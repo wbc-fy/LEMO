@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { gestureDirection, gestureReady, type Gesture } from "@/lib/mobileGesture";
+import { gestureDirection, gestureReady, type Gesture } from "@lemo/ui/mobileGesture";
 import { monitorPage } from "@/lib/diagnostics";
 import { preferences, watchPreferences } from "@/lib/experience";
 import dynamic from "next/dynamic";

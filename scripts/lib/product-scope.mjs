@@ -6,6 +6,9 @@ const pages = ["web-cn", "web-global", "android-cn", "pwa-cn", "android-global"]
 const browser = ["web-cn", "web-global", "pwa-cn"];
 
 const rules = [
+  [/^packages\/ui\/(?:package\.json|Icons\.tsx|icons\/\w+\.tsx|mobileGesture\.ts)$/, pages, "图标与移动手势由两端共用"],
+  [/^packages\/model-library\/(?:kitLooks|kitLookRanking|searchRank|discovery)\.ts$/, pages, "搜索与兴趣排序影响两端展示"],
+  [/^services\/notification\/(?:androidPush|webPush)\.ts$/, targets, "推送通道由服务端投递"],
   [/^src\/lib\/(?:agent\/chat\/(?:request|catalog)|knowledge\/(?:citation-types|citations|citation-metadata|evidence|metrics|review-links|sources|types)|tools\/(?:color|paint|scale))\.ts$/, targets, "原站转接的知识与工具能力需要核对服务端和用户入口"],
   [/^scripts\/(?:gate\/(?:cdp-skeleton|probe-skeleton|results)|p2g-(?:eval-runner|formal-plan)|lib\/p2g-frozen)\.mjs$/, targets, "共享验收与评测工具保留全量检查"],
   [/^packages\/model-library\/(?:prices|tags|requests|search)\.ts$/, targets, "模型库报价、标签和补录申请沿用原站工具身份"],

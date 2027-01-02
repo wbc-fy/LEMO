@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import { androidConfig, nativeEndpoint, sendAndroid } from "../src/lib/server/androidPush";
+import { androidConfig, nativeEndpoint, sendAndroid } from "../services/notification/androidPush";
 import { POST } from "../src/app/api/push/deliver/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });

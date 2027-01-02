@@ -1,5 +1,18 @@
 # LEMO 模块地图
 
+## 目录职责和调用方向
+
+| 要改什么 | 实现放在哪里 | 谁负责接入 |
+| --- | --- | --- |
+| 国内站、国际站、安装入口 | [应用目标](../apps/) | 同一份 [Next 页面与路由](../src/app/) 读取构建目标。后台从 [host](../apps/admin/host/) 取得网页控件和会话 |
+| 页面交互、账号与设备状态 | [功能页面](../src/features/) 和 [应用适配](../src/lib/) | 只在应用层读站点配置、浏览器存储和当前用户，调用共享包时传入所需能力 |
+| 搜索、相似款和推荐 | [关键字排序](../packages/model-library/searchRank.ts)、[相似款排序](../packages/model-library/kitLookRanking.ts)、[浏览加权](../packages/model-library/kitLooks.ts)、[兴趣计算](../packages/model-library/discovery.ts) | [词表与标题](../src/lib/searchRank.ts)、[有效标签与品牌](../src/lib/kitLookRanking.ts)、[本机浏览记录](../src/lib/discovery.ts) 由网页接入 |
+| 公共 UI | [图标](../packages/ui/Icons.tsx)、[移动手势](../packages/ui/mobileGesture.ts)、[抽屉手势](../packages/ui/drawerGesture.ts) | 页面使用包的公开入口。原 [Icons](../src/components/ui/Icons.tsx) 保留客户端边界，内部图标分组不对外导出 |
+| 对话、推送与加工 | [小乐](../services/ai/)、[通知](../services/notification/)、[加工](../services/model-worker/) | 服务端路由校验请求。加工依赖由独立安装的 [codecs](../worker/codecs.mjs) 提供 |
+| 数据权限、变更和原生工程 | [PocketBase](../backend/) 与 [Android](../mobile/) | 钩子和迁移随数据库执行，原生构建保留 Gradle 工程。两个目录均有独立运行职责 |
+
+跨包调用使用 `@lemo/包名/公开入口`。包内文件只能按已登记的依赖引用。新业务先在对应包实现，再在应用层组装。单一内部调用方直接引用实现，已有多处消费的稳定入口、工具链入口和需要注入运行环境的适配器可以保留。删除入口前同时查脚本、测试替身与动态导入。
+
 ## 跨端复用入口
 
 [预拼装存档](../packages/assembly/sessions.ts) 管本机分键和合并，[展柜关系](../packages/cabinet/links.ts) 管快捷添加和完整编辑，[改件排序](../packages/mod-parts/sort.ts) 供用户与设计师共用。[本站目录](../src/features/kits/siteListing.ts) 组合原型号库匹配、推荐和报价。配对回归见[浏览器](../tests/e2e/specs/shared-account.spec.ts)和[双库](../tests/pocketbase/shared-account.integration.mjs)。
@@ -68,7 +81,7 @@
 | 国内后端 | [backend-cn](../services/backend-cn/index.mjs) | 复用 backend 下的 PocketBase 可执行文件、迁移和钩子。版本取自 backend/Dockerfile，容器仍用原 entrypoint.sh |
 | 配对国际站 | [backend-global/compose.yml](../services/backend-global/compose.yml) | 复用原站网页、PocketBase 与可选加工器，独立卷和管理权限。见[双站说明](WEB-EDITIONS.md) |
 | 小乐结算 | [ai](../services/ai/index.ts) | 按同一请求号汇总用量，真实鉴权和用量回报由原接口注入 |
-| 通知 | [notification](../services/notification/index.ts) | 按设备端点选择原生或网页投递，密钥、签名及网络请求保留在原接口 |
+| 通知 | [notification](../services/notification/index.ts) | [路由](../src/app/api/push/deliver/route.ts) 校验授权和任务格式，[安卓](../services/notification/androidPush.ts) 与 [网页](../services/notification/webPush.ts) 通道在服务端读取配置、签名和投递 |
 
 ## 账号、接口与社区
 
@@ -123,7 +136,7 @@
 | [assembly](../packages/assembly/) | 拼装步骤分组、顺序及校验 | 进度、存档与恢复 |
 | [cabinet](../packages/cabinet/) | 浏览筛选、公开标签、实物与虚拟藏品及收藏集的查询条件和稳定排序 | 身份、状态文案和数据写入 |
 | [mod-parts](../packages/mod-parts/) | 摆位限制、角度与单位换算、发现排序、加工摘要与预览资格 | 编辑、保存、加工与播放 |
-| [ui](../packages/ui/) | 抽屉手势判定 | 触摸事件、动效与无障碍 |
+| [ui](../packages/ui/) | 图标、移动导航和抽屉手势判定 | 触摸事件、动效与无障碍 |
 | [mascot](../packages/mascot/) | 台词、表情、等级、记忆、桌宠与会话状态、历史及流式收发 | 桌宠与对话界面、当前账号、凭证和展柜授权 |
 
 ## 资料库与搜索

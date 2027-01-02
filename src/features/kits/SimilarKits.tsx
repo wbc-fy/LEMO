@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import ReviewImage from "@/components/ui/ReviewImage";
 import Link from "next/link";
 import { apiConfig } from "@/lib/config";
-import type { LookCard, LookMemory, LookResponse } from "@/lib/kitLooks";
+import type { LookCard, LookMemory, LookResponse } from "@lemo/model-library/kitLooks";
 import Button from "@/components/ui/Button";
 import { useCatalogState } from "./useSiteCatalog";
 import { siteKit } from "@lemo/cabinet/links";

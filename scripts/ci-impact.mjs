@@ -136,6 +136,11 @@ export function plan(files, force = "") {
   if (specs.size) {
     for (const filter of ["auth", "isolation", "touch-feedback", "mobile-experience", "background.test.ts"]) units.add(filter);
   }
+  // 增量页面改动也可能绕开包入口，不能只在修改共享包时检查调用方。
+  if (!full && units.size && [...active].some(key => key !== "background")) {
+    units.add("workspace-boundaries.test.ts");
+    units.add("module-graph.test.ts");
+  }
   const unit = full ? [] : [...units].sort();
   const pb = full ? [] : union("pb").map(pbPath);
   const e2e = full ? [] : [...specs].sort();
@@ -162,7 +167,7 @@ export function withDependents(files, analyze = modules => modelDependents(loadC
   try {
     const { tests } = analyze(modules);
     const extra = tests.filter(file => !selected.unit.some(filter => file.includes(filter)));
-    return { ...selected, unit: [...new Set([...selected.unit, "workspace-boundaries.test.ts", ...extra])].sort() };
+    return { ...selected, unit: [...new Set([...selected.unit, ...extra])].sort() };
   } catch {
     return plan([], "工作区依赖无法确认");
   }

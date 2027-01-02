@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { deliverJobs, type DeliveryJob } from "../../../../../services/notification";
-import { androidConfig, nativeEndpoint, sendAndroid } from "@/lib/server/androidPush";
-import { deliver, pushConfig } from "@/lib/server/webPush";
+import { androidConfig, nativeEndpoint, sendAndroid } from "../../../../../services/notification/androidPush";
+import { deliver, pushConfig } from "../../../../../services/notification/webPush";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

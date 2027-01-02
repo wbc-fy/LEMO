@@ -2,7 +2,7 @@ import { workspaceFiles } from "./workspace-scope.mjs";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 
 // impact 在 npm ci 前运行。仅工作区增量需要编译器，按根锁文件安装这一项，禁用生命周期脚本。
@@ -29,7 +29,12 @@ export function loadCompiler(ci = false) {
 }
 
 // 这些读写模块仍走全量。跨包只允许指定的类型契约，运行时只认列出的同包导出和前端依赖。
+const iconGroups = ["base", "actions", "art", "nav", "social", "states", "views"];
 const contracts = new Map([
+  ["packages/ui/icons/base.tsx", ["react"]],
+  ["packages/model-library/discovery.ts", ["@lemo/api-client/domain", "./kitLooks"]],
+  ["packages/model-library/kitLookRanking.ts", ["./kitLooks"]],
+  ["packages/model-library/searchRank.ts", ["@lemo/api-client/domain"]],
   ["packages/model-library/search.ts", ["pocketbase", "@lemo/api-client/domain", "@lemo/api-client/records",
     "./kitCatalog", "./kitTitles", "./kitDiscovery", "./kitQuery"]],
   ["packages/viewer-3d/PartMesh.tsx", ["@lemo/api-client/domain", "./partGeometry", "./partVisibility"]],
@@ -62,6 +67,8 @@ const contracts = new Map([
   ]),
 ]);
 const implementations = new Map([
+  ["packages/model-library/searchRank.ts", ["./kitProduct"]],
+  ...iconGroups.slice(1).map(group => ["packages/ui/icons/" + group + ".tsx", ["./base"]]),
   ["packages/model-library/search.ts", ["./kitMatching"]],
   ["packages/mascot/conversation.ts", ["zustand", "./kaomoji", "./memory"]],
   ["packages/mascot/progress.ts", ["./level"]],
@@ -85,6 +92,22 @@ const implementations = new Map([
     ...["DRACO", "GLTF", "STL"].map(name => "three/examples/jsm/loaders/" + name + "Loader.js")]],
 ]);
 
+// 与反向依赖共用解析结果，覆盖转导出、类型引用和延迟加载。
+export function checkModuleEdge(file, name, dep, paths) {
+  if (file.startsWith("tests/")) return;
+  const reject = reason => { throw Error(reason + " " + file + " → " + name); };
+  if (name.startsWith("@lemo/") && !Object.hasOwn(paths, name)) reject("未公开的工作区入口");
+  if (dep.startsWith("packages/") && !file.startsWith("packages/") && !name.startsWith("@lemo/"))
+    reject("请经包名引用共享模块");
+  if (file.startsWith("services/") && !dep.startsWith("services/") && !dep.startsWith("packages/") &&
+      !(dep === "worker/codecs.mjs" && /^services\/model-worker\/(?:process|transport-private)\.mjs$/.test(file)))
+    reject("服务不能反向依赖宿主");
+  if (file.startsWith("apps/admin/") && !file.startsWith("apps/admin/host/") && dep.startsWith("src/"))
+    reject("后台只能由 host 接入应用");
+  if (dep.startsWith("services/notification/") && file.startsWith("src/") && !file.startsWith("src/app/api/"))
+    reject("推送通道仅供服务端路由调用");
+}
+
 // 只跟踪仓库内可静态解析的业务代码和 Vitest。npm ci 前也能解析工作区的公开子路径。
 export function modelDependents(ts, root = process.cwd(), modules = ["packages/model-library/kitPrices.ts", "packages/model-library/kitMarketBars.ts"]) {
   const local = path => relative(root, path).split(sep).join("/");
@@ -100,14 +123,17 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
       paths[manifest.name + name.slice(1)] = [file];
     }
   }
+  // 图标分组只在包内可见，不能作为公开子路径导入。
+  for (const group of iconGroups) owners.set("packages/ui/icons/" + group + ".tsx", "packages/ui");
   const options = { baseUrl: root, paths, moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowJs: true, jsx: ts.JsxEmit.Preserve };
   const cache = ts.createModuleResolutionCache(root, name => name, options);
   const reverse = new Map();
   const files = new Set();
-  const adapters = ["services/ai", "services/notification"].filter(dir => existsSync(resolve(root, dir)));
+  const adapters = existsSync(resolve(root, "services")) ? ["services"] : [];
   for (const dir of ["src", "tests", "apps", ...adapters, ...workspaces]) {
-    for (const path of readdirSync(resolve(root, dir), { recursive: true })) {
+    for (const path of ts.sys.readDirectory(resolve(root, dir), [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
+      ["**/node_modules/**", "**/.venv/**", "**/__pycache__/**"])) {
       if (/\.[cm]?[jt]sx?$/.test(path)) files.add(local(resolve(root, dir, path)));
     }
   }
@@ -130,8 +156,10 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
       if (spec && ts.isStringLiteralLike(spec)) {
         const name = spec.text;
         const internal = file.startsWith("packages/");
-        const contract = ts.isImportDeclaration(node) && node.importClause?.isTypeOnly && contracts.get(file)?.includes(name);
-        const implementation = ts.isImportDeclaration(node) && implementations.get(file)?.includes(name);
+        const contract = (ts.isImportTypeNode(node) || ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) &&
+          contracts.get(file)?.includes(name);
+        const implementation = (ts.isImportDeclaration(node) && implementations.get(file)?.includes(name)) ||
+          (file === "packages/ui/Icons.tsx" && ts.isExportDeclaration(node) && iconGroups.some(group => name === "./icons/" + group));
         const pure = workspaceFiles.has(file) && (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
           /^\.\/(?:[\w-]+\/)*[\w-]+(?:\.[jt]sx?)?$/.test(name);
         if (internal && (!owners.has(file) || !(contract || implementation || pure))) {
@@ -141,6 +169,7 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
           const target = ts.resolveModuleName(name, full, options, ts.sys, cache).resolvedModule;
           if (!target) throw Error("无法解析 " + file + " → " + name);
           const dep = local(target.resolvedFileName);
+          checkModuleEdge(file, name, dep, paths);
           const owner = contract && name.startsWith("@lemo/") ? "packages/api-client" : owners.get(file);
           if (internal && (owners.get(dep) !== owner || (!contract && !implementation && !workspaceFiles.has(dep)))) {
             throw Error("工作区依赖越界 " + file);

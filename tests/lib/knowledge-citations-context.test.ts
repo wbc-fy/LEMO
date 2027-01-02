@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createCitationFilter, findInvalidMarkers } from "../../src/lib/knowledge/citations";
+import { createCitationFilter, findInvalidMarkers } from "../../services/ai/knowledge/citations";
 import { createReplyStyler } from "../../src/lib/agent/style";
 import { buildAnswerContext, buildContextMessages, CHAR_BUDGET } from "../../src/lib/agent/context";
 

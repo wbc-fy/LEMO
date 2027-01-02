@@ -127,6 +127,15 @@ test("模型库价格纯计算沿用 kits，未知包内文件及高风险混改
   }
 });
 
+test("增量业务和包内改动均检查真实模块依赖和拒绝路径", () => {
+  for (const path of ["packages/model-library/kitPrices.ts", "src/lib/kitMarketBars.ts", "tests/lib/search-discovery.test.ts"]) {
+    const selected = plan([path]);
+    assert.equal(selected.web, "targeted", path);
+    for (const test of ["workspace-boundaries.test.ts", "module-graph.test.ts"])
+      assert.ok(selected.unit.includes(test), path);
+  }
+});
+
 test("文档只做完整性和规则检查，后台测试不能被当成文档", () => {
   const docs = plan(["docs/planning/PLAN.md", "README.md", "CHANGELOG.md", "CLAUDE.md", "AGENTS.md",
     ".github/ISSUE_TEMPLATE/task.md", ".github/pull_request_template.md"]);

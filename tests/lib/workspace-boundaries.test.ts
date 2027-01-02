@@ -41,7 +41,7 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
         expect(peerDependencies?.[key], path).toBe(root.dependencies[key]);
         expect(lock[pkg].peerDependencies[key], path).toBe(root.dependencies[key]);
       }
-      if (/^packages\/(?:viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
+      if (/^packages\/(?:ui\/(?:Icons|mobileGesture)|model-library\/(?:kitLooks|kitLookRanking|searchRank|discovery)|viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
         expect(workspaceFiles.has(path), path).toBe(false);
         expect(plan([path]).full, path).toBe(true);
         const scope = productScope([path]);
@@ -132,7 +132,9 @@ it("应用经原入口调用工作区实现，含原站评论与私信", () => {
   const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);
-  for (const path of ["src/lib/api/core/site-refresh.ts", "src/lib/api/core/owner-record.ts",
+  for (const path of ["src/lib/searchRank.ts", "src/lib/kitLookRanking.ts", "src/lib/discovery.ts",
+    "src/features/kits/Library.tsx", "src/components/ui/MobileExperience.tsx", "src/components/ui/Icons.tsx",
+    "src/lib/api/core/site-refresh.ts", "src/lib/api/core/owner-record.ts",
     "src/lib/api/cabinet/identity.ts", "src/lib/api/modparts/catalog.ts", "src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",
     "src/lib/api/account.ts", "src/lib/api/cabinet/modTags.ts", "src/lib/api/modparts/authoring.ts",
     "src/lib/api/international.ts", "src/lib/api/cabinet/journal.ts", "src/features/cabinet/offline/sync.ts",
