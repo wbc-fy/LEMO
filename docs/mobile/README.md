@@ -16,7 +16,14 @@
 
 - 国际版以 `LEMO_APP_TARGET=global` 构建。保留原包名和签名配置。协议确认后进入 Compose，正式清单移除网页主活动。展柜沿用工具站的账号、Room 和后台同步，离线型号可带入原生表单。社区等尚未原生化的功能通过系统浏览器独立登录，不注入应用令牌。国际版关闭旧库核对，保留网页缓存、草稿和待传任务，无法核实身份时不得判空或导入。正式覆盖升级受阻。只读盘点按站点 ID 统计 IndexedDB 编辑稿，核对工具账号、共同主体、会话和有效期，配对路径只返回数量。独立 WebView 可能无法访问旧标签页的 sessionStorage，缺失时停止。模拟数据测试不证明真机可取得原会话。真机覆盖安装须验证异 ID、离线编辑九图及封面、重启切号隔离和重试防重后才能放行。
 - 国内原正式入口、网页和 PWA 不变。此前文档中的调试包和网页壳说明为各阶段记录。
-- 乐模随身由 `mobile/android/pocket` 构建，包名 `com.lemo67.pocket`。无联网权限，独立应用沙盒。两个原生入口复用控件、照片解码和公开离线型号选择，随身版不读取国际号、私有目录或旧版缓存。
+
+### 随身原生精简版
+
+[构建与验收](../../mobile/android/pocket/native/README.md)使用独立模块 `:pocketNative`。包名 `com.lemo67.pocket.nativeapp`，使用原账号展柜、原生编辑与同步、原型号目录。小乐只在应用内按预设动作互动。与旧离线包可以并装，登录后操作的是本人真实展柜。开发包不做商店分发。
+
+### 早期离线试验包
+
+- 旧版乐模随身由 `mobile/android/pocket` 构建，包名 `com.lemo67.pocket`。无联网权限，独立应用沙盒。两个原生入口复用控件、照片解码和公开离线型号选择，随身版不读取国际号、私有目录或旧版缓存。
 
 在 `mobile` 安装锁定依赖并执行 `npm run sync`，进入 `android` 后运行 `./gradlew :pocket:assembleDebug :pocket:testDebugUnitTest :pocket:lintDebug`。体验包位于 `pocket/build/outputs/apk/debug/pocket-debug.apk`，仅供本机体验，不用于商店分发。
 
