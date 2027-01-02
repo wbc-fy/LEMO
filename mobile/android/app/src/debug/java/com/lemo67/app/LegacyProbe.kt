@@ -26,6 +26,7 @@ internal object LegacyProbe {
 
     /** 只在固定来源、禁联网的本地文档中交接会话。绝不向远程页面注入脚本或凭据。 */
     private suspend fun session(context: Context, script: String): String = lock.withLock {
+        check(BuildConfig.LEMO_HOST == "lemo67.com")
         withTimeout(12000) {
             withContext(Dispatchers.Main) {
                 val view = WebView(context)
@@ -57,16 +58,24 @@ internal object LegacyProbe {
 
     suspend fun inspect(context: Context, expectedOwner: String? = null): Inventory? = lock.withLock {
         withTimeout(120_000) {
-            // 国际站点 ID 和工具账号 ID 不能直接比对，旧草稿也不能按空库处理。
-            check(BuildConfig.LEMO_HOST == "lemo67.com")
+            // 只读试算。国际端不得回落到单站身份，也不把站点内容写入工具账号目录。
+            val paired = BuildConfig.LEMO_HOST != "lemo67.com"
+            if (paired) require(expectedOwner != null && ownerPattern.matches(expectedOwner))
             val reader = withContext(Dispatchers.IO) {
                 context.assets.open("legacy-cabinet.js").bufferedReader().use { it.readText() }
             }
             withContext(Dispatchers.Main) {
                 val view = WebView(context)
                 try {
-                    prepare(view, reader)
+                    val setup = if (paired) "window.expectedToolOwner = " + JSONObject.quote(expectedOwner) + ";" else ""
+                    prepare(view, setup + reader)
                     val manifest = JSONObject(String(readPart(view, 16 * 1024 * 1024), Charsets.UTF_8))
+                    if (paired) {
+                        check(manifest.getBoolean("previewOnly") && next(view).optBoolean("end"))
+                        val pending = manifest.getInt("pending")
+                        return@withContext Inventory(manifest.getInt("saved"), pending, manifest.getInt("photos"),
+                            0, pending, false, manifest.getInt("drafts"))
+                    }
                     if (manifest.optBoolean("signedOut")) return@withContext null
                     if (expectedOwner != null) check(manifest.getString("owner") == expectedOwner)
                     val archive = CabinetArchive(context, manifest)

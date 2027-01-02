@@ -2,7 +2,7 @@
 
 乐模是面向改件设计师和模型玩家的作品索引与分享平台。作者可以上传改件、设置授权和展示摆位、关联店铺，并在看板查看下载和店铺访问数据。玩家可以在线预览改件、体验 3D 预拼装、记录个人藏品，也可以在社区分享装机作品。
 
-[访问乐模](https://lemo67.com/) · [更新日志](CHANGELOG.md) · [在途 PR](https://github.com/wbc-fy/LEMO/pulls) · [中期规划](docs/planning/PLAN.md)
+[访问乐模](https://lemo67.com/) · [架构与产品主线](docs/MODULES.md#两端共用一条产品主线) · [移动端](docs/mobile/README.md) · [更新日志](CHANGELOG.md) · [在途 PR](https://github.com/wbc-fy/LEMO/pulls) · [中期规划](docs/planning/PLAN.md)
 
 ## 从这里开始
 
@@ -41,4 +41,4 @@ Windows 本地开发使用 Node.js、npm 和与[后端镜像](backend/Dockerfile
 3. 新环境按[引导脚本说明](backend/setup.mjs)准备本地超管凭据，在另一个终端运行 `npm run pb:setup`。
 4. 运行 `npm run dev`，在浏览器访问 [localhost:3000](http://localhost:3000)。开发服务和生产构建共用 .next，切换前按[工作守则](CLAUDE.md)确认进程与端口。
 
-Docker 本地启动、生产环境变量、备份和回滚按[部署手册](docs/DEPLOY.md)执行。CDN、worker 和线上账号策略的最近一次验证环境、日期与结果以[更新日志](CHANGELOG.md)对应发版条目为准。
+Docker 本地启动、生产环境变量、备份和回滚按[部署手册](docs/DEPLOY.md)执行。CDN、worker 和线上账号策略的最近一次验证环境、日期与结果以[架构与产品主线](docs/MODULES.md#两端共用一条产品主线) · [移动端](docs/mobile/README.md) · [更新日志](CHANGELOG.md)对应发版条目为准。

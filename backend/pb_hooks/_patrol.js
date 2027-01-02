@@ -277,7 +277,7 @@ function profile(e, editing) {
   if (!changed.length) return;
   if (editing) {
     // 只有已逐请求核验的本人可以使用当前 e.auth 上的绑定状态。
-    const shared = $os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy" &&
+    const shared = require(__hooks + "/_edition.js").pairedSite() &&
       e.auth?.id === r.id && e.auth.getRaw("_lemoSharedBound") === true;
     require(__hooks+"/_phoneGate.js").check(shared ? e.auth : r);
   }

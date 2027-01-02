@@ -1,7 +1,7 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 // 展品关系仅保存外键。读评论及互动时重新检查工具端公开范围和授权。
-if ($os.getenv("LEMO_SHARED_ACCOUNT") === "1" && $os.getenv("LEMO_EDITION") === "legacy") {
+if (require(__hooks + "/_edition.js").pairedSite()) {
   onRecordsListRequest(e => require(__hooks + "/_sharedOwned.js").guard(e), "comments", "comment_reactions");
   onRecordViewRequest(e => require(__hooks + "/_sharedOwned.js").guard(e), "comments", "comment_reactions");
 }
@@ -37,7 +37,7 @@ onRealtimeSubscribeRequest((e) => {
 });
 
 // 保留旧记录的撤销和删除。管理员沿用原改件工作流，上传票据也必须先通过 PB 预留。
-if ($os.getenv("LEMO_EDITION") === "cn" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1") {
+if (require(__hooks + "/_edition.js").toolsOnly()) {
   // 列表在分页前限制种类，详情、展开和实时事件再按记录确认。保留原有所有者规则。
   routerUse(e => {
     const url = e.request.url;

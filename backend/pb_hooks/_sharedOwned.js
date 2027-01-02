@@ -1,7 +1,7 @@
 // 跨站展品留言仍使用 comments.ownedRecord。只有原站确认公开、未关闭并同意共享的
 // 真实目标才可关联。只保留公开编号和本地归属，不搬运标题、图片、日志或原站账号编号。
 function active() {
-  return typeof $os !== "undefined" && $os.getenv("LEMO_EDITION") === "legacy" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1";
+  return typeof $os !== "undefined" && require(__hooks + "/_edition.js").pairedSite();
 }
 function valid(id) {
   return typeof id === "string" && /^[a-z0-9]{15}$/.test(id);

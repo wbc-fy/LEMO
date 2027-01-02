@@ -25,26 +25,37 @@ internal data class Frame(val key: String, val remote: String = "")
 
 internal data class ShelfForm(
     val owner: String, val id: String, val base: String, val name: String = "", val brand: String = "",
-    val craft: String = "", val status: String = "display", val boxes: String = "1", val price: String = "",
+    val craft: String = "", val status: String = "done", val boxes: String = "1", val price: String = "",
     val date: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
     val note: String = "", val mod: String = "", val frames: List<Frame> = emptyList(), val cover: Int = 0,
     val parentVersion: String = ""
 ) {
     val original get() = JSONObject(base)
     val isNew get() = !original.has("id")
+    // 新建重试始终复用同一个真实行号。编辑只承认打开时的行号，不能用同号业务记录替换。
+    val recordId get() = if (isNew) id.drop(3).take(15) else original.getString("id")
+
+    fun acceptsReceipt(row: JSONObject, activeOwner: String): Boolean {
+        val key = row.optString("id")
+        return owner == activeOwner && row.optString("ownerId") == owner &&
+            (isNew || original.optString("ownerId") == owner) &&
+            ownerPattern.matches(key) && key == recordId &&
+            row.optString("legacyId").ifEmpty { key } == id && !row.isNull("updated") && row.getString("updated").isNotBlank()
+    }
+
     val mixed get() = original.optString("cloudPhotos").isNotEmpty()
     val displayKeys get() = frames.mapIndexed { i, frame -> i to frame.key }.sortedBy { it.first != cover }.map { it.second }
 
     fun validate(): String? = when {
-        name.isBlank() || name.length > 60 -> "请填写 1 至 60 字的藏品名称"
-        brand.length > 30 || craft.length > 500 -> "品牌最多 30 字，制作说明最多 500 字"
+        name.isBlank() || name.trim().length > 60 -> "请填写 1 至 60 字的藏品名称"
+        brand.trim().length > 30 || craft.trim().length > 500 -> "品牌最多 30 字，制作说明最多 500 字"
         boxes.toIntOrNull() !in 1..99 -> "数量应为 1 至 99 盒"
         boxes.toInt() < original.optInt("boxes", 1) -> "减少盒数前，请在在线版确认分盒档案。"
         price.isNotBlank() && (price.toDoubleOrNull() ?: -1.0) !in 0.0..9999999.0 -> "请填写有效的入手价"
         !date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) || runCatching {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(date)
         }.isFailure -> "请按年-月-日填写有效日期"
-        note.length > 500 || mod.length > 200 -> "私人备注最多 500 字，改件备注最多 200 字"
+        note.trim().length > 500 || mod.trim().length > 200 -> "私人备注最多 500 字，改件备注最多 200 字"
         status !in statuses || frames.size > 9 || (frames.isNotEmpty() && cover !in frames.indices) -> "请核对相册或状态"
         else -> null
     }

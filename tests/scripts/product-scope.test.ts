@@ -23,18 +23,18 @@ it("按真实消费者区分安卓、PWA 与两站共用的页面", () => {
   }
 });
 
-it("国际安卓预览读取网页账号、草稿和队列时联验原站", () => {
+it("国际安卓原生入口读取网页账号、草稿和队列时联验原站", () => {
   const root = "mobile/android/app/src/debug/";
   const app = root + "java/com/lemo67/app/";
   for (const path of [root + "assets/legacy-cabinet.js", app + "LegacyProbe.kt", app + "CabinetArchive.kt"]) {
-    expect(productScope([path]).targets).toEqual(["web-cn", "android-global"]);
+    expect(productScope([path]).targets).toEqual(["web-cn", "web-global", "android-global"]);
   }
   expect(productScope([app + "InternationalCommunity.kt"]).targets)
     .toEqual(["web-cn", "web-global", "android-global", "community"]);
 });
 it("已移除的独立服务若重新出现应触发全量核对", () => {
   expect(productScope(["scripts/edition-inventory.mjs"])).toMatchObject({ targets: [], unknown: [] });
-  expect(productScope(["international/archive/publication-other.mjs"]).targets).toEqual(all);
+  expect(productScope(["international/archive/publication-other.mjs"]).targets).toEqual([...all, "android-pocket"]);
 });
 
 it("授权和公共接口需同时核对网页与服务端", () => {
@@ -58,12 +58,33 @@ it("纯说明或测试不发布，帮助中心是运行时知识输入", () => {
 });
 
 it("权限、共享契约、缺失或异常输入保守扩大，不因说明目录掩盖路径越界", () => {
-  for (const files of [[], ["backend/pb_hooks/guard.pb.js"], ["src/lib/pocketbase.ts"], ["src/app/me/privacy/page.tsx"]]) {
+  for (const files of [ ["backend/pb_hooks/guard.pb.js"], ["src/lib/pocketbase.ts"], ["src/app/me/privacy/page.tsx"]]) {
     expect(productScope(files).targets).toEqual(all);
   }
   const unknown = ["scripts/new-tool.mjs", "docs/../backend/x.md", "/mobile/file", "mobile//x", "tests/a\nb", "D:\\app"];
   const scope = productScope([...unknown, "mobile/android/build.gradle", unknown[0]]);
-  expect(scope.targets).toEqual(all);
+  expect(scope.targets).toEqual([...all, "android-pocket"]);
+  expect(productScope([]).targets).toEqual(scope.targets);
   expect(scope.unknown).toEqual(unknown.map(path => path.replaceAll("\\", "/")).sort());
   expect(scope.reasons.length).toBeGreaterThan(0);
+});
+
+it("随身独立交付，共用代码和根工作流覆盖实际原生消费者", () => {
+  expect(productScope(["mobile/android/pocket/build.gradle"]).targets).toEqual(["android-pocket"]);
+  expect(productScope(["mobile/android/shared/java/com/lemo67/app/KitBrowser.kt"]).targets)
+    .toEqual(["android-global", "android-pocket"]);
+  expect(productScope([".github/workflows/android-app.yml"]).targets)
+    .toEqual(["android-cn", "android-global", "android-pocket"]);
+  expect(productScope(["mobile/android/app/src/international/AndroidManifest.xml"]).targets).toEqual(["android-global"]);
+  expect(productScope(["mobile/android/app/src/debug/java/com/lemo67/app/ShelfMutations.kt"]).targets)
+    .toEqual(["web-cn", "android-global"]);
+});
+
+it("共享检索与验证脚本都有明确影响范围", () => {
+  const modules = ["kitLooks", "photoRank", "searchDiscovery", "siteDiscovery"];
+  for (const name of modules)
+    expect(productScope(["src/lib/" + name + ".server.ts"])).toMatchObject({targets:pages, unknown:[]});
+  expect(productScope(["src/lib/agent/session.ts"])).toMatchObject({targets:all, unknown:[]});
+  expect(productScope(["scripts/ci-impact.mjs", "scripts/lib/route-parity.mjs", "scripts/lib/model-dependents.mjs"]))
+    .toMatchObject({targets:[], unknown:[]});
 });

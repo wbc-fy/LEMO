@@ -56,7 +56,9 @@
 
 - [登录页](../src/app/login/) → [认证](../src/features/auth/) → [会话客户端](../src/lib/pocketbase.ts) → [用户读写](../src/lib/api/users.ts)。[个人页](../src/features/profile/)展示账号资料。PB（PocketBase）按当前身份及集合规则授权，[特权保护](../backend/pb_hooks/guard.pb.js)和[分龄规则](../backend/pb_hooks/_youth.js)在服务端执行。[分龄界面](../src/features/youth/)与[公共外壳](../src/components/ui/MainShell.tsx)负责展示与拦截。验收[重登和切号](../tests/e2e/specs/auth.spec.ts)、[手机登录](../tests/pocketbase/phone-login.integration.mjs)和[分龄限制](../tests/pocketbase/youth.integration.mjs)，脚本晚到也不能闪回上个账号。
 - [PWA](../src/features/pwa/)和[服务工作线程](../public/lemo-push.js)随主站交付。[资源准备](../src/features/cabinet/offlineAssets.ts)涉及主站与静态资源域。断网冷启动只在本人授权有效时进入[离线编辑](../src/features/cabinet/OfflineEditor.tsx)，恢复网络后重检，拒绝访问时关闭入口。[冷启动回归](../tests/e2e/specs/cabinet-cold.spec.ts)覆盖关浏览器再打开、切号与拒绝访问。
-- [Android](../mobile/README.md) 的 WebView 加载主站，[原生工程](../mobile/android/)通过[独立工作流](../.github/workflows/android-app.yml)交付。改[上传桥接](../src/lib/nativeCabinet.ts)、草稿键或回执时，两端先对齐读写兼容性。原生端另验弱网、重启、切号和重复回执，网页回归只证明网页路径。
+- [国内 Android](../mobile/README.md) 通过 WebView 复用网页与[上传桥接](../src/lib/nativeCabinet.ts)。国际 Android 的 Compose 展柜使用工具账号与 Room，社区交给系统浏览器。离线随身版只复用[原生共享模块](../mobile/android/shared/)，不连接账号或同步服务。
+- 展柜的 Web [身份转换](../src/lib/api/cabinet/identity.ts)和原生 [ShelfSync](../mobile/android/app/src/debug/java/com/lemo67/app/ShelfSync.kt) 分别处理站点与工具身份、重试及回执。两端用[同一份样例](../mobile/android/app/src/testDebug/resources/cabinet-contract.json)核对行为。真机升级条件见[移动端说明](mobile/README.md)。
+- PocketBase 钩子从 [_edition.js](../backend/pb_hooks/_edition.js) 读取发行和共享账号配置。仅明确的 cn 或 legacy 配合共享开关才能分别启用工具站或配对站。未知非空值保持国内写入限制，空值兼容旧站。
 
 ## 双版共用的读写入口
 

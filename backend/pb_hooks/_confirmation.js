@@ -34,7 +34,7 @@ function consume(app, sid, body) {
 }
 
 function valid(e, me, body, purpose) {
-  if ($os.getenv("LEMO_EDITION") === "legacy" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1")
+  if (require(__hooks + "/_edition.js").pairedSite())
     return e.get("lemoConfirmed") === purpose && me.id === e.auth.id;
   return typeof body.password === "string" && !!body.password && body.password.length <= 256 &&
     me.validatePassword(body.password);

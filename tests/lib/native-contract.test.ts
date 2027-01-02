@@ -1,0 +1,41 @@
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { isVersionConflict } from "@lemo/cabinet/repository";
+import { cabinetData, siteRow } from "@/lib/api/cabinet/identity";
+import { serializeOwnedModel } from "@/lib/api/core/serializers";
+import { addItemFormSchema, ADD_ITEM_DEFAULT } from "@/lib/formSchemas";
+import { uploadConfig } from "@/lib/config";
+import type { OwnedModel } from "@/lib/types";
+
+// 与 Android testDebugUnitTest 直接读取同一份输入和期望，不从 Kotlin 源码猜字段。
+const fixture = JSON.parse(readFileSync("mobile/android/app/src/testDebug/resources/cabinet-contract.json", "utf8"));
+const { row, site } = fixture;
+vi.mock("@/lib/api/core/site-routing", async original => ({
+  ...await original<typeof import("@/lib/api/core/site-routing")>(), sharedAccount: true,
+}));
+vi.mock("@/lib/pocketbase", () => ({
+  sessionUserId: () => site, toolUserId: () => row.ownerId,
+  toolOwner: (id: string) => { if (id !== site) throw Error("账号已变化"); return row.ownerId; },
+}));
+
+it("网页的站点身份只在读写边界转换到原生端实际持有的工具账号", () => {
+  const form = addItemFormSchema.parse({ ...ADD_ITEM_DEFAULT, name:" 星尘机甲 ", brand:"测试工坊",
+    boxes:2, price:123.5, note:"仅本人可见", craftNote:"公开制作说明" });
+  const model = { ...form, id:row.legacyId, ownerId:site, modelName:form.name,
+    addedAt:row.addedAt, isPublic:false, cover:{gradient:["#ffffff","#000000"]} } as OwnedModel;
+  const serialized = serializeOwnedModel(model);
+  expect(serialized.ownerId).toBe(site);
+  const remote = cabinetData(serialized);
+  expect(remote).toMatchObject(row);
+  expect(siteRow(remote).ownerId).toBe(site);
+  expect(() => cabinetData({...serialized, ownerId:row.ownerId})).toThrow();
+  expect(() => siteRow({...remote, ownerId:site})).toThrow();
+  expect(uploadConfig.maxPhotos).toBe(fixture.photos);
+  for (const status of fixture.statuses) expect(addItemFormSchema.parse({...form, status}).status).toBe(status);
+  for (const invalid of [{boxes:100}, {status:"unknown"}, {price:-1}])
+    expect(addItemFormSchema.safeParse({...form, ...invalid}).success).toBe(false);
+});
+
+it("两端对版本冲突、普通字段错误和拒绝访问使用相同分类", () => {
+  for (const error of fixture.errors) expect(isVersionConflict(error)).toBe(error.conflict);
+});

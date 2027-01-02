@@ -1,7 +1,6 @@
 // moderation.pb.js 负责注册。请求状态只在调用期间持有。
 function review(e) {
-  const shared = typeof $os !== "undefined" && $os.getenv("LEMO_SHARED_ACCOUNT") === "1" &&
-    $os.getenv("LEMO_EDITION") === "legacy" && e.auth && !e.auth.isSuperuser();
+  const shared = typeof $os !== "undefined" && require(__hooks + "/_edition.js").pairedSite() && e.auth && !e.auth.isSuperuser();
   require(__hooks + "/_edition.js").guardWrite(e, false);
   // 超管豁免（管理端处置/修种子不被词表锁死）。置于 try 之外：e.next() 的下游
   // 错误须原样上抛，不能被检查 catch 吞掉后二次 next（双 next = 链错乱）。

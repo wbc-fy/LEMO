@@ -17,13 +17,20 @@ it("指定单端时报告跨端影响，不能降低基础 CI 的验证等级", 
   const app = "mobile/android/app/src/debug/java/com/lemo67/app/";
   expect(run(["--only", "android-global", "--", app + "BackgroundGuide.kt"], 0))
     .toMatchObject({ mode: "preview", outside: [], targets: ["android-global"] });
-  expect(run(["--only", "android-global", "--", app + "LegacyProbe.kt"], 1).outside).toEqual(["web-cn"]);
+  expect(run(["--only", "android-global", "--", app + "LegacyProbe.kt"], 1).outside).toEqual(["web-cn", "web-global"]);
   expect(run(["--only", "android-cn", "--", "mobile/android/app/build.gradle"], 1).outside).toEqual(["android-global"]);
   const shared = run(["--only", "pwa-cn", "--", "public/lemo-push.js"], 1);
   expect(shared.outside).toContain("web-global");
   expect(run(["--only", "web-cn", "--", "backend/pb_hooks/_edition.js"], 1).ci.full).toBe(true);
   expect(run(["--", "unknown/file.mjs"], 1).unknown).toHaveLength(1);
   run(["--only", "unlisted"], 2);
+});
+
+it("随身版独立变更与共享原生依赖分别计算", () => {
+  expect(run(["--only", "android-pocket", "--", "mobile/android/pocket/build.gradle"], 0).targets)
+    .toEqual(["android-pocket"]);
+  expect(run(["--only", "android-global", "--", "mobile/android/shared/catalog.gradle"], 1).outside)
+    .toEqual(["android-pocket"]);
 });
 
 it("构建对象及媒体输入只从管道读，异常不会输出原文", () => {

@@ -23,7 +23,7 @@ function post(e, editing) {
 function part(e) {
   const id = e.record.getString("kitId");
   if (!id.includes(":")) return;
-  if ($os.getenv("LEMO_SHARED_ACCOUNT") !== "1" || $os.getenv("LEMO_EDITION") !== "legacy")
+  if (!require(__hooks + "/_edition.js").pairedSite())
     throw new BadRequestError("型号编号无效");
   check(e.app,id);
 }
