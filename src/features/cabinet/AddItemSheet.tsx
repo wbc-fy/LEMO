@@ -36,7 +36,7 @@ import ChipRow from "@/components/ui/Chips";
 import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/kits/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
-import { productTags, detachProduct } from "@/lib/collectionTags";
+import { productTags, detachProduct, editProduct } from "@/lib/collectionTags";
 import { noteText, kitChangeForEdit, kitReference, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
@@ -524,7 +524,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     <Sheet className={isEdit ? styles.sheet : [styles.sheet, styles.create].join(" ")} open={open} full={isEdit ? undefined : true} dismissFromFull={!isEdit}
       toggleOnGrip={isEdit} onClose={picking ? finishPicking : onClose}
       onStepBack={picking ? finishPicking : undefined} title={picking ? "从模型库选择" : isEdit ? "编辑藏品" : "添加藏品"}>
-      {picking && <CollectionTagPicker library={{ owned, selected: catalogKit, keepName: manualName.current }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
+      {picking && <CollectionTagPicker library={{ owned, selected: catalogKit, existing: isEdit, keepName: manualName.current }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
         allowParts={modPartsOn && tagStatus === "ready"} cancel={finishPicking}
         onSave={(tags, kit) => {
           if (kit || tags.kitId !== kitId) setChosenKit(kit);
@@ -580,7 +580,8 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
               selected={catalogKit} value={kitId ? [kitId] : []}
               onChange={ids => {
                 if (ids.length) return;
-                const next = detachProduct({name, brand, productLine, kitId}, catalogKit, manualName.current);
+                const tags = {name, brand, productLine, kitId};
+                const next = isEdit ? editProduct(tags) : detachProduct(tags, catalogKit, manualName.current);
                 setValue("kitId", "");
                 setValue("name", next.name);
                 setValue("brand", next.brand);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { changeBrand } from "@/lib/collectionTags";
+import { changeBrand, editProduct } from "@/lib/collectionTags";
 import { changes, noteCompatible, kitChangeForEdit, noteText } from "@lemo/cabinet/links";
 import { isVersionConflict } from "@lemo/cabinet/repository";
 import { cabinetData, siteRow } from "@/lib/api/cabinet/identity";
@@ -61,4 +61,11 @@ it("改品牌清除原型号与产品线，跨站解除只提交打开时的关�
   expect(kitChangeForEdit([{id:expected[0],modPartId:"hidden-kit:"+expected[0]}],"",[],true))
     .toEqual({expected, next:"",keep:""});
   expect(noteText([{id:"b",modPartId:"",note:"乙"},{id:"a",modPartId:"",note:"甲"}])).toBe("甲 / 乙");
+});
+
+it("已入柜名称即使恰好等于原型号名也保持，解除保留品牌，换型采用新目录", () => {
+  const {existing, detached, switched} = fixture;
+  expect(editProduct(existing)).toEqual(detached);
+  expect(editProduct(existing, {id:switched.kitId,brand:switched.brand,name:"新型号"})).toEqual(switched);
+  expect(editProduct({...existing,name:"自定义"})).toEqual({...detached,name:"自定义"});
 });

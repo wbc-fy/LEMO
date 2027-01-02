@@ -93,6 +93,15 @@ public abstract class ShelfDatabase extends RoomDatabase {
         abstract int progress(String owner, String id, String version, String state, String receipt);
 
         @Transaction
+        public boolean saveCollectionDraft(Change next, String previous) {
+            Change old = change(next.owner, next.itemId, "draft");
+            if (old == null || !"collection".equals(old.state) || !old.version.equals(previous)
+                || !"draft".equals(next.kind) || !"collection".equals(next.state)) return false;
+            write(next);
+            return true;
+        }
+
+        @Transaction
         public void takeLegacy(List<Change> marks, List<Change> drafts) {
             for (Change mark : marks) {
                 if (!mark.kind.equals("legacy") || change(mark.owner, mark.itemId, "legacy") != null)

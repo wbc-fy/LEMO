@@ -34,3 +34,9 @@ export function detachProduct<T extends ProductTags>(tags: T, previous?: Kit, ke
     productLine: tags.productLine === original.productLine ? "" : tags.productLine,
   };
 }
+
+// 已入柜的名称和品牌是用户资料。没有字段来源记录时，不根据字符串相等猜测用户意图。
+export function editProduct<T extends ProductTags>(current: T, selected?: Kit): T {
+  if (!selected) return { ...current, kitId: "", productLine: "" };
+  return { ...current, ...productTags(selected, current.name) };
+}

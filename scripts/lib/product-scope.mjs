@@ -55,6 +55,7 @@ const rules = [
   [/^(?:mobile\/android\/app\/src\/main\/java\/.*\/(?:CabinetQueue|CabinetUpload|MainActivity|LemoPush|PushPolicy)\.java|src\/lib\/native(?:Cabinet|Push)\.ts)$/, ["web-cn", "web-global", "android-cn", "android-global"], "安卓桥接、离线队列或推送与双站网页共同验证"],
   [/^(?:src\/features\/cabinet\/(?:albumQueue|offlineAssets)\.ts|src\/features\/cabinet\/OfflineEditor\.tsx|src\/lib\/(?:cabinetPhotos|photoOssV4|photoCdn)\.ts)$/, pages, "展柜上传、离线重放与媒体读取需要跨端核对"],
   [/^(?:docs\/(?!help\/).+\.md|(?!(?:docs\/help|services\/knowledge\/fixtures)\/)(?:.*\/)?README\.md|(?:AGENTS|CLAUDE|CHANGELOG)\.md|\.github\/(?:pull_request_template|ISSUE_TEMPLATE\/[^/]+)\.md)$/, [], "说明文档不产生发布目标"],
+  [/^\.github\/workflows\/vertical\.yml$/, ["web-cn", "web-global", "android-global"], "跨端联验依赖双站身份和国际安卓模拟器"],
   [/^tests\//, [], "测试文件按 CI 规则验证，无独立发布目标"],
   [/^(?:mobile\/|\.github\/workflows\/android-app\.yml$)/, ["android-cn", "android-global"], "安卓共享工程与打包工作流"],
   [/^(?:public\/(?:lemo-push\.js$|pwa\/)|src\/app\/manifest\.ts$)/, browser, "两站浏览器共用安装清单、离线资源和服务工作线程，原生壳跳过注册"],
@@ -88,6 +89,12 @@ export function productScope(files) {
       for (const product of pages) affected.add(product);
       reasons.add("共用工作区实现由两站网页、国内安卓壳和 PWA 消费");
       continue;
+    }
+    // 随身原生精简版的 Gradle sourceSet 直接编译这些文件，保留原消费者。
+    if (!invalid && (/^mobile\/android\/app\/src\/debug\/java\/com\/lemo67\/app\/(?:Shelf(?!Integrations\.kt$)\w*\.kt|ShelfDatabase\.java|(?:SignIn|NativeAccount|BackgroundGuide)\.kt)$/.test(file) ||
+        file === "src/features/cabinet/coverPresets.json")) {
+      affected.add("android-pocket");
+      reasons.add("随身原生版复用展柜源文件和离线资源，需核对独立入口");
     }
     const rule = !invalid && rules.find(([pattern]) => pattern.test(file));
     if (!rule) {

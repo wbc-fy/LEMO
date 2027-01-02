@@ -110,6 +110,14 @@ internal object LegacyProbe {
                     val manifest = JSONObject(String(readPart(view, 16 * 1024 * 1024), Charsets.UTF_8))
                     check(manifest.getInt("version") == 2 && manifest.getString("site") == site &&
                         manifest.getString("owner") == owner)
+                    val presets = org.json.JSONArray(context.assets.open("coverPresets.json").bufferedReader().use { it.readText() })
+                    fun preset(values: JSONObject) {
+                        val index = values.optInt("coverIndex",0)
+                        if (index >= 0) values.put("_preset",presets.getJSONObject(index % presets.length()))
+                    }
+                    manifest.optJSONObject("draft")?.let { preset(it) }
+                    val edits = manifest.getJSONArray("edits")
+                    for (i in 0 until edits.length()) preset(edits.getJSONObject(i).getJSONObject("values"))
                     val archive = CabinetArchive(context, manifest, directory)
                     val read: suspend (Int) -> ByteArray = { size -> withContext(Dispatchers.Main) { readPart(view, size) } }
                     withContext(Dispatchers.IO) {

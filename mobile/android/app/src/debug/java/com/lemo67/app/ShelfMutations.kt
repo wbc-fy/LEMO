@@ -47,6 +47,7 @@ internal data class ShelfForm(
     val displayKeys get() = frames.mapIndexed { i, frame -> i to frame.key }.sortedBy { it.first != cover }.map { it.second }
 
     fun validate(): String? = when {
+        original.needsLinkReview() -> "请先核对旧版改件关联"
         name.isBlank() || name.trim().length > 60 -> "请填写 1 至 60 字的藏品名称"
         brand.trim().length > 30 || craft.trim().length > 500 -> "品牌最多 30 字，制作说明最多 500 字"
         boxes.toIntOrNull() !in 1..99 -> "数量应为 1 至 99 盒"
@@ -71,6 +72,11 @@ internal data class ShelfForm(
             .put("status", status).put("boxes", boxes.toInt()).put("price", price.toDoubleOrNull() ?: JSONObject.NULL)
             .put("addedAt", added).put("note", note.trim()).apply {
                 if (changeKit()) put("kitId", "").put("productLine", "")
+                if (!isNew && row.has("_desiredKit") && !detachKit && releaseJan.isEmpty() &&
+                    brand.trim() == row.optString("_desiredBrand")) {
+                    put("kitId",row.getString("_desiredKit")).put("productLine",row.getString("_desiredLine"))
+                }
+                if (!isNew && frames.isEmpty()) row.optJSONObject("_preset")?.let { put("cover",it) }
                 if (isNew) {
                     put("ownerId", owner)
                     put("legacyId", id)
@@ -79,7 +85,7 @@ internal data class ShelfForm(
                         if (row.optString("productLine").isNotBlank()) put("productLine", row.getString("productLine"))
                     }
                     put("isPublic", false)
-                    put("cover", JSONObject().put("gradient", JSONArray(listOf("#ffe9ee", "#edf0fa"))))
+                    put("cover", row.optJSONObject("_preset") ?: JSONObject().put("gradient", JSONArray(listOf("#ffe9ee", "#edf0fa"))))
                 }
             }
     }

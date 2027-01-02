@@ -178,7 +178,12 @@ internal class ShelfSync(
                 "price", "boxes" -> row.optDouble(key, 0.0) == body.optDouble(key, 0.0)
                 "addedAt" -> row.optString(key).take(10) == body.getString(key).take(10)
                 "isPublic" -> row.opt(key) == body.getBoolean(key)
-                "cover" -> true
+                "cover" -> !body.has("cover") || body.has("legacyId") ||
+                    row.optJSONObject("cover")?.let { cover ->
+                        val wanted = body.getJSONObject("cover")
+                        cover.optJSONArray("gradient")?.toString() == wanted.optJSONArray("gradient")?.toString() &&
+                            cover.optString("emoji") == wanted.optString("emoji")
+                    } == true
                 else -> row.optString(key) == body.getString(key)
             }
         }
@@ -288,7 +293,7 @@ internal class ShelfSync(
                 throw Changed()
         }
         remember(job, remote, "cover")
-        if (form.isNew || form.detachKit || form.releaseJan.isNotEmpty()) remote.put(KIT_ROWS, JSONArray())
+        if (form.original.has("_desiredKit") || form.isNew || form.detachKit || form.releaseJan.isNotEmpty()) remote.put(KIT_ROWS, JSONArray())
         else form.original.optJSONArray(KIT_ROWS)?.let { remote.put(KIT_ROWS, it) }
         if (editNote) remote.storeNotes(syncNote(remote.getString("id"), oldNotes, desiredNote))
         else if (form.isNew || form.original.has(NOTES)) remote.storeNotes(oldNotes)
@@ -365,8 +370,11 @@ internal class ShelfSync(
             current = readNotes(id)
             if (!noteCompatible(old, current, target) || current.none { it.note == target }) throw Changed()
         }
+        // 历史重复行只保留一条。优先保留其他设备新写的同值行。
+        val keep = if (target.isEmpty()) null else current.filter { it.note == target }
+            .sortedWith(compareBy<PartNote> { it in old }.thenBy { it.id }).firstOrNull()
         for (row in current) {
-            if (row.note == target) continue
+            if (row == keep) continue
             if (row !in old) throw Changed()
             checkOwner()
             api.deleteNote(row.id, token)

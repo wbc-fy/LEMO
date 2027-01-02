@@ -32,6 +32,14 @@ test("原站加工和审核专项覆盖实际调用端，独立依赖在选测�
 });
 
 test("旧版迁移、持久化和跨端演练必须全量", () => {
+  assert.equal(plan(["src/features/cabinet/coverPresets.json"]).full,true);
+  const workflow = readFileSync(".github/workflows/vertical.yml","utf8");
+  assert.match(workflow,/pull_request:/);
+  assert.match(workflow,/push:/);
+  assert.match(workflow,/LEMO_HANDOFF_AVD: handoff01a2/);
+  assert.match(workflow,/--test tests\/pocketbase\/shared-account\.integration\.mjs/);
+  assert.match(workflow,/grep -F 'HANDOFF_DEVICE_PASS'/);
+  assert.doesNotMatch(workflow,/continue-on-error|secrets\.|workflow_dispatch/);
   for (const name of ["legacy-cabinet.js","ShelfLegacyForms.kt","LegacyHandoff.kt","ShelfDatabase.java","ShelfHandoffTest.kt"])
     assert.equal(plan(["mobile/android/app/src/debug/" + name]).full,true,name);
 });

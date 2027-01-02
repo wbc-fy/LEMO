@@ -83,7 +83,7 @@ internal suspend fun ShelfRepository.acceptLegacy(owner: String, site: String, m
         importPicture(owner) { file.inputStream() }
     }
 
-    fun stage(key: String, source: JSONObject, make: () -> ShelfForm?) {
+    fun receive(key: String, source: JSONObject, make: () -> ShelfDatabase.Change?) {
         coroutine.ensureActive()
         val version = legacyHash(source.toString())
         val item = "$site:$key"
@@ -92,34 +92,36 @@ internal suspend fun ShelfRepository.acceptLegacy(owner: String, site: String, m
             if (old.version != version) review++ else repeated++
             return
         }
-        val form = make()
+        val draft = make()
         // 冲突只保留在归档。用户核对后仍可重新演练，不能提前消费掉来源。
-        if (form == null) {
+        if (draft == null) {
             review++
             return
         }
-        check(form.owner == owner && planned.add(form.id))
-        drafts.add(form.change(true).apply { title = "旧版待核对 · $title" })
+        check(draft.owner == owner && planned.add(draft.itemId))
+        drafts.add(draft)
         marks.add(ShelfDatabase.Change().apply {
             this.owner = owner
             itemId = item
             kind = "legacy"
             this.version = version
             state = "draft"
-            detail = form.id
+            detail = draft.itemId
         })
     }
-    fun blocked(values: JSONObject) = values.optString("kitId").let { it.isNotEmpty() && !it.matches(Regex("[a-z0-9]{15}")) } ||
-        (values.optJSONArray("marketPartIds")?.length() ?: 0) > 0 ||
-        (values.optJSONArray("modPartIds")?.length() ?: 0) > 0
+    fun stage(key: String, source: JSONObject, make: () -> ShelfForm?) = receive(key,source) {
+        make()?.change(true)?.apply { title = "旧版待核对 · $title" }
+    }
+    fun blocked(values: JSONObject) = values.optString("kitId").let { it.isNotEmpty() && !it.matches(Regex("[a-z0-9]{15}")) }
 
     for ((id, task) in tasks) {
         val item = task.getJSONObject("item")
         require(legacyItem.matches(id) && item.getString("ownerId") == owner)
         stage("queue:$id", task) {
-            if (id in issues || blocked(item) || (task.optJSONArray("parts")?.length() ?: 0) > 0 ||
+            if (id in issues || blocked(item) ||
                 occupied(id) || dao.remote(owner,id) != null) return@stage null
             val values = JSONObject(item.toString()).put("modNote", task.optString("modNote"))
+            task.optJSONArray("parts")?.takeIf { it.length() > 0 }?.let { values.put("modPartIds",it) }
             legacyForm(owner,id,values,frames(task.getJSONArray("images")),task.optInt("coverIndex",0))
         }
     }
@@ -152,7 +154,12 @@ internal suspend fun ShelfRepository.acceptLegacy(owner: String, site: String, m
             else legacyForm(owner,id,data,emptyList(),0)
         }
     }
-    manifest.optJSONObject("setDraft")?.let { stage("set", it) { null } }
+    manifest.optJSONObject("setDraft")?.let { data ->
+        receive("set",data) {
+            val key = "set_" + legacyHash("$owner:$site:set").take(32)
+            if (occupied(key)) null else collectionDraft(owner,key,data)
+        }
+    }
     for (edit in manifest.getJSONArray("edits").rows()) {
         val id = edit.getString("id")
         stage("edit:$id", edit) {

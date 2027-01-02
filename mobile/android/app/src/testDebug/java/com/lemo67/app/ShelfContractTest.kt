@@ -82,6 +82,22 @@ class ShelfContractTest {
         assertFalse(noteCompatible(snapshot.noteRows(), listOf(PartNote("123456789abcdef", "手工改件")), ""))
     }
 
+    @Test fun existingProductFields() {
+        val old = contract.getJSONObject("existing")
+        val saved = form.copy(name = old.getString("name"), brand = old.getString("brand"),
+            base = old.put("id","0123456789abcde").put(KIT_ROWS, org.json.JSONArray()).toString())
+        fun compare(key: String, body: JSONObject) {
+            val expected = contract.getJSONObject(key)
+            assertEquals(expected.get("name"),body.get("modelName"))
+            for (field in listOf("brand","kitId","productLine")) assertEquals(expected.get(field),body.get(field))
+        }
+        compare("detached",saved.copy(detachKit = true).fields())
+        val next = saved.selectKit("新型号","寿屋","1234567890123")
+        val body = next.fields()
+        next.applyProduct(body,JSONObject().put("key",next.releaseKey()).put("product",contract.get("switched")))
+        compare("switched",body)
+    }
+
     @Test fun editBindingAndHistory() {
         val expected = contract.getJSONObject("edit")
         val original = JSONObject(row.toString()).put("id", "0123456789abcde").put("updated","v1")

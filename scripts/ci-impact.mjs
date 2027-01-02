@@ -101,6 +101,10 @@ export function plan(files, force = "") {
       break;
     }
     if (docs.test(file)) continue;
+    if (file === "src/features/cabinet/coverPresets.json") {
+      reason = "网页与原生共用旧版展柜封面";
+      break;
+    }
     if (file === "src/lib/kitReleaseSeed.json") {
       reason = "网页与原生应用共用离线型号目录";
       break;

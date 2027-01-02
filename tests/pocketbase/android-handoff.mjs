@@ -6,7 +6,9 @@ export async function auditHandoff(cn, user, there, origin) {
   const endpoint = new URL(cn.baseUrl);
   assert.equal(endpoint.hostname,"127.0.0.1");
   assert.equal(process.env.LEMO_HANDOFF_AVD,"handoff01a2");
-  const adb = (...args) => execFileSync("adb",["-P","5087","-s","emulator-5684",...args],
+  const hosted = process.env.GITHUB_ACTIONS === "true" && process.env.LEMO_HANDOFF_RUNNER === "ubuntu-latest";
+  const device = hosted ? ["-P","5037","-s","emulator-5554"] : ["-P","5087","-s","emulator-5684"];
+  const adb = (...args) => execFileSync("adb",[...device,...args],
     { windowsHide:true, encoding:"utf8", timeout:150000 }).trim();
   assert.equal(adb("emu","avd","name").split("\n")[0].trim(),"handoff01a2");
   assert.equal(adb("shell","getprop","ro.kernel.qemu"),"1");
@@ -14,6 +16,7 @@ export async function auditHandoff(cn, user, there, origin) {
   const models = "/api/collections/owned_models/records";
   const parts = "/api/collections/owned_model_parts/records";
   const kit = await cn.superuser.create("kits",{name:"联验机体",brand:"万代"});
+  const replacement = await cn.superuser.create("kits",{name:"女神装置 BUSTER DOLL",brand:"寿屋"});
   const create = await there(models,user.tools,{
     legacyId:"om_legacy01", modelName:"网页新增", ownerId:user.original, status:"done", boxes:1,
     brand:"万代", kitId:kit.id, productLine:"万代 · 高达", isPublic:false,
@@ -28,11 +31,12 @@ export async function auditHandoff(cn, user, there, origin) {
   adb("reverse","tcp:13768","tcp:"+endpoint.port);
   try {
     const result = adb("shell","am","instrument","-w","-e","class","com.lemo67.app.ShelfHandoffTest",
-      "-e","handoff","fixture","-e","fixtureOwner",user.original,"-e","fixtureSite",user.id,
+      "-e","handoff","fixture","-e","fixtureKit",replacement.id,"-e","fixtureOwner",user.original,"-e","fixtureSite",user.id,
       "-e","fixturePassword",user.password,"com.lemo67.app.debug.test/androidx.test.runner.AndroidJUnitRunner");
     assert.match(result,/OK \(1 test\)/);
   } finally { adb("reverse","--remove","tcp:13768"); }
   const updated = (await there(models+"/"+id,user.tools)).body;
+  assert.equal(updated.modelName,"网页新增");
   assert.equal(updated.brand,"寿屋");
   assert.equal(updated.kitId,"");
   assert.equal(updated.productLine,"");
@@ -44,5 +48,7 @@ export async function auditHandoff(cn, user, there, origin) {
   const pending = (await there(models+"?filter="+encodeURIComponent("legacyId='om_legacy02'"),user.tools)).body;
   assert.equal(pending.totalItems,1);
   assert.equal(pending.items[0].modelName,"旧版待办");
+  assert.equal(pending.items[0].cover.emoji,"🌿");
   assert.equal(pending.items[0].ownerId,user.original);
+  console.log("HANDOFF_DEVICE_PASS");
 }

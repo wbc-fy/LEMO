@@ -58,9 +58,13 @@ internal fun noteCompatible(old: List<PartNote>, now: List<PartNote>, target: St
 
 internal fun List<PartNote>.noteText() = sortedBy { it.id }.joinToString(" / ") { it.note.trim() }
 
+// 对齐 collectionTags.editProduct，保留已经入柜的名称，即使它与原目录标题相同。
+internal fun ShelfForm.selectKit(title: String, maker: String, jan: String) =
+    copy(name = name.ifBlank { title.take(60) }, brand = maker, releaseJan = jan, detachKit = false)
+
 internal const val KIT_ROWS = "_localKitRows"
 internal fun ShelfForm.changeKit(): Boolean = !isNew &&
-    (releaseJan.isNotEmpty() || brand.trim() != original.optString("brand") || detachKit)
+    (original.has("_desiredKit") || releaseJan.isNotEmpty() || brand.trim() != original.optString("brand") || detachKit)
 
 internal fun ShelfForm.kitPatch(body: JSONObject): JSONObject {
     if (!changeKit()) return body

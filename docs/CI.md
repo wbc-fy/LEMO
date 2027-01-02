@@ -79,7 +79,9 @@ PocketBase 作业在非跳过时通过 international.integration.mjs 导入共�
 
 变更旧库读取、迁移、Room 存储或迁移设备测试时强制全量。产品范围测试逐项核对 Git 中 apps、packages、mobile、src、backend、services、worker 的路径。未分类的新增源码须补上消费端与验证依据。
 
-常规双库用例核对单次票、来源、绑定和重放。另可在本机使用无个人资料的 API 35 模拟器做跨端联验。按国际版配置同步后构建并安装调试 APK 和 androidTest APK。专用 AVD 名为 handoff01a2，设备序列号为 emulator-5684，adb 服务端口 5087，反向转发使用 13768。先设置校验过的 PB_BINARY，再执行
+[纵向联验](../.github/workflows/vertical.yml)在目标为 main 的 PR 和 main 推送上自动运行，使用独立 API 35 模拟器、已校验的 PocketBase 和合成账号。构建调试包和测试包后，在真实 WebView 恢复草稿，经原生队列换型、解除后由 Web 身份回读。必须取得最后回读成功的标记，设备不可用或测试跳过时失败。收藏集只验证本机版本保护与编辑保存。无生产凭证，不签名发行。
+
+常规双库用例核对单次票、来源、绑定和重放。另可在本机使用无个人资料的 API 35 模拟器做跨端联验。按国际版配置同步后构建并安装调试 APK 和 androidTest APK。专用 AVD 名为 handoff01a2。GitHub 托管主机使用 emulator-5554 和默认 adb 端口。本地设备序列号为 emulator-5684，adb 服务端口 5087，反向转发使用 13768。先设置校验过的 PB_BINARY，再执行
 
 ~~~powershell
 $env:LEMO_HANDOFF_AVD = "handoff01a2"
@@ -87,4 +89,4 @@ node --experimental-eventsource --test tests/pocketbase/shared-account.integrati
 Remove-Item Env:LEMO_HANDOFF_AVD
 ~~~
 
-确认设备测试实际执行一项、忽略零项。用例在本地双库创建合成账号，通过网页委托身份新增藏品，离线 WebView 写入草稿，原生端恢复并提交，再由网页身份核对关系、照片、封面和防重。设备测试注入双库夹具的 ID，真实发票与兑票由独立接口测试覆盖。默认 CI 不连接设备。模拟器不能替代[正式升级验收](mobile/README.md#国际版旧库迁移与放行条件)。
+确认设备测试实际执行一项、忽略零项。用例在本地双库创建合成账号，通过网页委托身份新增藏品，离线 WebView 写入草稿，原生端恢复并提交，再由网页身份核对关系、照片、封面和防重。设备测试注入双库夹具的 ID，真实发票与兑票由独立接口测试覆盖。常规 CI 只连接专用模拟器。模拟器不能替代[正式升级验收](mobile/README.md#国际版旧库迁移与放行条件)。
