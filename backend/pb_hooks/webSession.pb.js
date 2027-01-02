@@ -19,6 +19,23 @@ routerAdd("POST", "/api/lemo/international/web", (e) => {
 }, $apis.bodyLimit(1024));
 
 if (require(__hooks + "/_edition.js").pairedSite()) {
+  // 仅用已授权的一次性票核对既有站点映射，不建号、不复制资料、不下发网页会话。
+  routerAdd("POST", "/api/lemo/international/legacy-owner", e => {
+    e.response.header().set("Cache-Control", "private, no-store");
+    const { config, ticket, mapping, eligible, call } = require(__hooks + "/_sharedIdentity.js");
+    const body = e.requestInfo().body;
+    if (e.auth || e.request.header.get("Origin") || Object.keys(body).length !== 1 || !ticket(body.code))
+      throw new ForbiddenError();
+    const cfg = config(e);
+    const { subject, token } = call(cfg, "exchange", { code:body.code });
+    if (!ticket(token)) throw new ForbiddenError();
+    const proof = call(cfg, "check", { token, signout:true });
+    if (proof.subject !== subject) throw new ForbiddenError();
+    const user = mapping(e.app, cfg, subject, null);
+    eligible(user);
+    return e.json(200, { site:user.id });
+  }, $apis.bodyLimit(1024));
+
   routerAdd("POST", "/api/lemo/international/logout", (e) => {
     e.response.header().set("Cache-Control", "private, no-store");
     return e.json(200, { ok:true });

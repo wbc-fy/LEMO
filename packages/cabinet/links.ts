@@ -73,11 +73,19 @@ export function quickBinding(id: string, paired: boolean, current: unknown, part
 
 // 只允许打开时的自由文本行和本次已写入的目标。新增成功、删除前断网可以继续对账。
 type NoteRow = { id:string; modPartId:string; note:string };
+// 两端不依赖分页顺序。历史多行只有完整显示且用户实际改动后才合并。
+export function noteText(rows: readonly NoteRow[]) {
+  return rows.filter(r => !r.modPartId).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    .map(r => r.note.trim()).join(" / ");
+}
+
 export function noteCompatible(before: readonly NoteRow[], current: readonly NoteRow[], target: string) {
   const old = before.filter(r => !r.modPartId);
   const now = current.filter(r => !r.modPartId);
   const desired = target.trim();
   if (now.length === (desired ? 1 : 0) && (!desired || now[0].note === desired)) return true;
-  return old.length <= 1 && old.every(o => now.some(n => n.id === o.id && n.note === o.note)) &&
+  // 中断时可能已删除部分旧行。只有目标已写入或明确清空，才允许缺行。
+  return (desired === "" || now.some(n => n.note === desired) ||
+    old.every(o => now.some(n => n.id === o.id && n.note === o.note))) &&
     now.every(n => (desired && n.note === desired) || old.some(o => o.id === n.id && o.note === n.note));
 }

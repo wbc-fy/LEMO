@@ -75,6 +75,20 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
             if (ok) add(emptyList(), key) else captureFile(context, key).delete()
         }
     }
+    var pickingKit by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    if (pickingKit) {
+        BackHandler { pickingKit = false }
+        Column(Modifier.fillMaxSize()) {
+            Tool("‹ 返回编辑") { pickingKit = false }
+            KitBrowser(Modifier.weight(1f).fillMaxWidth()) { kit ->
+                change(form.copy(name = form.name.ifBlank { kit.name.take(60) }, brand = kit.brand,
+                    releaseJan = kit.jan, detachKit = false))
+                pickingKit = false
+            }
+        }
+        return
+    }
     BackHandler { if (enabled) model.back(done) }
     Column(Modifier.widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -83,7 +97,7 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
             Label(if (form.isNew) "添加藏品" else "编辑藏品", 18, bold = true)
             Label("${form.frames.size} / 9", 14, muted)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("editorScroll"),
+        Column(Modifier.weight(1f).verticalScroll(scroll).testTag("editorScroll"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -155,7 +169,18 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
             }
             Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("品牌", form.brand, "选填", 30, enabled) { change(form.copy(brand = it, releaseJan = if (it == form.brand) form.releaseJan else "")) }
+                if (!form.isNew) {
+                    val ready = form.original.has(KIT_ROWS)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Link(if (ready) "更换型号" else "刷新展柜后可更换型号", enabled && ready) { pickingKit = true }
+                        Link("解除关联", enabled && ready && !form.detachKit) {
+                            change(form.copy(releaseJan = "", detachKit = true))
+                        }
+                    }
+                    if (form.releaseJan.isNotEmpty()) Label("待核对型号 · " + form.releaseJan, 13, muted)
+                    else if (form.changeKit()) Label("保存后解除原型号和产品线", 13, muted)
+                }
+                Field("品牌", form.brand, "选填", 30, enabled && (form.isNew || form.original.has(KIT_ROWS))) { change(form.copy(brand = it, releaseJan = if (it == form.brand) form.releaseJan else "")) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f)) {
                         Field("盒数", form.boxes, "1", 2, enabled, KeyboardType.Number) { change(form.copy(boxes = it)) }
@@ -167,7 +192,8 @@ internal fun ShelfEditor(model: ShelfModel, form: ShelfForm, done: () -> Unit) {
                 Field("入柜日期", form.date, "年-月-日", 10, enabled) { change(form.copy(date = it)) }
                 Field("私人备注", form.note, "只有自己可见", 500, enabled) { change(form.copy(note = it)) }
                 Field("制作说明", form.craft, "选填，藏品公开后可见", 500, enabled) { change(form.copy(craft = it)) }
-                Field("改件说明", form.mod, "选填，公开藏品的说明也会公开", 200, enabled) { change(form.copy(mod = it)) }
+                val longNotes = form.original.noteRows().noteText().length > 200
+                Field("改件说明", form.mod, if (longNotes) "历史说明超过 200 字，原样保留" else "选填，公开藏品的说明也会公开", 200, enabled && !longNotes) { change(form.copy(mod = it)) }
             }
             Label(if (form.original.optBoolean("isPublic")) "此藏品已公开，保存后将同步修改。" else
                 "仅自己可见。草稿留在本机，保存到展柜后联网自动同步。", 13, muted)

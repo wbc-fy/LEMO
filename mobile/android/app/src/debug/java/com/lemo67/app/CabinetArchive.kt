@@ -21,9 +21,10 @@ internal data class Inventory(
  * 独立缓存里的迁移试算。照片按内容复用，最后原子提交清单。
  * 旧库、旧文件以及上传调度器均不写入。正式接管前仍由原客户端同步。
  */
-internal class CabinetArchive(private val context: Context, private val manifest: JSONObject) {
+internal class CabinetArchive(private val context: Context, private val manifest: JSONObject,
+                              private val destination: File? = null) {
     private val owner = manifest.getString("owner").also { require(it.matches(Regex("[a-zA-Z0-9]{15}"))) }
-    private val directory = File(context.cacheDir, "cabinet-preview/$owner")
+    private val directory = destination ?: File(context.cacheDir, "cabinet-preview/$owner")
     private val web = mutableMapOf<String, JSONObject>()
     private val native = mutableMapOf<String, JSONObject>()
     private val saved = mutableSetOf<String>()
@@ -85,6 +86,23 @@ internal class CabinetArchive(private val context: Context, private val manifest
         }
     }
 
+    suspend fun importEdits(read: suspend (Int) -> ByteArray) {
+        val edits = manifest.getJSONArray("edits")
+        for (i in 0 until edits.length()) {
+            val images = edits.getJSONObject(i).getJSONArray("images")
+            require(images.length() <= 9)
+            for (n in 0 until images.length()) {
+                val image = images.getJSONObject(n)
+                val size = image.getInt("size")
+                require(size in 1..MAX_PHOTO)
+                val bytes = read(size)
+                check(bytes.size == size)
+                image.put("blob", photo(bytes))
+                photoCount++
+            }
+        }
+    }
+
     suspend fun importNative() {
         val path = context.getDatabasePath("cabinet-outbox.db")
         if (!path.exists()) return
@@ -105,7 +123,15 @@ internal class CabinetArchive(private val context: Context, private val manifest
                     val images = other?.getJSONArray("images")
                     val blobs = JSONArray()
                     job.put("done", done).put("blobs", blobs)
-                    native[id] = job
+                    if (destination != null) {
+                        // 旧队列可能来自不同版本。仅保留展柜业务字段，拒绝复制未知凭据。
+                        val filtered = JSONObject()
+                        for (field in listOf("legacyId","ownerId","modelName","brand","kitId","productLine",
+                                "price","boxes","addedAt","note","craftNote","status","isPublic","marketPartIds"))
+                            if (row.has(field)) filtered.put(field, row.get(field))
+                        native[id] = JSONObject().put("row", filtered).put("done", done).put("types", types)
+                            .put("blobs", blobs).put("coverIndex", job.getInt("coverIndex"))
+                    } else native[id] = job
                     // 旧上传器会在 done 后清理文件。仍需网页端回执和标签，不能据此宣告同步成功。
                     if (done == 1 || other == null || images?.length() != types.length() ||
                         row.optString("modelName") != other.getJSONObject("item").optString("modelName") ||
@@ -137,7 +163,9 @@ internal class CabinetArchive(private val context: Context, private val manifest
         val jobs = JSONObject()
         native.forEach { (id, job) -> jobs.put(id, job) }
         manifest.put("native", jobs).put("review", JSONArray(issues)).put("format", 1)
-        write(File(directory, "inventory.json"), manifest.toString().toByteArray())
+        val bytes = manifest.toString().toByteArray()
+        val name = if (destination == null) "inventory.json" else legacyHash(manifest.toString()) + ".json"
+        write(File(directory, name), bytes)
         return Inventory((saved - pending).size, pending.size, photoCount, matched.size, issues.size,
             manifest.has("journal") || manifest.has("previousJournal"),
             listOf("draft", "setDraft").count { !manifest.isNull(it) } + manifest.optInt("editDrafts"))

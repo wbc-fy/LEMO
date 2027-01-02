@@ -1,6 +1,6 @@
 import { siteKitBatch } from "../kits/catalog";
 import { toolPb, toolUserId, toolPublic, sessionUserId } from "../../pocketbase";
-import { changes, noteCompatible, kitReference, relationKey, retainedLink, siteKit, siteLink, validModelLinks } from "@lemo/cabinet/links";
+import { changes, noteCompatible, noteText, kitReference, relationKey, retainedLink, siteKit, siteLink, validModelLinks } from "@lemo/cabinet/links";
 import { checkedRead, reader, readOwner } from "./identity";
 import { sharedAccount } from "../core/site-routing";
 import { apiConfig } from "../../config";
@@ -64,8 +64,12 @@ export async function syncOwnedModTags(
     if (!row) return false;
     if (!validModelLinks(String(row.kitId ?? ""), modPartIds)) return false;
     const existing = await listModTagsByRow(row.id, true);
-    if (!noteCompatible(before ?? [], existing, note)) return false;
-    const plan = changes(existing, modPartIds, note, baseline);
+    const original = before && noteText(before);
+    const preserve = original !== undefined && (original === note.trim() || original.length > 200);
+    if (!preserve && !noteCompatible(before ?? [], existing, note)) return false;
+    const plan = preserve
+      ? changes(existing.filter(link => link.modPartId), modPartIds, "", baseline)
+      : changes(existing, modPartIds, note, baseline);
     // 其他设备刚绑定的型号不能被旧表单覆盖，也不能让重试创建第二条型号关系。
     if (existing.some(link => kitReference(link.modPartId) && !modPartIds.includes(link.modPartId) &&
       !plan.remove.includes(link.id) && (row.kitId || modPartIds.some(kitReference)))) return false;

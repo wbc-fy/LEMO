@@ -163,7 +163,9 @@ internal class ShelfSync(
             return try { api.json("$MODELS/$id", token) }
             catch (e: ApiFailure) { if (e.status == 404) throw Changed() else throw e }
         }
-        require(form.id.matches(Regex("om_[0-9a-f]{32}")))
+        require(form.id.matches(Regex("om_[0-9a-f]{32}")) ||
+            (form.original.has("_legacyRow") && legacyItem.matches(form.id) &&
+                form.recordId == legacyRecord(owner, form.id)))
         val filter = Uri.encode("ownerId='$owner' && legacyId='${form.id}'")
         val list = api.json("$MODELS?filter=$filter&perPage=2", token).getJSONArray("items")
         if (list.length() > 1) throw Changed()
@@ -217,9 +219,14 @@ internal class ShelfSync(
         if (remote != null) verify(remote, form)
         val oldNotes = form.original.noteRows()
         val desiredNote = form.mod.trim()
-        val editNote = desiredNote != oldNotes.firstOrNull()?.note.orEmpty()
+        val initialNote = oldNotes.noteText()
+        val editNote = initialNote.length <= 200 && desiredNote != initialNote
         if (editNote && remote != null && !noteCompatible(oldNotes, readNotes(remote.getString("id")), desiredNote))
             throw Changed()
+        if (form.changeKit()) {
+            val links = form.original.optJSONArray(KIT_ROWS) ?: throw Changed()
+            if (!form.detachKit && form.releaseJan.isEmpty() && links.length() > 1) throw Changed()
+        }
         if (previous == null) {
             if (remote == null) {
                 if (!form.isNew) throw Changed()
@@ -235,9 +242,9 @@ internal class ShelfSync(
                     photoNames(remote) != photoNames(form.original) ||
                     remote.optJSONObject("cover")?.toString() != form.original.optJSONObject("cover")?.toString())
                     throw Changed()
-            } else if (!sameFields(remote, body)) {
+            } else if (!sameFields(remote, body) || form.changeKit()) {
                 checkOwner()
-                remote = api.patch(endpoint(remote), token, body)
+                remote = api.patch(endpoint(remote), token, form.kitPatch(body))
             }
             verify(remote, form)
             if (!sameFields(remote, body)) throw Changed()
@@ -281,6 +288,8 @@ internal class ShelfSync(
                 throw Changed()
         }
         remember(job, remote, "cover")
+        if (form.isNew || form.detachKit || form.releaseJan.isNotEmpty()) remote.put(KIT_ROWS, JSONArray())
+        else form.original.optJSONArray(KIT_ROWS)?.let { remote.put(KIT_ROWS, it) }
         if (editNote) remote.storeNotes(syncNote(remote.getString("id"), oldNotes, desiredNote))
         else if (form.isNew || form.original.has(NOTES)) remote.storeNotes(oldNotes)
         checkOwner()
@@ -300,6 +309,7 @@ internal class ShelfSync(
             version = job.version
             detail = remote.getString("updated")
             payload = remote.getString("id")
+            this.receipt = form.releaseKey().orEmpty()
             photos = JSONArray(form.frames.map { it.key }).toString()
         }
         dao.finish(job, saved, ack)
@@ -336,7 +346,7 @@ internal class ShelfSync(
     private suspend fun readNotes(id: String): List<PartNote> {
         checkOwner()
         val filter = Uri.encode("ownedModelId='$id' && modPartId='' && note!=''")
-        val page = api.json("$PARTS?filter=$filter&perPage=3", token)
+        val page = api.json("$PARTS?filter=$filter&perPage=200", token)
         val rows = page.getJSONArray("items")
         if (page.getInt("totalItems") != rows.length()) throw Changed()
         return (0 until rows.length()).map {

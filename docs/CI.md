@@ -74,3 +74,17 @@ PocketBase 作业在非跳过时通过 international.integration.mjs 导入共�
 用 `node scripts/product-impact.mjs --only android-pocket -- mobile/android/pocket/build.gradle` 检查独立随身版范围。修改 mobile/android/shared 时同时核对国际原生和随身版。旧库盘点涉及两站身份与国际原生。影响报告不降低 CI 验证等级。
 
 修改 `src/lib/kitReleaseSeed.json` 时执行全量检查并触发 Android 工作流。国际正式构建与随身版调试包内的 `assets/kitReleaseSeed.json` 都必须与网页源文件逐字节一致。发行键解析和改件说明重试由 `release-product`、`native-contract`、ShelfContractTest 和双库集成测试覆盖。
+
+## 国际安卓旧库联验
+
+变更旧库读取、迁移、Room 存储或迁移设备测试时强制全量。产品范围测试逐项核对 Git 中 apps、packages、mobile、src、backend、services、worker 的路径。未分类的新增源码须补上消费端与验证依据。
+
+常规双库用例核对单次票、来源、绑定和重放。另可在本机使用无个人资料的 API 35 模拟器做跨端联验。按国际版配置同步后构建并安装调试 APK 和 androidTest APK。专用 AVD 名为 handoff01a2，设备序列号为 emulator-5684，adb 服务端口 5087，反向转发使用 13768。先设置校验过的 PB_BINARY，再执行
+
+~~~powershell
+$env:LEMO_HANDOFF_AVD = "handoff01a2"
+node --experimental-eventsource --test tests/pocketbase/shared-account.integration.mjs
+Remove-Item Env:LEMO_HANDOFF_AVD
+~~~
+
+确认设备测试实际执行一项、忽略零项。用例在本地双库创建合成账号，通过网页委托身份新增藏品，离线 WebView 写入草稿，原生端恢复并提交，再由网页身份核对关系、照片、封面和防重。设备测试注入双库夹具的 ID，真实发票与兑票由独立接口测试覆盖。默认 CI 不连接设备。模拟器不能替代[正式升级验收](mobile/README.md#国际版旧库迁移与放行条件)。
