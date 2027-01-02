@@ -177,7 +177,7 @@ export async function getModPartInstances(partId: string, strict = false): Promi
 export type SiteKitSummary = { id: string; title: string };
 export type SiteKitInfo = SiteKitSummary & Omit<Kit,"name"> & {photo?:string[];review?:Omit<Decision,"kit">};
 
-export async function requestKits<T extends SiteKitSummary>(query: {q:string; page:number} | {id:string; detail?:1; tags?:1} | {ids:string;covers?:1} | {catalog:1;page:number;revision?:string;covers?:1;tags?:1}) {
+export async function requestKits<T extends SiteKitSummary>(query: {id:string; detail?:1; tags?:1} | {ids:string;covers?:1} | {catalog:1;page:number;revision?:string;covers?:1;tags?:1}) {
   if (!sharedAccount || !sessionUserId()) throw Error("请先登录");
   const client = pb(), token = client.authStore.token;
   const result = await client.send<{items:T[];more:boolean;related?:SiteKitSummary[];revision?:string;unchanged?:boolean}>("/api/lemo/site-kits", {
@@ -190,10 +190,6 @@ export async function requestKits<T extends SiteKitSummary>(query: {q:string; pa
     return { ...row, id };
   };
   return { revision:result.revision, unchanged:result.unchanged, items:result.items.map(scoped), more:result.more, related:(result.related ?? []).map(scoped) };
-}
-
-export function siteKits(query: {q:string; page:number} | {id:string}) {
-  return requestKits<SiteKitSummary>(query);
 }
 
 // 图片和型号保持同源，绝不能让共享库同号图片补位。

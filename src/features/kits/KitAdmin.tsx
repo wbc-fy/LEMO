@@ -42,12 +42,17 @@ export function LibraryOperations({ list, refresh, site }: {
       setRequests(rows.items);
     } catch { setMessage("申请加载失败，请重试"); }
   }
+  function matched(row: Suggestion) {
+    return list.find(k => !k.siteRetired && k.name === (matches[row.id] ?? row.title));
+  }
   async function review(row: Suggestion, status: "accepted" | "rejected") {
     setBusy(true);
     try {
-      await reviewKitRequest(row.id, status);
+      const kit = status === "accepted" ? matched(row) : undefined;
+      await reviewKitRequest(row.id, status, kit && {id:kit.id,name:kit.name});
+      setMessage("已处理");
       await load();
-    } catch { setMessage("处理失败，请重试"); } finally { setBusy(false); }
+    } catch { setMessage("处理失败，请刷新并重新核对目录及申请状态"); refresh(); } finally { setBusy(false); }
   }
   async function run() {
     setBusy(true);
@@ -90,7 +95,7 @@ export function LibraryOperations({ list, refresh, site }: {
         <input className="lm-input" aria-label="核对标准商品名" placeholder="填写对应的标准商品名"
           value={matches[row.id] ?? row.title} onChange={e => setMatches({ ...matches, [row.id]: e.target.value })} />
       </label>
-      <Button disabled={busy || !list.some(k => !k.siteRetired && k.name === (matches[row.id] ?? row.title))} onClick={() => review(row,"accepted")}>已收录</Button>
+      <Button disabled={busy || !matched(row)} onClick={() => review(row,"accepted")}>已收录</Button>
       <Button disabled={busy} variant="soft" onClick={() => review(row,"rejected")}>驳回</Button>
     </div>)}
   </details>;

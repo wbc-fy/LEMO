@@ -75,6 +75,9 @@ it("国际站图片和描述只提交本站，并拒绝同账号换票前的迟�
   state.kits.mockImplementationOnce(async()=>{state.token="lweb_replaced";return [];});
   await expect(discover(new Blob(["图"]),new AbortController().signal)).rejects.toThrow("账号已变化");
   expect(send.mock.calls[1][1].body).toBeInstanceOf(Blob);
+  state.token="lweb_owner";
+  state.kits.mockResolvedValueOnce([]);
+  expect(await discover(text,new AbortController().signal)).toMatchObject({partial:true,items:[]});
 });
 
 it("完整站在授权快照内按核验特征检索，不覆盖共享库同号档案，撤权后保留共享结果",async()=>{

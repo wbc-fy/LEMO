@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { originalPartName, siteKitBatch } from "@/lib/api/cabinet/modTags";
@@ -15,24 +16,26 @@ import { apiConfig, domesticOrigin } from "@/lib/config";
 import type { Kit, OwnedModel } from "@/lib/types";
 import s from "./tags.module.css";
 
+const StandaloneActions = dynamic(() => import("./SameKit").then(m => m.SameKitActions));
+
 // 规格与外观标签跟随型号，避免把模型库更新前的旧标签写进用户的自定义标签。
 export function useKitLabels(kit?: Kit) {
   const id = kit?.id;
-  const [appearance, setAppearance] = useState<{ id: string; labels: string[] }>();
+  const [appearance, setAppearance] = useState<{ kit: Kit; labels: string[] }>();
   useEffect(() => {
-    if (!id || apiConfig.backend === "mock") return;
+    if (!kit || !id || apiConfig.backend === "mock") return;
     let active = true;
     void Promise.all([import("@/features/kitTags/shared"), import("@/lib/kitTags/model")])
       .then(async ([{ load, label }, { usable }]) => {
         const { items } = await load({ id });
         const row = items.find(item => item.kitId === id);
-        if (active && row) setAppearance({ id, labels: row.tags.filter(usable).map(t => label(t.tagId)) });
+        if (active && row) setAppearance({ kit, labels: row.tags.filter(usable).map(t => label(t.tagId)) });
       }).catch(() => { /* 外观资料暂不可用时仍保留基础规格 */ });
     return () => { active = false; };
-  }, [id]);
+  }, [id, kit]);
   if (!kit) return [];
   return [...new Set([kit.productType, kit.grade !== "other" ? kit.grade : "", kit.scale, kit.productNo,
-    ...(appearance?.id === kit.id ? appearance.labels : [])].filter((v): v is string => !!v))];
+    ...(appearance?.kit === kit ? appearance.labels : [])].filter((v): v is string => !!v))];
 }
 
 function useTagData(kitId: string, partIds: string[], marketIds: string[], cabinet: boolean) {
@@ -66,11 +69,11 @@ function useTagData(kitId: string, partIds: string[], marketIds: string[], cabin
   }, [kitId, parts, market, cabinet]);
   const loadNames = useCallback(async () => {
     const ids = (JSON.parse(parts) as string[]).filter(id => siteKit(id) && siteLink(id));
-    const rows = await siteKitBatch(ids);
-    return Object.fromEntries(rows.map(row => [row.id,row.title]));
+    return (await siteKitBatch(ids)).map(row => ({ ...row, name:row.title }));
   }, [parts]);
-  const siteNames = useSiteCatalog(sharedAccount && partIds.some(siteKit) ? loadNames : null);
-  return { names: siteNames ? { ...names, ...siteNames } : names, kit: kit?.id === kitId ? kit : undefined };
+  const authorized = useSiteCatalog(sharedAccount && partIds.some(siteKit) ? loadNames : null);
+  const siteNames = authorized ? Object.fromEntries(authorized.map(row => [row.id, row.name])) : {};
+  return { names: { ...names, ...siteNames }, kit: kitId ? (kit?.id === kitId ? kit : undefined) : authorized?.[0] };
 }
 
 export function useTagNames(kitId: string, partIds: string[], marketIds: string[], cabinet = false) {
@@ -79,11 +82,18 @@ export function useTagNames(kitId: string, partIds: string[], marketIds: string[
 
 type TaggedItem = Pick<OwnedModel, "id" | "brand" | "productLine" | "kitId" | "marketPartIds"> & { modPartIds?: string[]; ownerId?: string };
 
-export default function CollectionTagLinks({ model, loadParts = false, picker }: {
-  model: TaggedItem; loadParts?: boolean; picker?: React.ReactNode;
+export default function CollectionTagLinks({ model, loadParts = false, picker, renderSameKit }: {
+  model: TaggedItem; loadParts?: boolean; picker?: React.ReactNode; renderSameKit?: (kit:Kit)=>React.ReactNode;
 }) {
   const [ids, setIds] = useState<string[]>();
-  const parts = model.modPartIds ?? ids ?? [];
+  // 独立展品页的首屏只持有匿名占位，授权后按本人会话补读公开关系。
+  const standalone = !loadParts && !!model.ownerId && "modelName" in model;
+  const readLinks = useCallback(async () => {
+    const rows = await listModTagsByLegacy(model.id, false, model.ownerId);
+    return rows.map(t => t.modPartId).filter(Boolean);
+  }, [model.id, model.ownerId]);
+  const authorized = useSiteCatalog(sharedAccount && standalone ? readLinks : null);
+  const parts = authorized ?? model.modPartIds ?? ids ?? [];
   const market = model.marketPartIds ?? [];
   const { names, kit } = useTagData(model.kitId ?? "", parts, market, loadParts || "modelName" in model);
   const labels = useKitLabels("modelName" in model ? kit : undefined);
@@ -98,7 +108,7 @@ export default function CollectionTagLinks({ model, loadParts = false, picker }:
   // 关系尚未查清或已有本站型号时不显示旧版快捷绑定，换型号仍走完整编辑器。
   const quick = (model.modPartIds || ids) && !parts.some(id => siteKit(id) || id.startsWith("hidden-kit:")) ? picker : null;
   if (!model.brand && !line && !model.kitId && !parts.length && !market.length) return quick ?? null;
-  return <>{quick}<div className={s.links} aria-label="站内标签">
+  return <>{kit && (renderSameKit ? renderSameKit(kit) : standalone && <StandaloneActions kit={kit} />)}{quick}<div className={s.links} aria-label="站内标签">
     {model.brand && <Link href={tagHref("brand", model.brand)}>#{model.brand}</Link>}
     {line && <Link href={tagHref("line", line)}>#{line.split(" · ")[1]}</Link>}
     {model.kitId && <Link href={tagHref("kit", model.kitId)}>#{names[model.kitId] || "型号资料"}</Link>}

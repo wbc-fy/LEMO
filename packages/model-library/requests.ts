@@ -16,8 +16,10 @@ export function createKitRequests(
     });
   }
 
-  function reviewKitRequest(id: string, status: "accepted" | "rejected") {
-    return client().collection("kit_requests").update(id, { status });
+  function reviewKitRequest(id: string, status: "accepted" | "rejected", match?: {id:string;name:string}) {
+    if (status === "accepted" && !match) throw Error("请先核对收录型号");
+    return client().collection("kit_requests").update(id, match
+      ? {status, matchedKit:match.id, matchedName:match.name} : {status});
   }
 
   return {

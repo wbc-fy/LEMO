@@ -1,5 +1,6 @@
 "use client";
 import { toolsOnly } from "@/lib/api/core/site-routing";
+import { communitySections } from "./siteListing";
 import { communityPrefix } from "./communityPrefix";
 import KitTags from "@/features/kitTags/KitTags";
 
@@ -15,9 +16,9 @@ import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { formatCount } from "@/lib/utils";
 import type { CoverStyle, Kit } from "@/lib/types";
 
-const allSections = ["玩家作品", "制作教程", "适配改件"] as const;
+const allSections = communitySections.map(section=>section.title);
 type Section = typeof allSections[number];
-const sections = toolsOnly ? allSections.filter(key => key === "适配改件") : allSections;
+const sections:Section[] = toolsOnly ? allSections.filter(key => key === "适配改件") : allSections;
 type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
 const pageSize = 4;
 
@@ -49,10 +50,17 @@ async function loadPage(kit: Kit, section: Section, page: number, perPage: numbe
   };
 }
 
-function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit; section: Section; report?: (section: Section, count: number) => void }) {
+type Pager = {index:number; size:number; render:(total:number)=>React.ReactNode};
+
+function Results({ kit, section, report, pager, visible=true }: {
+  kit:Kit; section:Section; visible?:boolean; report?:(section:Section,count:number)=>void; pager?:Pager;
+}) {
+  const index = pager?.index;
+  const size = pager?.size;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(1);
-  const [more, setMore] = useState(false);
+  const [total, setTotal] = useState(0);
+  const more = !pager && page * pageSize < total;
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
 
@@ -60,13 +68,24 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
     let active = true;
     // 页码变化时重新取得当前可见前缀，避免下架或插入引发偏移。大列表分批读取。
     async function refresh() {
+      // 原标签链接携带页码，沿用指定页和每页条数，读取与展现共用档案面板。
+      if (index && size) {
+        const result = await loadPage(kit, section, index, size);
+        if (!active) return;
+        const expected = Math.max(0,Math.min(size,result.totalItems-(index-1)*size));
+        if (result.entries.length!==expected || new Set(result.entries.map(item=>item.href)).size!==expected)
+          throw Error("同款内容正在更新，请重试");
+        setEntries(result.entries);
+        setTotal(result.totalItems);
+        return;
+      }
       const limit = page * pageSize;
       const result = await communityPrefix<Entry>(limit,
         (page, size) => loadPage(kit, section, page, size), () => active);
       if (!active || !result) return;
       setEntries(result.entries);
       report?.(section, result.total);
-      setMore(limit < result.total);
+      setTotal(result.total);
     }
     refresh().then(() => {
       if (!active) return;
@@ -77,7 +96,7 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
       setStatus("failed");
     });
     return () => { active = false; };
-  }, [kit, section, page, attempt, report]);
+  }, [kit, section, page, attempt, report, index, size]);
   const id = kit.id;
 
   if (!visible) return null;
@@ -110,6 +129,7 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
         ? "暂无教程"
         : "暂无作品"}</p>
     )}
+    {status === "ready" && pager?.render(total)}
     <div className="lm-kit-community-foot">
       {status === "ready" && more && <button type="button" className="lm-product-link" onClick={() => {
         setStatus("loading");
@@ -121,13 +141,14 @@ function Results({ kit, section, report, visible }: { visible: boolean; kit: Kit
   </>;
 }
 
-export function KitPostList({kit,section}:{kit:Kit;section:"玩家作品"|"制作教程"}) {
-  return <Results key={kit.id+section} kit={kit} section={section} visible />;
+export function KitSectionList({kit,section,pager}:{kit:Kit;section:Section;pager?:Pager}) {
+  if (!sections.includes(section)) return null;
+  return <Results key={kit.id+section+(pager?.index ?? "")} kit={kit} section={section} pager={pager} />;
 }
 
 // 详情带分页标签导航时只加载当前标签，不再并行渲染另一份同款列表。
 export default function KitCommunity({ kit, children }: { kit: Kit; children?: React.ReactNode }) {
-  return <><KitTags key={kit.id} id={kit.id} />{children ?? <CommunityPanel kit={kit} />}</>;
+  return <><KitTags key={kit.id} id={kit.id} />{children ?? <CommunityPanel key={kit.id} kit={kit} />}</>;
 }
 
 function CommunityPanel({kit}:{kit:Kit}) {
@@ -147,9 +168,9 @@ function CommunityPanel({kit}:{kit:Kit}) {
           </button>
         ))}
       </div>
-      {sections.map(label => (
-        <Results key={label} kit={kit} section={label} report={report} visible={section === label} />
-      ))}
+      {/* 仅挂载当前或已查看的栏目，切回时保留翻页进度。 */}
+      {sections.map(label => (section===label || counts[label]!==undefined) &&
+        <Results key={label} kit={kit} section={label} report={report} visible={section===label} />)}
     </section>
   );
 }

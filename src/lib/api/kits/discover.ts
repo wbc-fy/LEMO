@@ -32,5 +32,5 @@ export async function discover(source: string | Blob, signal: AbortSignal) {
     const kit = rows.get(h.id);
     return kit ? [{ kit, reasons: h.reasons }] : [];
   });
-  return { items, mode, partial: incomplete };
+  return { items, mode, partial: incomplete || items.length !== hits.length };
 }

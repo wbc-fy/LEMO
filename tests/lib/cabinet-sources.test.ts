@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import CollectionTagPicker from "@/features/cabinet/CollectionTagPicker";
 import { Picker } from "@/features/modparts/KitSelector";
+import { detachProduct, productTags } from "@/lib/collectionTags";
 import { ADD_ITEM_DEFAULT, addItemFormSchema } from "@/lib/formSchemas";
 import { unmappedParts } from "@/features/cabinet/offline/upload";
 import type { Pending } from "@/features/cabinet/offline/store";
@@ -71,4 +72,25 @@ it("旧草稿和离线任务不能把专属编号写入共享外键，也不能�
     expect(addItemFormSchema.safeParse(data).success).toBe(valid);
     expect(unmappedParts({item:{kitId},parts:[...parts]} as Pending)).toBe(!valid);
   }
+});
+
+it("从普通型号改选本站型号时，清理原有自动资料，不将专属资料写进共享表单", async () => {
+  const selected = { id:"a".repeat(15), name:"原先商品", brand:f.kit.brand };
+  const before = { ...initial, ...productTags(selected) };
+  render(createElement(CollectionTagPicker, { library:{owned:new Set<string>(),selected},
+    initial:before, allowParts:true, onSave:f.save, cancel:vi.fn() }));
+  fireEvent.click(screen.getByRole("button", {name:"本站型号"}));
+  fireEvent.click(await screen.findByRole("button", {name:f.kit.name}));
+  fireEvent.click(screen.getByRole("button", {name:/完成/}));
+  expect(f.save).toHaveBeenCalledWith({...initial,name:"",modPartIds:[...initial.modPartIds,f.kit.id]});
+});
+
+it("撤回原型号自动规格时，保留自填资料及明确重填的同名名称", () => {
+  const kit = { id:"a".repeat(15), name:"高达", brand:"万代",grade:"HG" as const };
+  const old = productTags(kit);
+  expect(old.productLine).toBeTruthy();
+  expect(detachProduct(old,kit)).toEqual({name:"",kitId:"",brand:"",productLine:""});
+  expect(detachProduct(old,kit,true).name).toBe(kit.name);
+  const typed = {...old, name:"我的作品",brand:"自填",productLine:"自填 · 自选"};
+  expect(detachProduct(typed,kit)).toEqual({...typed,kitId:""});
 });

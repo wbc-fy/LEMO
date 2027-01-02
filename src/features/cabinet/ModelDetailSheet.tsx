@@ -26,7 +26,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { JournalContext } from "./JournalContext";
 import dynamic from "next/dynamic";
 import StageAction from "./StageAction";
-import { SameKit } from "./SameKit";
+import { SameKitActions } from "./SameKit";
 import Cover from "@/components/ui/Cover";
 import Lightbox from "@/components/ui/Lightbox";
 import Sheet from "@/components/ui/Sheet";
@@ -218,9 +218,8 @@ function Detail({
             </dl>
             {thumbnails}
           </section>
-          {!canEdit && model.kitId && <SameKit id={model.kitId} />}
           {!!tags?.length && <small>{tags.map(tag => "#" + tag).join("　")}</small>}
-          <CollectionTagLinks key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds) + linkRevision} model={model} loadParts={featureFlags.modPartsIndex} picker={featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
+          <CollectionTagLinks renderSameKit={canEdit ? undefined : kit => <SameKitActions kit={kit} />} key={model.id + model.baseUpdated + JSON.stringify(model.marketPartIds) + linkRevision} model={model} loadParts={featureFlags.modPartsIndex} picker={featureFlags.modPartsIndex && canEdit && user?.id === model.ownerId && (
             <CabinetKitPicker key={model.id} model={model} onUpdated={item => { bumpLinks(n => n + 1); onKitUpdated?.(item); }} />
           )} />
           {model.isPublic&&!model.reviewKey&&<ClaimLink kind="owned_models" target={model.id} owner={model.ownerId}/>}

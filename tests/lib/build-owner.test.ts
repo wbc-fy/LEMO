@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mergeSessions, nextVersion, recentSessions, sessionKeys } from "@lemo/assembly/sessions";
 import { getFavoriteModelIds, toggleFavoriteModel } from "@/features/build/favorites";
 import { openPartColors, usePartColors } from "@/features/build/partColors";
-import { grantVirtualCollectible, loadAllSessions, loadBuildSession, readBuildConflict, restoreBuildConflict, saveBuildSession } from "@/lib/api/build";
+import { grantVirtualCollectible, loadAllSessions, loadBuildSession, readBuildConflicts, readBuildConflict, restoreBuildConflict, saveBuildSession } from "@/lib/api/build";
 import { remoteBoot, upsertSession } from "@/lib/api/core/session";
 import { buildConfig, storageKeys } from "@/lib/config";
 import type { BuildSessionState, VirtualCollectible } from "@/lib/types";
@@ -359,4 +359,45 @@ it("当前模型包内的合法部位重排可以恢复", () => {
   restoreBuildConflict(readBuildConflict("alice","kit",steps.length)!,steps);
   expect(loadBuildSession("kit")).toMatchObject({layout:"byPart",stepOrder:copy.stepOrder});
   expect(store.has(key+":conflict")).toBe(false);
+});
+
+it("连续冲突和重试保留旧版副本，重启后只恢复选中项", async () => {
+  const key = sessionKeys("alice", buildConfig).file("kit");
+  store.set(key + ":conflict", JSON.stringify(older));
+  const other = { ...newer, stepIndex: 2 };
+  sdk.find.mockResolvedValue({ ...reset, id: "row" });
+  for (const state of [newer, newer, other]) {
+    store.set(key, JSON.stringify(state));
+    await upsertSession(state, "alice");
+  }
+  vi.resetModules();
+  const build = await import("@/lib/api/build");
+  const copies = () => build.readBuildConflicts("alice", "kit", 10);
+  expect(copies().map(row => row.copy.stepIndex)).toEqual([2, 9, 7]);
+  const selected = copies()[1];
+  sdk.owner = "bob";
+  expect(copies()).toEqual([]);
+  expect(() => build.restoreBuildConflict(selected, steps)).toThrow("账号或存档已变化");
+  sdk.owner = "alice";
+  build.restoreBuildConflict(selected, steps);
+  expect(build.loadBuildSession("kit")?.stepIndex).toBe(9);
+  expect(copies().map(row => row.copy.stepIndex)).toEqual([2, 7]);
+  expect(() => build.restoreBuildConflict(selected, steps)).toThrow("账号或存档已变化");
+});
+
+it("冲突历史无法写入时保留活动档、旧副本和待同步标记", async () => {
+  const keys = sessionKeys("alice", buildConfig);
+  const key = keys.file("kit");
+  store.set(key + ":conflict", JSON.stringify(older));
+  store.set(key, JSON.stringify(newer));
+  store.set(keys.pending, '["kit"]');
+  sdk.find.mockResolvedValue({ ...reset, id: "row" });
+  window.localStorage.setItem = (name, value) => {
+    if (name === key + ":conflict") throw Error("quota");
+    store.set(name, value);
+  };
+  await upsertSession(newer, "alice");
+  expect(loadBuildSession("kit")).toEqual(newer);
+  expect(readBuildConflicts("alice", "kit", 10).map(row => row.copy)).toEqual([older]);
+  expect(store.get(keys.pending)).toBe('["kit"]');
 });

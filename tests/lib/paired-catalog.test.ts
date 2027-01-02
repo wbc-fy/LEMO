@@ -5,7 +5,7 @@ import { createSiteCatalogReader } from "@/lib/api/cabinet/modTags";
 import { matchesKit } from "@/lib/kitMatching";
 import { beforeEach, expect, it, vi } from "vitest";
 import { withoutKit } from "@lemo/cabinet/links";
-import { getModPartInstances, siteKitDetail, siteKits } from "@/lib/api/cabinet/modTags";
+import { getModPartInstances, siteKitDetail, siteKitBatch } from "@/lib/api/cabinet/modTags";
 import { taggedModels, taggedPosts } from "@/lib/api/tagHub";
 import { tagKey } from "@/lib/siteTags";
 
@@ -40,9 +40,9 @@ beforeEach(() => {
   f.page.mockResolvedValue({items:[]});
 });
 
-it("本站目录搜索、详情和推荐保留来源，绝不以同号共享型号补位", async () => {
+it("本站目录批量读取、详情和推荐保留来源，绝不以同号共享型号补位", async () => {
   f.send.mockResolvedValue({items:[kit], more:false, related:[{...kit,id:"f".repeat(15)}]});
-  expect((await siteKits({q:"本站", page:1})).items[0].id).toBe(key);
+  expect((await siteKitBatch([key]))[0].id).toBe(key);
   const detail = await siteKitDetail(key);
   expect(detail?.kit.id).toBe(key);
   expect(detail?.related[0].id).toBe("kit:" + "f".repeat(15));

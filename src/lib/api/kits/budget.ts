@@ -78,17 +78,35 @@ export async function filteredPage<T extends Pick<FilteredSearch,"ids"|"partial"
   snapshot: T, page: number, site: Kit[] = [],
   read = (keys:string[]) => kitsByIds(keys, { titles: "page" }), replace = page === 1,
 ) {
-  const ids = snapshot.ids.slice(replace ? 0 : (page - 1) * KIT_PAGE_SIZE, page * KIT_PAGE_SIZE);
-  // 本站目录已包含可展示卡片，复用当前授权快照，翻页时仅补读共享行。
-  const shared = ids.filter(id => !siteKit(id));
-  const rows = shared.length ? await read(shared).catch(error => {
-    // 首屏共享明细失败时仍可显示本站匹配。续页失败由上层保留已加载结果并重试。
-    if (!replace || !site.length || !snapshot.ids.some(siteKit)) throw error;
-    return null;
-  }) : [];
-  const available = rows ? snapshot : { ...snapshot, ids: snapshot.ids.filter(siteKit), partial: true };
-  const shown = rows ? ids : available.ids.slice(0, page * KIT_PAGE_SIZE);
-  const byId = new Map([...(rows ?? []).filter(k => !siteKit(k.id)), ...site.filter(k => siteKit(k.id))].map(row => [row.id, row]));
-  const items = shown.flatMap(id => byId.get(id) ?? []);
-  return { items, total: available.ids.length, kind: available.kind ?? "exact", hints: available.hints, snapshot: available };
+  const start = replace ? 0 : (page - 1) * KIT_PAGE_SIZE;
+  const limit = page * KIT_PAGE_SIZE - start;
+  const byId = new Map(site.filter(k=>siteKit(k.id)).map(row=>[row.id,row]));
+  const items: Kit[] = [];
+  const missing = new Set<string>();
+  // 少回记录时按完整批次向后补齐，避免连续下架导致逐条请求。只从快照移除已核实的缺项。
+  for (let offset = start; offset < snapshot.ids.length && items.length < limit;) {
+    const batch = snapshot.ids.slice(offset, offset + (offset === start ? limit : KIT_PAGE_SIZE));
+    offset += batch.length;
+    const shared = batch.filter(id=>!siteKit(id));
+    if (shared.length) {
+      try {
+        for (const row of await read(shared)) if (!siteKit(row.id)) byId.set(row.id,row);
+      } catch (error) {
+        // 续页保留前几页等待重试。首屏可回退到当前授权目录，后续沿用同一份顺序。
+        if (!replace || !snapshot.ids.some(id=>siteKit(id) && byId.has(id))) throw error;
+        const local = {...snapshot,ids:snapshot.ids.filter(id=>siteKit(id) && byId.has(id)),partial:true};
+        return {items:local.ids.slice(0,limit).map(id=>byId.get(id)!),total:local.ids.length,
+          kind:local.kind ?? "exact",hints:local.hints,snapshot:local};
+      }
+    }
+    for (const id of batch) {
+      const item = byId.get(id);
+      if (!item) missing.add(id);
+      else if (items.length < limit) items.push(item);
+    }
+  }
+  const current = missing.size
+    ? {...snapshot, ids:snapshot.ids.filter(id=>!missing.has(id)), partial:true}
+    : snapshot;
+  return { items, total: current.ids.length, kind: current.kind ?? "exact", hints: current.hints, snapshot: current };
 }

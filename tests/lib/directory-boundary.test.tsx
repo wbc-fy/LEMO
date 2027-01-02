@@ -25,7 +25,7 @@ it.each([true,false])("仅当前目录在架型号能核对收录申请，导入
   expect(accept.hasAttribute("disabled")).toBe(true);
   rerender(panel(false));
   fireEvent.click(screen.getByText("已收录"));
-  await waitFor(()=>expect(api.review).toHaveBeenCalledWith("request","accepted"));
+  await waitFor(()=>expect(api.review).toHaveBeenCalledWith("request","accepted",kit));
   fireEvent.change(screen.getByLabelText("商品资料 JSON"),{target:{value:JSON.stringify([{name:"新增款"}])}});
   fireEvent.click(screen.getByText("校验并导入"));
   await waitFor(()=>expect(api.save).toHaveBeenCalledWith(null,{name:"新增款"},paired));

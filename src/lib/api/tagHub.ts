@@ -246,11 +246,8 @@ export async function taggedParts<T extends Offer>(
     const parts = await getPublishedModPartsByIds([tag.value]);
     return slice(parts.map(partEntry), page);
   }
-  if (tag.kind === "kit" && siteKit(tag.value)) {
-    if (!sharedAccount || !siteLink(tag.value)) return {items:[],total:0};
-    const pageResult = await listModPartsPage({kitId:tag.value,page,perPage:size,strict:true});
-    return {items:pageResult.parts.map(partEntry),total:pageResult.totalItems};
-  }
+  // 授权机体必须先在客户端取得可见档案，由同款栏目消费，不能查询公共市场。
+  if (tag.kind === "kit" && siteKit(tag.value)) return {items:[],total:0};
   const market = await loadMarket();
   const offers = tag.kind === "market" ? market.marketByIds([tag.value])
     : market.familyOffers(scope => kit ? kitFitScopes(kit).includes(scope) : inFamily(tag, scope));

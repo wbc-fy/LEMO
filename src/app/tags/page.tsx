@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { communitySections } from "@/features/kits/siteListing";
 import TagResults from "./TagResults";
 import SiteKit, { FamilyResults, PartModels } from "./SiteKit";
 import { IconChevronRight } from "@/components/ui/Icons";
@@ -45,7 +46,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   const index = typeof page === "string" && /^[1-9]\d{0,4}$/.test(page) ? Number(page) : 1;
   if (type === "kit" && siteKit(value)) {
     if (!sharedAccount || !siteLink(value)) notFound();
-    const kitTabs = [...tabs, ["works","作品"], ["tutorials","教程"]] as const;
+    const kitTabs = [...tabs, ...communitySections.filter(row=>row.key!=="parts").map(({key,label})=>[key,label] as const)];
     const current = kitTabs.find(([name]) => name === tab) ?? tabs[1];
     return <SiteKit key={value + "/" + index + current[0]} reference={value} index={index} current={current} tabs={kitTabs} />;
   }

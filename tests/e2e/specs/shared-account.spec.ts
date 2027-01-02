@@ -16,7 +16,7 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
     if (checkingSearch && (url.origin === tools || url.origin === process.env.E2E_BASE_URL)) {
       const content = [url.searchParams.toString(), req.headers().referer, req.postData()].join(" ");
       if (url.pathname.startsWith("/api/search/") ||
-          ["仅本站联验型号","联验厂","展柜检索仅限本站"].some(word => content.includes(word) || content.includes(encodeURIComponent(word))))
+          ["仅本站联验型号","联验厂","展柜检索仅限本站","联验公开成"].some(word => content.includes(word) || content.includes(encodeURIComponent(word))))
         wrong.push("完整站检索内容误入共享端 " + url.pathname);
     }
     if (url.origin === tools && (url.pathname.includes("/agent_memories/") ||
@@ -155,6 +155,24 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await preference.getByRole("button",{name:"保存偏好"}).click();
   await expect(preference).toBeHidden();
   await expect((await memory()).locator("textarea")).toHaveValue("喜欢素组");
+  await page.keyboard.press("Escape");
+  // 两个展柜分区均走真实隔离库，只拦截本站对话请求，不连接模型。
+  await page.route(full+"/api/agent/chat*", route => route.fulfill({
+    contentType:"text/event-stream",
+    body:'event: text_delta\ndata: {"text":"展柜筛选完成"}\n\nevent: done\ndata: {"messageId":"testabcdefghijk"}\n\n',
+  }), {times:1});
+  checkingSearch = true;
+  await page.getByRole("button",{name:"我的展柜",exact:true}).click();
+  await page.getByLabel("筛选藏品",{exact:false}).fill("联验公开成");
+  await page.getByRole("button",{name:"仅本次读取",exact:true}).click();
+  await page.getByLabel("向小乐提问").fill("盘点一下");
+  const request = page.waitForRequest(r=>r.url().startsWith(full+"/api/agent/chat"));
+  await page.getByRole("button",{name:"发送",exact:true}).click();
+  expect((await request).postDataJSON().cabinet).toMatchObject({
+    keyword:"联验公开成",physical:{total:1,items:[{name:"联验公开成品"}]},virtual:{total:0},
+  });
+  checkingSearch = false;
+  expect(wrong).toEqual([]);
   await page.goto(full + "/me/settings");
   await expect(page.getByRole("link", {name:"返回原站"})).toHaveAttribute("href",process.env.E2E_BASE_URL + "/me/settings");
   await page.goto(full + "/me/privacy/close");
@@ -416,7 +434,13 @@ test("原站从设置授权进入，展柜与消息各用本端身份，撤权�
   await shelfSearch.fill("展柜检索仅限本站");
   await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
   await shelfSearch.fill("联验公开成品");
-  await expect(page.getByRole("button",{name:"藏品 联验公开成品",exact:true}).first()).toBeVisible();
+  const publicItem = page.getByRole("button",{name:"藏品 联验公开成品",exact:true}).first();
+  await expect(publicItem).toBeVisible();
+  await publicItem.click();
+  await expect(page.getByRole("link",{name:/查看模型资料.*仅本站联验型号/})).toHaveAttribute("href",/kit%3Asitefixture0001/);
+  await expect(page.getByRole("link",{name:"我也有这款"})).toHaveAttribute("href",/collectKit=kit%3Asitefixture0001/);
+  await page.getByRole("button",{name:"加入本机想买清单"}).click();
+  await expect(page.getByRole("link",{name:"查看想买清单"})).toBeVisible();
   checkingSearch = false;
   expect(wrong).toEqual([]);
   await expect((await memory()).locator("textarea")).toHaveValue("");

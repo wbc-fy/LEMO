@@ -16,7 +16,7 @@ import s from "./watch.module.css";
 export default function WatchList() {
   const [expanded, setExpanded] = useState(false);
   const state = useWatchUpdates(expanded);
-  const options = useBrandOptions(expanded, state.siteRows);
+  const directory = useBrandOptions(expanded, state.siteRows);
   const { watch, updates, key, day, loading, failed, retry, save, toggle } = state;
   const owned = useCabinetKits();
   const [limit, setLimit] = useState(8);
@@ -31,8 +31,10 @@ export default function WatchList() {
     <section>
       <header className={s.head}><h2>新品追踪</h2><Link href="/kits/new">新品区 <IconChevronRight size={15}/></Link><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "管理厂商"} · {watch.brands.length}</button></header>
       <div className={s.brands} aria-label="追踪厂商" role="group">
-        {[...new Set([...options,...watch.brands.map(b=>b.name)])].filter((brand,i) => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && i < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
+        {[...new Set([...directory.options,...watch.brands.map(b=>b.name)])].filter((brand,i) => expanded || watch.brands.some(b => b.name === brand) || (!watch.brands.length && i < 5)).map(brand => <FollowBrand key={key + brand} brand={brand} state={state} />)}
       </div>
+      {directory.loading && <p role="status">正在更新公开厂商…</p>}
+      {directory.failed && <div className={s.actions} role="alert">公开厂商列表暂时无法更新<button type="button" onClick={directory.retry}>重试</button></div>}
       <p>追踪后，首页会提醒新收录的型号。清单与追踪仅保存在本机当前浏览器。</p>
     </section>
     {loading && <p role="status">正在更新型号资料…</p>}

@@ -49,6 +49,15 @@ it("重开工作台后本人可选择取消或确认，切号和旧弹窗不能�
     expect(api.queue).toHaveBeenCalledOnce();
     expect(JSON.parse(localStorage.getItem(file)!).stepIndex).toBe(2);
     expect(host.textContent).toBe("已保存");
+    localStorage.setItem(file + ":conflict", JSON.stringify({ ...state, previous: [{ ...state, stepIndex: 1 }] }));
+    await act(async () => { window.dispatchEvent(new Event("storage")); });
+    await click("恢复副本");
+    await click("下一份");
+    expect(host.textContent).toContain("已完成 1 步");
+    await click("确认恢复");
+    expect(JSON.parse(localStorage.getItem(file)!).stepIndex).toBe(1);
+    expect(JSON.parse(localStorage.getItem(file + ":conflict")!).stepIndex).toBe(5);
+    expect(host.textContent).toContain("恢复副本");
   } finally {
     await act(async () => root.unmount());
     localStorage.clear();

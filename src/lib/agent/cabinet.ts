@@ -1,3 +1,4 @@
+import { filteredPage } from "../cabinetPage";
 import type PocketBase from "pocketbase";
 import { cabinetStatusMeta } from "../config";
 import type { CabinetStatus } from "../types";
@@ -12,25 +13,22 @@ export async function readCabinet(
   const text = (v: unknown) =>
     typeof v === "string" ? v.trim().slice(0, 64) : "";
   async function read(physical: boolean) {
-    const search = keyword
-      ? client.filter(
-          physical
-            ? " && (modelName ~ {:q} || brand ~ {:q})"
-            : " && modelName ~ {:q}",
-          { q: keyword },
-        )
-      : "";
-    const result = await client
+    // 只读取本人的固定字段。搜索内容不进入跨站请求、URL 或日志。
+    const limit = physical ? 40 : 20;
+    const signal = AbortSignal.timeout(6000);
+    const readPage = (page:number, size:number) => client
       .collection(physical ? "owned_models" : "virtual_collectibles")
-      .getList(1, physical ? 40 : 20, {
-        filter: filter + search,
-        sort: "-created,id",
-        fields: physical
-          ? "ownerId,brand,modelName,status"
-          : "ownerId,modelName",
-        requestKey: null,
-        signal: AbortSignal.timeout(6000),
+      .getList(page, size, {
+        filter, sort: "-created,id",
+        fields: physical ? "ownerId,brand,modelName,status" : "ownerId,modelName",
+        requestKey: null, signal, cache:"no-store",
       });
+    const term = keyword.trim().toLowerCase();
+    const result = term ? await filteredPage(1, limit, readPage, row => {
+      if (row.ownerId !== uid) throw Error("展柜归属不符");
+      return row;
+    }, row => [row.modelName, physical && row.brand].some(value =>
+      typeof value === "string" && value.toLowerCase().includes(term))) : await readPage(1, limit);
     const items = result.items.map((row) => {
       if (row.ownerId !== uid) throw Error("展柜归属不符");
       const name = text(row.modelName);
