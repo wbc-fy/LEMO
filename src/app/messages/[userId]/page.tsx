@@ -1,8 +1,9 @@
+import { capabilities } from "@/lib/edition/capabilities";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/ui/States";
 import { IconMail } from "@/components/ui/Icons";
 import TopBar from "@/components/ui/TopBar";
-import { domesticEdition, featureFlags } from "@/lib/config";
+import { featureFlags } from "@/lib/config";
 
 export const metadata = { title: "私信对话" };
 
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export default async function MessageChatPage({ params }: Props) {
-  if (domesticEdition) redirect("/messages?tab=messages");
+  if (!capabilities.privateMessages) redirect("/messages?tab=messages");
   if (featureFlags.privateMessages) {
     const { userId } = await params;
     const { default: ChatPane } = await import("@/features/messages/ChatPane");

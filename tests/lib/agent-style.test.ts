@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { KAOMOJI_LIST, moodFace, replyExpression } from "@/lib/agent/kaomoji";
-import { createReplyStyler, stripEmoji } from "@/lib/agent/style";
+import { createReplyStyler, stripEmoji } from "../../services/ai/style";
 
 function styleReply(text: string): string {
   const styler = createReplyStyler();

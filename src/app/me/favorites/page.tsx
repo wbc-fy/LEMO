@@ -1,6 +1,6 @@
 "use client";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { useRestorePosition } from "../useRestorePosition";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
@@ -72,7 +72,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
   const [checkingAccount, setCheckingAccount] = useState(Boolean(ownerId));
   const manageButton = useRef<HTMLButtonElement>(null);
   const positionKey = "lemo.favorites.position:" + (ownerId ?? "guest");
-  const notes = useInteractionCollection(() => loadInteractedNotes(toolsOnly ? [] : favorited), JSON.stringify(favorited));
+  const notes = useInteractionCollection(() => loadInteractedNotes(!capabilities.communityPosts ? [] : favorited), JSON.stringify(favorited));
   const parts = useInteractionCollection(async () => {
     if (!ownerId) return { ids: [], items: [] };
     const { ids, parts } = await loadMyModPartFavorites(ownerId);
@@ -97,7 +97,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
       const saved = JSON.parse(sessionStorage.getItem(positionKey) ?? "null");
       sessionStorage.removeItem(positionKey);
       if (!saved) return;
-      if (Object.hasOwn(categories, saved.category) && !(toolsOnly && saved.category === "note")) setCategory(saved.category);
+      if (Object.hasOwn(categories, saved.category) && !(!capabilities.communityPosts && saved.category === "note")) setCategory(saved.category);
       if (typeof saved.query === "string") setQuery(saved.query);
       if (Number.isSafeInteger(saved.limit) && saved.limit >= PAGE_SIZE) setLimit(saved.limit);
       if (typeof saved.top === "number" && saved.top >= 0) restoreTop.current = saved.top;
@@ -106,10 +106,10 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
 
   const sources = [
     ...(category === "all" || category === "part" ? [{ label: "改件", source: parts }] : []),
-    ...(!toolsOnly && (category === "all" || category === "note") ? [{ label: "笔记", source: notes }] : []),
+    ...(capabilities.communityPosts && (category === "all" || category === "note") ? [{ label: "笔记", source: notes }] : []),
     ...(category === "all" || category === "model" ? [{ label: "模型", source: builds }] : []),
   ];
-  const notesSelected = !toolsOnly && (category === "all" || category === "note");
+  const notesSelected = capabilities.communityPosts && (category === "all" || category === "note");
   const loading = sources.some(({ source }) => source.pending) || (notesSelected && checkingAccount);
   const favoriteReadFailed = ownerId ? hasFavoriteReadFailure(ownerId) : false;
   const hasError = sources.some(({ source }) => source.error);
@@ -168,7 +168,7 @@ function Favorites({ ownerId }: { ownerId: string | null }) {
       <main className="lm-page lm-interaction-list">
 
         <div className="lm-interaction-list__filters" role="group" aria-label="收藏类型">
-          {(Object.keys(categories) as Category[]).filter(key => !toolsOnly || key !== "note").map((type) => (
+          {(Object.keys(categories) as Category[]).filter(key => capabilities.communityPosts || key !== "note").map((type) => (
             <button key={type} type="button" aria-pressed={category === type} onClick={() => {
               setCategory(type);
               setLimit(PAGE_SIZE);

@@ -23,7 +23,7 @@ import { IconGrid, IconWrench } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import dynamic from "next/dynamic";
 import ModelCard from "@/features/build/ModelCard";
-import { useKitRecords } from "@/features/modparts/KitSelector";
+import { useKitRecords } from "@/features/kits/KitSelector";
 import ModPartBuildCard from "@/features/build/ModPartBuildCard";
 import {
   ALL,

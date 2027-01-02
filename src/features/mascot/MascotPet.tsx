@@ -11,6 +11,7 @@
  * 全站显示，用户可随时收起，软键盘弹起时临时避让。
  * 位置：默认右侧探身，只有玩家拖动松手时才保存新位置。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { featureFlags, isFullscreenRoute, mascotConfig, storageKeys } from "@/lib/config";
@@ -19,7 +20,6 @@ import { rewardTap, tapLevel, watchTapLevel } from "@/features/agent/readState";
 import { createTapLines } from "./tapLines";
 import MascotBubble from "./MascotBubble";
 import { useToast } from "@/components/ui/Toast";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import { showUnsupported, unsupportedMessage } from "./unsupported";
 import { useMascotStore, type MascotMood, type MascotPos } from "./mascotStore";
 
@@ -118,7 +118,7 @@ export default function MascotPet() {
   const lastKit = useRef<string | undefined>(undefined);
   const showPet = !pathname.startsWith("/build/");
   useEffect(() => {
-    if (!toolsOnly && featureFlags.mascot && enabled && showPet && !inAgent) return watchTapLevel();
+    if (capabilities.mascotInteraction && featureFlags.mascot && enabled && showPet && !inAgent) return watchTapLevel();
   }, [enabled, showPet, inAgent]);
 
   /* 软键盘：useKeyboardInset 写 html 上的 CSS 变量，这里观察变量值决定隐藏 */
@@ -217,7 +217,7 @@ export default function MascotPet() {
     const now = performance.now();
     const group = tapGroup.current;
     // 连点只续期，不重抽台词或从头播放动作。爱心和每日计分仍按实际点击处理。
-    if (!toolsOnly) void rewardTap();
+    if (capabilities.mascotInteraction) void rewardTap();
     scatter(left, top);
     if (group && bubble?.kind === "react" && bubble.text === group.line && s.mood === group.mood &&
         now - group.at <= mascotConfig.tapGapMs && group.remaining > 0) {
@@ -395,7 +395,7 @@ export default function MascotPet() {
   };
 
   const openChat = () => {
-    if (toolsOnly) return showUnsupported();
+    if (!capabilities.mascotInteraction) return showUnsupported();
     setBubble(null);
     /* 交接入口页：/agent 是全屏路由，进去后读不到「从哪来」。只记路径，
        文案和资源名都由服务端白名单重查（路线图 D1）。 */

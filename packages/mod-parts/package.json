@@ -11,7 +11,9 @@
     "./jobs": "./jobs.ts",
     "./model-upload": "./model-upload.ts",
     "./job-client": "./job-client.ts",
-    "./links": "./links.ts"
+    "./links": "./links.ts",
+    "./discovery": "./discovery.ts",
+    "./designers": "./designers.ts"
   },
   "peerDependencies": {
     "pocketbase": "^0.28.1",

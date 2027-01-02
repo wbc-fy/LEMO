@@ -1,5 +1,6 @@
 "use client";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
@@ -15,7 +16,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { hideProfileDetails } from "@/lib/api/account";
 import { isDemoSession } from "@/lib/pocketbase";
 import { clearSearches, savesSearches, setSearchSaving } from "@/lib/searchPrivacy";
-import { domesticEdition, featureFlags } from "@/lib/config";
+import { featureFlags } from "@/lib/config";
 import { IconChevronRight } from "@/components/ui/Icons";
 
 const AgeSheet = dynamic(() => import("@/features/youth/Youth").then(m => m.AgeSheet));
@@ -122,7 +123,7 @@ export default function PrivacyPage() {
         <div className="lm-panel">
           {account && <AgeSettings key={account.id} initiallyOpen={ageLink} />}
           {!account && ready && ageLink && <Row href="/login?returnTo=/me/privacy/youth" label="登录后确认年龄" />}
-          {account && domesticEdition && <Link prefetch={false} href="/community?manage=1" className="lm-list-item">
+          {account && capabilities.managePairing && <Link prefetch={false} href="/community?manage=1" className="lm-list-item">
             <span className="lm-list-item__main">跨站数据授权</span><IconChevronRight size={16} />
           </Link>}
           {account && <Row href="/me/privacy/rights" label="个人信息查阅、导出与申请" />}

@@ -1,8 +1,8 @@
 "use client";
 
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
-import { domesticEdition, featureFlags } from "@/lib/config";
+import { capabilities } from "@/lib/edition/capabilities";
+import { featureFlags } from "@/lib/config";
 import { showUnsupported } from "@/features/mascot/unsupported";
 
 /**
@@ -82,7 +82,7 @@ export default function PostHead({ post }: { post: Post }) {
   }, [isOwn, post.authorId]);
 
   const onFollow = async () => {
-    if (toolsOnly && !followed) return showUnsupported();
+    if (!capabilities.follow && !followed) return showUnsupported();
     const next = await toggleFollow(post.authorId);
     setFollowed(next);
     toast.show(next ? "已关注" : "已取消关注", next ? "success" : "info");
@@ -117,7 +117,7 @@ export default function PostHead({ post }: { post: Post }) {
   };
 
   const onPrivateShare = async () => {
-    if (domesticEdition) {
+    if (!capabilities.privateMessages) {
       // 先卸下模态遮罩，再让小乐提示。此分支不复制链接、不跳转。
       setShareOpen(false);
       requestAnimationFrame(() => showUnsupported());
@@ -272,7 +272,7 @@ export default function PostHead({ post }: { post: Post }) {
         <div className="lm-sharesheet__divider" />
 
         <div className="lm-sharesheet__grid lm-sharesheet__grid--tools">
-          {(domesticEdition || featureFlags.privateMessages) && <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
+          {(!capabilities.privateMessages || featureFlags.privateMessages) && <button type="button" className="lm-sharesheet__item" onClick={() => void onPrivateShare()}>
             <span className="lm-sharesheet__tool">
               <IconSend size={22} />
             </span>

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CabinetKitPicker } from "@/features/cabinet/CabinetKitPicker";
-import { useCabinetKitState } from "@/features/modparts/KitMarket";
+import { useCabinetKitState } from "@/features/cabinet/useCabinetKits";
 import type { OwnedModel } from "@/lib/types";
 
 const api = vi.hoisted(() => ({
@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/features/auth/useAuth", () => ({ useAuth: () => ({ user: { id: api.uid } }) }));
 vi.mock("@/lib/api/cabinet", () => api);
 vi.mock("@/lib/api/kits/search", () => ({ kitsByIds: async () => [{ id: "kit-a", name: "试作机" }] }));
-vi.mock("@/features/modparts/KitSelector", () => ({ default: () => null }));
+vi.mock("@/features/kits/KitSelector", () => ({ default: () => null }));
 
 const key = (uid: string) => "lemo.cabinet.kits.v1." + uid;
 afterEach(() => {

@@ -8,7 +8,7 @@ import Button from "@/components/ui/Button";
 import Cover from "@/components/ui/Cover";
 import TopBar from "@/components/ui/TopBar";
 import { EmptyState } from "@/components/ui/States";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import { buildTrendLine } from "@/features/modparts/creatorTrendLine";
 import {
   fetchModStats, loadMyModParts, loadMyUploadJobs,

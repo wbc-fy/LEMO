@@ -1,7 +1,8 @@
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
-import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 import { communitySections } from "@/features/kits/siteListing";
 import TagResults from "./TagResults";
@@ -52,7 +53,7 @@ export default async function TagPage({ searchParams }: { searchParams: Promise<
   }
   const tag = siteTag(type, value);
   if (!tag) notFound();
-  const visible = toolsOnly ? tabs.filter(([name]) => name !== "posts") : tabs;
+  const visible = !capabilities.communityPosts ? tabs.filter(([name]) => name !== "posts") : tabs;
   const current = visible.find(([name]) => name === tab) ?? visible[0];
   const base = tagHref(tag.kind, tag.value);
   const info = await describeTag(tag);

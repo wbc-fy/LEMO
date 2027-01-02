@@ -15,6 +15,7 @@
  * 3D 入口用 canPreviewModPart 判「真能预览」，票据路径没加工完的作品不挂空入口。
  * 店铺：展示作品关联的作者店铺，停用渠道不展示。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import ClaimLink from "@/features/copyright/ClaimLink";
 import DesignerBadges from "@/features/modparts/DesignerBadges";
 import Link from "next/link";
@@ -38,13 +39,13 @@ import ShareWorkButton from "@/features/modparts/ShareWorkButton";
 import FavoritePartButton from "@/features/modparts/FavoritePartButton";
 import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import { PartInstances, PairedInstances } from "@/features/modparts/PartInstances";
-import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
-import { apiConfig, domesticEdition, featureFlags, modPartLicenseMeta } from "@/lib/config";
+import { apiConfig, featureFlags, modPartLicenseMeta } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { PartBuyButton, PartBuyEntry } from "@/features/modparts/PartBuyEntry";
 
@@ -130,7 +131,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ③ 标题 / 品类与适配胶囊 / 介绍 */}
         <div className="lm-work__summary lm-col lm-col--loose">
           <h1 className="lm-title">{part.title}</h1>
-          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>{toolsOnly ? "查看相关藏品" : "查看相关帖子和藏品"} →</Link>
+          <Link className="lm-note-view__tag" href={tagHref("part", part.id)}>{!capabilities.communityPosts ? "查看相关藏品" : "查看相关帖子和藏品"} →</Link>
           <div className="lm-work-info">
             {part.category && <span>{part.category}</span>}
             <span>{hasModel ? "3D 体验" : "图文展示"}</span>
@@ -217,7 +218,7 @@ export default async function ModPartDetailPage({ params }: Props) {
           ) : demo ? (
             <Link href="/mod-parts" className="lm-btn lm-btn--primary">更多改件</Link>
           ) : (
-            <DiscussionLink className="lm-btn lm-btn--primary">{domesticEdition ? "查看评论" : "评论作品"}</DiscussionLink>
+            <DiscussionLink className="lm-btn lm-btn--primary">{!capabilities.reply ? "查看评论" : "评论作品"}</DiscussionLink>
           )}
         </div>
       </div>

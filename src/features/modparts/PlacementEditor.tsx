@@ -19,7 +19,7 @@ import { persistedToken } from "@/lib/pocketbase";
 import type { ModDisplayBody, ModPart, ModPlacement } from "@/lib/types";
 import { DisplayBody, DisplayModeField } from "./displayBodies";
 import { FitToView, ModelScene } from "./glbScene";
-import { modPartCover } from "./ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import { PartInspectPanel } from "./PartInspect";
 import { clampPlacement, DEFAULT_PLACEMENT, SLIDER_BOUNDS, STAND_VERSION, degToRad, radToDeg } from "./placement";
 

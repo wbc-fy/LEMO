@@ -5,6 +5,8 @@
   "exports": {
     "./drawerGesture": "./drawerGesture.ts",
     "./Icons": "./Icons.tsx",
-    "./mobileGesture": "./mobileGesture.ts"
+    "./mobileGesture": "./mobileGesture.ts",
+    "./useDrawerMotion": "./useDrawerMotion.ts",
+    "./useTouchPress": "./useTouchPress.ts"
   }
 }

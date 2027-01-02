@@ -12,7 +12,7 @@ import { brandCategories } from "@/lib/brandCategories";
 import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";
 import type { Kit } from "@/lib/types";
-import { Picker as KitPicker } from "@/features/modparts/KitSelector";
+import { Picker as KitPicker } from "@/features/kits/KitSelector";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { siteKit, selectSiteKit, withoutKit, partCountOf, unavailable } from "@lemo/cabinet/links";
 import { useTagNames } from "./CollectionTagLinks";

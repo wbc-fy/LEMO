@@ -140,6 +140,7 @@ export function plan(files, force = "") {
   if (!full && units.size && [...active].some(key => key !== "background")) {
     units.add("workspace-boundaries.test.ts");
     units.add("module-graph.test.ts");
+    units.add("product-trunk.test.ts");
   }
   const unit = full ? [] : [...units].sort();
   const pb = full ? [] : union("pb").map(pbPath);

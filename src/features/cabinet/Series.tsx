@@ -18,30 +18,6 @@ import { Poster } from "./CabinetExport";
 import { cabinetName } from "./ExhibitTools";
 
 import { useBooks, normal, image, type Product, type Guide, type Mode } from "./catalogBooks";
-export function BatchEntry({ close }: { close: () => void }) {
-  const c = useContext(JournalContext),
-    [open, show] = useState(false);
-  if (!c?.own || !c.ready) return null;
-  return (
-    <>
-      <button className={s.line} onClick={() => show(true)}>
-        <IconBook size={18} />
-        资料库与批量入柜
-        <IconChevronRight size={16} />
-      </button>
-      {open && (
-        <LibrarySection
-          batch
-          close={() => {
-            show(false);
-            close();
-          }}
-          cancel={() => show(false)}
-        />
-      )}
-    </>
-  );
-}
 export function LibrarySection({
   batch = false,
   close,

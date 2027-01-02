@@ -1,5 +1,6 @@
 "use client";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import { canPublish } from "@/lib/phoneGate";
 import { confirmAction } from "@/components/ui/ActionDialog";
 import Link from "next/link";
@@ -13,12 +14,11 @@ import SearchInput from "@/components/ui/SearchInput";
 import { EmptyState } from "@/components/ui/States";
 import TopBar from "@/components/ui/TopBar";
 import { useToast } from "@/components/ui/Toast";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import { deleteModPart, loadJobSummaries, loadMyModParts, setModPartStatus, type ModJobSummary } from "@/lib/api/modparts";
 import { featureFlags } from "@/lib/config";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
 import { useAuth } from "@/features/auth/useAuth";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import { persistedUserId, sessionUserId } from "@/lib/pocketbase";
 import type { ModPart } from "@/lib/types";
 
@@ -60,7 +60,7 @@ export default function MyPartsPage() {
       </>
     )}>
       <MySubmissions key={owner ?? "guest"} owner={owner}
-        canManage={!toolsOnly || (!!owner && user?.id === owner && user.isAdmin === true)} />
+        canManage={capabilities.memberPartPublishing || (!!owner && user?.id === owner && user.isAdmin === true)} />
     </Suspense>
   );
 }
@@ -118,7 +118,7 @@ function MySubmissions({ owner, canManage }: { owner?: string | null; canManage:
     setLoading(true);
     setLoadingJobs(true);
     setError("");
-    void loadMyModParts(toolsOnly ? { all: true } : undefined).then((result) => {
+    void loadMyModParts(!capabilities.memberPartPublishing ? { all: true } : undefined).then((result) => {
       if (!active) return;
       if (result.data) setRows(result.data);
       else setError(result.error || "投稿加载失败，请重试。");

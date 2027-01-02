@@ -6,13 +6,14 @@
  * 本人不显示。国内入口交给小乐提示，其他站点非远程 → toast info；
  * 未登录 → /login。Q1 拍板=登录即可互发（无关注/粉丝关系链门槛）。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { IconMail } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/features/auth/useAuth";
 import { showUnsupported } from "@/features/mascot/unsupported";
-import { domesticEdition, featureFlags } from "@/lib/config";
+import { featureFlags } from "@/lib/config";
 
 export default function DMButton({ profileUserId }: { profileUserId: string }) {
   const router = useRouter();
@@ -20,10 +21,10 @@ export default function DMButton({ profileUserId }: { profileUserId: string }) {
   const { user, isLoggedIn, isRemote, ready } = useAuth();
   const isSelf = Boolean(user?.id) && user?.id === profileUserId;
 
-  if (isSelf || (!domesticEdition && !featureFlags.privateMessages)) return null;
+  if (isSelf || (capabilities.privateMessages && !featureFlags.privateMessages)) return null;
 
   const onClick = () => {
-    if (domesticEdition) return showUnsupported();
+    if (!capabilities.privateMessages) return showUnsupported();
     if (!ready || !isRemote) {
       toast.show("离线时无法发送私信", "info");
       return;

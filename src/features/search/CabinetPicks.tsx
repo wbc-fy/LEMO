@@ -4,7 +4,7 @@ import Button from "@/components/ui/Button";
 import { useAuth } from "@/features/auth/useAuth";
 import { siteKit, siteLink } from "@lemo/cabinet/links";
 import ModPartCard from "@/features/modparts/ModPartCard";
-import { ownedKitIds } from "@/features/modparts/KitMarket";
+import { ownedKitIds } from "@/features/cabinet/useCabinetKits";
 import { kitsByIds } from "@/lib/api/kits/search";
 import { listModPartsPage } from "@/lib/api/modparts";
 import { kitUrl } from "@/lib/kitMarket";

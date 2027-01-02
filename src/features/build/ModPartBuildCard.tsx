@@ -10,7 +10,7 @@ import { fitLabel } from "@/lib/modPartFits";
 import Link from "next/link";
 import Cover from "@/components/ui/Cover";
 import { LicenseBadge } from "@/components/ui/Badges";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import type { Kit, ModPart } from "@/lib/types";
 
 export default function ModPartBuildCard({

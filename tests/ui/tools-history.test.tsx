@@ -23,7 +23,7 @@ vi.mock("@/lib/api/posts", () => ({
   loadMyPosts: api.posts, readPostDraft: api.read, clearPostDraft: api.clear, postDraftOwnerId: () => api.owner,
 }));
 vi.mock("@/features/copyright/Declaration", () => ({ blankRights: {} }));
-vi.mock("@/features/modparts/ModPartCard", () => ({ modPartCover: () => null }));
+vi.mock("@/lib/modPartCover", () => ({ modPartCover: () => null }));
 vi.mock("@/lib/phoneGate", () => ({ canPublish: vi.fn() }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ show: api.toast }) }));
 vi.mock("@/components/ui/Cover", () => ({ default: () => null }));

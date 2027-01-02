@@ -1,6 +1,6 @@
 "use client";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import { AppEntry } from "@/features/pwa/WebApp";
 
 import { navigateFromLayer } from "@/components/ui/useBackLayer";
@@ -71,8 +71,8 @@ const QUICK_LINKS: { icon: (p: IconProps) => React.ReactElement; label: string; 
   { icon: IconHeart, label: "喜欢", href: "/me/likes" },
   {
     icon: IconMail,
-    label: toolsOnly ? "通知" : "消息",
-    href: toolsOnly ? "/notifications" : "/messages",
+    label: !capabilities.messageInbox ? "通知" : "消息",
+    href: !capabilities.messageInbox ? "/notifications" : "/messages",
   },
 ];
 
@@ -159,7 +159,7 @@ export default function MePage() {
     setStats(null);
     setLikes(null);
     setNoteCount(null);
-    if (toolsOnly) return;
+    if (!capabilities.socialProfile) return;
     void getUserStats(id).then((s) => {
       if (live) setStats(s);
     });
@@ -282,7 +282,7 @@ export default function MePage() {
 
               {user.bio && <p className="lm-me__bio lm-ellipsis-2">{user.bio}</p>}
               {/* ② 真实统计：加载中「—」，不拿 0 冒充 */}
-              {!toolsOnly && <div className="lm-me__stats">
+              {capabilities.socialProfile && <div className="lm-me__stats">
                 {[
                   { label: "笔记", value: noteCount == null ? "—" : formatCount(noteCount), href: "/me/posts" },
                   { label: "粉丝", value: stats ? formatCount(stats.followers) : "—", href: "/me/follows?tab=followers" },
@@ -300,7 +300,7 @@ export default function MePage() {
 
               {/* ③ 四个快捷入口（指南 13：展柜 / 收藏 / 喜欢 / 消息） */}
               <nav className="lm-me__quick" aria-label="常用入口">
-                {QUICK_LINKS.filter(item => !toolsOnly || ["/cabinet", "/me/favorites", "/notifications"].includes(item.href)).map(({ icon: Icon, label, href }) => (
+                {QUICK_LINKS.filter(item => capabilities.socialProfile || ["/cabinet", "/me/favorites", "/notifications"].includes(item.href)).map(({ icon: Icon, label, href }) => (
                   <Link key={href} href={href} className="lm-me__quick-item">
                     <Icon size={24} strokeWidth={1.7} aria-hidden />
                     <span>{label}</span>
@@ -309,14 +309,14 @@ export default function MePage() {
               </nav>
 
             </section>
-            {!toolsOnly && apiConfig.backend !== "mock" && <GrowthCard key={"growth-" + user.id} owner={user.id} />}
+            {capabilities.socialProfile && apiConfig.backend !== "mock" && <GrowthCard key={"growth-" + user.id} owner={user.id} />}
             <RecentShelf key={user.id} ownerId={user.id} handle={user.handle} />
             </div>
             <div className="lm-me__manage">
 
             {/* ④ 创作者中心：投稿与数据集中在这里（功能开关关掉时整块不渲染） */}
-            {toolsOnly && user.isAdmin && <Link className="lm-list-item" href="/publish/mod-part">发布改件</Link>}
-            {!toolsOnly && featureFlags.modPartsIndex ? (
+            {!capabilities.socialProfile && user.isAdmin && <Link className="lm-list-item" href="/publish/mod-part">发布改件</Link>}
+            {capabilities.socialProfile && featureFlags.modPartsIndex ? (
               <section className="lm-me__creator" aria-labelledby="me-creator-title">
                 <Link prefetch={false} href="/me/parts" className="lm-me__creator-head">
                   <h2 id="me-creator-title">创作者中心</h2>

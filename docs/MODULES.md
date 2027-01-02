@@ -13,6 +13,20 @@
 
 跨包调用使用 `@lemo/包名/公开入口`。包内文件只能按已登记的依赖引用。新业务先在对应包实现，再在应用层组装。单一内部调用方直接引用实现，已有多处消费的稳定入口、工具链入口和需要注入运行环境的适配器可以保留。删除入口前同时查脚本、测试替身与动态导入。
 
+## 两端共用一条产品主线
+
+两站通过[同一构建脚本](../apps/build.mjs)编译同一份页面。完整站覆盖全部产品流程，国内站按能力裁剪。新增功能先实现共用流程，再验国内端的不可见、不可读和不可写路径。
+
+| 变更 | 实现入口 | 边界 |
+| --- | --- | --- |
+| 发行与账号 | [网页构建](../apps/web.mjs)、[产品配置](../src/lib/edition/product.ts)、[页面能力](../src/lib/edition/capabilities.ts) | 页面读取功能名称。国内版本与工具账号模式各自判定，未配对时不能因缺少配对标记而开放写入。凭据、来源和数据权限由路由及后端复核 |
+| 型号和展柜 | [型号选择器](../src/features/kits/KitSelector.tsx)、[展柜持有状态](../src/features/cabinet/useCabinetKits.ts)、[改件封面](../src/lib/modPartCover.ts) | 型号列表不导入整张改件卡片。入柜弹层、外部行情继续按需加载 |
+| 改件发现 | [快照和分页](../packages/mod-parts/discovery.ts)、[设计师聚合](../packages/mod-parts/designers.ts) | 页面提供分类、来源和会话存储。跨站型号跳过本机缓存，旧版本继续校验分类、投影和排序 |
+| 小乐 | [型号指代与证据措辞](../services/ai/knowledge/catalog-rules.ts)、[回答完成处理](../services/ai/chat/turn.ts) | 应用注入词表。聊天路由先结算，再处理成功回答。新回答未落库时保留旧回答，重新生成不计奖励 |
+| 交互 | [触屏按压](../packages/ui/useTouchPress.ts)、[抽屉拖动](../packages/ui/useDrawerMotion.ts)、[日志图片和海报](../src/features/cabinet/JournalMedia.tsx)、[批量入柜](../src/features/cabinet/BatchEntry.tsx)、[评论互动](../src/features/feed/CommentReactions.tsx) | 触摸行为共用，业务界面持有账号和提交状态 |
+
+[产品主线测试](../tests/lib/product-trunk.test.ts)核对两个构建目标、功能矩阵与来源拒绝。[依赖检查](../scripts/lib/model-dependents.mjs)校验业务间可用入口和延迟加载。完整账号和数据隔离由双站浏览器与双库集成回归验证。
+
 ## 跨端复用入口
 
 [预拼装存档](../packages/assembly/sessions.ts) 管本机分键和合并，[展柜关系](../packages/cabinet/links.ts) 管快捷添加和完整编辑，[改件排序](../packages/mod-parts/sort.ts) 供用户与设计师共用。[本站目录](../src/features/kits/siteListing.ts) 组合原型号库匹配、推荐和报价。配对回归见[浏览器](../tests/e2e/specs/shared-account.spec.ts)和[双库](../tests/pocketbase/shared-account.integration.mjs)。
@@ -91,7 +105,7 @@
 | [api-client](../packages/api-client/) | 行记录处理、请求选项、超时信号、双站路径与集合归属 | PocketBase 客户端、网络请求和错误处理 |
 | [community](../packages/community/) | 帖子分页、评论编号与楼层分组、私信游标、分页和时间线合并 | 会话校验、屏蔽关系、消息读取与界面更新 |
 
-三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。[后台加载器](../src/features/admin/AdminLoader.tsx)和[原有准入入口](../src/lib/api/admin/overview.ts)转发到同一份实现。
+三包仍执行全量检查。安卓外壳配置在 [android-cn](../apps/android-cn/)，原 `mobile/capacitor.config.ts` 继续提供工具链入口。两站的安装清单和引导由 [pwa-cn](../apps/pwa-cn/) 提供。[admin](../apps/admin/) 保留原鉴权和面板切换，页面路由仍在 `src/app/admin`。路由直接加载[后台守卫](../apps/admin/AdminLoader.tsx)，[准入接口](../src/lib/api/admin/overview.ts)继续兼容既有调用方。
 
 ### 四个核心业务的调用边界
 
@@ -150,7 +164,7 @@
 | 用户动作和入口 | 数据归属与依赖 | 失败时的行为与验收 |
 | --- | --- | --- |
 | [逛模型库](../src/features/kits/)或[全站搜索](../src/features/search/) | [型号查询](../src/lib/api/kits/search.ts) → [检索路由](../src/app/api/search/kits/) → [服务端索引](../src/lib/kitIndex.server.ts)。PB 的 `kits` 与[目录任务](../scripts/ops/catalog/)提供档案和补充资料。入柜、帖子、改件按型号 ID 关联。[旧查询入口](../src/lib/api/modparts/kitSearch.ts)复用同一模块，搜索历史的[存储键](../src/lib/searchHistory.ts)与[清理](../src/lib/searchPrivacy.ts)兼容旧版本 | 条码直达正确版本，取消旧词后不覆盖新结果，失败可重试。[列表与返回](../tests/e2e/specs/kit-library.spec.ts)、[搜索一致性](../tests/e2e/specs/trust.spec.ts)、[取消查询](../tests/lib/kit-search-speed.test.ts) |
-| 查看展柜标记、为藏品关联机体 | 列表、详情和想买页只读[关联状态](../src/features/modparts/KitMarket.tsx)。[藏品绑定面板](../src/features/cabinet/CabinetKitPicker.tsx)确认关联后才清理[旧版本机关联](../src/features/cabinet/kitLinks.ts) | 切号后不能显示前一账号的标记，绑定失败保留本机关联。[依赖检查](../tests/perf/cabinet-kit-imports.test.ts)确保浏览时无需加载选择器 |
+| 查看展柜标记、为藏品关联机体 | 列表、详情和想买页只读[关联状态](../src/features/cabinet/useCabinetKits.ts)。[藏品绑定面板](../src/features/cabinet/CabinetKitPicker.tsx)确认关联后才清理[旧版本机关联](../src/features/cabinet/kitLinks.ts) | 切号后不能显示前一账号的标记，绑定失败保留本机关联。[依赖检查](../tests/perf/cabinet-kit-imports.test.ts)确保浏览时无需加载选择器 |
 | [提交标签](../src/features/kitTags/)或[查看报价](../src/features/kits/KitPrices.tsx) | 标签经[审核台](kit-tag-review.md)决定。行情由[采价任务](KIT_PRICES.md)、[扩展](../extensions/lemo-prices/README.md)和[服务端规则](../backend/pb_hooks/kit-prices.pb.js)协作 | [标签审核](../tests/pocketbase/kit-tags.integration.mjs)区分提案与生效值。[报价核验](../tests/pocketbase/quotes.integration.mjs)区分待审、来源缺失与实际价格 |
 
 ## 改件与加工
@@ -182,7 +196,7 @@
 - [作品授权](../src/features/copyright/)与[版权通知、申辩和处置](../src/app/copyright/page.tsx)通过[版权钩子](../backend/pb_hooks/_copyright.js)处理，参见[处置步骤](COPYRIGHT.md)。
 - [运营后台](../apps/admin/)先查当前管理员身份。[用户与敏感词](../apps/admin/api/users.ts)、[巡查](../apps/admin/api/moderation.ts)、[内容维护](../apps/admin/api/content.ts)、[举报](../src/features/reports/)和[处置](../apps/admin/api/governance.ts)分工。论坛笔记查 `posts`，图文作品查 `mod_parts`。核对[权限保护](../tests/hooks/guard.test.ts)、[待审列表](../tests/e2e/specs/part-review.spec.ts)和[审计](../tests/hooks/reportsaudit.test.ts)。
 - [官方机构](../src/features/official/)经[机构接口](../src/lib/api/orgs.ts)维护 `orgs` 和认领申请。验收时对照申请人、管理员和访客，申请期间不能获得已认证机构的权限。
-- [自动化接口](../src/app/api/admin/automation/route.ts) → [宿主机套接字](../scripts/ops/lemo-automation.socket) → [任务控制程序](../scripts/ops/automation.py)。[后台回归](../tests/e2e/specs/automation.spec.ts)核对确认后才提交、缺失指标可识别。受理后还要查任务日志及产物，[运维测试](../scripts/ops/test_automation.py)用隔离环境执行。
+- [自动化接口](../src/app/api/admin/automation/route.ts) → [任务校验](../apps/admin/automation.ts) → [宿主机套接字](../scripts/ops/lemo-automation.socket) → [任务控制程序](../scripts/ops/automation.py)。[后台回归](../tests/e2e/specs/automation.spec.ts)核对确认后才提交、缺失指标可识别。受理后还要查任务日志及产物，[运维测试](../scripts/ops/test_automation.py)用隔离环境执行。
 
 ## 部署与恢复
 

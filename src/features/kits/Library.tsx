@@ -25,7 +25,7 @@ import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import { IconGrid, IconRows } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
-import { useCabinetKitState } from "@/features/modparts/KitMarket";
+import { useCabinetKitState } from "@/features/cabinet/useCabinetKits";
 import { useKitWatch } from "./useKitWatch";
 import { lookBoosts } from "@lemo/model-library/kitLooks";
 import { profile, tuning, visitsFor } from "@/lib/discovery";

@@ -1,6 +1,6 @@
 "use client";
 
-import { toolsOnly } from "@/lib/api/core/site-routing";
+import { capabilities } from "@/lib/edition/capabilities";
 import { showUnsupported } from "@/features/mascot/unsupported";
 
 import { useEffect, useRef, useState } from "react";
@@ -67,7 +67,7 @@ export function usePartReaction(
   }, [kind, ownerId, partId, scope]);
 
   async function toggle() {
-    if (toolsOnly && kind === "like" && !(state.status === "ready" && state.active)) return showUnsupported();
+    if (!capabilities.reactions && kind === "like" && !(state.status === "ready" && state.active)) return showUnsupported();
     if (!isLoggedIn) {
       router.push(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;

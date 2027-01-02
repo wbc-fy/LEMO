@@ -1,4 +1,5 @@
 "use client";
+import { capabilities } from "@/lib/edition/capabilities";
 import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
 
 
@@ -18,7 +19,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import { isArchivedForumPost } from "@/lib/edition";
 import { deletePost, loadMyPosts, republishDraft, type ManagedPost } from "@/lib/api/posts";
-import { apiConfig, domesticEdition, postStatusMeta, storageKeys } from "@/lib/config";
+import { apiConfig, postStatusMeta, storageKeys } from "@/lib/config";
 import { sessionUserId } from "@/lib/pocketbase";
 import { parsePBDate, timeAgo } from "@/lib/utils";
 
@@ -232,7 +233,7 @@ function PostList({ authorId }: { authorId: string }) {
                     {menu.status === "draft" ? "继续编辑" : "编辑笔记"}
                   </Link>
                 )}
-                {menu.status === "draft" && menu.modNote && (!domesticEdition || menu.board === "广场") ? (
+                {menu.status === "draft" && menu.modNote && (capabilities.editNotes || menu.board === "广场") ? (
                   <div>
                       {menu.board === "广场" && (
                         <Declaration value={rights.id === menu.id ? rights.value : blankRights}

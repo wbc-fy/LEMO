@@ -6,7 +6,7 @@ import {
   CATALOG_PROMPT,
 } from "../../src/lib/knowledge/catalog-tools";
 import { plannedProvider } from "../../src/lib/knowledge/catalog-planner";
-import { deepseekProvider } from "../../src/lib/agent/providers/deepseek";
+import { deepseekProvider } from "../../services/ai/providers/deepseek";
 import { runAgent } from "../../src/lib/agent/orchestrator";
 import type { ChatMessage } from "../../src/lib/agent/providers/types";
 it.skipIf(process.env.LEMO_LIVE_VISUAL !== "yes")(

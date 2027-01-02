@@ -1,7 +1,8 @@
 "use client";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import { notificationFilter } from "@/lib/api/notifications";
-import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 import { watchSiteTopic } from "@/lib/api/core/site-refresh";
 import { useEffect, useSyncExternalStore } from "react";
 import { featureFlags } from "@/lib/config";
@@ -42,7 +43,7 @@ export default function LiveAlerts() {
       }, { filter: 'recipientId="' + owner + '"' }),
       client.collection("notifications").subscribe("*", event => {
         if (event.action !== "delete" && event.record.ownerId === owner)
-          alert(toolsOnly ? "有新通知" : "有新互动或通知");
+          alert(!capabilities.socialNotifications ? "有新通知" : "有新互动或通知");
       }, { filter: notificationFilter(owner) }),
     ]).then(() => { if (!active) stop(); }).catch(() => {
       stop();

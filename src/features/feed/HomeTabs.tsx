@@ -16,6 +16,7 @@
  * 对账，剔除已查无行的副本（管理员删帖是服务器硬删、碰不到本机副本，不对账则首页
  * 永远残留一张点进去 404 的卡）。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { defaultTaste } from "./recommend";
@@ -30,7 +31,6 @@ import Tabs, { usePullBar } from "@/components/ui/Tabs";
 import { IconSliders } from "@/components/ui/Icons";
 import { SkeletonRows } from "@/components/ui/States";
 import AdCard from "@/features/feed/AdCard";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
 import PlazaFeedLoader from "@/features/feed/PlazaFeedLoader";
 import { getVisibleLocalPosts, reconcileLocalPosts } from "@/lib/api/posts/local";
@@ -64,7 +64,7 @@ const OfficialOrgsPanel = dynamic(() => import("@/features/feed/OfficialOrgsPane
 /* 一级频道：发现 / 关注 / 资讯 / 官方（指南 01）。关注流只读真实 follows 关系，
    未登录与无关注时给空态，不掺演示数据。
    分类筛选沿用原有交互（渠道条左端「分类」开关 → 可收起的 chip 行），本步不动。 */
-const channels = toolsOnly ? homeTabs.filter(t => t.key === "plaza" || t.key === "news") : [
+const channels = !capabilities.communityFeed ? homeTabs.filter(t => t.key === "plaza" || t.key === "news") : [
   homeTabs[0],
   { key: "following", label: "关注" },
   ...homeTabs.slice(1),
@@ -187,7 +187,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
      只有显式点「全部」chip 才清除筛选。 */
   /* 官方面板列的是 Organization（无 tags 概念），分类对它无意义 → 整个控件不渲染，
      而不是渲染一个点了没反应的按钮。绝对定位在左端 44px 预留位内，隐藏不推移居中标签 */
-  const showCatFilter = !toolsOnly && activeTab !== "official" && activeTab !== "news";
+  const showCatFilter = capabilities.communityFeed && activeTab !== "official" && activeTab !== "news";
   /* 论坛面板内部状态：板块筛选 + 排序 + 只看精华（批次11 补充：贴吧精华区） */
   const [board, setBoard] = useState<string>("全部");
   const [sort, setSort] = useState<string>("lastReply");
@@ -292,7 +292,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
   };
 
   useEffect(() => {
-    if (!toolsOnly) setLocalPosts(getVisibleLocalPosts());
+    if (capabilities.communityFeed) setLocalPosts(getVisibleLocalPosts());
     /* 旧链接 /?q= 兼容：进入首页时同步为过滤关键词（新入口已统一跳 /search） */
     const params = new URLSearchParams(window.location.search);
     if (params.get("tab") === "news") {
@@ -306,7 +306,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
        无条件前置合并进两个流 —— 不对账则首页永远挂着一张点进去 404 的卡。
        返回 null = 远程不可达/查询失败（拿不到服务器真相时绝不隐藏用户内容） */
     void reconcileLocalPosts().then((stale) => {
-      if (stale && !toolsOnly) setLocalPosts(getVisibleLocalPosts());
+      if (stale && capabilities.communityFeed) setLocalPosts(getVisibleLocalPosts());
     });
   }, []);
 
@@ -320,7 +320,7 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
 
   return (
     <ChannelLayout control={bar} suppressDirUntil={suppressDirUntil}
-      pinned={toolsOnly || searchOpen || catOpen || !!keyword.trim()} toolbar={
+      pinned={!capabilities.communityFeed || searchOpen || catOpen || !!keyword.trim()} toolbar={
         <div className="lm-channelbar__inner">
           <div className="lm-channelbar__row">
             {/* 分类筛选开关（左端，与右端搜索按钮对称，都落在 44px 预留位内 → 居中标签光轴不位移） */}
@@ -415,8 +415,8 @@ export default function HomeTabs({ plazaInitial, ads }: HomeTabsProps) {
               </section>
             ) : null}
 
-            {!toolsOnly && featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
-            {toolsOnly ? <ToolHighlights /> : <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />}
+            {capabilities.communityFeed && featureFlags.modPartsIndex && activeTab === "plaza" && !plazaFilter.keyword && !plazaFilter.category && <><WatchNotice /><CabinetDiscovery /></>}
+            {!capabilities.communityFeed ? <ToolHighlights /> : <PlazaFeedLoader taste={taste} onFeedItems={setFeedItems} hideAds={hideAds} initial={plazaInitial} keyword={plazaFilter.keyword} category={plazaFilter.category} localPosts={localPosts} />}
           </div>
 
           {/* ============ 面板二：关注（只读真实关注关系） ============ */}

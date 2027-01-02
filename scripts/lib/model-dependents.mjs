@@ -31,6 +31,8 @@ export function loadCompiler(ci = false) {
 // 这些读写模块仍走全量。跨包只允许指定的类型契约，运行时只认列出的同包导出和前端依赖。
 const iconGroups = ["base", "actions", "art", "nav", "social", "states", "views"];
 const contracts = new Map([
+  ["packages/mod-parts/discovery.ts", ["@lemo/api-client/domain"]],
+  ["packages/mod-parts/designers.ts", ["@lemo/api-client/records"]],
   ["packages/ui/icons/base.tsx", ["react"]],
   ["packages/model-library/discovery.ts", ["@lemo/api-client/domain", "./kitLooks"]],
   ["packages/model-library/kitLookRanking.ts", ["./kitLooks"]],
@@ -67,6 +69,9 @@ const contracts = new Map([
   ]),
 ]);
 const implementations = new Map([
+  ["packages/mod-parts/discovery.ts", ["./sort"]],
+  ["packages/ui/useDrawerMotion.ts", ["react", "./drawerGesture"]],
+  ["packages/ui/useTouchPress.ts", ["react"]],
   ["packages/model-library/searchRank.ts", ["./kitProduct"]],
   ...iconGroups.slice(1).map(group => ["packages/ui/icons/" + group + ".tsx", ["./base"]]),
   ["packages/model-library/search.ts", ["./kitMatching"]],
@@ -92,10 +97,42 @@ const implementations = new Map([
     ...["DRACO", "GLTF", "STL"].map(name => "three/examples/jsm/loaders/" + name + "Loader.js")]],
 ]);
 
+// 跨领域只开放实际复用的组件和读取入口。大型弹层和行情列表必须按需加载。
+const featureEntries = new Map([
+  ["kits", new Set(["KitSelector.tsx", "KitCovers.tsx", "useSiteCatalog.ts", "useKitWatch.ts", "useBrandOptions.ts"])],
+  ["cabinet", new Set(["useCabinetKits.ts"])],
+  ["modparts", new Set()],
+]);
+const editionReaders = new Set([
+  "src/lib/config.ts", "src/lib/edition/product.ts", "src/lib/api/core/site-routing.ts",
+  "src/lib/server/shared-entry.ts", "apps/web.mjs", "apps/build.mjs",
+]);
+
+export function checkProductNode(ts, file, node) {
+  if (!/^(?:src|packages|apps)\//.test(file)) return;
+  if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      ["NEXT_PUBLIC_LEMO_EDITION", "NEXT_PUBLIC_LEMO_SHARED_ACCOUNT"].includes(node.text) &&
+      !editionReaders.has(file)) throw Error("发行配置必须集中读取 " + file);
+  if (/^src\/(?:features|components|app(?!\/api\/))\//.test(file) && ts.isIdentifier(node) &&
+      (node.text === "toolsOnly" || node.text === "domesticEdition"))
+    throw Error("页面应使用功能配置 " + file);
+}
+
 // 与反向依赖共用解析结果，覆盖转导出、类型引用和延迟加载。
-export function checkModuleEdge(file, name, dep, paths) {
+export function checkModuleEdge(file, name, dep, paths, lazy = false) {
   if (file.startsWith("tests/")) return;
   const reject = reason => { throw Error(reason + " " + file + " → " + name); };
+  const [, from] = /^src\/features\/([^/]+)\//.exec(file) ?? [];
+  const [, to, entry] = /^src\/features\/([^/]+)\/(.+)$/.exec(dep) ?? [];
+  if (from !== to && featureEntries.has(from) && featureEntries.has(to)) {
+    const deferred = lazy && (
+      (from === "kits" && to === "cabinet" && entry === "AddItemSheet.tsx") ||
+      (from === "cabinet" && to === "modparts" && entry === "MarketParts.tsx")
+    );
+    if (!deferred && !featureEntries.get(to).has(entry)) reject("跨业务依赖未登记");
+  }
+  if (/^apps\/web-(?:cn|global)\//.test(dep) && file !== "apps/web.mjs")
+    reject("业务不能依赖发行入口");
   if (name.startsWith("@lemo/") && !Object.hasOwn(paths, name)) reject("未公开的工作区入口");
   if (dep.startsWith("packages/") && !file.startsWith("packages/") && !name.startsWith("@lemo/"))
     reject("请经包名引用共享模块");
@@ -142,6 +179,7 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
     const source = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest);
     if (source.parseDiagnostics.length) throw Error("语法无法分析 " + file);
     function visit(node) {
+      checkProductNode(ts, file, node);
       let spec;
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) spec = node.moduleSpecifier;
       if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
@@ -169,7 +207,7 @@ export function modelDependents(ts, root = process.cwd(), modules = ["packages/m
           const target = ts.resolveModuleName(name, full, options, ts.sys, cache).resolvedModule;
           if (!target) throw Error("无法解析 " + file + " → " + name);
           const dep = local(target.resolvedFileName);
-          checkModuleEdge(file, name, dep, paths);
+          checkModuleEdge(file, name, dep, paths, ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword);
           const owner = contract && name.startsWith("@lemo/") ? "packages/api-client" : owners.get(file);
           if (internal && (owners.get(dep) !== owner || (!contract && !implementation && !workspaceFiles.has(dep)))) {
             throw Error("工作区依赖越界 " + file);

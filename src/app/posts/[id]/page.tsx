@@ -1,4 +1,3 @@
-import { toolsOnly } from "@/lib/api/core/site-routing";
 /**
  * 统一帖子详情页（路由草案 §10.3：/posts/[id]）
  * 广场与论坛共用同一帖子（同一 ID / 点赞 / 评论，规范 §08.1）。
@@ -7,6 +6,7 @@ import { toolsOnly } from "@/lib/api/core/site-routing";
  * 手机通栏阅读，桌面居中阅读并保留吸顶的评论与赞导航。作者头像统一在顶部展示。
  * 结构：作者栏（PostHead）→ 主楼（本文件的 .lm-note-view）→ 评论区（ThreadSection）。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import ClaimLink from "@/features/copyright/ClaimLink";
 import { findCommunityPost } from "@/lib/communityLinks";
 import CommunityArticle from "@/components/post/CommunityArticle";
@@ -39,7 +39,7 @@ const loadPost = cache(getPostById);
 
 /* 页面标题取自帖子标题（服务端渲染） */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  if (toolsOnly) return {};
+  if (!capabilities.communityPosts) return {};
   const { id } = await params;
 
   const article = findCommunityPost(id);
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const searchHref = (q: string) => `/?q=${encodeURIComponent(q)}`;
 
 export default async function PostPage({ params }: Props) {
-  if (toolsOnly) return null;
+  if (!capabilities.communityPosts) return null;
   const { id } = await params;
 
   const article = findCommunityPost(id);
