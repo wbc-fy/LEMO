@@ -75,9 +75,15 @@ function palette(grid: Buffer) {
   return bins;
 }
 
-export function compareGrid(a: Buffer, b: Buffer) {
-  let delta = 0, overlap = 0, chroma = 0, massA = 0, massB = 0;
+// 相似款只需色差，避免在每对候选图片上重复计算调色板。
+export function gridDistance(a: Buffer, b: Buffer) {
+  let delta = 0;
   for (let i = 0; i < a.length; i++) delta += Math.abs(a[i] - b[i]);
+  return delta / a.length;
+}
+
+export function compareGrid(a: Buffer, b: Buffer) {
+  let overlap = 0, chroma = 0, massA = 0, massB = 0;
   const left = palette(a), right = palette(b);
   for (let i = 0; i < left.length; i++) {
     overlap += left[i] * right[i];
@@ -89,7 +95,7 @@ export function compareGrid(a: Buffer, b: Buffer) {
   }
   // 不同棚拍底色下单独比较彩色区域。双方色彩样本过少时不参与加权。
   const accent = Math.min(massA, massB) > 0.12 ? chroma / Math.sqrt(massA * massB) - 0.5 : 0;
-  return { distance: delta / a.length, overlap, accent };
+  return { distance: gridDistance(a, b), overlap, accent };
 }
 
 type Encoded = {

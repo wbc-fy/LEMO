@@ -2,7 +2,9 @@
 
 两端共用 [Web 产品主线](MODULES.md#两端共用一条产品主线)。业务增量也核对构建入口、页面功能开关、发行变量读取位置及展柜、改件、型号库的跨模块调用。涉及配对身份、可见性、快照或服务写入时必须全量检查，继续运行共享账号双站和双库用例。
 
-[模块依赖检查](../scripts/lib/model-dependents.mjs) 解析应用、共享包、服务和测试的导入、转导出、类型引用与字面量动态导入。业务消费者必须经包名调用公开入口，后台通过 host 接入网页，服务不得反向导入网页。加工服务仅允许两个指定模块从独立安装的 worker 读取编解码依赖。推送通道仅供服务端路由接入。全量与业务增量的 Web 检查都会执行依赖回归。修改这些规则时运行 `npm test -- product-trunk module-graph workspace-boundaries`，再执行下述验证计划。
+[模块依赖检查](../scripts/lib/model-dependents.mjs) 解析应用、共享包、服务和测试的导入、转导出、类型引用与字面量动态导入。业务消费者必须经包名调用公开入口，后台通过 host 接入网页，服务不得反向导入网页。加工服务仅允许两个指定模块从独立安装的 worker 读取编解码依赖。推送通道仅供服务端路由接入。全量与业务增量的 Web 检查都会执行依赖回归。修改这些规则时运行 `npm test -- product-trunk product-parity catalog-visual module-graph workspace-boundaries`，再执行下述验证计划。
+
+[业务增量](../scripts/ci-impact.mjs)检查页面、组件和 API 禁止直接读取发行或配对开关。相同公开候选池要比较相似款顺序、色差边界与图库失效，另验授权撤销、跨库同号和展柜归属。全量双站构建后，[路由核对](../scripts/lib/route-parity.mjs)逐项比较路径映射、静态和动态路由、重定向与重写。跨站响应头按来源独立验证。[双站用例](../tests/e2e/specs/editions.spec.ts)对照匿名型号库、搜索、推荐和受限编号拒绝路径。授权用户可见的本站内容不要求在国内站出现。
 
 PocketBase 作业在非跳过时通过 international.integration.mjs 导入共享账号双库测试，只运行一次。全量浏览器作业保留旧版测试并追加原站双站联测。两项均要求已校验的 PB_BINARY，浏览器使用 E2E_EDITIONS=1 与 E2E_SHARED_ACCOUNT=1。仅在独立回环环境创建合成账号，不传生产配置。
 

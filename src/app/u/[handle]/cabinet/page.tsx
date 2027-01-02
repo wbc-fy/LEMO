@@ -8,48 +8,34 @@
  *   "读（list/view）保持公开 ""（展柜分享、广场、论坛本就公开浏览）"），
  *   故三路列表在 RSC 直取，匿名访客与登录用户看到同一份内容。
  */
-import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { shelfOwner, shelfNotes, showcase } from "@/lib/api/cabinet/public-shelf";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TopBar from "@/components/ui/TopBar";
 import RetryShelf from "./RetryShelf";
 import CabinetView from "@/features/cabinet/CabinetView";
-import { apiConfig, publicUrl } from "@/lib/config";
-import { pb, toolPublic } from "@/lib/pocketbase";
+import { publicUrl } from "@/lib/config";
 import type { Journal } from "@/features/cabinet/journalTypes";
-import { getAuthorSummary } from "@/lib/api/posts/authorStats";
-import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getUserByHandle, getVirtualCollectiblesPage } from "@/lib/api";
+import { getShowcaseReferences, getCabinetStage, getCollectionSetsPage, getOwnedModelsPage, getVirtualCollectiblesPage } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
-
-async function showcase(owner: string) {
-  if (apiConfig.backend === "mock") return;
-  const result = await (sharedAccount ? toolPublic() : pb()).send<{owner:string;view:Partial<Journal>|null}>("/api/lemo/cabinet/showcase", {
-    ...(sharedAccount ? { credentials: "omit" as const, redirect: "error" as const } : {}),
-    method: "GET", query: { owner }, cache: "no-store", requestKey: null,
-  }).catch(() => null);
-  return result?.owner === owner ? result.view ?? undefined : undefined;
-}
 
 interface Props {
   params: Promise<{ handle: string }>;
 }
 
 const publicShelf = cache(async (handle: string) => {
-  const user = await (sharedAccount ? publicCabinetOwner(handle) : getUserByHandle(handle));
+  const user = await shelfOwner(handle);
   if (!user) notFound();
 
   const result = await Promise.all([
     getOwnedModelsPage(user.id, 1, 24, {}, true),
     getVirtualCollectiblesPage(user.id, 1, 12, {}, true),
     getCollectionSetsPage(user.handle, 1, 12),
-    (sharedAccount
-      ? getUserByHandle(handle).then(author => author?.handle === user.handle ? getAuthorSummary(author.id) : null)
-      : getAuthorSummary(user.id)).catch(() => null),
+    shelfNotes(handle, user).catch(() => null),
     getCabinetStage(user.id),
-    showcase(user.id),
+    showcase<Journal>(user.id),
   ]).catch(() => null);
   if (!result) return null;
   const [modelsPage, virtualPage, setsPage, notes, stage, journal] = result;

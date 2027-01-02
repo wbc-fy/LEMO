@@ -2,7 +2,7 @@
 import { capabilities } from "@/lib/edition/capabilities";
 import { accountDestination, communityPage } from "@lemo/auth/navigation";
 import { domesticOrigin } from "@/lib/config";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 
 /**
  * 主内容容器：根据路由自动切换普通/全屏模式
@@ -65,7 +65,7 @@ export default function MainShell({ children }: { children: ReactNode }) {
   }, []);
 
   useKeyboardInset();
-  const destination = sharedAccount && accountDestination(pathname);
+  const destination = sessionAccess.externalAccountSettings && accountDestination(pathname);
   const fullscreen = isFullscreenRoute(pathname);
   // 登录等路由的脚本晚到时，只重试路由本身，避免从 main 内部重新水合外层骨架。
   const isolateRoute = pathname === "/login" || pathname === "/agent" ||

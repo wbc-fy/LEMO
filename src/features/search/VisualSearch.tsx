@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { pb } from "@/lib/pocketbase";
 import { discover } from "@/lib/api/kits/discover";
 import { KitHit } from "./SearchResults";
@@ -80,7 +80,7 @@ function Results({ source }: { source: string | Blob }) {
     setResult(undefined);
     setError("");
     const controller = new AbortController();
-    const stop = sharedAccount ? pb().authStore.onChange(() => {
+    const stop = catalogAccess.siteCatalog ? pb().authStore.onChange(() => {
       controller.abort();
       setResult(undefined);
       setError("登录状态已变化，请重新搜索");

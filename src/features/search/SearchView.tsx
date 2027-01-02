@@ -1,7 +1,7 @@
 "use client";
 import { capabilities } from "@/lib/edition/capabilities";
 import { toolSearch } from "@lemo/auth/navigation";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 
 import { resumeScroll } from "@/features/feed/homeReturn";
 import { MODPART_CATEGORY_KEYS } from "@/lib/config";
@@ -121,7 +121,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
 
   // 只订阅一次当前授权目录。联想、模型档案和按机体找配件都基于同一份可见快照。
   const kitQuery = modelsQuery || (intent.filter ? "" : partsQuery);
-  const enabled = sharedAccount && !!kitQuery;
+  const enabled = catalogAccess.siteCatalog && !!kitQuery;
   const readCatalog = useCatalogReader();
   const catalog = useCatalogState(enabled ? readCatalog : null);
   const site = catalog.value?.length ? catalog.value : undefined;

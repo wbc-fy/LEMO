@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
-import { sharedAccount } from "@/lib/api/core/site-routing";
-import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { catalogAccess } from "@/lib/edition/access";
+import { siteKit } from "@lemo/cabinet/links";
 import { kitHref } from "@/lib/siteTags";
 import { useKitWatch } from "@/features/kits/useKitWatch";
 import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
@@ -19,7 +19,7 @@ function useExact(id: string) {
   const [item, set] = useState<Kit | null>();
   const load = useCallback(async () => (await kitsByIds([id])).find(k => k.id === id) ?? null, [id]);
   const scoped = siteKit(id);
-  const allowed = scoped && sharedAccount && siteLink(id);
+  const allowed = catalogAccess.acceptsKit(id);
   const authorized = useSiteCatalog(allowed ? load : null);
   useEffect(() => {
     if (!id || scoped) return;

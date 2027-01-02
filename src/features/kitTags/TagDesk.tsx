@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import Link from "next/link";
 import Sheet from "@/components/ui/Sheet";
 import { checkAdmin } from "@/lib/api/admin/overview";
@@ -60,7 +60,7 @@ export default function TagDesk() {
           : "正在核对管理权限…"}
       </p>
     );
-  return sharedAccount ? <CatalogDesk /> : <Desk />;
+  return catalogAccess.siteCatalog ? <CatalogDesk /> : <Desk />;
 }
 
 function CatalogDesk() {

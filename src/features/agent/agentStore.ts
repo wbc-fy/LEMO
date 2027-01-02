@@ -2,8 +2,8 @@ import { createConversationStore, type UiMessage as Message } from "@lemo/mascot
 import { businessApi } from "@/lib/edition/business";
 import { readAgentState } from "./readState";
 export type { AgentState } from "./readState";
-import { pb, toolToken } from "@/lib/pocketbase";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { pb } from "@/lib/pocketbase";
+import { conversationSession } from "@/lib/agent/session";
 import { cabinetClient, cabinetOwner, checkedRead } from "@/lib/api/cabinet/identity";
 import { readCabinet } from "@/lib/agent/cabinet";
 import { timeoutSignal } from "@/lib/timeoutSignal";
@@ -16,7 +16,7 @@ export type { ConversationRow, ToolCard } from "@lemo/mascot/conversation";
 export type UiMessage = Message<CitationSource>;
 
 export const useAgentStore = createConversationStore<CitationSource>({
-  pb: () => pb(), toolToken: () => toolToken(), sharedAccount: () => sharedAccount,
+  ...conversationSession,
   cabinetSummary: keyword => checkedRead(() =>
     readCabinet(cabinetClient(), cabinetOwner(pb().authStore.record?.id ?? ""), keyword)),
   businessApi: path => businessApi(path), uid: prefix => uid(prefix),

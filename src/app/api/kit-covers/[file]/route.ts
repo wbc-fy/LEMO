@@ -1,23 +1,14 @@
 import { allCovers } from "@/lib/makerCovers";
 import { coverKey } from "@/lib/publicKitCovers";
 import { resolveModGlbUrl } from "@/lib/modDelivery";
-import { configuredRoutes } from "@/lib/api/core/site-routing";
+import { coverRedirect } from "@/lib/edition/catalog-routing";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params;
-  const routes = configuredRoutes();
-  if (routes) {
-    // 原站负责封面清单、下架与签名。只重定向公开文件名，不传查询参数或用户凭据。
-    if (_request.headers.has("authorization") ||
-        !/^[a-z0-9]{15}-[a-f0-9]{20}(?:\.(?:jpg|png|webp)|-thumb\.webp)$/.test(file))
-      return new Response(null, { status:404 });
-    return new Response(null, { status:302, headers:{
-      Location:routes.web.tools + "/api/kit-covers/" + file,
-      "Cache-Control":"private, no-store", "Referrer-Policy":"no-referrer",
-    } });
-  }
+  const redirect = coverRedirect(_request, file);
+  if (redirect) return redirect;
   const key = coverKey(await allCovers(), file);
   if (!key) return new Response(null, { status:404 });
   const link = resolveModGlbUrl(key);

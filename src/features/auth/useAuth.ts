@@ -15,7 +15,7 @@
  * login/register/logout，authStore.onChange 会触发本 hook 重新加载状态。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 import { remoteBoot } from "@/lib/api/core";
 import { getCurrentUser } from "@/lib/api/users";
 import { pb, persistedUserId, sessionUserId } from "@/lib/pocketbase";
@@ -113,7 +113,7 @@ async function readAuthSnapshot(force = false, attempt = 0): Promise<AuthSnapsho
     // remoteBoot 在客户端会触发 ensureSession（首访自动演示登录 / 复用持久化会话）
     const isRemote = await remoteBoot();
     // 首次启动可能刚恢复账号，改由新身份的共享请求加载资料，避免旧匿名请求重复查两站。
-    if (sharedAccount && authSnapshotKey() !== key) return null;
+    if (sessionAccess.verifyBothIdentities && authSnapshotKey() !== key) return null;
     const isLoggedIn = sessionUserId() !== null;
     let user: User | null = null;
     try {

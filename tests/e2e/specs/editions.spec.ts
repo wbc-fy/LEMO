@@ -22,3 +22,27 @@ test("国际站能读取工具站的预检拒绝响应，不会把登录凭据�
   }, domestic);
   expect(codes).toEqual([400, 400, 401]);
 });
+
+test("两端匿名型号库、关键词检索与相似款共用公开目录，拒绝本站编号", async ({ request }) => {
+  const read = async (origin: string) => {
+    const lists = [];
+    for (const keyword of ["", "图库测试机甲"]) {
+      const result = await request.post(origin + "/api/search/kits", {
+        data: { view: "library", page: 1, keyword, brand: "", grade: "", scale: "" },
+      });
+      expect(result.status()).toBe(200);
+      const { facets } = await result.json();
+      const ids = facets.map((row: { id: string }) => row.id);
+      expect(ids).toContain("gallerykit00001");
+      expect(ids.some((id: string) => id.startsWith("kit:"))).toBe(false);
+      lists.push(ids);
+    }
+    const url = origin + "/api/kits/similar?id=";
+    const response = await request.get(url + "gallerykit00001");
+    expect(response.status()).toBe(200);
+    expect((await request.get(url + "kit%3Asitefixture0001")).status()).toBe(404);
+    return { lists, items: (await response.json()).items };
+  };
+  const full = await read(process.env.E2E_COMMUNITY_URL!);
+  expect(await read(process.env.E2E_BASE_URL!)).toEqual(full);
+});

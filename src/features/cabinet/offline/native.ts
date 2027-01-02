@@ -1,20 +1,8 @@
-import { apiConfig } from "@/lib/config";
+import { credentials } from "@/lib/api/cabinet/transfer";
 import { cabinetBridge } from "@/lib/nativeCabinet";
-import { sharedAccount, configuredRoutes } from "@/lib/api/core/site-routing";
 import { cabinetOwner } from "@/lib/api/cabinet/identity";
-import { persistedToken, toolToken } from "@/lib/pocketbase";
 import { serializeOwnedModel } from "@/lib/api/core";
 import { canSync, mock, type Pending } from "./store";
-
-// 凭据只用于本次原生调用，不写入 IndexedDB 或事件。
-function credentials(owner: string, id: string) {
-  if (sharedAccount) {
-    const token = toolToken();
-    if (!token) throw Error("请登录后同步展柜");
-    return { owner: cabinetOwner(owner), id, api: configuredRoutes()!.pb.tools, token };
-  }
-  return { owner, id, api: apiConfig.pbUrl.replace(/\/+$/, ""), token: persistedToken() };
-}
 
 // 返回 true 后仍需核对云端记录和改件标签，不能只凭原生传输完成就清队列。
 export async function nativeTransfer(job: Pending, retry: boolean) {

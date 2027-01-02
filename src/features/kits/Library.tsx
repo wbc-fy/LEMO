@@ -33,7 +33,7 @@ import { sessionUserId } from "@/lib/pocketbase";
 import { orderLibrary, sortOptions, type LibrarySort, type MatchKind } from "@/lib/kitDiscovery";
 import { combinedCandidates, libraryCandidates, KIT_PAGE_SIZE } from "@/lib/api/kits/search";
 import { submitKitRequest } from "@/lib/api/kits/requests";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { defaultBrowse } from "./siteListing";
 import { CatalogStatus } from "./SiteKitLinks";
 import { useSiteLibrary, readTrends } from "./useSiteLibrary";
@@ -217,7 +217,7 @@ export function Library({ request }: { request?: string }) {
     });
   }, [request]);
   const priceWindow = pricing ? stamp : 0;
-  const catalog = useSiteLibrary(sharedAccount && !!owner && !owner.endsWith(".guest"),priceWindow,retry);
+  const catalog = useSiteLibrary(catalogAccess.forOwner(owner),priceWindow,retry);
   const source = catalog.value;
   const siteRows = source?.rows ?? noRows;
   const [publicBrands,setPublicBrands] = useState<string[]>([]);

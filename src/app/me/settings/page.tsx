@@ -1,5 +1,5 @@
 "use client";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { sessionAccess } from "@/lib/edition/access";
 
 import { AppEntry } from "@/features/pwa/WebApp";
 
@@ -100,7 +100,7 @@ export default function SettingsPage() {
             <span className="lm-list-item__main">国际版</span><IconChevronRight size={16} />
           </Link>}
 
-          {(sharedAccount) &&
+          {(sessionAccess.externalAccountSettings) &&
             <a href={domesticOrigin + "/me/settings"} className="lm-list-item">
               <span className="lm-list-item__main">返回原站</span><IconChevronRight size={16} />
             </a>}

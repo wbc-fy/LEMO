@@ -37,8 +37,8 @@ import { useKitRecords } from "@/features/kits/KitSelector";
 import { useTagNames } from "@/features/cabinet/CollectionTagLinks";
 import entry from "@/features/cabinet/entry.module.css";
 import { productTags } from "@/lib/collectionTags";
-import { sharedAccount } from "@/lib/api/core/site-routing";
-import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { catalogAccess, sessionAccess } from "@/lib/edition/access";
+import { siteKit } from "@lemo/cabinet/links";
 import { readSelection, selectionKeys, tagKey } from "@/lib/siteTags";
 import { PUBLISH_DEFAULT, publishFormSchema, type PublishFormValues } from "@/lib/formSchemas";
 import type { Post } from "@/lib/types";
@@ -76,7 +76,7 @@ function PublishForm() {
     resolver: zodResolver(publishFormSchema),
     defaultValues: !editId && /^[a-zA-Z0-9_-]{1,64}$/.test(requestedKit)
       ? { ...PUBLISH_DEFAULT, kitId: requestedKit }
-      : !editId && sharedAccount && siteKit(requestedKit) && siteLink(requestedKit)
+      : !editId && catalogAccess.acceptsKit(requestedKit)
         ? { ...PUBLISH_DEFAULT, siteTags:[tagKey({kind:"kit",value:requestedKit})] } : PUBLISH_DEFAULT,
     reValidateMode: "onChange", // 报错后边改边消错
   });
@@ -152,7 +152,7 @@ function PublishForm() {
     onUseLocalDraft, onDiscardDraft, onDiscardPendingSnapshot, pauseDraft, resumeDraft, hasPendingDraft, shadowDraftId,
   } = usePublishDraft({
     title, content, dest, category, coverIdx, kitId, siteTags, editId, postsReturn, reset, setCategory,
-    editingReady: !sharedAccount || !editId || original?.id === editId,
+    editingReady: sessionAccess.canEdit(editId, original?.id),
   });
   const {
     submitError, setSubmitError, pendingPhotos, setPendingPhotos, uploadStage, setUploadStage, retryingPhotos, retryPhotos,

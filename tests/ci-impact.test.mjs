@@ -131,7 +131,7 @@ test("增量业务和包内改动均检查真实模块依赖和拒绝路径", ()
   for (const path of ["packages/model-library/kitPrices.ts", "src/lib/kitMarketBars.ts", "tests/lib/search-discovery.test.ts"]) {
     const selected = plan([path]);
     assert.equal(selected.web, "targeted", path);
-    for (const test of ["workspace-boundaries.test.ts", "module-graph.test.ts", "product-trunk.test.ts"])
+    for (const test of ["workspace-boundaries.test.ts", "module-graph.test.ts", "product-trunk.test.ts", "product-parity.test.ts", "catalog-visual.test.ts"])
       assert.ok(selected.unit.includes(test), path);
   }
 });

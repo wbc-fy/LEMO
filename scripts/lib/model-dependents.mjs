@@ -113,9 +113,10 @@ export function checkProductNode(ts, file, node) {
   if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
       ["NEXT_PUBLIC_LEMO_EDITION", "NEXT_PUBLIC_LEMO_SHARED_ACCOUNT"].includes(node.text) &&
       !editionReaders.has(file)) throw Error("发行配置必须集中读取 " + file);
-  if (/^src\/(?:features|components|app(?!\/api\/))\//.test(file) && ts.isIdentifier(node) &&
-      (node.text === "toolsOnly" || node.text === "domesticEdition"))
-    throw Error("页面应使用功能配置 " + file);
+  if (/^src\/(?:features|components|app)\//.test(file) &&
+      (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+      ["toolsOnly", "domesticEdition", "sharedAccount", "pairedSite", "pairingRequested", "accountMode", "configuredRoutes"].includes(node.text))
+    throw Error("业务应使用功能配置或数据访问层 " + file);
 }
 
 // 与反向依赖共用解析结果，覆盖转导出、类型引用和延迟加载。

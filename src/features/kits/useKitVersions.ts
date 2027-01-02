@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { siteKit } from "@lemo/cabinet/links";
 import type { Kit } from "@/lib/types";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { combinedCandidates, kitsByIds } from "@/lib/api/kits/search";
 import { siteVersions } from "./siteListing";
 import { useCatalogReader, useCatalogState } from "./useSiteCatalog";
@@ -38,7 +38,7 @@ export function useKitVersions(kit?: Kit, related?: {id:string}[]) {
     const result = await versions(kit,local,related ?? []);
     return partial ? {...result,partial:true} : result;
   },[kit,related,catalog]);
-  const paired = useCatalogState(sharedAccount && (kit?.machineCode || related?.length) ? load : null);
+  const paired = useCatalogState(catalogAccess.siteCatalog && (kit?.machineCode || related?.length) ? load : null);
   const mixed = paired.status !== "disabled" && paired.status !== "unauthorized";
   const [attempt,setAttempt] = useState(0);
   const [page,setPage] = useState<{kit:Kit; result:Versions}>();

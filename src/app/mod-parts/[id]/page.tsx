@@ -27,7 +27,6 @@ import AvatarLink from "@/components/ui/AvatarLink";
 import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import { tagHref } from "@/lib/siteTags";
 import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
-import { siteKit } from "@lemo/cabinet/links";
 import { KitEntries } from "@/features/modparts/KitMarket";
 import { IconComment, IconHeart, IconShare } from "@/components/ui/Icons";
 import { ModPartDownload, ModPartShops } from "@/features/modparts/ModPartActions";
@@ -41,7 +40,7 @@ import LikePartButton from "@/features/modparts/LikePartButton";
 import FollowButton from "@/features/profile/FollowButton";
 import { modPartCover } from "@/lib/modPartCover";
 import { PartInstances, PairedInstances } from "@/features/modparts/PartInstances";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { getModPartInstances } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/modparts/kitSearch";
 import { getModPartPublic, listShopsByOwner } from "@/lib/api/modparts";
@@ -82,14 +81,14 @@ export default async function ModPartDetailPage({ params }: Props) {
     listShopsByOwner(part.authorId).then((items) => items.filter((shop) =>
       shop.status !== "disabled" && (part.shopIds === undefined || part.shopIds.includes(shop.id))
     )),
-    sharedAccount ? [] : getModPartInstances(part.id, apiConfig.backend !== "mock").catch(() => null),
+    catalogAccess.instancesRequireSession ? [] : getModPartInstances(part.id, apiConfig.backend !== "mock").catch(() => null),
   ]);
 
   const demo = part.effectPhotos[0]?.url.startsWith("/demo-parts/");
   const hasModel = !part.rightsPaused && canPreviewModPart(part);
   const buyLink = (part.buyUrl ?? "").trim();
   const awaitingDisplayFile = part.license === "display" && !part.processedKey;
-  const siteRefs = sharedAccount ? part.kitIds.filter(siteKit) : [];
+  const siteRefs = catalogAccess.siteReferences(part.kitIds);
   const linkedKits = kits.filter(kit => part.kitIds.includes(kit.id));
 
   return (
@@ -167,7 +166,7 @@ export default async function ModPartDetailPage({ params }: Props) {
         {/* ⑤ 授权档 / 店铺 / 装机实例：都在「作品本身」之后 */}
         <ClaimLink kind="mod_parts" target={part.id}/>
         <Link className="lm-product-link" href="/copyright/rules#download">改件使用许可</Link>
-        {hasModel || part.rightsPaused || shops.length || !instances || instances.length || sharedAccount ? (
+        {hasModel || part.rightsPaused || shops.length || !instances || instances.length || catalogAccess.instancesRequireSession ? (
           <div className="lm-work__extras lm-col lm-col--loose">
             {hasModel || part.rightsPaused ? (
               <section className="lm-work__section lm-work__license" aria-label="授权档">
@@ -188,7 +187,7 @@ export default async function ModPartDetailPage({ params }: Props) {
                 <ModPartShops partId={part.id} shops={shops} />
               </div>
             ) : null}
-            {sharedAccount ? <PairedInstances id={part.id} /> : instances ? <PartInstances instances={instances} /> :
+            {catalogAccess.instancesRequireSession ? <PairedInstances id={part.id} /> : instances ? <PartInstances instances={instances} /> :
               <p role="alert">玩家装机实例暂不可用 <a className="lm-product-link" href={"/mod-parts/"+encodeURIComponent(part.id)}>重试</a></p>}
           </div>
         ) : null}

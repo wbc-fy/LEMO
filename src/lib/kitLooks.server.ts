@@ -4,9 +4,21 @@ import { similarity, type Vector } from "./knowledge/clip";
 import { describeFeatures, rankLooks, type Appearance, type LookFeature } from "./kitLookRanking";
 import { coverPath } from "./publicKitCovers";
 import { listCover } from "./listCover";
-
+import { gridDistance } from "./photoRank.server";
 export type { Appearance } from "./kitLookRanking";
-type Feature = LookFeature<Vector>;
+
+type Visual = { vector?: Vector; grids: Buffer[] };
+type Feature = LookFeature<Visual>;
+
+function visualSimilarity(a: Visual, b: Visual) {
+  if (a.vector && b.vector) return similarity(a.vector, b.vector);
+  if (!a.grids.length || !b.grids.length) return;
+  // 向量不能成对比较时，沿用以图识模的 36 点色差阈值。
+  let distance = Infinity;
+  for (const left of a.grids) for (const right of b.grids)
+    distance = Math.min(distance, gridDistance(left, right));
+  return 1 - distance * (1 - 0.78) / 36;
+}
 
 function mean(views: Vector[]) {
   if (views.length <= 1) return views[0];
@@ -30,23 +42,25 @@ export function representative(views: Vector[]) {
 export function describeLook(
   entry: Appearance,
   bank?: Map<string, Vector>,
+  grids?: Map<string, Buffer>,
 ): Feature {
-  const views = bank
-    ? [...new Set(entry.files)].flatMap((file) => bank.get(file) ?? [])
-    : [];
+  const files = [...new Set(entry.files)];
+  const vector = representative(bank ? files.flatMap(file => bank.get(file) ?? []) : []);
+  const colors = grids ? files.flatMap(file => grids.get(file) ?? []) : [];
   return {
     ...describeFeatures(entry),
-    vector: representative(views),
+    vector: vector || colors.length ? { vector, grids: colors } : undefined,
   };
 }
 export function nearest(source: Feature, pool: Iterable<Feature>) {
-  return rankLooks(source, pool, similarity);
+  return rankLooks(source, pool, visualSimilarity);
 }
 
 let cache:
   | {
       entries: Map<string, Appearance>;
       bank?: Map<string, Vector>;
+      grids?: Map<string, Buffer>;
       task: Promise<Map<string, Feature>>;
     }
   | undefined;
@@ -54,18 +68,19 @@ export async function recommendations(
   id: string,
   entries: Map<string, Appearance>,
   bank?: Map<string, Vector>,
+  grids?: Map<string, Buffer>,
 ) {
   if (!entries.has(id)) return [];
-  if (cache?.entries !== entries || cache.bank !== bank) {
+  if (cache?.entries !== entries || cache.bank !== bank || cache.grids !== grids) {
     const task = (async () => {
       const result = new Map<string, Feature>();
       for (const [key, entry] of entries) {
         if (result.size % 128 === 0) await setImmediate();
-        result.set(key, describeLook(entry, bank));
+        result.set(key, describeLook(entry, bank, grids));
       }
       return result;
     })();
-    cache = { entries, bank, task };
+    cache = { entries, bank, grids, task };
   }
   const pool = await cache.task;
   return nearest(pool.get(id)!, pool.values());

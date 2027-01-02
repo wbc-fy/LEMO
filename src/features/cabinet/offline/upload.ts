@@ -1,12 +1,11 @@
-import { siteLink, validModelLinks } from "@lemo/cabinet/links";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import { addOwnedModel, syncOwnedModTags } from "@/lib/api/cabinet";
 import { remoteBoot } from "@/lib/api/core";
 import { cabinetBridge } from "@/lib/nativeCabinet";
 import { canSync, localItem, mock, type Pending } from "./store";
 
 export function unmappedParts(job: Pending) {
-  return !validModelLinks(job.item.kitId, job.parts) || job.parts.some(id => !!sharedAccount !== siteLink(id));
+  return !catalogAccess.canUpload(job.item.kitId, job.parts);
 }
 
 // 普通联网新增先直传，原生多图和临时网络故障交给队列。明确拒绝与版本冲突直接上报。

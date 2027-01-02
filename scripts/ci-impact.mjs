@@ -141,6 +141,8 @@ export function plan(files, force = "") {
     units.add("workspace-boundaries.test.ts");
     units.add("module-graph.test.ts");
     units.add("product-trunk.test.ts");
+    units.add("product-parity.test.ts");
+    units.add("catalog-visual.test.ts");
   }
   const unit = full ? [] : [...units].sort();
   const pb = full ? [] : union("pb").map(pbPath);

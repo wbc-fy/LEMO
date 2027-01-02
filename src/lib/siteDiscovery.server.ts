@@ -9,11 +9,11 @@ import { accessory, category } from "./knowledge/appearanceKind";
 import { indexKit } from "./kitData/search.server";
 import { kitIndex } from "./kitIndex.server";
 import { gridIndex } from "./searchDiscovery.server";
-import { clipPort, pictureBank, imageVector, similarity, type Vector } from "./knowledge/clip";
+import { clipPort, pictureBank, imageVector, type Vector } from "./knowledge/clip";
 import { visualSignature } from "./visualSignature.mjs";
-import { compareGrid, photoIdentity, splitConflictingScales } from "./photoRank.server";
-import { describeLook } from "./kitLooks.server";
-import { rankLooks, type Appearance } from "./kitLookRanking";
+import { photoIdentity, splitConflictingScales } from "./photoRank.server";
+import { describeLook, nearest } from "./kitLooks.server";
+import type { Appearance } from "./kitLookRanking";
 import type { Candidate } from "./kitDiscovery";
 
 type Row = { id:string; title:string; photo?:string[]; review?:Omit<Decision,"kit"> };
@@ -159,19 +159,9 @@ export async function discoveryIndex(request:Request, image:boolean, encode:bool
 }
 
 export function similarCatalog(id:string, catalog:Awaited<ReturnType<typeof discoveryIndex>>) {
-  const features = [...catalog.index.looks.values()].map(entry=>{
-    const grids = entry.files.flatMap(file => catalog.grids?.get(file) ?? []);
-    const look = describeLook(entry,catalog.bank);
-    const vector = look.vector;
-    return {...look,vector:grids.length || vector ? {grids,vector} : undefined};
-  });
-  const current = features.find(feature=>feature.entry.id===id);
-  if (!current) return [];
-  return rankLooks(current,features,(a,b)=>{
-    if (a.vector && b.vector) return similarity(a.vector,b.vector);
-    if (!a.grids.length || !b.grids.length) return;
-    // 使用原以图识模的 36 点色差阈值，转换至跨品牌相似度区间。
-    const distance = Math.min(...a.grids.flatMap(left=>b.grids.map(right=>compareGrid(left,right).distance)));
-    return 1 - distance * (1 - 0.78) / 36;
-  }).slice(0,4);
+  // 受限数据仅存活于本次请求，不能占用公开推荐缓存。
+  const source = catalog.index.looks.get(id);
+  if (!source) return [];
+  const describe = (entry: Appearance) => describeLook(entry, catalog.bank, catalog.grids);
+  return nearest(describe(source), Array.from(catalog.index.looks.values(), describe)).slice(0, 4);
 }

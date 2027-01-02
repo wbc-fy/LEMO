@@ -1,6 +1,6 @@
 "use client";
 
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { catalogAccess } from "@/lib/edition/access";
 import ChoiceMenu from "@/components/ui/ChoiceMenu";
 import { useState } from "react";
 import { z } from "zod";
@@ -30,7 +30,7 @@ export function LibraryOperations({ list, refresh, site }: {
   list: (Kit & { siteRetired?: boolean })[]; refresh: () => void; site: boolean;
 }) {
   // 申请归当前站。切换到共享目录时仅保留有权限的导入操作。
-  const reviewHere = site === sharedAccount;
+  const reviewHere = catalogAccess.reviewsHere(site);
   const [input, setInput] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export function LibraryOperations({ list, refresh, site }: {
   }
   return <details className="lm-publish__detail">
     <summary>{reviewHere ? "批量导入与收录申请" : "批量导入共享型号"}</summary>
-    {sharedAccount && <p className="lm-meta">{site ? "导入到本站目录，仅本站可见。" : "导入到共享目录，国内版也可见。请勿粘贴本站专属资料。"}</p>}
+    {catalogAccess.siteCatalog && <p className="lm-meta">{site ? "导入到本站目录，仅本站可见。" : "导入到共享目录，国内版也可见。请勿粘贴本站专属资料。"}</p>}
     <p className="lm-meta">粘贴 JSON 数组，每批最多 100 款。仅新增，重名、同厂同品番或相同条码会跳过。</p>
     <textarea className="lm-textarea" aria-label="商品资料 JSON" value={input} onChange={e => setInput(e.target.value)}
       placeholder={'[{"name":"示例机体","brand":"示例厂商","productNo":"001","grade":"MG","scale":"1/100"}]'} />

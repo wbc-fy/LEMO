@@ -7,8 +7,7 @@
  *
  * 未公开集合只提示不泄露内容；失效引用由 CollectionBlocks 局部提示。
  */
-import { publicCabinetOwner } from "@/lib/api/cabinet/public-owner";
-import { sharedAccount } from "@/lib/api/core/site-routing";
+import { shelfOwner } from "@/lib/api/cabinet/public-shelf";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,7 +18,7 @@ import PageShareButton from "@/components/ui/PageShareButton";
 import { IconLock } from "@/components/ui/Icons";
 import { EmptyState } from "@/components/ui/States";
 import CollectionBlocks from "@/features/cabinet/CollectionBlocks";
-import { getCollectionSet, getOwnedModelsByIds, getUserByHandle } from "@/lib/api";
+import { getCollectionSet, getOwnedModelsByIds } from "@/lib/api";
 import type { OwnedModel } from "@/lib/types";
 
 interface Props {
@@ -34,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CollectionPage({ params }: Props) {
   const { handle, id } = await params;
-  const user = await (sharedAccount ? publicCabinetOwner(handle) : getUserByHandle(handle));
+  const user = await shelfOwner(handle);
   if (!user) notFound();
   const set = await getCollectionSet(handle, id);
   if (!set) notFound();

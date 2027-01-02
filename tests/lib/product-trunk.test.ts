@@ -61,12 +61,16 @@ it("缩略图只给启用媒体的配对完整站，跨站同步仅接收指定�
 });
 
 it.each(["process.env.NEXT_PUBLIC_LEMO_EDITION", 'process.env["NEXT_PUBLIC_LEMO_SHARED_ACCOUNT"]',
-  'import { toolsOnly as local } from "@/lib/api/core/site-routing"', "config.domesticEdition"])(
+  'import { toolsOnly as local } from "@/lib/api/core/site-routing"', "config.domesticEdition",
+  'import { sharedAccount as paired } from "@/lib/api/core/site-routing"', 'routing["pairedSite"]',
+  "product.pairingRequested()", "accountMode()", "configuredRoutes()"])(
   "拒绝页面自行选择发行版本 %s", code => {
-    function visit(node: ts.Node) {
-      checkProductNode(ts, "src/features/kits/KitDetail.tsx", node);
-      ts.forEachChild(node, visit);
+    for (const path of ["src/features/kits/KitDetail.tsx", "src/app/api/search/kits/route.ts", "src/components/ui/MainShell.tsx"]) {
+      function visit(node: ts.Node) {
+        checkProductNode(ts, path, node);
+        ts.forEachChild(node, visit);
+      }
+      expect(() => visit(ts.createSourceFile("page.tsx", code, ts.ScriptTarget.Latest))).toThrow(/发行配置|功能配置/);
     }
-    expect(() => visit(ts.createSourceFile("page.tsx", code, ts.ScriptTarget.Latest))).toThrow(/发行配置|功能配置/);
   },
 );
