@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SearchInput from "@/components/ui/SearchInput";
 import Button from "@/components/ui/Button";
 import { IconCheck, IconClose } from "@/components/ui/Icons";
 import { listModPartsPage } from "@/lib/api/modparts";
-import { changeBrand, changeLine, productTags, type ProductTags } from "@/lib/collectionTags";
+import { changeBrand, changeLine, detachProduct, productTags, type ProductTags } from "@/lib/collectionTags";
 import { collectionPartLimit } from "@/lib/config";
-import { modelBrands } from "@/lib/modelBrands.mjs";
+import { useBrandOptions } from "@/features/kits/useBrandOptions";
 import { brandCategories } from "@/lib/brandCategories";
 import { productLines } from "@/lib/kitLines";
 import { matchesScope } from "@/lib/modPartFits";
@@ -23,11 +23,11 @@ type Row = { id: string; title: string; hint?: string; market?: boolean };
 const tabs = ["品牌", "产品线", "具体型号", "改件"] as const;
 type Tab = typeof tabs[number];
 const sources = ["站内作品", "市场收录"] as const;
-const brands = [...new Set<string>([...modelBrands, ...productLines.map(line => line.split(" · ")[0])])];
+const publicOnly: Kit[] = [];
 const batch = 24;
 
 export default function CollectionTagPicker({ library, initial, allowParts, onSave, cancel }: {
-  library?: { owned: Set<string>; selected?: Kit };
+  library?: { owned: Set<string>; selected?: Kit; keepName?: boolean };
   initial: Tags; allowParts: boolean; onSave: (tags: Tags, kit?: Kit) => void; cancel: () => void;
 }) {
   const [tags, setTags] = useState(initial);
@@ -50,6 +50,9 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   const extraKits = sharedAccount && allowParts && tab === "具体型号" && extra;
   const browseKits = tab === "具体型号";
   const browseBrands = !!library && tab === "品牌" && !term;
+  // 品牌在展柜中是可同步的文字字段，候选只能来自公开目录。
+  const directory = useBrandOptions(tab === "品牌", publicOnly);
+  const brands = useMemo(() => [...new Set([...directory.options, ...productLines.map(line => line.split(" · ")[0])])], [directory.options]);
   const group = browseBrands ? brandCategories[category] : undefined;
   const line = productLine.split(" · ")[1];
   const start = () => { setQuery(""); setPage(1); };
@@ -91,18 +94,21 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       }).catch(() => { if (active) setState("error"); });
     }, term ? 200 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [tab, term, brand, page, market, retry, browseKits, pairedCabinet]);
+  }, [tab, term, brand, page, market, retry, browseKits, pairedCabinet, brands]);
 
   const selected = (id: string) => tab === "品牌" ? id === brand : tab === "产品线" ? id === productLine
     : extraKits ? modPartIds.includes(id) : tab === "具体型号" ? id === kitId : (market ? marketPartIds : modPartIds).includes(id);
+  function detached() {
+    return detachProduct(tags, library?.selected, library?.keepName);
+  }
   function toggle(row: Row) {
     const id = row.id;
     const on = selected(id);
     if (tab === "品牌") {
-      setTags(changeBrand(tags, on ? "" : id));
+      setTags(changeBrand(detached(), on ? "" : id));
       if (!on) switchTo(productLines.some(l => l.startsWith(id + " · ")) ? "产品线" : "具体型号");
     } else if (tab === "产品线") {
-      setTags(changeLine(tags, on ? "" : id));
+      setTags(changeLine(on ? tags : detached(), on ? "" : id));
       if (!on) switchTo("具体型号");
     } else {
       const key = row.market ? "marketPartIds" : "modPartIds";
@@ -112,13 +118,13 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   function pickKit(kit: Kit) {
     if (siteKit(kit.id)) {
       if (!sharedAccount || !allowParts) return;
-      const next = { ...tags, ...selectSiteKit(modPartIds, (extraKits || !library) && modPartIds.includes(kit.id) ? "" : kit.id) };
+      const next = { ...detached(), ...selectSiteKit(modPartIds, (extraKits || !library) && modPartIds.includes(kit.id) ? "" : kit.id) };
       if (extraKits || !library) setTags(next);
       else onSave(next);
       return;
     }
     const next = { ...tags, modPartIds:withoutKit(modPartIds) };
-    const product = productTags(kit, tags.name, lastName || names[kitId], productLine);
+    const product = productTags(kit, tags.name, library?.keepName ? "" : lastName || names[kitId], productLine);
     if (library) onSave({ ...next, ...product }, kit);
     else {
       setTags({ ...next, ...(selected(kit.id) ? { kitId:"" } : product) });
@@ -127,9 +133,9 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
   }
   function remove(id: string) {
     setPage(1);
-    if (id === brand) setTags(changeBrand(tags, ""));
+    if (id === brand) setTags(changeBrand(detached(), ""));
     else if (id === productLine) setTags(changeLine(tags, ""));
-    else if (id === kitId) setTags({ ...tags, kitId: "" });
+    else if (id === kitId) setTags(detached());
     else setTags({ ...tags, modPartIds: modPartIds.filter(x => x !== id), marketPartIds: marketPartIds.filter(x => x !== id) });
   }
   const picked = [brand, productLine, kitId, ...modPartIds, ...marketPartIds].filter(Boolean);
@@ -176,6 +182,7 @@ export default function CollectionTagPicker({ library, initial, allowParts, onSa
       </div>}
       <div className="lm-kit-results" data-grid={library && (tab === "品牌" || tab === "产品线") ? tab : undefined}
         key={[tab, market, term, brand, line, category].join(":")}>
+        {directory.failed && <Button variant="soft" onClick={directory.retry}>公开厂商加载失败，重试</Button>}
         {rows.filter(row => !group || group.includes(row.id)).map(row => <button type="button" className="lm-kit-result" key={row.id} aria-pressed={selected(row.id)}
           disabled={tab === "改件" && !selected(row.id) && count >= collectionPartLimit} onClick={() => toggle(row)}>
           <span className="lm-kit-copy"><strong>{row.title}</strong>{row.hint && <small>{row.hint}</small>}</span>

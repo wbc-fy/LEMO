@@ -22,16 +22,21 @@ function Card({ item }: { item: Entry }) {
 export default function TagResults({ result, index, base, kind, label }: {
   result: Results | null; index: number; base: string; kind: string; label: string;
 }) {
-  const total = Math.ceil((result?.total ?? 0) / size);
   const href = (n: number) => base + "&tab=" + kind + "&page=" + n;
   return <>
       {!result ? <p className={s.empty}>加载失败，<a href={href(index)}>重试</a></p> :
         result.items.length ? <div className={s.grid} data-tag-results={kind}>{result.items.map(item => <Card key={item.href} item={item} />)}</div>
         : <p className={s.empty}>暂无相关{label}</p>}
-      {(index > 1 || total > 1) && <nav aria-label="分页" className={s.pages}>
-        {index > 1 && <Link href={href(Math.max(1, Math.min(total, index - 1)))}>上一页</Link>}
-        {total >= index && <span>{index} / {total}</span>}
-        {index < total && <Link href={href(index + 1)}>下一页</Link>}
-      </nav>}
+      <TagPager index={index} base={base} kind={kind} count={result?.total ?? 0} />
   </>;
+}
+
+export function TagPager({index,base,kind,count}:{index:number;base:string;kind:string;count:number}) {
+  const total = Math.ceil(count / size);
+  const href = (n: number) => base + "&tab=" + kind + "&page=" + n;
+  return (index > 1 || total > 1) && <nav aria-label="分页" className={s.pages}>
+    {index > 1 && <Link href={href(Math.max(1, Math.min(total, index - 1)))}>上一页</Link>}
+    {total >= index && <span>{index} / {total}</span>}
+    {index < total && <Link href={href(index + 1)}>下一页</Link>}
+  </nav>;
 }

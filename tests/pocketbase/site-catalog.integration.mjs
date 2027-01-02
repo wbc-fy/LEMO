@@ -9,7 +9,8 @@ export async function verifySiteCatalog({here,there,origin,a,b,cn,full,localDb})
   assert.deepEqual(await cn.superuser.list("kit_requests",""),[]);
   assert.equal((await here(requests,a.token)).body.items.length,0);
   assert.equal((await here(requests,b.token)).body.items[0].title,draft.title);
-  assert.equal((await here(requests+"/"+submittedRequest.body.id,b.token,{status:"accepted"},origin,"PATCH")).status,200);
+  const review = body => here(requests+"/"+submittedRequest.body.id,b.token,body,origin,"PATCH");
+  assert.equal((await review({status:"accepted"})).status,400);
   const kits = "/api/collections/kits/records";
   const fields = {name:"国际站录入",brand:"测试",siteCatalog:true};
   const edit = (id,body) => here(kits+"/"+id+"?siteCatalog=1",b.token,body,origin,"PATCH");
@@ -148,7 +149,11 @@ export async function verifySiteCatalog({here,there,origin,a,b,cn,full,localDb})
   const current = (await here(reviewedCatalog+"&revision="+prior,a.token)).body;
   assert.notEqual(current.revision,prior);
   assert.deepEqual(JSON.parse(current.items.find(row=>row.id===id).review.payload),correction.changes);
+  const acceptance = {status:"accepted",matchedKit:id,matchedName:"国际站已修改"};
+  assert.equal((await review({...acceptance,matchedName:fields.name})).status,400);
+  assert.equal((await review({...acceptance,matchedKit:placeholder.id,matchedName:placeholder.name})).status,400);
   assert.equal((await edit(id,{siteRetired:true})).status,200);
+  assert.equal((await review(acceptance)).status,400);
   assert.equal(await snapshot(),undefined);
   assert.equal((await here(tagApi,a.token,correction)).status,400);
   assert.equal((await preview(a.token)).status,404);
@@ -170,6 +175,9 @@ export async function verifySiteCatalog({here,there,origin,a,b,cn,full,localDb})
   assert.equal((await here(posts+"/"+post.body.id,a.token,{title:"仅改文字"},origin,"PATCH")).status,200);
   assert.equal((await here(links+"/"+link.body.id,a.token,undefined,origin,"DELETE")).status,204);
   assert.equal((await edit(id,{siteRetired:false})).status,200);
+  const accepted = await review(acceptance);
+  assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+  assert.equal((await review({status:"rejected"})).status,400);
   assert.equal((await here("/api/lemo/site-kits?id="+id,a.token)).body.items[0].title,"国际站已修改");
   assert.equal((await cn.superuser.get("kits",id)).name,"同号共享机体");
   assert.equal(localDb.prepare("SELECT count(*) AS n FROM posts WHERE legacyId='paired_retired'").get().n,0);

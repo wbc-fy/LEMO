@@ -1,6 +1,12 @@
 "use client";
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/useAuth";
+import { sharedAccount } from "@/lib/api/core/site-routing";
+import { siteKit, siteLink } from "@lemo/cabinet/links";
+import { kitHref } from "@/lib/siteTags";
+import { useKitWatch } from "@/features/kits/useKitWatch";
+import { useSiteCatalog } from "@/features/kits/useSiteCatalog";
+import { cabinetKitReferences } from "@/lib/api/cabinet";
 import { kitsByIds } from "@/lib/api/kits/search";
 import { IconBook, IconPlus, IconHeart, IconChevronRight } from "@/components/ui/Icons";
 import Sheet from "@/components/ui/Sheet";
@@ -11,8 +17,12 @@ import s from "./journal.module.css";
 
 function useExact(id: string) {
   const [item, set] = useState<Kit | null>();
+  const load = useCallback(async () => (await kitsByIds([id])).find(k => k.id === id) ?? null, [id]);
+  const scoped = siteKit(id);
+  const allowed = scoped && sharedAccount && siteLink(id);
+  const authorized = useSiteCatalog(allowed ? load : null);
   useEffect(() => {
-    if (!id) return;
+    if (!id || scoped) return;
     let active = true;
     kitsByIds([id])
       .then((rows) => {
@@ -24,13 +34,26 @@ function useExact(id: string) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, scoped]);
+  if (scoped) return allowed ? authorized : null;
   return item?.id === id ? item : item === null ? null : undefined;
 }
 export function SameKit({ id }: { id: string }) {
-  const { user, ready } = useAuth();
   const kit = useExact(id);
-  if (!kit) return null;
+  return kit ? <SameKitActions kit={kit} /> : null;
+}
+
+// 私有型号心愿仅保存在当前账号的本站清单，不能写入共享展柜日志。
+function LocalWish({kit}: {kit:Kit}) {
+  const {watch,key,toggle} = useKitWatch();
+  if (watch.wishes.some(row=>row.id===kit.id)) return <a className={s.line} href="/kits/watch">查看想买清单<IconChevronRight size={16} /></a>;
+  return <button type="button" className={s.line} disabled={!key || key.endsWith(".guest")} onClick={()=>toggle(kit)}>
+    <IconHeart size={18} />加入本机想买清单<IconChevronRight size={16} />
+  </button>;
+}
+
+export function SameKitActions({kit}: {kit:Kit}) {
+  const { user, ready } = useAuth();
   const key = encodeURIComponent(kit.id);
   function target(action: string) {
     const path = "/cabinet?" + action + "=" + key;
@@ -38,7 +61,7 @@ export function SameKit({ id }: { id: string }) {
   }
   return (
     <div className={s.sameKit}>
-      <a className={s.line} href={"/kits/" + key}>
+      <a className={s.line} href={kitHref(kit.id)}>
         <IconBook size={18} />
         <div>
           查看模型资料<small>{[kit.name, kit.version, kit.productNo].filter(Boolean).join(" · ")}</small>
@@ -52,11 +75,11 @@ export function SameKit({ id }: { id: string }) {
             我也有这款
             <IconChevronRight size={16} />
           </a>
-          <a className={s.line} href={target("wishKit")}>
+          {siteKit(kit.id) ? <LocalWish kit={kit} /> : <a className={s.line} href={target("wishKit")}>
             <IconHeart size={18} />
             加入心愿单
             <IconChevronRight size={16} />
-          </a>
+          </a>}
         </>
       )}
     </div>
@@ -80,11 +103,15 @@ export function CollectIntent() {
     set({ id, wish: !collect });
   }, []);
   const kit = useExact(intent?.id ?? "");
+  const owner = c.owner.id;
+  const loadLinks = useCallback(() => cabinetKitReferences(owner), [owner]);
+  const refs = useSiteCatalog(kit && siteKit(kit.id) ? loadLinks : null);
   function close() {
     set(undefined);
   }
   if (!intent) return null;
-  const existing = c.data.models.find((m) => m.kitId === intent.id);
+  const linked = refs?.find(row=>row.kitId===intent.id);
+  const existing = c.data.models.find(m => m.kitId === intent.id || linked?.id === m.id);
   if (kit && adding)
     return (
       <AddItemSheet
@@ -122,7 +149,7 @@ export function CollectIntent() {
                   <IconChevronRight size={16} />
                 </button>
               </>
-            ) : intent.wish ? (
+            ) : intent.wish && siteKit(kit.id) ? <LocalWish kit={kit} /> : intent.wish ? (
               wished ? (
                 <p>已在你的心愿单中。</p>
               ) : (
@@ -143,7 +170,7 @@ export function CollectIntent() {
               )
             ) : (
               <>
-                <p>从模型库带入型号和可用的图片，也可以换成自己的照片。</p>
+                <p>{siteKit(kit.id) ? "仅关联本站型号，请自行填写藏品名称和照片。" : "从模型库带入型号和可用的图片，也可以换成自己的照片。"}</p>
                 <button className={s.line} onClick={() => add(true)}>
                   <IconPlus size={18} />
                   填写入柜资料

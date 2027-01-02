@@ -587,7 +587,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
             {(visible("models") || visible("parts")) && <>
               <CatalogStatus state={catalog} />
               {partial && <p role="alert" className="lm-meta">
-                部分型号或报价暂不可用 <button type="button" className="lm-search-page__more" onClick={catalog.retry}>重试</button>
+                部分型号或报价暂不可用 <button type="button" className="lm-search-page__more" onClick={() => {
+                  if (site || catalog.failed) catalog.retry();
+                  else {
+                    if (kits.snapshot?.partial) kits.retry();
+                    if (target.partial) target.retry();
+                  }
+                }}>重试</button>
               </p>}
             </>}
             <SearchResults

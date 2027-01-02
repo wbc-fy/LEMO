@@ -14,7 +14,7 @@ export function usePartTarget(query: string, kits: KitResults, incomplete = fals
   const id = choice?.query === query && choice.site === kits.site ? choice.id : auto ? candidates[0].id : "";
   const selected = candidates.find(kit => kit.id === id);
   return {
-    candidates, selected, model, accessory, partial: source.snapshot?.partial,
+    candidates, selected, model, accessory, partial: source.snapshot?.partial, retry:source.retry,
     pick: (id: string) => choose({ query, id, site: kits.site }),
     more: source.kind === "exact" && source.more, load: source.next, loading: source.loading, error: source.error,
   };

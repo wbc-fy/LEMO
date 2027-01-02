@@ -36,7 +36,7 @@ import ChipRow from "@/components/ui/Chips";
 import dynamic from "next/dynamic";
 import KitSelector, { useKitRecords } from "@/features/modparts/KitSelector";
 import { useKitCover } from "@/features/kits/KitCovers";
-import { productTags } from "@/lib/collectionTags";
+import { productTags, detachProduct } from "@/lib/collectionTags";
 import { kitChangeForEdit, kitReference, partCountOf, selectSiteKit, siteKit, unavailable } from "@lemo/cabinet/links";
 import { useKitLabels } from "./CollectionTagLinks";
 const CollectionTagPicker = dynamic(() => import("./CollectionTagPicker"), { loading: () => <p>加载中…</p> });
@@ -181,7 +181,9 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const productLine = watch("productLine") ?? "";
   const marketPartIds = watch("marketPartIds") ?? [];
   const modPartIds = watch("modPartIds") ?? [];
-  const [loadedKit] = useKitRecords(!localOnly && open && kitId && initialKit?.id !== kitId ? [kitId] : []);
+  const displayId = kitId || modPartIds.find(siteKit);
+  const [loadedKit] = useKitRecords(!localOnly && open && displayId && (siteKit(displayId) || initialKit?.id !== displayId) ? [displayId] : []);
+  const manualName = useRef(false);
   const selectedKit = kitId && initialKit?.id === kitId ? initialKit : loadedKit?.id === kitId ? loadedKit : undefined;
   const [chosenKit, setChosenKit] = useState<Kit>();
   const catalogKit = chosenKit?.id === kitId ? chosenKit : selectedKit;
@@ -189,7 +191,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
   const libraryImage = catalogKit?.photos?.[0]?.urlLg || catalogKit?.imageUrl || catalogKit?.photos?.[0]?.url || preview?.image;
   const owned = useMemo(() => new Set((journal?.data.models ?? []).flatMap(m => m.kitId ? [m.kitId] : [])), [journal?.data.models]);
   const partCount = marketPartIds.length + partCountOf(modPartIds);
-  const specs = useKitLabels(open ? catalogKit : undefined);
+  const specs = useKitLabels(open ? catalogKit ?? (loadedKit?.id === displayId ? loadedKit : undefined) : undefined);
   const libraryLabels = [brand, productLine.split(" · ")[1], ...specs, modPartIds.some(siteKit) ? "本站型号" : "", partCount ? partCount + " 件改件" : ""]
     .filter(Boolean);
   /* 草稿生命周期：watch 即写 / skip 吞写 / 读与清（三件同构事收进共享 hook）
@@ -232,6 +234,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     stage.current = null;
     setPreviewStarted(false);
     setChosenKit(undefined);
+    manualName.current = false;
 
     if (editModel) {
       originalLinks.current = [];
@@ -520,7 +523,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
     <Sheet className={isEdit ? styles.sheet : [styles.sheet, styles.create].join(" ")} open={open} full={isEdit ? undefined : true} dismissFromFull={!isEdit}
       toggleOnGrip={isEdit} onClose={picking ? finishPicking : onClose}
       onStepBack={picking ? finishPicking : undefined} title={picking ? "从模型库选择" : isEdit ? "编辑藏品" : "添加藏品"}>
-      {picking && <CollectionTagPicker library={{ owned, selected: catalogKit }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
+      {picking && <CollectionTagPicker library={{ owned, selected: catalogKit, keepName: manualName.current }} initial={{ name, brand, kitId, productLine, modPartIds, marketPartIds }}
         allowParts={modPartsOn && tagStatus === "ready"} cancel={finishPicking}
         onSave={(tags, kit) => {
           if (kit || tags.kitId !== kitId) setChosenKit(kit);
@@ -576,12 +579,11 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
               selected={catalogKit} value={kitId ? [kitId] : []}
               onChange={ids => {
                 if (ids.length) return;
+                const next = detachProduct({name, brand, productLine, kitId}, catalogKit, manualName.current);
                 setValue("kitId", "");
-                if (name === catalogKit?.name.slice(0, 60)) setValue("name", "");
-                if (brand === catalogKit?.brand) {
-                  setValue("brand", "");
-                  setValue("productLine", "");
-                }
+                setValue("name", next.name);
+                setValue("brand", next.brand);
+                setValue("productLine", next.productLine);
                 setChosenKit(undefined);
               }}
             />
@@ -606,7 +608,7 @@ export default function AddItemSheet({ localOnly = false, protectedBoxes=0,initi
               className={`lm-input ${errors.name ? "lm-input--error" : ""}`}
               maxLength={60}
               aria-invalid={Boolean(errors.name && !suggestedName)}
-              {...register("name")}
+              {...register("name", { onChange: e => { manualName.current = !!e.target.value.trim(); } })}
             />
           </div>
           {errors.name && !suggestedName ? <span className="lm-field__error">{errors.name.message}</span> : null}

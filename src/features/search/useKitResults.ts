@@ -18,6 +18,7 @@ function initial(query: string, literal = false, site?: Kit[]): {
 /** 与资料库共用检索和分页口径，预拼装包仍可独立离线显示。 */
 export function useKitResults(query: string, literal = false, site?: Kit[]) {
   const [state, setState] = useState(() => initial(query));
+  const [attempt, setAttempt] = useState(0);
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
   const [readPrices] = useState(createQuoteReader);
@@ -56,12 +57,12 @@ export function useKitResults(query: string, literal = false, site?: Kit[]) {
     if (query) void load(query, 1);
     else setState(initial(""));
     return () => { generation.current++; pending.current?.abort(); };
-  }, [query, literal, site]);
+  }, [query, literal, site, attempt]);
 
   const current = state.query === query && state.literal === literal && state.site === site ? state : initial(query, literal, site);
   const more = current.page * KIT_PAGE_SIZE < current.total;
   return {
-    ...current, more,
+    ...current, more, retry: () => setAttempt(n=>n+1),
     next: () => {
       if (query && !current.loading && (current.error || more)) void load(query, current.page + 1);
     },

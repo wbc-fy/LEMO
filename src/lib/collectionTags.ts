@@ -22,3 +22,15 @@ export function changeLine<T extends ProductTags>(tags: T, line: string): T {
   if (!line) return { ...tags, productLine: "" };
   return { ...tags, productLine: line, brand: line.split(" · ")[0], kitId: tags.productLine === line ? tags.kitId : "" };
 }
+
+// 只撤回原型号自动带入、目前仍一致的字段。用户改过的名称和分类留在表单。
+export function detachProduct<T extends ProductTags>(tags: T, previous?: Kit, keepName = false): T {
+  if (!previous || previous.id !== tags.kitId) return { ...tags, kitId: "" };
+  const original = productTags(previous, "", "", tags.productLine);
+  return {
+    ...tags, kitId: "",
+    name: !keepName && tags.name === original.name ? "" : tags.name,
+    brand: tags.brand === original.brand ? "" : tags.brand,
+    productLine: tags.productLine === original.productLine ? "" : tags.productLine,
+  };
+}

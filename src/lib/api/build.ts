@@ -22,7 +22,8 @@ import type {
   BuildSessionState,
   VirtualCollectible,
 } from "../types";
-import { storageGet, storageRemove, storageSet } from "../utils";
+import { consumeCopy, readCopies } from "./core/build-conflicts";
+import { storageGet, storageSet } from "../utils";
 import { mockClone, q, remoteBoot, rk, serializeVirtual, listRows, derivePhotoUrl } from "./core";
 import type { Row } from "./core";
 
@@ -127,26 +128,25 @@ export interface BuildConflict {
   copy: BuildSessionState;
 }
 
-export function readBuildConflict(owner: string | null, modelId: string, total: number): BuildConflict | null {
-  if (!owner || owner !== sessionUserId()) return null;
+export function readBuildConflicts(owner: string | null, modelId: string, total: number): BuildConflict[] {
+  if (!owner || owner !== sessionUserId()) return [];
   const file = sessionKeys(owner, buildConfig).file(modelId);
-  function read(key: string) {
-    const parsed = buildSessionSchema.safeParse(storageGet(key, null));
-    if (!parsed.success) return null;
-    const state = parsed.data;
-    return state.modelId === modelId && Number.isFinite(version(state)) &&
-      Number.isInteger(state.stepIndex) && state.stepIndex >= 0 && state.stepIndex <= total ? state : null;
-  }
-  const copy = read(file + ":conflict");
-  const active = copy && read(file);
-  return copy && active ? { owner, active, copy } : null;
+  const parsed = buildSessionSchema.safeParse(storageGet(file, null));
+  const usable = (state: BuildSessionState) => state.modelId === modelId && Number.isFinite(version(state)) &&
+    Number.isInteger(state.stepIndex) && state.stepIndex >= 0 && state.stepIndex <= total;
+  if (!parsed.success || !usable(parsed.data)) return [];
+  return (readCopies(file, modelId) ?? []).filter(usable).map(copy => ({ owner, active: parsed.data, copy }));
+}
+
+export function readBuildConflict(owner: string | null, modelId: string, total: number): BuildConflict | null {
+  return readBuildConflicts(owner, modelId, total)[0] ?? null;
 }
 
 /** 只恢复本人刚核对过的这对存档。活动档与待同步标记均落盘后才清理冲突副本。 */
 export function restoreBuildConflict(expected: BuildConflict, steps: { id: string }[]) {
   const { owner, copy: { modelId } } = expected;
-  const current = readBuildConflict(owner, modelId, steps.length);
-  if (!current || JSON.stringify(current) !== JSON.stringify(expected))
+  const current = readBuildConflicts(owner, modelId, steps.length).find(row => JSON.stringify(row) === JSON.stringify(expected));
+  if (!current)
     throw Error("账号或存档已变化，请重新核对");
   const { active, copy } = current;
   if (copy.layout === "byPart" && !isValidStepOrder(copy.stepOrder, steps))
@@ -161,7 +161,7 @@ export function restoreBuildConflict(expected: BuildConflict, steps: { id: strin
     throw Error("未能保存待同步记录，请检查设备存储空间");
   }
   storageSet(keys.index, index);
-  storageRemove(file + ":conflict");
+  consumeCopy(file, copy);
   window.dispatchEvent(new Event("lemo:build-sessions"));
 }
 

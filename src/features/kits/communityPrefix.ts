@@ -19,7 +19,7 @@ export async function communityPrefix<T extends {href:string}>(
       if (page >= result.totalPages || page * size >= limit) {
         const prefix = entries.slice(0,limit);
         const keys = prefix.map(row => row.href);
-        if (new Set(keys).size !== keys.length || (page > 1 && keys.length !== Math.min(limit,total))) break;
+        if (new Set(keys).size !== keys.length || keys.length !== Math.min(limit,total)) break;
         const signature = JSON.stringify([total, keys]);
         if (page === 1 || signature === previous) return {entries:prefix,total};
         previous = signature;

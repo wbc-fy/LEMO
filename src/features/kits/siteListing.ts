@@ -19,3 +19,10 @@ export function siteVersions(kit:Kit, rows:Kit[], related:{id:string}[], catalog
   });
   return {variants:siblings,others};
 }
+
+// 同一组同款栏目适用于档案面板与可分享的标签链接。
+export const communitySections = [
+  { key:"works", label:"作品", title:"玩家作品" },
+  { key:"tutorials", label:"教程", title:"制作教程" },
+  { key:"parts", label:"改件", title:"适配改件" },
+] as const;
