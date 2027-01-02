@@ -1,7 +1,8 @@
 "use client";
+import { capabilities } from "@/lib/edition/capabilities";
 import { accountDestination, communityPage } from "@lemo/auth/navigation";
 import { domesticOrigin } from "@/lib/config";
-import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 
 /**
  * 主内容容器：根据路由自动切换普通/全屏模式
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 import Button from "./Button";
 import MobileExperience from "./MobileExperience";
 import dynamic from "next/dynamic";
-import { useTouchPress } from "./useTouchPress";
+import { useTouchPress } from "@lemo/ui/useTouchPress";
 import { pb, persistedToken, persistedUserId, sessionUserId, isDemoSession, youthRequest, type YouthView } from "@/lib/pocketbase";
 
 // 安装、更新和离线兜底独立于账号保护边界加载。
@@ -78,7 +79,7 @@ export default function MainShell({ children }: { children: ReactNode }) {
           <a className="lm-btn lm-btn--primary" href={domesticOrigin + destination} referrerPolicy="no-referrer">
             {destination === "/community" ? "使用乐模账号进入" : "前往原站管理"}
           </a>
-        </div> : toolsOnly && communityPage(pathname) ? <ToolOnlyNotice /> :
+        </div> : !capabilities.communityPages && communityPage(pathname) ? <ToolOnlyNotice /> :
           isolateRoute ? <Suspense fallback={null}>{children}</Suspense> : children}
         {fullscreen ? null : <SiteFooter />}
       </main>

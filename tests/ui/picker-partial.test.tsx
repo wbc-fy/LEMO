@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Picker } from "@/features/modparts/KitSelector";
+import { Picker } from "@/features/kits/KitSelector";
 
 const f = vi.hoisted(()=>({
   site: [1,2,3].map(i=>({id:"kit:sitefixture000"+i, name:"本站"+i, imageUrl:"/图片"+i+"#lemo-review"})),

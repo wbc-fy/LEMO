@@ -27,7 +27,7 @@ describe("展柜与资料库的静态依赖", () => {
     const forbidden = [
       "lib/modelSync.ts",
       "lib/reviewedEditions.mjs",
-      "features/modparts/KitSelector.tsx",
+      "features/kits/KitSelector.tsx",
       cabinet + "CabinetKitPicker.tsx",
       cabinet + "AddItemSheet.tsx",
       ...["Library", "KitDetail", "WatchList"].filter((name) => name !== entry).map((name) => kits + name + ".tsx"),

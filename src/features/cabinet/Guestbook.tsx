@@ -1,7 +1,7 @@
 "use client";
 
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBackLayer } from "@/components/ui/useBackLayer";
@@ -15,7 +15,7 @@ import { confirmAction } from "@/components/ui/ActionDialog";
 import AvatarLink from "@/components/ui/AvatarLink";
 import { IconHeart, IconClose } from "@/components/ui/Icons";
 import { useToast } from "@/components/ui/Toast";
-import { apiConfig, domesticEdition } from "@/lib/config";
+import { apiConfig } from "@/lib/config";
 import { getGuestbookRecord, setGuestbookClosed } from "@/lib/api/cabinet/guestbook";
 import { addComment, deleteComment, getCommentsPage, subscribeComments } from "@/lib/api/posts/comments";
 import { getCommentEngagement, toggleCommentReaction } from "@/lib/api/posts/commentReactions";
@@ -39,7 +39,7 @@ function preview(id: string): Book {
 }
 
 export default function Guestbook(props: {ownerId:string;modelId:string}) {
-  if (toolsOnly) return <button type="button" className="lm-btn lm-btn--soft" onClick={() => showUnsupported()}>留言</button>;
+  if (!capabilities.guestbook) return <button type="button" className="lm-btn lm-btn--soft" onClick={() => showUnsupported()}>留言</button>;
   return <BookPanel {...props} />;
 }
 
@@ -86,11 +86,11 @@ function BookPanel({ ownerId, modelId }: { ownerId: string; modelId: string }) {
     return () => { active = false; };
   }, [ownerId, modelId, limit, retry, user?.id]);
 
-  const composing = !domesticEdition && reply !== undefined && isLoggedIn && !!book && !book.closed;
+  const composing = capabilities.guestbookWrite && reply !== undefined && isLoggedIn && !!book && !book.closed;
   const sheet = root.current?.closest<HTMLElement>(".lm-sheet");
   const motion = useRef<{ top: number; y: number; restore: boolean; animation?: Animation } | null>(null);
   function compose(target: PostComment | null) {
-    if (domesticEdition) return showUnsupported();
+    if (!capabilities.guestbookWrite) return showUnsupported();
     const content = root.current?.parentElement;
     const viewport = content?.closest<HTMLElement>("[data-detail-scroll]");
     if (content && viewport && matchMedia("(width < 960px)").matches) {
@@ -200,7 +200,7 @@ function BookPanel({ ownerId, modelId }: { ownerId: string; modelId: string }) {
     setBook(next);
   }
   async function send() {
-    if (domesticEdition || !book || !user || !text.trim() || book.closed) return;
+    if (!capabilities.guestbookWrite || !book || !user || !text.trim() || book.closed) return;
     const data = { postId: book.id, authorName: user.name, authorAvatar: user.avatar, text: text.trim(),
       parentId: reply?.parentId || reply?.id, replyToHandle: reply?.authorHandle };
     const item = demo ? { ...data, id: uid("preview"), authorId: user.id, authorHandle: user.handle, time: new Date().toISOString() }
@@ -255,7 +255,7 @@ function BookPanel({ ownerId, modelId }: { ownerId: string; modelId: string }) {
           {(owner || mine) && <button type="button" disabled={busy} onClick={() => void act(() => remove(c))}>删除</button>}
           {!demo && !mine && isLoggedIn && <button type="button" onClick={() => setReport(c.id)}>举报</button>}
           <button type="button" disabled={!isLoggedIn || busy} aria-label={current.liked ? "取消点赞" : "点赞"}
-            aria-pressed={current.liked} onClick={() => toolsOnly && !current.liked ? showUnsupported() : void act(like)}><IconHeart size={16} />{current.likes || ""}</button>
+            aria-pressed={current.liked} onClick={() => !capabilities.guestbook && !current.liked ? showUnsupported() : void act(like)}><IconHeart size={16} />{current.likes || ""}</button>
         </div>
       </div>
     </article>;
@@ -264,14 +264,14 @@ function BookPanel({ ownerId, modelId }: { ownerId: string; modelId: string }) {
   const groups = commentGroups(book?.items ?? [], ownerId, false);
   return <section className={s.book} ref={root} aria-label="藏品留言" id="lm-comments">
     <header><h3>留言{book && <small>{book.total}</small>}</h3>{demo && <small>本机演示</small>}
-      {owner && book && <button type="button" disabled={busy} onClick={() => domesticEdition ? showUnsupported() : void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
+      {owner && book && <button type="button" disabled={busy} onClick={() => !capabilities.guestbookWrite ? showUnsupported() : void act(toggle)}>{book.closed ? "开启留言" : "关闭留言"}</button>}
     </header>
     {failed && <button type="button" onClick={() => reload(n => n + 1)}>留言暂时无法加载，点此重试</button>}
     {!book && !failed && <small>加载中…</small>}
     {book && <>
       {book.closed ? <small>柜主已关闭新留言</small> : isLoggedIn ?
         <button type="button" className={s.prompt} onClick={() => compose(null)}>说点什么…</button> :
-        domesticEdition ? <button type="button" onClick={() => showUnsupported()}>登录后留言</button> :
+        !capabilities.guestbookWrite ? <button type="button" onClick={() => showUnsupported()}>登录后留言</button> :
         <a href={"/login?returnTo=" + encodeURIComponent("/collectibles/" + book.id + "#lm-comments")}>登录后留言</a>}
       {!book.total && !book.closed && <p className={s.empty}>还没有留言</p>}
       {groups.visibleFloors.map(c => <div key={c.id}>{message(c)}{groups.childrenOf(c.id).map(message)}</div>)}

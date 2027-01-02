@@ -1,5 +1,6 @@
 "use client";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
@@ -8,7 +9,6 @@ import { confirmAction } from "@/components/ui/ActionDialog";
 import { useAuth } from "@/features/auth/useAuth";
 import { isDemoSession } from "@/lib/pocketbase";
 import { SmsVerification } from "@/features/auth/SmsVerification";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import { closeAccount } from "@/lib/api/account";
 
 function CloseForm({ id, handle }: { id: string; handle: string }) {
@@ -44,12 +44,12 @@ function CloseForm({ id, handle }: { id: string; handle: string }) {
       <p>注销将永久删除账号及个人资料，所有设备上的登录凭证将失效。你将无法再管理该账号的内容。</p>
       <p>历史作品、笔记、评论、私信及审核记录可能保留。请先处理不希望保留的公开内容，备份重要文件和草稿。</p>
       <p>本机草稿、搜索记录和已下载的文件不会随账号自动清除。</p>
-      {toolsOnly ? <>
+      {!capabilities.communityDrafts ? <>
         <p>核验密码后可查阅本人笔记和评论，或提交删除申请。请等申请办结后再注销。</p>
         <Link href="/me/privacy/rights">查阅历史内容与申请删除 ›</Link>
       </> : <Link href="/me/posts">管理我的笔记 ›</Link>}
       <Link href="/me/parts">管理我的改件 ›</Link>
-      <Link href="/me/drafts">{toolsOnly ? "管理本机草稿" : "查看草稿箱"} ›</Link>
+      <Link href="/me/drafts">{!capabilities.communityDrafts ? "管理本机草稿" : "查看草稿箱"} ›</Link>
     </section>
     <SmsVerification account={{ id, handle }} resetOnly />
     <form className="lm-panel lm-settings__detail" onSubmit={event => { event.preventDefault(); void submit(); }}>

@@ -1,6 +1,6 @@
 import { createConnection } from "node:net";
 import { bearerFrom, pbBase } from "@/lib/agent/auth";
-import { control, result, snapshot } from "@/features/admin/automation";
+import { control, result, snapshot } from "../../../../../apps/admin/automation";
 
 export const dynamic = "force-dynamic";
 const reply = (data: unknown, status = 200) =>

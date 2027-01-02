@@ -12,12 +12,12 @@
  *
  * 未登录 / 非远程后端 → 素信封无徽标（诚实展示，页内自有 LoginPrompt 引导）。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IconMail } from "@/components/ui/Icons";
 import { useAuth } from "@/features/auth/useAuth";
 import { pb, sessionUserId } from "@/lib/pocketbase";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import { featureFlags } from "@/lib/config";
 
 function subscribeSession(notify: () => void) {
@@ -96,7 +96,7 @@ export default function MessagesBadge() {
 
   return (
     <Link
-      href={toolsOnly ? "/notifications" : "/messages"}
+      href={!capabilities.messageInbox ? "/notifications" : "/messages"}
       className="lm-icon-btn lm-msg-badge-wrap"
       aria-label={count > 0 ? `消息，${count} 条未读` : "消息"}
       style={{ display: "inline-flex", alignItems: "center" }}

@@ -4,9 +4,9 @@ import { LicenseBadge, VerifyBadge } from "@/components/ui/Badges";
 import Cover from "@/components/ui/Cover";
 import { IconHeart } from "@/components/ui/Icons";
 import { formatCount } from "@/lib/utils";
-import { modPartCoverPalette } from "@/lib/config";
+import { modPartCover } from "@/lib/modPartCover";
 import { canPreviewModPart } from "@/lib/modPartAvailability";
-import type { CoverStyle, ModPart } from "@/lib/types";
+import type { ModPart } from "@/lib/types";
 
 /**
  * 改件卡沿用 NoteCard 结构，探索页单独对齐模型库图鉴。
@@ -19,15 +19,6 @@ import type { CoverStyle, ModPart } from "@/lib/types";
  *                 点赞数右对齐；样式全部由 modparts-discovery.css 以
  *                 `.lm-discovery` 作用域收口，不污染其他消费点
  */
-
-/** id → 稳定渐变对（SSR/CSR 同函数同结果，无水合闪烁；哈希法同 NoteCard.pickRatio） */
-export function modPartCover(part: ModPart): CoverStyle {
-  let h = 0;
-  for (let i = 0; i < part.id.length; i++) h = (h * 31 + part.id.charCodeAt(i)) >>> 0;
-  const gradient = modPartCoverPalette[h % modPartCoverPalette.length];
-  const url = part.effectPhotos[0]?.url || undefined;
-  return { gradient, ...(url ? { url } : {}), ...(part.coverFocus ? { focus: part.coverFocus } : {}) };
-}
 
 function ModPartCard({
   part,

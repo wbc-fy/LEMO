@@ -1,11 +1,11 @@
+import { publishedThumbnailEnabled } from "@/lib/edition/product";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { rateLimitResponse } from "@/lib/server/rateLimit";
 
 export async function GET(req: Request) {
   const missing = () => new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-  if (process.env.NEXT_PUBLIC_LEMO_MEDIA !== "1" || process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT !== "1" ||
-      process.env.NEXT_PUBLIC_LEMO_EDITION !== "legacy") return missing();
+  if (!publishedThumbnailEnabled()) return missing();
   const limited = rateLimitResponse(req, "mod-thumbnail", 300, 60_000);
   if (limited) return limited;
   const query = new URL(req.url).searchParams;

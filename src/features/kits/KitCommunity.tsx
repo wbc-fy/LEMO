@@ -1,12 +1,12 @@
 "use client";
-import { toolsOnly } from "@/lib/api/core/site-routing";
+import { capabilities } from "@/lib/edition/capabilities";
 import { communitySections } from "./siteListing";
 import { communityPrefix } from "./communityPrefix";
 import KitTags from "@/features/kitTags/KitTags";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import Cover from "@/components/ui/Cover";
 import { IconChevronRight, IconShare, IconWrench } from "@/components/ui/Icons";
 import { listModPartsPage } from "@/lib/api/modparts/catalog";
@@ -18,7 +18,7 @@ import type { CoverStyle, Kit } from "@/lib/types";
 
 const allSections = communitySections.map(section=>section.title);
 type Section = typeof allSections[number];
-const sections:Section[] = toolsOnly ? allSections.filter(key => key === "适配改件") : allSections;
+const sections:Section[] = !capabilities.discussion ? allSections.filter(key => key === "适配改件") : allSections;
 type Entry = { href: string; title: string; subtitle: string; cover?: CoverStyle };
 const pageSize = 4;
 
@@ -159,7 +159,7 @@ function CommunityPanel({kit}:{kit:Kit}) {
   }, []);
   const section = selected ?? sections.find(key => counts[key] === undefined || counts[key]! > 0) ?? sections[0];
   return (
-    <section className="lm-product-panel lm-product-community" aria-label={toolsOnly ? "适配改件" : "同款交流"}>
+    <section className="lm-product-panel lm-product-community" aria-label={!capabilities.discussion ? "适配改件" : "同款交流"}>
       <div className="lm-kit-switch" role="group" aria-label="查看同款内容">
         {sections.map(label => (
           <button type="button" key={label} aria-pressed={section === label}

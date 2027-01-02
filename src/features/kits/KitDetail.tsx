@@ -13,7 +13,7 @@ import { productInfo, KitProductInfo } from "./KitProductInfo";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { IconChevronRight } from "@/components/ui/Icons";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
+import { useCabinetKits } from "@/features/cabinet/useCabinetKits";
 import { kitReference, type CatalogNote } from "@/lib/kitReferences";
 import { displayKitTitle, kitIntroduction } from "@/lib/kitText";
 import { SimilarKits, useSimilarKits } from "./SimilarKits";

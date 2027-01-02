@@ -5,7 +5,7 @@ import {
   providerBudgetState,
   resetProviderBudget,
 } from "../../src/lib/agent/eval-budget";
-import { zhipuProvider } from "../../src/lib/agent/providers/zhipu";
+import { zhipuProvider } from "../../services/ai/providers/zhipu";
 
 /**
  * S1：评测专用 Provider HTTP 调用预算。

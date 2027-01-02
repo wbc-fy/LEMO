@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import CollectionTagPicker from "@/features/cabinet/CollectionTagPicker";
-import { Picker } from "@/features/modparts/KitSelector";
+import { Picker } from "@/features/kits/KitSelector";
 import { detachProduct, productTags } from "@/lib/collectionTags";
 import { ADD_ITEM_DEFAULT, addItemFormSchema } from "@/lib/formSchemas";
 import { unmappedParts } from "@/features/cabinet/offline/upload";

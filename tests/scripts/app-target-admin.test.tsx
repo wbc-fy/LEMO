@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AdminLoader from "../../apps/admin/AdminLoader";
-import LegacyLoader from "@/features/admin/AdminLoader";
 import AdminPage, { metadata } from "@/app/admin/page";
 import TagPage, { metadata as tagMetadata } from "@/app/admin/kit-tags/page";
 
@@ -52,8 +51,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("旧入口共享同一守卫，未登录或身份未就绪时不探测权限", () => {
-  expect(LegacyLoader).toBe(AdminLoader);
+it("管理页面使用唯一守卫，未登录或身份未就绪时不探测权限", () => {
+  expect(AdminPage().type).toBe(AdminLoader);
   expect(metadata.title).toBe("运营后台");
   session.loggedOut = true;
   const view = render(<AdminPage />);

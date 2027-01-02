@@ -1,6 +1,7 @@
 "use client";
+import { capabilities } from "@/lib/edition/capabilities";
 import { toolSearch } from "@lemo/auth/navigation";
-import { sharedAccount, toolsOnly } from "@/lib/api/core/site-routing";
+import { sharedAccount } from "@/lib/api/core/site-routing";
 
 import { resumeScroll } from "@/features/feed/homeReturn";
 import { MODPART_CATEGORY_KEYS } from "@/lib/config";
@@ -83,7 +84,7 @@ function emptyUsers(query: string, loading = false): SearchUserState {
 }
 
 export default function SearchView({ models, initialTab = "all" }: { models: BuildModelSummary[]; initialTab?: SearchTab }) {
-  if (toolsOnly && !toolSearch(initialTab)) initialTab = "all";
+  if (!capabilities.communitySearch && !toolSearch(initialTab)) initialTab = "all";
   const beforeBack = useSearchExit(initialTab);
   const [composing, setComposing] = useState(false);
   const [input, setInput] = useState("");
@@ -102,13 +103,13 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
     setSearch(prev => prev.query === next ? prev : { query: next, tab: prev.tab, tabs: [prev.tab] });
   }
   function setTab(next: SearchTab) {
-    if (toolsOnly && !toolSearch(next)) return;
+    if (!capabilities.communitySearch && !toolSearch(next)) return;
     setSearch(prev => ({ ...prev, tab: next, tabs: prev.tabs.includes(next) ? prev.tabs : [...prev.tabs, next] }));
   }
-  const visible = (key: SearchTab) => (!toolsOnly || toolSearch(key)) && (tab === "all" || key === tab);
+  const visible = (key: SearchTab) => (capabilities.communitySearch || toolSearch(key)) && (tab === "all" || key === tab);
   const intent = useMemo(() => searchIntent(query), [query]);
   // 预算和发售日只约束模型。其他分区仍可单独打开进行原词检索。
-  const requested = (key: SearchTab) => (!toolsOnly || toolSearch(key)) &&
+  const requested = (key: SearchTab) => (capabilities.communitySearch || toolSearch(key)) &&
     (tabs.includes(key) || (tabs.includes("all") && (!intent.filter || key === "models")));
   const partsQuery = requested("parts") ? query : "";
   const notesQuery = requested("notes") ? query : "";
@@ -510,7 +511,7 @@ export default function SearchView({ models, initialTab = "all" }: { models: Bui
               else { setInput(value); setMode(""); }
               setSuggestOpen(mode !== "text");
             }}
-            placeholder={mode === "text" ? "描述想找的模型，例如白毛猫耳机娘" : toolsOnly ? "搜索改件、模型" : "搜索改件、用户、笔记、模型"}
+            placeholder={mode === "text" ? "描述想找的模型，例如白毛猫耳机娘" : !capabilities.communitySearch ? "搜索改件、模型" : "搜索改件、用户、笔记、模型"}
             ariaLabel="搜索"
             autoFocus
           />

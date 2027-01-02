@@ -9,7 +9,7 @@ import Link from "next/link";
 import AvatarLink from "@/components/ui/AvatarLink";
 import Cover from "@/components/ui/Cover";
 import FollowButton from "@/features/profile/FollowButton";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import type { DesignerEntry } from "@/lib/api";
 
 export default function DesignerEntryCard({ designer }: { designer: DesignerEntry }) {

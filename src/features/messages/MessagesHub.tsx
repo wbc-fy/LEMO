@@ -9,9 +9,10 @@
  *
  * 深链：`/messages?tab=notif` 直接落到通知分类（旧 /notifications 路由仍保留可用）。
  */
+import { capabilities } from "@/lib/edition/capabilities";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { domesticEdition, featureFlags } from "@/lib/config";
+import { featureFlags } from "@/lib/config";
 import Tabs from "@/components/ui/Tabs";
 import { showUnsupported } from "@/features/mascot/unsupported";
 import NotificationsLoader from "@/features/notifications/NotificationsLoader";
@@ -23,13 +24,13 @@ const basicTabs = [{ key: TAB_MESSAGES, label: "私信" }, { key: TAB_NOTIF, lab
 const MessagesLoader = dynamic(() => import("@/features/messages/MessagesLoader"));
 
 export default function MessagesHub() {
-  const [tab, setTab] = useState<string>(domesticEdition ? TAB_NOTIF : TAB_MESSAGES);
+  const [tab, setTab] = useState<string>(!capabilities.privateMessages ? TAB_NOTIF : TAB_MESSAGES);
 
   /* 首帧后读 ?tab=（避免 SSR/CSR 不一致的水合抖动） */
   useEffect(() => {
     const url = new URL(window.location.href);
     const t = url.searchParams.get("tab");
-    if (domesticEdition && (t === TAB_MESSAGES || t === TAB_ARCHIVE)) {
+    if (!capabilities.privateMessages && (t === TAB_MESSAGES || t === TAB_ARCHIVE)) {
       // 从私信深链返回通知。消费一次参数，刷新或后退不再重复提示。
       url.searchParams.delete("tab");
       window.history.replaceState(window.history.state, "", url);
@@ -40,7 +41,7 @@ export default function MessagesHub() {
   }, []);
 
   // 轻量标签只在确认点击或键盘激活后触发，不让焦点移动选中私信，也不挂载私信面板。
-  if (domesticEdition) return (
+  if (!capabilities.privateMessages) return (
     <>
       <Tabs className="lm-msghub__tabs" tabs={basicTabs} activeKey={TAB_NOTIF}
         onChange={key => { if (key === TAB_MESSAGES) showUnsupported(); }} />

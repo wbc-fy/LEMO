@@ -1,9 +1,9 @@
 "use client";
+import { capabilities } from "@/lib/edition/capabilities";
 import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
 
 
 import ToolOnlyNotice from "@/features/mascot/ToolOnlyNotice";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import { editorPictures } from "@/lib/api/privatePictures";
 import { canPublish } from "@/lib/phoneGate";
 import { useEffect, useRef, useState } from "react";
@@ -26,8 +26,8 @@ import { buildConfig, featureFlags, modGlbConfig, modPartLicenseMeta, shopPlatfo
 import PublishSession from "../PublishSession";
 import { persistedUserId } from "@/lib/pocketbase";
 import { isFitScope } from "@/lib/modPartFits";
-import KitSelector from "@/features/modparts/KitSelector";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
+import KitSelector from "@/features/kits/KitSelector";
+import { useCabinetKits } from "@/features/cabinet/useCabinetKits";
 import type { DesignerShop, ModDisplayBody, ModPartLicense, ModelPhoto } from "@/lib/types";
 
 const MAX_EFFECT_PHOTOS = 6;
@@ -55,14 +55,14 @@ function nextDraftId(): string {
 export default function ModPartUploadPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!toolsOnly) return;
+    if (capabilities.memberPartPublishing) return;
     let active = true;
     void import("@/lib/api/admin/overview").then(m => m.checkAdmin()).catch(() => false)
       .then(ok => { if (active) setAllowed(ok); });
     return () => { active = false; };
   }, []);
-  if (toolsOnly && allowed === null) return <p role="status">正在确认权限…</p>;
-  if (toolsOnly && !allowed) return <ToolOnlyNotice />;
+  if (!capabilities.memberPartPublishing && allowed === null) return <p role="status">正在确认权限…</p>;
+  if (!capabilities.memberPartPublishing && !allowed) return <ToolOnlyNotice />;
   return <PublishSession><ModPartForm /></PublishSession>;
 }
 

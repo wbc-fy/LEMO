@@ -4,7 +4,7 @@
  * 发现 / 关注 / 资讯 / 官方 —— 首屏服务端只取「发现」与站点公告；资讯/官方在用户
  * 第一次点开该频道时才由客户端取数并挂载（2026-12-07 首屏性能批）。
  */
-import { toolsOnly } from "@/lib/api/core/site-routing";
+import { capabilities } from "@/lib/edition/capabilities";
 import TopBar from "@/components/ui/TopBar";
 import AnnouncementDialog from "@/features/feed/AnnouncementDialog";
 import HomeSearchEntry from "@/features/feed/HomeSearchEntry";
@@ -27,7 +27,7 @@ export const revalidate = 60;
  * paged=false 时 loader 不渲染「加载更多」，chip 切换仍会重试真分页。
  */
 async function plazaFirstScreen(): Promise<PlazaPage> {
-  if (toolsOnly) return { items: [], totalItems: 0, page: 1, totalPages: 0, paged: false, remote: false };
+  if (!capabilities.communityFeed) return { items: [], totalItems: 0, page: 1, totalPages: 0, paged: false, remote: false };
   try {
     return await getPlazaFeedPaged({ page: 1 });
   } catch {

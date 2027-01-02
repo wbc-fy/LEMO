@@ -1,13 +1,13 @@
 "use client";
 
 /** 笔记发布与编辑。图片由现有多图状态机维护，草稿分别保存到本机和服务器。 */
+import { capabilities } from "@/lib/edition/capabilities";
 import { editorPictures } from "@/lib/api/privatePictures";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { blankRights, declaration, Declaration } from "@/features/copyright/Declaration";
 import ToolOnlyNotice from "@/features/mascot/ToolOnlyNotice";
-import { toolsOnly } from "@/lib/api/core/site-routing";
 import PublishSession from "./PublishSession";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -33,7 +33,7 @@ import {
 import { featureFlags, forumEnabled, forumBoards, postCategories, storageKeys, uploadConfig } from "@/lib/config";
 import dynamic from "next/dynamic";
 import { IconChevronRight } from "@/components/ui/Icons";
-import { useKitRecords } from "@/features/modparts/KitSelector";
+import { useKitRecords } from "@/features/kits/KitSelector";
 import { useTagNames } from "@/features/cabinet/CollectionTagLinks";
 import entry from "@/features/cabinet/entry.module.css";
 import { productTags } from "@/lib/collectionTags";
@@ -610,7 +610,7 @@ function PublishForm() {
 
 /* useSearchParams 须包 Suspense 边界（静态预渲染时 CSR bailout 约束） */
 export default function PublishPage() {
-  if (toolsOnly) return <ToolOnlyNotice />;
+  if (!capabilities.communityPosts) return <ToolOnlyNotice />;
   return (
     <PublishSession>
       <Suspense fallback={null}>

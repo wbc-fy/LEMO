@@ -27,7 +27,7 @@ import { StatusBadge } from "@/components/ui/Badges";
 import CollectionTagLinks from "@/features/cabinet/CollectionTagLinks";
 import CollectibleMedia from "@/features/cabinet/CollectibleMedia";
 import CollectibleOwnerEdit from "@/features/cabinet/CollectibleOwnerEdit";
-import { modPartCover } from "@/features/modparts/ModPartCard";
+import { modPartCover } from "@/lib/modPartCover";
 import {
   getPublishedModPartsByIds,
   getPublicOwnedModel,

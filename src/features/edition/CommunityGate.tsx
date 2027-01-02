@@ -1,5 +1,6 @@
 "use client";
 
+import { pairingRequested } from "@/lib/edition/product";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import TopBar from "@/components/ui/TopBar";
@@ -111,7 +112,7 @@ function AccountCommunity({ owner, manage }: { owner: string; manage: boolean })
   }, [leaving, invalidate]);
 
   const notice = access?.notice;
-  const paired = process.env.NEXT_PUBLIC_LEMO_SHARED_ACCOUNT === "1";
+  const paired = pairingRequested();
   return <>
     {(manage || busy || error || revoked || !notice || access?.reason || confirmed) && <div className="lm-row--between">
       <Link className="lm-btn lm-btn--secondary" href="/me/settings" replace>返回设置</Link>

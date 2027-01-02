@@ -41,7 +41,7 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
         expect(peerDependencies?.[key], path).toBe(root.dependencies[key]);
         expect(lock[pkg].peerDependencies[key], path).toBe(root.dependencies[key]);
       }
-      if (/^packages\/(?:ui\/(?:Icons|mobileGesture)|model-library\/(?:kitLooks|kitLookRanking|searchRank|discovery)|viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
+      if (/^packages\/(?:ui\/(?:Icons|mobileGesture|useTouchPress|useDrawerMotion)|model-library\/(?:kitLooks|kitLookRanking|searchRank|discovery)|viewer-3d\/(?:realAssets|workbenchStore|labelBridge|partColors|parts|SceneFit|ViewportModeRig|glbScene|PartMesh)|model-library\/(?:prices|tags|requests|search)|model-library\/kit(?:Catalog|Discovery|Matching|Product|Query|Recommendations|Text)|mascot\/(?:kaomoji|level|memory|store|entry|progress|conversation))\.tsx?$/.test(path)) {
         expect(workspaceFiles.has(path), path).toBe(false);
         expect(plan([path]).full, path).toBe(true);
         const scope = productScope([path]);
@@ -64,7 +64,7 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
         expect(scope.targets).toEqual(expect.arrayContaining(["web-cn","web-global","android-cn","android-global","pwa-cn"]));
         continue;
       }
-      if (["packages/cabinet/owner-record.ts", "packages/mod-parts/catalog.ts",
+      if (["packages/mod-parts/discovery.ts", "packages/mod-parts/designers.ts", "packages/cabinet/owner-record.ts", "packages/mod-parts/catalog.ts",
         "packages/cabinet/repository.ts", "packages/cabinet/identity.ts", "packages/mod-parts/authoring.ts",
         "packages/cabinet/filters.ts", "packages/cabinet/journal.ts", "packages/cabinet/offline.ts",
         "packages/cabinet/links.ts", "packages/mod-parts/links.ts", "packages/cabinet/photo-upload.ts", "packages/mod-parts/job-client.ts", "packages/mod-parts/model-upload.ts", "packages/mod-parts/jobs.ts",
@@ -85,6 +85,8 @@ it("两站共用的原站镜像在安装前复制全部工作区清单", () => {
 });
 
 it("真实调用方保留原入口，兼容层按包名使用共享实现", () => {
+  expect(walk(["components/ui/Sheet.tsx"]).packages.has("@lemo/ui")).toBe(true);
+  expect(read("packages/ui/useDrawerMotion.ts")).toContain('from "./drawerGesture"');
   for (const [entry, adapter, pkg] of [
     ["features/build/PartMesh", "features/build/partGeometry", "viewer-3d"],
     ["features/build/PartMesh", "features/build/partVisibility", "viewer-3d"],
@@ -92,7 +94,6 @@ it("真实调用方保留原入口，兼容层按包名使用共享实现", () =
     ["features/build/useBuildSession", "features/build/assemblyPlan", "assembly"],
     ["features/cabinet/BrowseTools", "features/cabinet/browse", "cabinet"],
     ["features/modparts/PlacementEditor", "features/modparts/placement", "mod-parts"],
-    ["components/ui/useDrawerMotion", "components/ui/drawerGesture", "ui"],
     ["features/mascot/MascotPet", "features/mascot/tapLines", "mascot"],
   ]) {
     const source = entry + (/\/use/.test(entry) ? ".ts" : ".tsx");
@@ -132,7 +133,9 @@ it("应用经原入口调用工作区实现，含原站评论与私信", () => {
   const sources = packages.flatMap(pkg => Object.values<string>(JSON.parse(read(pkg + "/package.json")).exports)
     .map(dest => pkg + "/" + dest.slice(2)));
   const { tests, callers } = modelDependents(ts, process.cwd(), sources);
-  for (const path of ["src/lib/searchRank.ts", "src/lib/kitLookRanking.ts", "src/lib/discovery.ts",
+  for (const path of ["src/components/ui/Sheet.tsx", "src/components/ui/MainShell.tsx",
+    "src/features/build/WorkbenchDrawer.tsx", "src/features/modparts/useModPartDiscovery.ts", "src/lib/api/modparts/catalog.ts",
+    "src/lib/searchRank.ts", "src/lib/kitLookRanking.ts", "src/lib/discovery.ts",
     "src/features/kits/Library.tsx", "src/components/ui/MobileExperience.tsx", "src/components/ui/Icons.tsx",
     "src/lib/api/core/site-refresh.ts", "src/lib/api/core/owner-record.ts",
     "src/lib/api/cabinet/identity.ts", "src/lib/api/modparts/catalog.ts", "src/lib/api/core/site-client.ts", "src/lib/server/shared-entry.ts",

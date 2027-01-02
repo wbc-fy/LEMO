@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { control, snapshot } from "@/features/admin/automation";
+import { control, snapshot } from "../../apps/admin/automation";
 
 vi.mock("@/lib/agent/auth", () => ({
   bearerFrom: (req: Request) => req.headers.get("authorization")?.slice(7),

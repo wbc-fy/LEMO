@@ -33,7 +33,7 @@ import { IconBurst, IconLock, IconPuzzle, IconStepBack, IconTrash } from "@/comp
 import type { AssemblyStep, Part, Runner } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { DrawerLevel } from "@/components/ui/drawerGesture";
-import { useDrawerMotion } from "@/components/ui/useDrawerMotion";
+import { useDrawerMotion } from "@lemo/ui/useDrawerMotion";
 import styles30 from "./workbench30.module.css";
 import { FINAL_OWNER, type RunnerProgress } from "./assemblyPlan";
 import { usePartColors } from "./partColors";

@@ -22,35 +22,9 @@ import { hasOfficial, officialSummary, seriesIndex } from "./official-model";
 import { MAX_CITATIONS } from "./citation-types";
 import type { AuditCitation } from "./citation-metadata";
 
-export function editionName(v: string) {
-  // 只移除版本名外围的标点，保留品番尾码与版本词本身。
-  return compact(v)
-    .replace(/\(([\p{Script=Han}]{1,10}版)\)$/u, "$1")
-    .replace(/(?:ver\.?|版)(?=\d+\.\d+)/g, "")
-    .replace(/普通版$/, "")
-    .replace(/高达(?=\d+\.\d+|$)/, "");
-}
+import { createTargetMatcher } from "../../../services/ai/knowledge/catalog-rules";
 
-// 规划器有时把品类放入型号。只允许去掉与档案一致的品类，保留完整版本和厂牌。
-export function typedTargetMatches(
-  target: string,
-  kit: Pick<Kit, "name" | "brand" | "productType" | "productNo">,
-) {
-  if (!["成品", "拼装"].includes(kit.productType)) return false;
-  const full = compact(target);
-  const match = full.match(/(?:这款|这盒)?(成品|拼装)(?:模型)?$/);
-  if (!match || match[1] !== kit.productType) return false;
-  const core = full.slice(0, -match[0].length);
-  if (!core) return false;
-  return [kit.name, localizedName(kit.name), kit.productNo]
-    .filter(Boolean)
-    .some((name) => {
-      const key = compact(name);
-      if (!key || !core.endsWith(key)) return false;
-      const prefix = core.slice(0, core.length - key.length);
-      return !prefix || sameBrand(prefix, kit.brand);
-    });
-}
+export const { editionName, typedTargetMatches } = createTargetMatcher(compact, localizedName, sameBrand);
 
 export const CATALOG_PROMPT = `
 你可以自主查站内公开模型、改件和帮助。以下是本轮查询规则。

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { zhipuProvider } from "../../src/lib/agent/providers/zhipu";
+import { zhipuProvider } from "../../services/ai/providers/zhipu";
 import { ProviderError } from "../../src/lib/agent/providers/types";
 
 /**

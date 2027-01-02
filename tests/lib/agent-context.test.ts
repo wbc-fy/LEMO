@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { buildContextMessages } from "@/lib/agent/context";
 import { KAOMOJI_LIST } from "@/lib/agent/kaomoji";
 import { SYSTEM_PROMPT, XIAOLE_VOICE } from "@/lib/agent/prompts";
-import { createReplyStyler } from "@/lib/agent/style";
+import { createReplyStyler } from "../../services/ai/style";
 
 describe("小乐上下文", () => {
   it("无页面上下文时系统提示就是提示词本身", () => {

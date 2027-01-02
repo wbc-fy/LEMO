@@ -1,7 +1,7 @@
 "use client";
 
-import { toolsOnly } from "@/lib/api/core/site-routing";
 
+import { capabilities } from "@/lib/edition/capabilities";
 import CaseBadge from "@/features/copyright/CaseBadge";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -39,7 +39,7 @@ function NotificationFrame({ standalone, action, children }: {
 }) {
   return (
     <>
-      {standalone ? <TopBar title="消息通知" showBack backHref={toolsOnly ? "/" : "/messages"} className="lm-notify-header">{action}</TopBar> : null}
+      {standalone ? <TopBar title="消息通知" showBack backHref={!capabilities.socialNotifications ? "/" : "/messages"} className="lm-notify-header">{action}</TopBar> : null}
       <section className={standalone ? "lm-page lm-notify lm-notify--standalone" : "lm-notify"} aria-label="消息通知">
         {!standalone && action ? <div className="lm-notify__toolbar">{action}</div> : null}
         {children}
@@ -189,7 +189,7 @@ function NotificationCenter({ ownerId, standalone, active }: { ownerId: string; 
   return (
     <NotificationFrame standalone={standalone} action={action}>
       <CaseBadge />
-      {!toolsOnly && <div className="lm-notify__filters" role="group" aria-label="通知分类">
+      {capabilities.socialNotifications && <div className="lm-notify__filters" role="group" aria-label="通知分类">
         {filters.map(({ key, label, Icon }) => (
           <button key={key} type="button" aria-pressed={key === filter} disabled={busy}
             onClick={() => {

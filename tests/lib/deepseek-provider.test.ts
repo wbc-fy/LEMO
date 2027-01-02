@@ -9,7 +9,7 @@ import {
   DEEPSEEK_DEFAULT_BASE_URL,
   DEEPSEEK_DEFAULT_MODEL,
   resolveDeepSeekConfig,
-} from "../../src/lib/agent/providers/deepseek";
+} from "../../services/ai/providers/deepseek";
 import { resolveProvider, resolveProviderName, resolveAgentProvider } from "../../src/lib/agent/providers";
 import { ProviderError, type ProviderEvent } from "../../src/lib/agent/providers/types";
 

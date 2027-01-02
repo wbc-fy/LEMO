@@ -7,7 +7,7 @@ import { IconBell, IconChevronRight } from "@/components/ui/Icons";
 import { formatPlan, releaseLink } from "@/lib/kitReleases";
 import { acknowledge, releaseDays, releaseLabel } from "@/lib/kitWatch";
 import { useBrandOptions } from "./useBrandOptions";
-import { useCabinetKits } from "@/features/modparts/KitMarket";
+import { useCabinetKits } from "@/features/cabinet/useCabinetKits";
 import { Card } from "./KitCard";
 import { FollowBrand } from "./WatchActions";
 import { useWatchUpdates } from "./useKitWatch";
