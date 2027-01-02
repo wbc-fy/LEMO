@@ -1,5 +1,7 @@
 # 按影响范围验证
 
+[模块依赖检查](../scripts/lib/model-dependents.mjs) 解析应用、共享包、服务和测试的导入、转导出、类型引用与字面量动态导入。业务消费者必须经包名调用公开入口，后台通过 host 接入网页，服务不得反向导入网页。加工服务仅允许两个指定模块从独立安装的 worker 读取编解码依赖。推送通道仅供服务端路由接入。全量与业务增量的 Web 检查都会执行依赖回归。修改这些规则时运行 `npm test -- module-graph workspace-boundaries`，再执行下述验证计划。
+
 PocketBase 作业在非跳过时通过 international.integration.mjs 导入共享账号双库测试，只运行一次。全量浏览器作业保留旧版测试并追加原站双站联测。两项均要求已校验的 PB_BINARY，浏览器使用 E2E_EDITIONS=1 与 E2E_SHARED_ACCOUNT=1。仅在独立回环环境创建合成账号，不传生产配置。
 
 只改 `tests/worker/model-service.test.ts` 时检查 worker 用例、镜像边界与 PocketBase 的 community 集成，两个作业都安装 worker 独立锁定依赖。只改 `tests/scripts/workspace-green-review.test.ts` 时检查审核打包、协议调用方、服务边界与 PocketBase 的 green 集成。加工与审核实现、权限、依赖清单、镜像配置和未知文件仍全量。

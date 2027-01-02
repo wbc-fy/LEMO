@@ -15,6 +15,6 @@ export * from "./interactions";
 export * from "./notifications";
 export * from "./follows";
 export * from "./reports";
-export * from "./admin";
+export * from "../../../apps/admin/api/index";
 export * from "./messages";
 export * from "./modparts";

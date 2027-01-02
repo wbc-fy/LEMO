@@ -17,6 +17,10 @@
 | 查待办、产品决策或社区处置依据 | [待办](docs/planning/TODO.md)、[产品规划](docs/planning/PLAN.md)、[社区公约](docs/planning/COMMUNITY.md) |
 | 排查开发问题、运维或交接 | [经验索引](docs/LESSONS.md)、[部署手册](docs/DEPLOY.md)、[运营与备份](docs/OPERATIONS.md)、[任务交接](docs/HANDOFF.md) |
 
+## 代码放在哪里
+
+国内站与国际站共用 `src` 下的 Next.js 应用。`apps` 放发行配置、端入口和后台，`packages` 放可复用的业务规则与组件，`services` 放服务实现。新增代码先查[目录职责和调用方向](docs/MODULES.md#目录职责和调用方向)，再按[影响范围](docs/CI.md)验证。
+
 ## 运行架构
 
 | 边界 | 职责与代码入口 |

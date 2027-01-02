@@ -1,5 +1,3 @@
-import type { Visit } from "./discovery";
-
 export type LookMatch = { id: string; key: string; strength: number };
 export type LookMemory = { source: string; bank: string; matches: LookMatch[] };
 export type LookCard = LookMatch & {
@@ -20,7 +18,7 @@ export type LookResponse = {
 // 浏览器仅保留相似款编号和失效键。关联两端的版本都必须仍在当前目录中。
 export function lookBoosts(
   rows: readonly { id: string; lookKey?: string }[],
-  visits: Visit[],
+  visits: readonly { id: string; at: number; look?: LookMemory }[],
   bank: string | undefined,
   now: number,
 ) {

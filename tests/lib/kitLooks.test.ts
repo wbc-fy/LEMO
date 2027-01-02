@@ -6,7 +6,7 @@ import {
   lookFiles,
   type Appearance,
 } from "@/lib/kitLooks.server";
-import { lookBoosts } from "@/lib/kitLooks";
+import { lookBoosts } from "@lemo/model-library/kitLooks";
 import { decodeVector, similarity } from "@/lib/knowledge/clip";
 import { resolveTags, defineTag, type Change } from "@/lib/kitTags/model";
 import { orderLibrary } from "@/lib/kitDiscovery";

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { citationDiagnostics } from "../../src/lib/knowledge/citations";
+import { citationDiagnostics } from "../../services/ai/knowledge/citations";
 
 /**
  * R3：引用链路计数。只测计数口径，不涉及语义正确性。

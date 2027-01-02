@@ -553,7 +553,7 @@ it("识图和展柜按登录身份一次性注入，偏好跨轮使用，原图�
   const original=await sharp({create:{width:80,height:80,channels:3,background:"red"}}).withMetadata().jpeg().toBuffer();
   const image="data:image/jpeg;base64,"+original.toString("base64");
   const deepseek=await import("../../services/ai/providers/deepseek");
-  const {toWire}=await import("@/lib/agent/providers/openai-compat");
+  const {toWire}=await import("../../services/ai/providers/openai-compat");
   const payloads:string[]=[];
   const spy=vi.spyOn(deepseek,"createDeepSeekProvider").mockReturnValue({
     async *complete(req){

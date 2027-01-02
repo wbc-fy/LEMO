@@ -1,4 +1,4 @@
-import type { LookCard } from "@/lib/kitLooks";
+import type { LookCard } from "@lemo/model-library/kitLooks";
 import { sharedAccount } from "@/lib/api/core/site-routing";
 import { pb } from "@/lib/pocketbase";
 import { siteKit, siteLink } from "@lemo/cabinet/links";

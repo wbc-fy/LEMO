@@ -1,6 +1,6 @@
 "use client";
 
-import type { LookMemory } from "@/lib/kitLooks";
+import type { LookMemory } from "@lemo/model-library/kitLooks";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { pb, sessionUserId } from "@/lib/pocketbase";
 import { addVisit, savesSearches, visitKey, visitsFor } from "@/lib/discovery";

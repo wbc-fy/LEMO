@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "exports": {
-    "./drawerGesture": "./drawerGesture.ts"
+    "./drawerGesture": "./drawerGesture.ts",
+    "./Icons": "./Icons.tsx",
+    "./mobileGesture": "./mobileGesture.ts"
   }
 }

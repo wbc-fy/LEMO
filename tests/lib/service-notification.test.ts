@@ -4,10 +4,10 @@ import { deliverJobs } from "../../services/notification";
 const api = vi.hoisted(() => ({
   androidConfig: vi.fn(), pushConfig: vi.fn(), sendAndroid: vi.fn(), deliver: vi.fn(),
 }));
-vi.mock("@/lib/server/androidPush", () => ({
+vi.mock("../../services/notification/androidPush", () => ({
   androidConfig: api.androidConfig, nativeEndpoint: (value: string) => value.startsWith("fcm:"), sendAndroid: api.sendAndroid,
 }));
-vi.mock("@/lib/server/webPush", () => ({ pushConfig: api.pushConfig, deliver: api.deliver }));
+vi.mock("../../services/notification/webPush", () => ({ pushConfig: api.pushConfig, deliver: api.deliver }));
 import { GET, POST } from "@/app/api/push/deliver/route";
 
 const secret = "s".repeat(32);
